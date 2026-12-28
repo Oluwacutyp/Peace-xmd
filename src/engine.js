@@ -1,0 +1,314 @@
+// Peace-xmd engine — WhatsApp economy + fun, ported from Devon's Septorch-floor
+// systems into a standalone, testable core. No WhatsApp imports here: the
+// adapter (src/whatsapp.js) feeds messages in and sends replies out.
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const now = () => Date.now();
+const H = 3600e3, D = 24 * H;
+
+export const SHOP = {
+  weapons: [
+    { id: 'pistol', name: 'Pistol', price: 45000, atk: 18, def: 4 },
+    { id: 'rifle', name: 'Rifle', price: 220000, atk: 55, def: 10 },
+    { id: 'odm', name: 'ODM Gear ⚔️', price: 1200000, atk: 65, def: 45 },
+    { id: 'nichirin', name: 'Nichirin Blade 🗡️', price: 2500000, atk: 120, def: 60 },
+    { id: 'shadow', name: 'Shadow Blade 🌑', price: 4500000, atk: 185, def: 110 },
+    { id: 'vibranium', name: 'Vibranium Shield 🛡️', price: 6000000, atk: 140, def: 260 },
+    { id: 'plasma', name: 'Plasma Cannon 🔫', price: 15000000, atk: 420, def: 180 },
+    { id: 'sarmat', name: 'Sarmat ☢️', price: 750000000, atk: 14000, def: 8500, cap: 2 },
+    { id: 'tsar', name: 'Tsar Bomba 💥', price: 3000000000, atk: 55000, def: 35000, cap: 1 },
+  ],
+  defence: [
+    { id: 'vest', name: 'Kevlar Vest', price: 60000, atk: 0, def: 30 },
+    { id: 'bunker', name: 'Bunker 🏰', price: 287500000, atk: 0, def: 900 },
+    { id: 'insurance', name: 'Insurance (80%)', price: 500000, atk: 0, def: 0, consumable: true },
+  ],
+  tools: [
+    { id: 'pickaxe', name: 'Pickaxe ⛏️', price: 80000, atk: 6, def: 0 },
+    { id: 'rod', name: 'Fishing Rod 🎣', price: 50000, atk: 3, def: 0 },
+    { id: 'drill', name: 'Oil Drill 🛢️', price: 5000000, atk: 0, def: 0 },
+  ],
+  land: [
+    { id: 'yaba', name: 'Yaba Plot', price: 450000, rent: 9000 },
+    { id: 'ikeja', name: 'Ikeja Plot', price: 900000, rent: 19000 },
+    { id: 'vi', name: 'Victoria Island Plot', price: 4000000, rent: 95000 },
+    { id: 'banana', name: 'Banana Island Plot', price: 25000000, rent: 650000 },
+  ],
+};
+export const UNITS = {
+  bodyguard: { name: 'Bodyguard', price: 15000, atk: 8, def: 24, cap: 50 },
+  militant: { name: 'Militant', price: 30000, atk: 26, def: 16, cap: 50 },
+  pmc: { name: 'PMC', price: 85000, atk: 68, def: 58, cap: 30 },
+  safecracker: { name: 'Safe Cracker', price: 25000000, atk: 120, def: 40, cap: 15 },
+  mechpilot: { name: 'Mech Pilot 🤖', price: 900000, atk: 300, def: 220, cap: 10 },
+  assassin: { name: 'Assassin 🥷', price: 2000000, atk: 520, def: 200, cap: 10 },
+};
+const JOBS = [['Okada rider', 8000], ['POS agent', 15000], ['Tailor', 22000], ['Crypto trader', 60000], ['Landlord', 120000]];
+const allItems = () => Object.entries(SHOP).flatMap(([cat, items]) => items.map(i => ({ ...i, cat })));
+export const findItem = id => allItems().find(i => i.id === String(id).toLowerCase());
+
+function freshUser(name) {
+  return { name: name || 'Player', wallet: 500000, bank: 0, safe: 0, xp: 0, level: 1,
+    items: {}, units: {}, land: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
+}
+
+export class Peace {
+  constructor({ file = null, rng = Math.random, owner = '' } = {}) {
+    this.file = file; this.rng = rng; this.owner = owner;
+    this.db = { users: {}, groups: {}, math: {}, stopped: false };
+    if (file && fs.existsSync(file)) { try { this.db = { ...this.db, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {} }
+  }
+  save() {
+    if (!this.file) return;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.db));
+    fs.renameSync(tmp, this.file); // atomic: a crash never halves the economy
+  }
+  user(id, name) {
+    if (!this.db.users[id]) this.db.users[id] = freshUser(name);
+    if (name) this.db.users[id].name = name;
+    return this.db.users[id];
+  }
+  power(u) {
+    let atk = 10, def = 10;
+    for (const [id, q] of Object.entries(u.items)) { const i = findItem(id); if (i) { atk += (i.atk || 0) * q; def += (i.def || 0) * q; } }
+    for (const [id, q] of Object.entries(u.units)) { const i = UNITS[id]; if (i) { atk += i.atk * q; def += i.def * q; } }
+    return { atk, def, total: atk + def };
+  }
+  gain(u, xp) { u.xp += xp; while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++; } }
+  cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
+  static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
+
+  // Returns {text, buttons:[labels]} or null when not a command.
+  handle({ from, name = '', chat = '', text = '', mentions = [] }) {
+    const raw = String(text).trim();
+    const m = raw.match(/^[.!/#](\w+)\s*(.*)$/s);
+    if (!m) return null;
+    const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
+    const args = arg.split(/\s+/).filter(Boolean);
+    const u = this.user(from, name);
+    const isOwner = this.owner && from === this.owner;
+    if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
+    const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
+    const target = () => mentions[0] ? this.user(mentions[0]) : null;
+
+    switch (cmd) {
+      case 'ping': return R('🏓 Peace-xmd alive.');
+      case 'stop': if (!isOwner) return R('Owner only.'); this.db.stopped = true; return R('🛑 Stopped. Owner: .start to resume.');
+      case 'start': if (!isOwner) return R('Owner only.'); this.db.stopped = false; return R('▶️ Peace-xmd running.');
+      case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(500000)} in wallet. Try .daily, .shop, .help`);
+      case 'help': return R([
+        '🥷 *Peace-xmd* — economy & fun',
+        '💰 .wallet .bank .deposit <amt|all> .withdraw <amt|all> .give @user <amt>',
+        '🎁 .daily .weekly .work .rob @user .slots <bet> .math .heist',
+        '🛒 .shop [weapons|defence|tools|land] .buy <id> [qty] .inventory',
+        '🏠 .land .rent  ⚔️ .hire <unit> [qty|all] .trainall .hq .clash @user',
+        '⛏️ .mine .fish .drill  🏆 .leaderboard .profile .level',
+      ].join('\n'), ['.daily', '.shop', '.wallet', '.math']);
+      case 'wallet': case 'balance': case 'bal':
+        return R(`💰 *${u.name}*\nWallet: ${fmt(u.wallet)}\nBank: ${fmt(u.bank)}\nSafe: ${fmt(u.safe)}\nLevel ${u.level} · ${u.xp} XP`, ['.daily', '.deposit all', '.shop']);
+      case 'deposit': case 'dep': {
+        const amt = args[0] === 'all' ? u.wallet : Math.min(u.wallet, parseInt(args[0]) || 0);
+        if (amt <= 0) return R('Usage: .deposit <amount|all>');
+        u.wallet -= amt; u.bank += amt; return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)}`);
+      }
+      case 'withdraw': case 'with': {
+        const amt = args[0] === 'all' ? u.bank : Math.min(u.bank, parseInt(args[0]) || 0);
+        if (amt <= 0) return R('Usage: .withdraw <amount|all>');
+        u.bank -= amt; u.wallet += amt; return R(`💸 Withdrew ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
+      }
+      case 'give': case 'pay': {
+        const t = target(), amt = parseInt(args.find(a => /^\d+$/.test(a))) || 0;
+        if (!t || amt <= 0) return R('Usage: .give @user <amount>');
+        if (u.wallet < amt) return R(`Not enough. Wallet: ${fmt(u.wallet)}`);
+        u.wallet -= amt; t.wallet += amt; return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}`);
+      }
+      case 'daily': {
+        const left = this.cool(u, 'daily', 20 * H);
+        if (left) return R(`⏳ Daily in ${Peace.wait(left)}.`);
+        const amt = 100000 + u.level * 10000; u.wallet += amt; u.last.daily = now(); this.gain(u, 100);
+        return R(`🎁 Daily ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`, ['.work', '.slots 10000', '.shop']);
+      }
+      case 'weekly': {
+        const left = this.cool(u, 'weekly', 7 * D);
+        if (left) return R(`⏳ Weekly in ${Peace.wait(left)}.`);
+        const amt = 750000 + u.level * 50000; u.wallet += amt; u.last.weekly = now(); this.gain(u, 500);
+        return R(`🎁 Weekly ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
+      }
+      case 'work': {
+        const left = this.cool(u, 'work', H);
+        if (left) return R(`⏳ Work again in ${Peace.wait(left)}.`);
+        const [job, base] = JOBS[Math.floor(this.rng() * JOBS.length)];
+        const amt = Math.round(base * (0.7 + this.rng() * 0.8));
+        u.wallet += amt; u.last.work = now(); this.gain(u, 40);
+        return R(`🧑‍💼 ${job}: earned ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
+      }
+      case 'rob': {
+        const t = target(); if (!t) return R('Usage: .rob @user');
+        const left = this.cool(u, 'rob', 30 * 60000);
+        if (left) return R(`⏳ Rob again in ${Peace.wait(left)}.`);
+        u.last.rob = now();
+        if (t.wallet < 10000) return R(`${t.name} is too broke to rob.`);
+        const mine = this.power(u), theirs = this.power(t);
+        const chance = Math.min(0.85, Math.max(0.15, 0.45 + (mine.atk - theirs.def) / 2000));
+        if (this.rng() < chance) {
+          let loot = Math.round(t.wallet * (0.1 + this.rng() * 0.25));
+          if (t.insured) { loot = Math.round(loot * 0.2); t.insured = false; }
+          t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 60);
+          return R(`🦹 Robbed ${t.name} for ${fmt(loot)}! Wallet: ${fmt(u.wallet)}`);
+        }
+        const fine = Math.min(u.wallet, 25000); u.wallet -= fine; u.losses++;
+        return R(`🚔 Caught robbing ${t.name}. Fine ${fmt(fine)}.`);
+      }
+      case 'shop': {
+        const cat = (args[0] || '').toLowerCase();
+        if (!SHOP[cat]) return R('🛒 *Shop* — pick a category:\n' + Object.keys(SHOP).map(c => `• .shop ${c}`).join('\n'),
+          Object.keys(SHOP).map(c => `.shop ${c}`));
+        const lines = SHOP[cat].map(i => `${i.id} — ${i.name} · ${fmt(i.price)}${i.atk ? ` · ATK ${i.atk}/DEF ${i.def}` : ''}${i.rent ? ` · rent ${fmt(i.rent)}/day` : ''}`);
+        return R(`🛒 *${cat}*\n${lines.join('\n')}\nBuy: .buy <id> [qty]`, SHOP[cat].slice(0, 3).map(i => `.buy ${i.id}`));
+      }
+      case 'buy': {
+        const item = findItem(args[0]); if (!item) return R('Unknown item. .shop');
+        let qty = args[1] === 'all' ? Infinity : Math.max(1, parseInt(args[1]) || 1);
+        const owned = item.cat === 'land' ? (u.land[item.id] || 0) : (u.items[item.id] || 0);
+        const capLeft = item.cap ? item.cap - owned : Infinity;
+        const afford = Math.floor(u.wallet / item.price);
+        qty = Math.min(qty, capLeft, afford);
+        if (qty <= 0) return R(capLeft <= 0 ? `${item.name} at cap (${item.cap}).` : `Need ${fmt(item.price)}, wallet ${fmt(u.wallet)}.`);
+        u.wallet -= item.price * qty;
+        if (item.cat === 'land') u.land[item.id] = owned + qty;
+        else if (item.id === 'insurance') u.insured = true;
+        else u.items[item.id] = owned + qty;
+        this.gain(u, 20 * qty);
+        return R(`✅ Bought ${qty}× ${item.name} for ${fmt(item.price * qty)}. Wallet: ${fmt(u.wallet)}`, ['.inventory', '.shop', '.hq']);
+      }
+      case 'inventory': case 'inv': {
+        const items = Object.entries(u.items).map(([id, q]) => `${findItem(id)?.name || id} ×${q}`);
+        const land = Object.entries(u.land).map(([id, q]) => `${findItem(id)?.name || id} ×${q}`);
+        return R(`🎒 *${u.name}*\n${items.join('\n') || 'No items.'}${land.length ? '\n🏠 ' + land.join(', ') : ''}${u.insured ? '\n🛡️ Insured' : ''}`);
+      }
+      case 'land': {
+        const rows = Object.entries(u.land).map(([id, q]) => `${findItem(id).name} ×${q} · rent ${fmt(findItem(id).rent * q)}/day`);
+        return R(rows.length ? `🏠 *Your land*\n${rows.join('\n')}\nCollect: .rent` : 'No land. .shop land', ['.rent', '.shop land']);
+      }
+      case 'rent': {
+        const left = this.cool(u, 'rent', 20 * H);
+        if (left) return R(`⏳ Rent again in ${Peace.wait(left)}.`);
+        let total = 0;
+        for (const [id, q] of Object.entries(u.land)) total += findItem(id).rent * q;
+        if (!total) return R('No land paying rent. .shop land');
+        const tax = Math.round(total * 0.1); u.wallet += total - tax; u.last.rent = now();
+        return R(`🏠 Rent ${fmt(total)} − tax ${fmt(tax)} = ${fmt(total - tax)}. Wallet: ${fmt(u.wallet)}`);
+      }
+      case 'hire': {
+        const unit = UNITS[(args[0] || '').toLowerCase()];
+        if (!unit) return R('Units: ' + Object.entries(UNITS).map(([id, x]) => `${id} ${fmt(x.price)} (max ${x.cap})`).join('\n'));
+        const owned = u.units[args[0].toLowerCase()] || 0;
+        let qty = args[1] === 'all' ? Infinity : Math.max(1, parseInt(args[1]) || 1);
+        qty = Math.min(qty, unit.cap - owned, Math.floor(u.wallet / unit.price));
+        if (qty <= 0) return R(owned >= unit.cap ? `${unit.name} at cap ${unit.cap}.` : `Need ${fmt(unit.price)} each, wallet ${fmt(u.wallet)}.`);
+        u.wallet -= unit.price * qty; u.units[args[0].toLowerCase()] = owned + qty;
+        const p = this.power(u);
+        return R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}). Power ATK ${p.atk} DEF ${p.def}. Wallet: ${fmt(u.wallet)}`, ['.trainall', '.hq', '.clash']);
+      }
+      case 'trainall': case 'hireall': {
+        let spent = 0, hired = [];
+        for (const [id, unit] of Object.entries(UNITS)) { // cheapest first fills honestly
+          const owned = u.units[id] || 0;
+          const qty = Math.min(unit.cap - owned, Math.floor(u.wallet / unit.price));
+          if (qty > 0) { u.wallet -= unit.price * qty; u.units[id] = owned + qty; spent += unit.price * qty; hired.push(`${qty}× ${unit.name}`); }
+        }
+        if (!hired.length) return R('Nothing to train — caps full or wallet empty.');
+        const p = this.power(u);
+        return R(`⚔️ Trained ${hired.join(', ')} for ${fmt(spent)}. Power ATK ${p.atk} DEF ${p.def}. Wallet: ${fmt(u.wallet)}`, ['.hq', '.clash']);
+      }
+      case 'hq': case 'military': {
+        const p = this.power(u);
+        const rows = Object.entries(UNITS).map(([id, x]) => `${x.name}: ${u.units[id] || 0}/${x.cap}`);
+        return R(`🏰 *HQ — ${u.name}*\n${rows.join('\n')}\nATK ${p.atk} · DEF ${p.def} · Total ${p.total}\nRecord ${u.wins}W/${u.losses}L`, ['.trainall', '.hire bodyguard all', '.clash']);
+      }
+      case 'clash': {
+        const t = target(); if (!t) return R('Usage: .clash @user');
+        const left = this.cool(u, 'clash', 15 * 60000);
+        if (left) return R(`⏳ Clash again in ${Peace.wait(left)}.`);
+        u.last.clash = now();
+        const a = this.power(u), b = this.power(t);
+        const scoreA = a.atk * (0.7 + this.rng() * 0.6), scoreB = b.def * (0.7 + this.rng() * 0.6);
+        if (scoreA > scoreB) {
+          const loot = Math.min(t.wallet, Math.round(t.wallet * 0.15) + 10000);
+          t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 120);
+          return R(`⚔️ *Victory!* ${u.name} (${a.total}) beat ${t.name} (${b.total}). Loot ${fmt(loot)}.`);
+        }
+        const loss = Math.min(u.wallet, 30000); u.wallet -= loss; u.losses++; t.wins++;
+        return R(`💀 Defeat. ${t.name} (${b.total}) held against ${u.name} (${a.total}). Lost ${fmt(loss)}.`);
+      }
+      case 'slots': case 'slot': {
+        const bet = Math.min(u.wallet, Math.max(100, parseInt(args[0]) || 1000));
+        if (u.wallet < bet) return R('Not enough. .daily');
+        u.wallet -= bet;
+        const faces = ['🍒', '🍋', '💎', '⭐', '🔔', '7️⃣'];
+        const spin = [0, 1, 2].map(() => faces[Math.floor(this.rng() * faces.length)]);
+        let mult = 0;
+        if (spin[0] === spin[1] && spin[1] === spin[2]) mult = spin[0] === '7️⃣' ? 50 : spin[0] === '💎' ? 20 : 8;
+        else if (spin[0] === spin[1] || spin[1] === spin[2]) mult = 1.5;
+        const win = Math.round(bet * mult); u.wallet += win; this.gain(u, 10);
+        return R(`🎰 ${spin.join(' | ')}\n${win ? `Won ${fmt(win)} (${mult}×)` : `Lost ${fmt(bet)}`}. Wallet: ${fmt(u.wallet)}`, [`.slots ${bet}`, '.daily']);
+      }
+      case 'math': {
+        const a = 3 + Math.floor(this.rng() * 40), b = 3 + Math.floor(this.rng() * 40);
+        const ops = [['+', a + b], ['-', a - b], ['×', a * b]];
+        const [op, ans] = ops[Math.floor(this.rng() * ops.length)];
+        this.db.math[chat || from] = { ans, by: from, at: now(), prize: 25000 };
+        return R(`🧮 First correct wins ${fmt(25000)}: *${a} ${op} ${b} = ?*\nAnswer with .ans <number>`);
+      }
+      case 'ans': {
+        const game = this.db.math[chat || from];
+        if (!game || now() - game.at > 90000) return R('No live math game. .math');
+        if (parseInt(args[0]) !== game.ans) return R('❌ Wrong. Keep trying!');
+        delete this.db.math[chat || from];
+        u.wallet += game.prize; this.gain(u, 80);
+        return R(`✅ ${u.name} wins ${fmt(game.prize)}! Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
+      }
+      case 'heist': {
+        const left = this.cool(u, 'heist', 2 * H);
+        if (left) return R(`⏳ Heist again in ${Peace.wait(left)}.`);
+        u.last.heist = now();
+        const p = this.power(u);
+        const chance = Math.min(0.8, 0.3 + p.total / 5000);
+        if (this.rng() < chance) {
+          const loot = 200000 + Math.floor(this.rng() * 1800000);
+          u.wallet += loot; u.wins++; this.gain(u, 200);
+          return R(`🏦 Heist success! Loot ${fmt(loot)}. Wallet: ${fmt(u.wallet)}`);
+        }
+        const fine = Math.min(u.wallet, 100000); u.wallet -= fine; u.losses++;
+        return R(`🚔 Heist failed. Fine ${fmt(fine)}. Train up: .trainall`);
+      }
+      case 'mine': case 'fish': case 'drill': {
+        const tool = { mine: 'pickaxe', fish: 'rod', drill: 'drill' }[cmd];
+        if (!u.items[tool]) return R(`You need a ${findItem(tool).name}. .buy ${tool}`);
+        const left = this.cool(u, cmd, H);
+        if (left) return R(`⏳ Again in ${Peace.wait(left)}.`);
+        u.last[cmd] = now();
+        const base = { mine: 40000, fish: 25000, drill: 300000 }[cmd];
+        const amt = Math.round(base * (0.5 + this.rng()) * (1 + (u.items[tool] - 1) * 0.25));
+        u.wallet += amt; this.gain(u, 30);
+        return R(`${{ mine: '⛏️ Mined gems', fish: '🎣 Caught fish', drill: '🛢️ Pumped petroleum' }[cmd]}: +${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
+      }
+      case 'leaderboard': case 'lb': case 'forbes': {
+        const rows = Object.values(this.db.users)
+          .map(x => ({ name: x.name, worth: x.wallet + x.bank + x.safe, level: x.level }))
+          .sort((a, b) => b.worth - a.worth).slice(0, 10)
+          .map((x, i) => `${i + 1}. ${x.name} — ${fmt(x.worth)} (Lv ${x.level})`);
+        return R(`🏆 *Leaderboard*\n${rows.join('\n') || 'No players yet.'}`);
+      }
+      case 'profile': case 'level': case 'rank': {
+        const t = target() || u, p = this.power(t);
+        return R(`👤 *${t.name}*\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L`);
+      }
+      default: return null;
+    }
+  }
+}
