@@ -1,0 +1,490 @@
+// Peace-xmd XMD command registry — every entry is a real handler.
+// Menu is generated from this registry + the economy registry, never hand-listed.
+// Reply shape: {text, buttons, mentions, media:{type,url|buffer,caption,mimetype},
+//               action:{type,...} | actions:[...]} — adapter executes actions.
+import { createHash, randomUUID, randomBytes } from 'node:crypto';
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
+const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0] : (ctx.arg || ctx.name || 'you');
+const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
+const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
+
+async function getJSON(ctx, url, opts) {
+  const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
+  if (!res.ok) throw new Error(`source returned ${res.status}`);
+  return res.json();
+}
+const guarded = fn => async ctx => {
+  try { return await fn(ctx); }
+  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+};
+const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
+
+const TRUTH = ['What is your most embarrassing moment?', 'Who was your first crush?', 'What secret have you never told anyone here?', 'What is the biggest lie you told your parents?'];
+const DARE = ['Send a voice note singing your favourite song.', 'Change your profile picture to a funny face for 1 hour.', 'Text your crush "I miss you" and screenshot the reply.', 'Do 20 push-ups and send proof.'];
+const WYR = [['be rich and unknown', 'be famous and broke'], ['never use WhatsApp again', 'never watch movies again'], ['fly', 'be invisible'], ['always be 10 minutes late', 'always be 20 minutes early']];
+const FACTS = ['Honey never spoils — 3000-year-old honey is still edible.', 'Octopuses have three hearts.', 'Bananas are berries, strawberries are not.', 'The first computer bug was a real moth.'];
+const TRIVIA = [
+  { q: 'Capital of Nigeria?', o: ['Lagos', 'Abuja', 'Kano', 'Ibadan'], a: 1 },
+  { q: 'Chemical symbol for gold?', o: ['Gd', 'Go', 'Au', 'Ag'], a: 2 },
+  { q: 'How many players in a football team on the pitch?', o: ['9', '10', '11', '12'], a: 2 },
+  { q: 'Largest planet?', o: ['Saturn', 'Jupiter', 'Neptune', 'Earth'], a: 1 },
+];
+const WORDS = ['peace', 'lagos', 'whatsapp', 'economy', 'diamond', 'victory', 'kingdom', 'thunder'];
+const HANG = ['elephant', 'computer', 'football', 'chocolate', 'universe', 'mountain'];
+
+function tttWinner(b) {
+  for (const [a, c, d] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])
+    if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+  return b.every(Boolean) ? 'draw' : null;
+}
+const tttBoard = b => [0, 3, 6].map(i => b.slice(i, i + 3).map((c, j) => c || String(i + j + 1)).join(' | ')).join('\n');
+
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) =>
+  C.push({ name, category, desc, run, usage: opts.usage || `.${name}`, aliases: opts.aliases || [],
+    ownerOnly: !!opts.ownerOnly, groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+
+// ── Games ────────────────────────────────────────────────────────────────
+cmd('dice', 'games', 'Roll a dice', ctx => R(`🎲 You rolled *${1 + Math.floor(ctx.peace.rng() * 6)}*`));
+cmd('coinflip', 'games', 'Flip a coin', ctx => R(`🪙 *${ctx.peace.rng() < 0.5 ? 'Heads' : 'Tails'}*`), { aliases: ['cf', 'flip'] });
+cmd('rps', 'games', 'Rock paper scissors', ctx => {
+  const mine = (ctx.args[0] || '').toLowerCase();
+  if (!['rock', 'paper', 'scissors'].includes(mine)) return R('Usage: .rps rock|paper|scissors');
+  const bot = pick(ctx, ['rock', 'paper', 'scissors']);
+  const win = { rock: 'scissors', paper: 'rock', scissors: 'paper' }[mine] === bot;
+  return R(`✊ You: ${mine} · Devon: ${bot}\n${mine === bot ? '🤝 Draw' : win ? '🏆 You win!' : '💀 Devon wins'}`);
+});
+cmd('guess', 'games', 'Guess the number 1-100', ctx => {
+  const g = games(ctx);
+  if (!g.guess) { g.guess = 1 + Math.floor(ctx.peace.rng() * 100); return R('🔢 I picked 1–100. Guess: .guess <number>'); }
+  const n = parseInt(ctx.args[0]);
+  if (!n) return R('Usage: .guess <number>');
+  if (n === g.guess) { delete g.guess; ctx.u.wallet += 5000; return R(`🎉 Correct! +₦5,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
+  return R(n < g.guess ? '⬆️ Higher' : '⬇️ Lower');
+});
+cmd('ttt', 'games', 'Tic-tac-toe vs Devon', ctx => {
+  const g = games(ctx);
+  if (!g.ttt || ctx.args[0] === 'new') { g.ttt = Array(9).fill(''); return R(`❌⭕ Your move (X): .ttt <1-9>\n${tttBoard(g.ttt)}`); }
+  const pos = parseInt(ctx.args[0]) - 1;
+  if (!(pos >= 0 && pos < 9) || g.ttt[pos]) return R(`Pick a free cell 1-9:\n${tttBoard(g.ttt)}`);
+  g.ttt[pos] = 'X';
+  let w = tttWinner(g.ttt);
+  if (!w) {
+    const free = g.ttt.map((c, i) => c ? -1 : i).filter(i => i >= 0);
+    g.ttt[free[Math.floor(ctx.peace.rng() * free.length)]] = 'O';
+    w = tttWinner(g.ttt);
+  }
+  const board = tttBoard(g.ttt);
+  if (w) { delete g.ttt; if (w === 'X') ctx.u.wallet += 10000;
+    return R(`${board}\n${w === 'draw' ? '🤝 Draw' : w === 'X' ? '🏆 You win +₦10,000!' : '💀 Devon wins'}`); }
+  return R(`${board}\nYour move: .ttt <1-9>`);
+}, { aliases: ['tictactoe'] });
+cmd('hangman', 'games', 'Hangman word game', ctx => {
+  const g = games(ctx);
+  if (!g.hang || ctx.args[0] === 'new') {
+    g.hang = { word: pick(ctx, HANG), got: [], wrong: 0 };
+    return R(`🪢 Hangman: ${'_ '.repeat(g.hang.word.length)}\nGuess: .hangman <letter>`);
+  }
+  const letter = (ctx.args[0] || '').toLowerCase()[0];
+  if (!letter) return R('Usage: .hangman <letter>');
+  if (g.hang.word.includes(letter)) g.hang.got.push(letter); else g.hang.wrong++;
+  const shown = [...g.hang.word].map(c => g.hang.got.includes(c) ? c : '_').join(' ');
+  if (!shown.includes('_')) { const w = g.hang.word; delete g.hang; ctx.u.wallet += 15000; return R(`🎉 *${w}* — you win +₦15,000!`); }
+  if (g.hang.wrong >= 6) { const w = g.hang.word; delete g.hang; return R(`💀 Hanged! Word was *${w}*`); }
+  return R(`🪢 ${shown} · wrong ${g.hang.wrong}/6`);
+});
+cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
+  const g = games(ctx);
+  if (!g.trivia || !ctx.args[0]) {
+    g.trivia = pick(ctx, TRIVIA);
+    return R(`🧠 ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nAnswer: .trivia <A-D>`);
+  }
+  const idx = 'abcd'.indexOf(ctx.args[0].toLowerCase());
+  const t = g.trivia; delete g.trivia;
+  if (idx === t.a) { ctx.u.wallet += 20000; return R(`✅ Correct! +₦20,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
+  return R(`❌ Wrong. Answer: ${'ABCD'[t.a]}. ${t.o[t.a]}`);
+}, { aliases: ['quiz'] });
+cmd('scramble', 'games', 'Unscramble the word', ctx => {
+  const g = games(ctx);
+  if (!g.scramble || !ctx.args[0]) {
+    g.scramble = pick(ctx, WORDS);
+    const mixed = [...g.scramble].sort(() => ctx.peace.rng() - 0.5).join('');
+    return R(`🔀 Unscramble: *${mixed}*\nAnswer: .scramble <word>`);
+  }
+  if (ctx.args[0].toLowerCase() === g.scramble) { delete g.scramble; ctx.u.wallet += 10000; return R('🎉 Correct +₦10,000!'); }
+  return R('❌ Not it. Keep trying.');
+});
+cmd('truth', 'games', 'Truth question', ctx => R(`🤫 *Truth:* ${pick(ctx, TRUTH)}`));
+cmd('dare', 'games', 'Dare challenge', ctx => R(`🔥 *Dare:* ${pick(ctx, DARE)}`));
+cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = pick(ctx, WYR); return R(`🤔 Would you rather *${a}* or *${b}*?`); });
+cmd('8ball', 'games', 'Magic 8-ball', ctx => ctx.arg
+  ? R(`🎱 ${pick(ctx, ['Yes, definitely.', 'No way.', 'Ask again later.', 'Signs point to yes.', 'Very doubtful.', 'Absolutely.'])}`)
+  : R('Usage: .8ball <question>'));
+cmd('ship', 'games', 'Ship two people', ctx => {
+  const pct = Math.floor(ctx.peace.rng() * 101);
+  return R(`💘 ${ctx.arg || ctx.name} — *${pct}%* compatible ${pct > 70 ? '🔥' : pct > 40 ? '💛' : '🧊'}`,
+    { mentions: ctx.mentions });
+});
+cmd('rate', 'games', 'Rate something /10', ctx => R(`⭐ ${ctx.arg || ctx.name}: *${(ctx.peace.rng() * 10).toFixed(1)}/10*`, { mentions: ctx.mentions }));
+cmd('iq', 'games', 'Check IQ', ctx => R(`🧠 ${who(ctx)} IQ: *${60 + Math.floor(ctx.peace.rng() * 100)}*`, { mentions: ctx.mentions }));
+
+// ── Fun ──────────────────────────────────────────────────────────────────
+cmd('joke', 'fun', 'Random joke', guarded(async ctx => {
+  const j = await getJSON(ctx, 'https://v2.jokeapi.dev/joke/Any?safe-mode&type=twopart');
+  return R(`😂 ${j.setup}\n${j.delivery}`);
+}));
+cmd('fact', 'fun', 'Random fact', ctx => R(`💡 ${pick(ctx, FACTS)}`));
+cmd('quote', 'fun', 'Inspirational quote', guarded(async ctx => {
+  const q = await getJSON(ctx, 'https://api.quotable.io/random');
+  return R(`💬 “${q.content}”\n— ${q.author}`);
+}));
+cmd('advice', 'fun', 'Life advice', guarded(async ctx => {
+  const a = await getJSON(ctx, 'https://api.adviceslip.com/advice');
+  return R(`🧭 ${a.slip.advice}`);
+}));
+cmd('pickup', 'fun', 'Pickup line', ctx => R(`😏 ${pick(ctx, ['Are you Wi-Fi? Because I feel the connection.', 'Do you have a map? I keep getting lost in your eyes.', 'Is your name Google? You have everything I search for.'])}`));
+cmd('roast', 'fun', 'Roast someone', ctx => R(`🔥 ${who(ctx)} ${pick(ctx, ['your Wi-Fi signal is stronger than your comebacks.', 'even autocorrect gave up on you.', 'you bring everyone joy — when you leave.'])}`, { mentions: ctx.mentions }));
+cmd('compliment', 'fun', 'Compliment someone', ctx => R(`🌟 ${who(ctx)} ${pick(ctx, ['you light up every group you join.', 'your energy is unmatched.', 'the world is better with you in it.'])}`, { mentions: ctx.mentions }));
+
+// ── Anime & reactions ────────────────────────────────────────────────────
+const waifu = async (ctx, kind) => {
+  const j = await getJSON(ctx, `https://api.waifu.pics/sfw/${kind}`);
+  return media('image', j.url, kind);
+};
+cmd('waifu', 'anime', 'Random waifu', guarded(ctx => waifu(ctx, 'waifu')));
+cmd('neko', 'anime', 'Random neko', guarded(ctx => waifu(ctx, 'neko')));
+cmd('husbando', 'anime', 'Random husbando', guarded(ctx => waifu(ctx, 'husbando')));
+cmd('anime', 'anime', 'Search anime (MyAnimeList)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .anime <title>');
+  const j = await getJSON(ctx, `https://api.jikan.moe/v4/anime?limit=1&q=${encodeURIComponent(ctx.arg)}`);
+  const a = j.data?.[0]; if (!a) return R('No anime found.');
+  return media('image', a.images.jpg.image_url,
+    `🎌 *${a.title}* (${a.year || '?'})\n⭐ ${a.score || '-'} · ${a.episodes || '?'} eps · ${a.status}\n${(a.synopsis || '').slice(0, 300)}`);
+}));
+cmd('manga', 'anime', 'Search manga', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .manga <title>');
+  const j = await getJSON(ctx, `https://api.jikan.moe/v4/manga?limit=1&q=${encodeURIComponent(ctx.arg)}`);
+  const a = j.data?.[0]; if (!a) return R('No manga found.');
+  return media('image', a.images.jpg.image_url,
+    `📚 *${a.title}*\n⭐ ${a.score || '-'} · ${a.chapters || '?'} chapters\n${(a.synopsis || '').slice(0, 300)}`);
+}));
+cmd('character', 'anime', 'Search anime character', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .character <name>');
+  const j = await getJSON(ctx, `https://api.jikan.moe/v4/characters?limit=1&q=${encodeURIComponent(ctx.arg)}`);
+  const a = j.data?.[0]; if (!a) return R('No character found.');
+  return media('image', a.images.jpg.image_url, `🎭 *${a.name}*\n${(a.about || '').slice(0, 300)}`);
+}));
+for (const [name, verb] of [['hug','hugs'],['kiss','kisses'],['slap','slaps'],['pat','pats'],['poke','pokes'],
+  ['bite','bites'],['cuddle','cuddles'],['wave','waves at'],['smile','smiles at'],['cry','cries with'],
+  ['dance','dances with'],['wink','winks at'],['blush','blushes at'],['highfive','high-fives'],
+  ['handhold','holds hands with'],['nom','noms'],['happy','is happy with'],['kill','bonks']]) {
+  cmd(name, 'reactions', `${verb} someone`, guarded(async ctx => {
+    const j = await getJSON(ctx, `https://api.waifu.pics/sfw/${name}`);
+    return { ...media('image', j.url, `${ctx.name} ${verb} ${who(ctx)}`), mentions: ctx.mentions };
+  }));
+}
+
+// ── Downloaders (yt-dlp) ─────────────────────────────────────────────────
+const dl = kind => guarded(async ctx => {
+  if (!ctx.arg) return R(`Usage: .${kind === 'audio' ? 'play <song name or link>' : 'video <link>'}`);
+  const target = /^https?:\/\//.test(ctx.arg) ? ctx.arg : `ytsearch1:${ctx.arg}`;
+  const got = await ctx.peace.downloader(target, kind);
+  return media(kind === 'audio' ? 'audio' : 'video', got.url,
+    `🎵 *${got.title}*${got.duration ? ` · ${got.duration}` : ''}`);
+});
+cmd('play', 'downloaders', 'Download song by name/link', dl('audio'), { usage: '.play <song>', aliases: ['song', 'ytmp3', 'mp3'] });
+cmd('video', 'downloaders', 'Download video by link/name', dl('video'), { usage: '.video <link>', aliases: ['ytmp4', 'mp4', 'yt'] });
+for (const [name, label] of [['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook'],
+  ['twitter','X/Twitter'],['pinterest','Pinterest'],['mediafire','MediaFire'],['download','any site']]) {
+  cmd(name, 'downloaders', `Download from ${label}`, guarded(async ctx => {
+    if (!/^https?:\/\//.test(ctx.arg)) return R(`Usage: .${name} <link>`);
+    const got = await ctx.peace.downloader(ctx.arg, 'video');
+    return media('video', got.url, `⬇️ *${got.title}*`);
+  }), { usage: `.${name} <link>`, aliases: name === 'instagram' ? ['ig'] : name === 'facebook' ? ['fb'] : name === 'download' ? ['dl'] : [] });
+}
+
+// ── Makers ───────────────────────────────────────────────────────────────
+cmd('sticker', 'makers', 'Image/video → sticker (reply to media)', ctx =>
+  R('', { action: { type: 'sticker' } }), { aliases: ['s'] });
+cmd('toimg', 'makers', 'Sticker → image (reply to sticker)', ctx =>
+  R('', { action: { type: 'toimg' } }));
+cmd('viewonce', 'makers', 'Reveal view-once (reply to it)', ctx =>
+  R('', { action: { type: 'viewonce' } }), { aliases: ['vv', 'rvo'] });
+const makerCmd = style => guarded(async ctx => {
+  if (!ctx.arg) return R(`Usage: .${style} <text>`);
+  const buf = await ctx.peace.maker(ctx.arg, style);
+  return { text: '', buttons: [], media: { type: 'image', buffer: buf, caption: ctx.arg } };
+});
+cmd('logo', 'makers', 'Logo text image', makerCmd('logo'), { usage: '.logo <text>' });
+cmd('quotemaker', 'makers', 'Quote image', makerCmd('quote'), { usage: '.quotemaker <text>', aliases: ['qmaker'] });
+cmd('meme', 'makers', 'Meme text image', makerCmd('meme'), { usage: '.meme <text>' });
+cmd('attp', 'makers', 'Animated-style text sticker image', makerCmd('attp'), { usage: '.attp <text>', aliases: ['ttp'] });
+cmd('qr', 'makers', 'QR code for text/link', ctx => ctx.arg
+  ? media('image', `https://api.qrserver.com/v1/create-qr-code/?size=512x512&data=${encodeURIComponent(ctx.arg)}`, '📷 QR code')
+  : R('Usage: .qr <text/link>'), { usage: '.qr <text>' });
+cmd('fancy', 'makers', 'Fancy unicode text', ctx => {
+  if (!ctx.arg) return R('Usage: .fancy <text>');
+  const map = (s, base) => [...s].map(c => /[a-z]/.test(c) ? String.fromCodePoint(base + c.charCodeAt(0) - 97)
+    : /[A-Z]/.test(c) ? String.fromCodePoint(base - 26 + c.charCodeAt(0) - 65) : c).join('');
+  return R(`${map(ctx.arg, 0x1D41A)}\n${map(ctx.arg, 0x1D5BA)}\n${[...ctx.arg].map(c => c + '̶').join('')}`);
+}, { usage: '.fancy <text>' });
+cmd('tts', 'makers', 'Text to voice note', ctx => ctx.arg
+  ? { text: '', buttons: [], media: { type: 'audio', ptt: true,
+      url: `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(ctx.arg.slice(0, 200))}` } }
+  : R('Usage: .tts <text>'), { usage: '.tts <text>' });
+
+// ── Search & tools ───────────────────────────────────────────────────────
+cmd('weather', 'search', 'Weather for a city', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .weather <city>');
+  const j = await getJSON(ctx, `https://wttr.in/${encodeURIComponent(ctx.arg)}?format=j1`);
+  const c = j.current_condition[0];
+  return R(`🌤️ *${ctx.arg}*: ${c.temp_C}°C, ${c.weatherDesc[0].value}, humidity ${c.humidity}%, wind ${c.windspeedKmph} km/h`);
+}), { usage: '.weather <city>' });
+cmd('wiki', 'search', 'Wikipedia summary', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .wiki <topic>');
+  const j = await getJSON(ctx, `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(ctx.arg.replace(/ /g, '_'))}`);
+  return R(`📖 *${j.title}*\n${j.extract?.slice(0, 600) || 'No summary.'}`);
+}), { usage: '.wiki <topic>', aliases: ['wikipedia'] });
+cmd('define', 'search', 'Dictionary definition', guarded(async ctx => {
+  if (!ctx.args[0]) return R('Usage: .define <word>');
+  const j = await getJSON(ctx, `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(ctx.args[0])}`);
+  const m = j[0].meanings[0];
+  return R(`📚 *${j[0].word}* (${m.partOfSpeech}): ${m.definitions[0].definition}`);
+}), { usage: '.define <word>' });
+cmd('translate', 'search', 'Translate text', guarded(async ctx => {
+  const [lang, ...rest] = ctx.args;
+  if (!lang || !rest.length) return R('Usage: .translate <lang> <text>  e.g. .translate yo hello');
+  const j = await getJSON(ctx, `https://api.mymemory.translated.net/get?q=${encodeURIComponent(rest.join(' '))}&langpair=en|${lang}`);
+  return R(`🌍 ${j.responseData.translatedText}`);
+}), { usage: '.translate <lang> <text>', aliases: ['tr'] });
+cmd('lyrics', 'search', 'Song lyrics', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .lyrics <artist - song>');
+  const j = await getJSON(ctx, `https://lrclib.net/api/search?q=${encodeURIComponent(ctx.arg)}`);
+  if (!j[0]?.plainLyrics) return R('Lyrics not found.');
+  return R(`🎤 *${j[0].trackName} — ${j[0].artistName}*\n${j[0].plainLyrics.slice(0, 1500)}`);
+}), { usage: '.lyrics <song>' });
+cmd('crypto', 'search', 'Crypto price (USD)', guarded(async ctx => {
+  const id = (ctx.args[0] || 'bitcoin').toLowerCase();
+  const j = await getJSON(ctx, `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd,ngn&include_24hr_change=true`);
+  if (!j[id]) return R('Unknown coin id. Try .crypto bitcoin');
+  return R(`🪙 *${id}*: $${j[id].usd.toLocaleString()} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${j[id].usd_24h_change?.toFixed(2)}%`);
+}), { usage: '.crypto <coin>' });
+cmd('news', 'search', 'Top tech headlines', guarded(async ctx => {
+  const j = await getJSON(ctx, 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5');
+  return R('📰 *Headlines*\n' + j.hits.map((h, i) => `${i + 1}. ${h.title}`).join('\n'));
+}));
+cmd('ai', 'search', 'Ask the AI brain', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .ai <question>');
+  const key = process.env.GROQ_API_KEY;
+  if (!key) return R('🤖 AI brain not configured on this host (owner: set GROQ_API_KEY).');
+  const j = await getJSON(ctx, 'https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+      messages: [{ role: 'system', content: 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.' },
+        { role: 'user', content: ctx.arg }] }),
+  });
+  return R(`🤖 ${j.choices[0].message.content.slice(0, 2000)}`);
+}), { usage: '.ai <question>', aliases: ['gpt', 'ask'] });
+cmd('calc', 'tools', 'Calculator', ctx => {
+  if (!/^[\d+\-*/(). %]+$/.test(ctx.arg)) return R('Usage: .calc 2+3*4');
+  try { return R(`🧮 ${ctx.arg} = *${Function(`"use strict";return(${ctx.arg})`)()}*`); }
+  catch { return R('Bad expression.'); }
+}, { usage: '.calc <expr>' });
+cmd('b64', 'tools', 'Base64 encode', ctx => R(Buffer.from(ctx.arg).toString('base64') || 'Usage: .b64 <text>'));
+cmd('unb64', 'tools', 'Base64 decode', ctx => R(Buffer.from(ctx.arg, 'base64').toString() || 'Usage: .unb64 <text>'));
+cmd('hash', 'tools', 'SHA-256 hash', ctx => R(createHash('sha256').update(ctx.arg).digest('hex')));
+cmd('uuid', 'tools', 'Random UUID', () => R(randomUUID()));
+cmd('password', 'tools', 'Strong password', ctx => {
+  const n = Math.min(64, Math.max(8, parseInt(ctx.args[0]) || 16));
+  return R(`🔐 ${randomBytes(n).toString('base64url').slice(0, n)}`);
+});
+cmd('time', 'tools', 'Current time (Lagos)', () => R(`🕐 ${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })} WAT`));
+cmd('runtime', 'tools', 'Bot uptime', ctx => {
+  const s = Math.floor((Date.now() - ctx.peace.startedAt) / 1000);
+  return R(`⏱️ Uptime ${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m ${s % 60}s · ${Object.keys(ctx.peace.db.users).length} users`);
+}, { aliases: ['uptime'] });
+cmd('owner', 'tools', 'Bot owner', ctx => R(`🥷 Peace-xmd by peacethefirst${ctx.peace.owner ? `\nOwner: @${ctx.peace.owner.split('@')[0]}` : ''}`,
+  { mentions: ctx.peace.owner ? [ctx.peace.owner] : [] }));
+cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
+cmd('afk', 'tools', 'Set AFK status', ctx => {
+  ctx.u.afk = ctx.arg || 'away';
+  return R(`💤 ${ctx.name} is AFK: ${ctx.u.afk}`);
+});
+cmd('remind', 'tools', 'Set a reminder', ctx => {
+  const m = ctx.arg.match(/^(\d+)([smh])\s+(.+)$/);
+  if (!m) return R('Usage: .remind 10m <text>');
+  const ms = +m[1] * { s: 1e3, m: 60e3, h: 3600e3 }[m[2]];
+  (ctx.peace.db.reminders ??= []).push({ at: Date.now() + ms, chat: ctx.chat, from: ctx.from, text: m[3] });
+  return R(`⏰ Reminder in ${m[1]}${m[2]}: ${m[3]}`);
+}, { usage: '.remind 10m <text>' });
+cmd('setnote', 'tools', 'Save a group note', ctx => {
+  const [key, ...rest] = ctx.args;
+  if (!key || !rest.length) return R('Usage: .setnote <key> <text>');
+  (gset(ctx).notes ??= {})[key.toLowerCase()] = rest.join(' ');
+  return R(`📝 Note *${key}* saved.`);
+}, { usage: '.setnote <key> <text>' });
+cmd('getnote', 'tools', 'Read a group note', ctx => {
+  const note = gset(ctx).notes?.[(ctx.args[0] || '').toLowerCase()];
+  return R(note ? `📝 ${note}` : 'No such note. .notes');
+});
+cmd('notes', 'tools', 'List notes', ctx => {
+  const keys = Object.keys(gset(ctx).notes || {});
+  return R(keys.length ? `📝 Notes: ${keys.join(', ')}` : 'No notes yet. .setnote <key> <text>');
+});
+cmd('delnote', 'tools', 'Delete a note', ctx => {
+  const notes = gset(ctx).notes || {};
+  const key = (ctx.args[0] || '').toLowerCase();
+  if (!notes[key]) return R('No such note.');
+  delete notes[key];
+  return R(`🗑️ Note *${key}* deleted.`);
+});
+
+// ── Group admin ──────────────────────────────────────────────────────────
+const act = (type, extra = {}) => ({ type, ...extra });
+cmd('tagall', 'group', 'Tag everyone', ctx =>
+  R(`📣 ${ctx.arg || 'Attention everyone!'}`, { action: act('tagall') }),
+  { groupOnly: true, adminOnly: true, usage: '.tagall <message>' });
+cmd('hidetag', 'group', 'Hidden tag everyone', ctx =>
+  R(ctx.arg || '👀', { action: act('hidetag') }),
+  { groupOnly: true, adminOnly: true, usage: '.hidetag <message>' });
+for (const [name, type, label] of [['kick','remove','kicked'],['add','add','added'],
+  ['promote','promote','promoted'],['demote','demote','demoted']]) {
+  cmd(name, 'group', `${label} a member`, ctx => {
+    const targets = ctx.mentions.length ? ctx.mentions
+      : ctx.args[0] ? [ctx.args[0].replace(/\D/g, '') + '@s.whatsapp.net'] : [];
+    if (!targets.length) return R(`Usage: .${name} @user`);
+    return R(`✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} ${label}.`,
+      { mentions: targets, action: act('participants', { op: type, targets }) });
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} @user` });
+}
+cmd('mute', 'group', 'Only admins can send', () => R('🔇 Group muted (admins only).', { action: act('groupSetting', { setting: 'announcement' }) }),
+  { groupOnly: true, adminOnly: true });
+cmd('unmute', 'group', 'Everyone can send', () => R('🔊 Group unmuted.', { action: act('groupSetting', { setting: 'not_announcement' }) }),
+  { groupOnly: true, adminOnly: true });
+cmd('lock', 'group', 'Lock group info edits', () => R('🔒 Group locked.', { action: act('groupSetting', { setting: 'locked' }) }),
+  { groupOnly: true, adminOnly: true });
+cmd('unlock', 'group', 'Unlock group info edits', () => R('🔓 Group unlocked.', { action: act('groupSetting', { setting: 'unlocked' }) }),
+  { groupOnly: true, adminOnly: true });
+cmd('setname', 'group', 'Set group name', ctx => ctx.arg
+  ? R(`✏️ Group name → *${ctx.arg}*`, { action: act('groupSubject', { value: ctx.arg }) })
+  : R('Usage: .setname <name>'), { groupOnly: true, adminOnly: true, usage: '.setname <name>' });
+cmd('setdesc', 'group', 'Set group description', ctx => ctx.arg
+  ? R('✏️ Description updated.', { action: act('groupDescription', { value: ctx.arg }) })
+  : R('Usage: .setdesc <text>'), { groupOnly: true, adminOnly: true, usage: '.setdesc <text>' });
+cmd('grouplink', 'group', 'Get invite link', () => R('', { action: act('groupLink') }),
+  { groupOnly: true, adminOnly: true, aliases: ['link'] });
+cmd('revoke', 'group', 'Reset invite link', () => R('♻️ Invite link reset.', { action: act('groupRevoke') }),
+  { groupOnly: true, adminOnly: true });
+cmd('delete', 'group', 'Delete replied message', () => R('', { action: act('deleteQuoted') }),
+  { groupOnly: true, adminOnly: true, aliases: ['del'] });
+cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
+  const t = ctx.mentions[0];
+  if (!t) return R('Usage: .warn @user');
+  const warns = (gset(ctx).warns ??= {});
+  warns[t] = (warns[t] || 0) + 1;
+  if (warns[t] >= 3) { warns[t] = 0;
+    return R(`🚫 @${t.split('@')[0]} hit 3 warnings — kicked.`,
+      { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) }); }
+  return R(`⚠️ @${t.split('@')[0]} warning ${warns[t]}/3`, { mentions: [t] });
+}, { groupOnly: true, adminOnly: true, usage: '.warn @user' });
+cmd('warnings', 'group', 'Check warnings', ctx => {
+  const t = ctx.mentions[0] || ctx.from;
+  return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/3 warnings`, { mentions: [t] });
+}, { groupOnly: true });
+cmd('resetwarn', 'group', 'Clear warnings', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .resetwarn @user');
+  if (gset(ctx).warns) gset(ctx).warns[t] = 0;
+  return R(`✅ Warnings cleared for @${t.split('@')[0]}`, { mentions: [t] });
+}, { groupOnly: true, adminOnly: true });
+for (const [name, label] of [['antilink','Anti-link'],['antibadword','Anti-badword'],
+  ['welcome','Welcome messages'],['goodbye','Goodbye messages']]) {
+  cmd(name, 'group', `${label} on/off`, ctx => {
+    const on = (ctx.args[0] || '').toLowerCase();
+    if (!['on', 'off'].includes(on)) return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
+    gset(ctx)[name] = on === 'on';
+    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off` });
+}
+cmd('poll', 'group', 'Create a poll', ctx => {
+  const [q, ...opts] = ctx.arg.split('|').map(s => s.trim()).filter(Boolean);
+  if (!q || opts.length < 2) return R('Usage: .poll Question? | Option1 | Option2');
+  return R('', { action: act('poll', { question: q, options: opts.slice(0, 12) }) });
+}, { groupOnly: true, usage: '.poll Q? | A | B' });
+cmd('groupinfo', 'group', 'Group information', () => R('', { action: act('groupInfo') }), { groupOnly: true });
+cmd('admins', 'group', 'List group admins', () => R('', { action: act('groupAdmins') }), { groupOnly: true });
+
+// ── Owner ────────────────────────────────────────────────────────────────
+cmd('mode', 'owner', 'Bot mode public/self', ctx => {
+  const m = (ctx.args[0] || '').toLowerCase();
+  if (!['public', 'self'].includes(m)) return R(`Usage: .mode public|self (now: ${ctx.peace.db.settings.mode})`);
+  ctx.peace.db.settings.mode = m;
+  return R(`⚙️ Mode: *${m}*${m === 'self' ? ' — only owner commands run' : ''}`);
+}, { ownerOnly: true, usage: '.mode public|self' });
+cmd('ban', 'owner', 'Ban user from bot', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .ban @user');
+  if (!ctx.peace.db.banned.includes(t)) ctx.peace.db.banned.push(t);
+  return R(`🚫 @${t.split('@')[0]} banned.`, { mentions: [t] });
+}, { ownerOnly: true, usage: '.ban @user' });
+cmd('unban', 'owner', 'Unban user', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .unban @user');
+  ctx.peace.db.banned = ctx.peace.db.banned.filter(x => x !== t);
+  return R(`✅ @${t.split('@')[0]} unbanned.`, { mentions: [t] });
+}, { ownerOnly: true, usage: '.unban @user' });
+cmd('addmoney', 'owner', 'Give user cash', ctx => {
+  const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
+  if (!t || !amt) return R('Usage: .addmoney @user <amount>');
+  const tu = ctx.peace.user(t); tu.wallet += amt;
+  return R(`💸 +₦${amt.toLocaleString()} → @${t.split('@')[0]} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
+}, { ownerOnly: true, usage: '.addmoney @user <amt>' });
+cmd('takemoney', 'owner', 'Take user cash', ctx => {
+  const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
+  if (!t || !amt) return R('Usage: .takemoney @user <amount>');
+  const tu = ctx.peace.user(t); tu.wallet = Math.max(0, tu.wallet - amt);
+  return R(`💸 -₦${amt.toLocaleString()} from @${t.split('@')[0]} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
+}, { ownerOnly: true, usage: '.takemoney @user <amt>' });
+cmd('setprefix', 'owner', 'Change command prefix', ctx => {
+  const p = ctx.args[0];
+  if (!p || p.length > 2) return R('Usage: .setprefix <symbol>');
+  ctx.peace.db.settings.prefix = p;
+  return R(`⚙️ Prefix is now *${p}* — try ${p}help`);
+}, { ownerOnly: true, usage: '.setprefix <symbol>' });
+cmd('anticall', 'owner', 'Reject incoming calls on/off', ctx => {
+  const on = (ctx.args[0] || '').toLowerCase();
+  if (!['on', 'off'].includes(on)) return R(`Usage: .anticall on|off (now: ${ctx.peace.db.settings.anticall ? 'on' : 'off'})`);
+  ctx.peace.db.settings.anticall = on === 'on';
+  return R(`📵 Anti-call ${on}.`);
+}, { ownerOnly: true, usage: '.anticall on|off' });
+cmd('broadcast', 'owner', 'Broadcast to all groups', ctx => ctx.arg
+  ? R('📢 Broadcasting…', { action: act('broadcast', { text: ctx.arg }) })
+  : R('Usage: .broadcast <message>'), { ownerOnly: true, usage: '.broadcast <msg>', aliases: ['bc'] });
+cmd('block', 'owner', 'Block a user', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .block @user');
+  return R(`🚫 Blocked @${t.split('@')[0]}`, { mentions: [t], action: act('block', { target: t, op: 'block' }) });
+}, { ownerOnly: true, usage: '.block @user' });
+cmd('unblock', 'owner', 'Unblock a user', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .unblock @user');
+  return R(`✅ Unblocked @${t.split('@')[0]}`, { mentions: [t], action: act('block', { target: t, op: 'unblock' }) });
+}, { ownerOnly: true, usage: '.unblock @user' });
+cmd('poststatus', 'owner', 'Post a WhatsApp status', ctx => ctx.arg
+  ? R('📸 Status posted.', { action: act('status', { text: ctx.arg }) })
+  : R('Usage: .poststatus <text>'), { ownerOnly: true, usage: '.poststatus <text>', aliases: ['status'] });
+cmd('presence', 'owner', 'Set bot presence', ctx => {
+  const p = (ctx.args[0] || '').toLowerCase();
+  if (!['online', 'typing', 'recording', 'unavailable'].includes(p))
+    return R('Usage: .presence online|typing|recording|unavailable');
+  return R(`👁️ Presence: ${p}`, { action: act('presence', { value: p === 'online' ? 'available' : p }) });
+}, { ownerOnly: true, usage: '.presence <state>' });
+cmd('stats', 'owner', 'Bot statistics', ctx => R(
+  `📊 Users ${Object.keys(ctx.peace.db.users).length} · Groups ${Object.keys(ctx.peace.db.groups).length}` +
+  ` · Banned ${ctx.peace.db.banned.length} · Mode ${ctx.peace.db.settings.mode}` +
+  ` · Economy ₦${Object.values(ctx.peace.db.users).reduce((s, u) => s + u.wallet + u.bank, 0).toLocaleString()}`),
+  { ownerOnly: true });
+cmd('restart', 'owner', 'Restart the bot process', () =>
+  R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
+
+export const COMMANDS = C;
+const byName = new Map();
+for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }
+export const findCommand = name => byName.get(String(name).toLowerCase());

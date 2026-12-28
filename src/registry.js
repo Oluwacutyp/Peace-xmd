@@ -1,0 +1,41 @@
+// Registry-derived menu: economy meta + XMD command registry. The menu can
+// never list a command that does not exist, or miss one that does.
+import { COMMANDS } from './commands.js';
+
+export const ECONOMY = [
+  ['ping','Check bot alive'],['register','Create your account'],['help','This menu'],
+  ['wallet','Wallet, bank, safe'],['deposit','Deposit to bank'],['withdraw','Withdraw from bank'],
+  ['give','Give cash to user'],['daily','Daily reward'],['weekly','Weekly reward'],
+  ['work','Work a job'],['rob','Rob a user'],['shop','Shop by category'],['buy','Buy item [qty]'],
+  ['inventory','Your items'],['land','Your plots'],['rent','Collect rent'],
+  ['hire','Hire units [qty|all]'],['trainall','Train everything affordable'],['hq','Military HQ'],
+  ['clash','Clash another player'],['slots','Slot machine'],['math','Math race'],
+  ['ans','Answer math race'],['heist','Bank heist'],['mine','Mine gems'],['fish','Fish'],
+  ['drill','Drill petroleum'],['leaderboard','Richest players'],['profile','Player profile'],
+  ['stop','Owner: stop bot'],['start','Owner: start bot'],
+].map(([name, desc]) => ({ name, desc, category: 'economy', usage: `.${name}` }));
+
+export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
+export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))];
+
+const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
+  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷' };
+
+export function menu(category = '', prefix = '.') {
+  const cat = String(category).toLowerCase();
+  if (cat && CATEGORIES.includes(cat)) {
+    const rows = ALL_COMMANDS.filter(c => c.category === cat)
+      .map(c => `${prefix}${c.name} — ${c.desc}`);
+    return { text: `${ICON[cat] || '•'} *${cat.toUpperCase()}* (${rows.length})\n${rows.join('\n')}`,
+      buttons: [`${prefix}menu`] };
+  }
+  const lines = [`🥷 *PEACE-XMD* — ${ALL_COMMANDS.length} commands`,
+    `Prefix: ${prefix} · Powered by peacethefirst`, ''];
+  for (const c of CATEGORIES) {
+    const names = ALL_COMMANDS.filter(x => x.category === c).map(x => `${prefix}${x.name}`);
+    lines.push(`${ICON[c] || '•'} *${c.toUpperCase()}* (${names.length})`);
+    lines.push(names.join('  '), '');
+  }
+  lines.push(`Details: ${prefix}menu <category>`);
+  return { text: lines.join('\n'), buttons: CATEGORIES.slice(0, 4).map(c => `${prefix}menu ${c}`) };
+}

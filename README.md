@@ -1,35 +1,38 @@
 # Peace-xmd 🥷🏼
 
-WhatsApp economy & fun bot — Devon's economy & fun systems, standalone:
-wallet/bank, daily/weekly/work, rob, shop by category (weapons incl. anime &
-big weapons, defence, tools, land), quantity buys with honest cap-fill,
-land + rent + tax, military hire/train-all/HQ/clash, slots, math races,
-heist, mine/fish/drill, leaderboard, levels. Next-action buttons on replies,
-owner stop that sticks, atomic JSON persistence.
+Full XMD WhatsApp bot — Devon's systems standalone. **159 commands**,
+registry-derived menu (`.menu`, `.menu <category>`), every command a real
+handler, tested offline.
+
+| Category | Highlights |
+|---|---|
+| 💰 economy | wallet/bank, daily/weekly/work, rob, shop by category (anime + big weapons), qty buy cap-fill, land/rent/tax, hire/trainall/HQ/clash, slots, math race, heist, mine/fish/drill, leaderboard |
+| 🎮 games | tictactoe, hangman, trivia, scramble, guess, rps, dice, coinflip, truth/dare, wyr, 8ball, ship/rate/iq |
+| 😂 fun | joke, fact, quote, advice, pickup, roast, compliment |
+| 🎌 anime | waifu, neko, husbando, anime/manga/character search (MyAnimeList) |
+| 💞 reactions | hug, kiss, slap, pat, bite, cuddle, dance, wink + 10 more |
+| ⬇️ downloaders | play/song, video, tiktok, instagram, facebook, twitter, pinterest, mediafire, download (yt-dlp) |
+| 🎨 makers | sticker, toimg, viewonce reveal, logo, quotemaker, meme, attp, qr, fancy, tts |
+| 🔎 search | weather, wiki, define, translate, lyrics, crypto, news, ai (Groq, optional key) |
+| 🧰 tools | calc, b64, hash, uuid, password, time, runtime, afk, remind, notes |
+| 👥 group | tagall, hidetag, kick/add/promote/demote, mute/lock, setname/setdesc, grouplink/revoke, delete, warn×3=kick, antilink, antibadword, welcome/goodbye, poll, groupinfo, admins |
+| 🥷 owner | mode public/self, ban/unban, addmoney/takemoney, setprefix, anticall, broadcast, block/unblock, poststatus, presence, stats, restart, stop/start |
+
+Next-action buttons, sticky owner stop, atomic JSON persistence.
 
 ## Run
 
 ```bash
-npm install
-PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start   # scan the QR
-# or pairing code instead of QR:
+npm install   # also needs yt-dlp + ffmpeg on PATH for downloaders/makers
+PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start   # scan QR
 PEACE_PAIRING=2348xxxxxxxxx PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start
+npm test      # 14 tests, offline
 ```
 
-Session lives in `.creds/`, economy in `data/peace.json` — back both up,
-never commit them. Commands start with `.` (also `!` `/` `#`): send `.help`.
+## Host
 
-## Test
-
-```bash
-npm test   # engine suite, offline, no WhatsApp needed
-```
-
-## Where to host
-
-Any always-on box: Termux on a phone, a small VPS, a home machine.
-WhatsApp bots must hold a live socket — sleeping/serverless hosts drop
-messages. See `SPRITE_ASSESSMENT.md` for why the Hack-mas Sprite runs the
-web Devon but not this.
+Always-on only (WhatsApp socket): Termux, VPS, or **Fly.io Machines** —
+see `FLY_DEPLOY.md` (always-on 512MB + volume ≈ $3.84/mo; Sprites sleep,
+see `SPRITE_ASSESSMENT.md`). Health: `GET /healthz`.
 
 Ported from nomorals-2.0 (Devon). Powered by peacethefirst.

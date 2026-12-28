@@ -1,8 +1,12 @@
-// Peace-xmd engine — WhatsApp economy + fun: Devon's systems as a
-// standalone, testable core. No WhatsApp imports here: the
+// Peace-xmd engine — WhatsApp economy + fun, ported from Devon's Septorch-floor
+// systems into a standalone, testable core. No WhatsApp imports here: the
 // adapter (src/whatsapp.js) feeds messages in and sends replies out.
 import fs from 'node:fs';
 import path from 'node:path';
+import { findCommand } from './commands.js';
+import { menu } from './registry.js';
+import { makeDownloader } from './download.js';
+import { makeMaker } from './maker.js';
 
 export const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const now = () => Date.now();
@@ -55,9 +59,14 @@ function freshUser(name) {
 }
 
 export class Peace {
-  constructor({ file = null, rng = Math.random, owner = '' } = {}) {
+  constructor({ file = null, rng = Math.random, owner = '', fetchImpl = null, downloader = null, maker = null } = {}) {
     this.file = file; this.rng = rng; this.owner = owner;
-    this.db = { users: {}, groups: {}, math: {}, stopped: false };
+    this.fetch = fetchImpl || globalThis.fetch;
+    this.downloader = downloader || makeDownloader();
+    this.maker = maker || makeMaker();
+    this.startedAt = Date.now();
+    this.db = { users: {}, groups: {}, math: {}, games: {}, reminders: [], banned: [],
+      settings: { mode: 'public', prefix: '.', anticall: false }, stopped: false };
     if (file && fs.existsSync(file)) { try { this.db = { ...this.db, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {} }
   }
   save() {
@@ -82,11 +91,39 @@ export class Peace {
   cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
   static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
-  // Returns {text, buttons:[labels]} or null when not a command.
-  handle({ from, name = '', chat = '', text = '', mentions = [] }) {
+  dueReminders() {
+    const nowMs = Date.now();
+    const due = (this.db.reminders || []).filter(r => r.at <= nowMs);
+    this.db.reminders = (this.db.reminders || []).filter(r => r.at > nowMs);
+    if (due.length) this.save();
+    return due;
+  }
+
+  // Returns {text, buttons, mentions, media, action} or null when not a command.
+  handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false }) {
     const raw = String(text).trim();
-    const m = raw.match(/^[.!/#](\w+)\s*(.*)$/s);
-    if (!m) return null;
+    this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
+    this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= [];
+    const isOwnerEarly = this.owner && from === this.owner;
+    if (this.db.banned.includes(from) && !isOwnerEarly) return null;
+    // AFK: own message clears it; mentioning an AFK user notifies.
+    const me = this.db.users[from];
+    if (me?.afk && !/^[.!/#]afk\b/.test(raw)) delete me.afk;
+    const prefix = this.db.settings.prefix || '.';
+    const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
+    if (!m) {
+      const g = this.db.groups[chat];
+      if (isGroup && g?.antilink && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw))
+        return { text: `🚫 @${from.split('@')[0]} links are not allowed here.`, buttons: [],
+          mentions: [from], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antibadword && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw))
+        return { text: `🤬 @${from.split('@')[0]} mind your language.`, buttons: [],
+          mentions: [from], action: { type: 'deleteCurrent' } };
+      const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
+      if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${afkHit.afk}`, buttons: [], mentions };
+      return null;
+    }
     const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
     const args = arg.split(/\s+/).filter(Boolean);
     const u = this.user(from, name);
@@ -94,6 +131,18 @@ export class Peace {
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
+    if (this.db.settings.mode === 'self' && !isOwner) return null;
+    if (cmd === 'menu' || cmd === 'help') { const out = menu(arg, prefix); this.save(); return out; }
+    const entry = findCommand(cmd);
+    if (entry) {
+      if (entry.ownerOnly && !isOwner) return R('Owner only.');
+      if (entry.groupOnly && !isGroup) return R('Group only command.');
+      if (entry.adminOnly && !isAdmin && !isOwner) return R('Admins only.');
+      if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
+      const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args,
+        mentions, isOwner, isGroup, isAdmin, botAdmin });
+      return Promise.resolve(out).then(r => { this.save(); return r; });
+    }
 
     switch (cmd) {
       case 'ping': return R('🏓 Peace-xmd alive.');

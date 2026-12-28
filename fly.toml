@@ -1,0 +1,38 @@
+# Peace-xmd on Fly.io — always-on Machine (WhatsApp socket must never sleep).
+# Cost (iad, list): shared-cpu-1x 512MB $3.69/mo + 1GB volume $0.15/mo
+# + egress $0.02/GB. See FLY_DEPLOY.md before deploying.
+app = "peace-xmd"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  PEACE_DATA = "/data/peace.json"
+  PEACE_CREDS = "/data/.creds"
+  NODE_ENV = "production"
+
+[mounts]
+  source = "peace_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+  cpus = 1
