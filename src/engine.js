@@ -1,5 +1,5 @@
-// Peace-xmd engine — WhatsApp economy + fun, ported from Devon's Septorch-floor
-// systems into a standalone, testable core. No WhatsApp imports here: the
+// Peace-xmd engine — WhatsApp economy + fun: Devon's systems as a
+// standalone, testable core. No WhatsApp imports here: the
 // adapter (src/whatsapp.js) feeds messages in and sends replies out.
 import fs from 'node:fs';
 import path from 'node:path';

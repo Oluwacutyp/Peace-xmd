@@ -1,6 +1,6 @@
 # Peace-xmd 🥷🏼
 
-WhatsApp economy & fun bot — Devon's Septorch-floor systems ported standalone:
+WhatsApp economy & fun bot — Devon's economy & fun systems, standalone:
 wallet/bank, daily/weekly/work, rob, shop by category (weapons incl. anime &
 big weapons, defence, tools, land), quantity buys with honest cap-fill,
 land + rent + tax, military hire/train-all/HQ/clash, slots, math races,
