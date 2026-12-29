@@ -5,7 +5,9 @@
 // Env: PEACE_OWNER=<jid> PEACE_PAIRING=<number> PEACE_DATA=data/peace.json
 //      PEACE_CREDS=.creds PORT=8080 GROQ_API_KEY=... (optional, .ai)
 import makeWASocket, { useMultiFileAuthState, DisconnectReason,
-  fetchLatestBaileysVersion, downloadMediaMessage } from '@whiskeysockets/baileys';
+  fetchLatestBaileysVersion, downloadMediaMessage,
+  generateWAMessageFromContent, proto } from '@whiskeysockets/baileys';
+import { buildBizCard, cardTarget } from './vcard.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
@@ -102,6 +104,23 @@ async function runAction(action, msg, chat) {
         const inner = q.message?.viewOnceMessageV2?.message || q.message?.viewOnceMessage?.message || q.message;
         const kind = inner?.imageMessage ? 'image' : inner?.videoMessage ? 'video' : 'image';
         await sock.sendMessage(chat, { [kind]: buf, caption: '👁️ View-once revealed' }, { quoted: msg });
+      }
+      break; }
+    case 'bizcard': {
+      // Owner card (PEACE_OWNER) else the bot's own number; pills are DM-only.
+      const number = (peace.owner || sock.user?.id || '').split('@')[0].split(':')[0];
+      const card = buildBizCard({ number,
+        name: action.name || process.env.PEACE_BIZ_NAME || 'Peace-xmd' });
+      const target = cardTarget(msg.key);
+      if ('businessInteractionPills' in proto.ContextInfo.prototype) {
+        const gen = generateWAMessageFromContent(target,
+          { contactMessage: card }, { userJid: sock.user.id });
+        await sock.relayMessage(target, gen.message, { messageId: gen.key.id });
+      } else { // older proto: plain card still works, pills honestly absent
+        console.error('bizcard: proto lacks businessInteractionPills, sending plain card');
+        await sock.sendMessage(target,
+          { contacts: { displayName: card.displayName,
+            contacts: [{ vcard: card.vcard }] } });
       }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;

@@ -307,6 +307,10 @@ cmd('runtime', 'tools', 'Bot uptime', ctx => {
 }, { aliases: ['uptime'] });
 cmd('owner', 'tools', 'Bot owner', ctx => R(`🥷 Peace-xmd by peacethefirst${ctx.peace.owner ? `\nOwner: @${ctx.peace.owner.split('@')[0]}` : ''}`,
   { mentions: ctx.peace.owner ? [ctx.peace.owner] : [] }));
+cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx =>
+  R(ctx.isGroup ? '📇 Business card sent to your DM — tap a pill there.' : '📇 Tap a pill on the card.',
+    { action: { type: 'bizcard', name: ctx.arg || undefined } }),
+  { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });
 cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
 cmd('afk', 'tools', 'Set AFK status', ctx => {
   ctx.u.afk = ctx.arg || 'away';
