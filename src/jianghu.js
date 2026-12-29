@@ -96,12 +96,12 @@ export function ensureJ(u) {
     story:'prologue', flags:{}, contract:null, profession:null, profXp:0,
     energy:100, energyAt:Date.now(), vip:0, passXp:0, passClaimed:0, quests:{}, ach:{}, duels:0,
     cores:0, servants:[], aura:0, world:'real', deaths:0, hidden:{}, food:0,
-    system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5},
+    system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5,luck:5,per:5,cha:5,wil:5}, injury:0, activeQuest:null, board:null, questLog:[], questStreak:0, questsDone:0, questsFailed:0,
     blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
   const j = u.jianghu;
   j.cores ??= 0; j.servants ??= []; j.aura ??= 0; j.world ??= 'real'; j.deaths ??= 0;
   j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
-  j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; j.blood ??= 50;
+  j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;
   j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
   const regen = Math.floor((Date.now() - (j.energyAt || Date.now())) / (9 * 60000)); // 1 energy / 9min
   if (regen > 0) { j.energy = Math.min(100, j.energy + regen); j.energyAt = Date.now(); }
@@ -252,7 +252,7 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   j.story = choice.next; quest(ctx.u, 'story'); ctx.peace.gain(ctx.u, 60);
   const next = storyNode(j.story);
   return R(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}\n➡️ Next: *${next.title}* — .story`, ['.story', '.cultivate', '.jianghu']);
-}, ['chapter', 'quest']);
+}, ['chapter']);
 
 // ── Open world ───────────────────────────────────────────────────────────
 cmd('travel', 'jianghu', 'Travel the open world', ctx => {
@@ -533,7 +533,7 @@ cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
 cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
   const j = ensureJ(ctx.u);
   if (j.mats.herbs < 2) return R(`Need 2 herbs (have ${j.mats.herbs}). .travel bamboo → .explore`);
-  j.mats.herbs -= 2; j.food++; j.energy = Math.min(100, j.energy + 25); j.qi += 20;
+  j.mats.herbs -= 2; j.food++; j.energy = Math.min(100, j.energy + 25); j.qi += 20; j.injury = Math.max(0,(j.injury||0)-1);
   return R(`🍲 Spirit beast stew (meal #${j.food}): +25 energy, +20 qi. Cultivators who cook, live longer.`, ['.explore', '.cultivate']);
 }, ['cooking', 'food']);
 cmd('aura', 'jianghu', 'Sword aura training', ctx => {
@@ -626,12 +626,12 @@ cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
   const j = ensureJ(ctx.u);
   if ((ctx.args[0] || '').toLowerCase() === 'add') {
     const stat = (ctx.args[1] || '').toLowerCase();
-    if (!j.stats[stat]) return R('Usage: .sysstats add str|agi|vit|int');
+    if (!(stat in j.stats)) return R('Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil');
     if (j.statPoints <= 0) return R('No stat points. Level up: .dailyquest .cores absorb');
     j.statPoints--; j.stats[stat]++;
     return R(`📊 ${stat.toUpperCase()} → ${j.stats[stat]}. Points left ${j.statPoints}. Power ${jPower(ctx.u)}.`, ['.sysstats']);
   }
-  return R(`📊 STR ${j.stats.str} · AGI ${j.stats.agi} · VIT ${j.stats.vit} · INT ${j.stats.int}\nStat points: ${j.statPoints} — .sysstats add <stat>`, ['.system']);
+  return R(`📊 STR ${j.stats.str} · AGI ${j.stats.agi} · VIT ${j.stats.vit} · INT ${j.stats.int} · LUK ${j.stats.luck} · PER ${j.stats.per} · CHA ${j.stats.cha} · WIL ${j.stats.wil}\nStat points: ${j.statPoints} — .sysstats add <stat>`, ['.system']);
 });
 cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
   const j = ensureJ(ctx.u);
@@ -744,7 +744,7 @@ cmd('trial', 'jianghu', 'Level-up trial: difficulty scales with level', ctx => {
   if (sub === 'start' || !j.trial) {
     const level = totalLevel(j);
     const [kind,label] = TRIAL_KINDS[Math.floor(ctx.peace.rng()*TRIAL_KINDS.length)];
-    const need = Math.min(30, 2 + Math.floor(level/3));
+    const at = attributes(ctx.u); const need = Math.max(1, Math.min(30, 2 + Math.floor(level/3) - Math.floor(at.luck/25) - Math.floor(at.wil/30)));
     const rank = level>=60?'SSS':level>=45?'SS':level>=32?'S':level>=22?'A':level>=14?'B':level>=7?'C':'D';
     j.trial = { kind, label, need, at: j.quests[kind]||0, level, rank, forRealm: j.realm };
     return R(`⚖️ *${rank}-RANK LEVEL TRIAL* (your level ${level})\n${label} ×${need}. Harder as you grow — Lv10 trials bite, Lv50 trials kill.\nProgress: .trial · reward stones/crystals/shadow points, gates major breakthrough.`,
@@ -753,8 +753,8 @@ cmd('trial', 'jianghu', 'Level-up trial: difficulty scales with level', ctx => {
   if (sub === 'claim') {
     if (!trialDone(j)) return R(`⚖️ ${trialText(j)} — not done.`);
     const t=j.trial; j.trial=null; j.trialsDone++;
-    const stones=10+t.level, crystals=Math.floor(t.level/10), pts=1+Math.floor(t.level/15);
-    j.stones+=stones; j.crystals+=crystals; j.shadowPts+=pts; j.cells+= t.level>=20?1:0;
+    let stones=10+t.level, crystals=Math.floor(t.level/10); const pts=1+Math.floor(t.level/15);
+    const critTrial = ctx.peace.rng() < attributes(ctx.u).crit; if (critTrial) { stones*=2; crystals+=1; } j.stones+=stones; j.crystals+=crystals; j.shadowPts+=pts; j.cells+= t.level>=20?1:0;
     return R(`⚖️🏆 *Trial complete (${t.rank})!* +${stones} stones · +${crystals} crystals · +${pts} shadow points${t.level>=20?' · +1 mutant cell':''}. Major breakthrough unlocked.`,
       ['.breakthrough','.shadow','.trial start']);
   }
@@ -858,5 +858,165 @@ cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx =
     return R(`⚔️💥 *SOUL STRIKE* — ${j.soulbound.name} screams through the air for ${dmg} damage. +30 qi.`,['.contracts','.duel']); }
   return R(`🔥 *SOUL FORGE* — bound: ${j.soulbound?j.soulbound.name+' (Soul Strike)':'none'}\n.soulforge bind (20 cores) · .soulforge strike`,['.soulforge bind']);
 }, ['soulbound']);
+
+// ── Attribute system + generated quests/trials ───────────────────────────
+// Eight attributes decide everything: STR AGI VIT INT LUK PER CHA WIL.
+// Derived: power, crit, dodge, loot, social, gear score. Quest difficulty
+// is generated around the player's power; outcome rolls against a chance
+// built from power ratio, weighted attribute checks, path/sect affinity,
+// reputation alignment, equipment, injury and luck (crit/partial bands).
+const PATH_ATTRS = { cultivator:{wil:6,int:4}, swordsman:{agi:6,str:4}, vampire:{cha:5,agi:5},
+  werewolf:{str:6,vit:5}, dragon:{str:5,vit:5,wil:4}, warlock:{int:7,wil:4}, healer:{int:5,cha:5},
+  merchant:{cha:7,luck:4}, assassin:{agi:7,per:5}, beastmaster:{per:6,cha:4} };
+export function attributes(u) {
+  const j = ensureJ(u), st = j.stats;
+  const a = { str:st.str, agi:st.agi, vit:st.vit, int:st.int, luck:st.luck, per:st.per, cha:st.cha, wil:st.wil };
+  for (const k of Object.keys(a)) a[k] += j.realm * 2 + Math.floor(j.stage / 3) + j.evolution * 3;
+  if (j.path && PATH_ATTRS[j.path]) for (const [k,v] of Object.entries(PATH_ATTRS[j.path])) a[k] += v;
+  if (j.talent) a.luck += Math.round((j.talent.mult - 1) * 20);
+  if (j.sect === 'shadow' || j.sect === 'blood') a.agi += 4;
+  if (j.sect === 'lotus') { a.cha += 4; a.int += 3; }
+  if (j.profession === 'merchant') a.cha += 5;
+  if (j.profession === 'assassin') a.per += 5;
+  a.luck += Math.min(15, Math.floor(j.questStreak / 3));
+  const gear = (j.weapon ? j.weapon.power + (j.weapon.tier||1)*10 + (j.weapon.refine||0)*8 : 0)
+    + (j.armor ? j.armor.power + (j.armor.tier||1)*8 + (j.armor.refine||0)*6 : 0)
+    + (j.soulbound ? j.soulbound.power : 0);
+  const injuryPenalty = Math.min(0.5, (j.injury||0) * 0.05);
+  const power = Math.round((jPower(u) + a.str*3 + a.agi*2 + a.vit*2 + a.int*2 + a.wil*2) * (1 - injuryPenalty));
+  return { ...a, gear, power, level: totalLevel(j), realm: j.realm,
+    crit: Math.min(0.45, 0.03 + a.luck/400 + a.agi/600 + (j.sect==='shadow'||j.sect==='blood'?0.06:0)),
+    dodge: Math.min(0.4, a.agi/500 + a.per/700),
+    loot: 1 + a.luck/200 + a.per/300 + (j.sect==='wanderer'?0.2:0),
+    social: a.cha + Math.max(-20, Math.min(40, j.rep)),
+    hp: 100 + a.vit*12 + j.realm*80, injury: j.injury||0 };
+}
+const QUEST_TYPES = [
+  { id:'hunt', icon:'🐗', name:'Hunt {foe} in {region}', checks:{str:3,agi:2,per:2}, paths:['werewolf','dragon','beastmaster'], rep:1 },
+  { id:'escort', icon:'🛡️', name:'Escort a caravan through {region}', checks:{vit:3,per:2,cha:1}, paths:['cultivator','merchant'], rep:2 },
+  { id:'assassinate', icon:'🌑', name:'Silence a marked target in {region}', checks:{agi:3,per:3,luck:1}, paths:['assassin','vampire','warlock'], rep:-3 },
+  { id:'investigate', icon:'🔍', name:'Investigate disappearances in {region}', checks:{int:3,per:3,cha:1}, paths:['scholar','cultivator','merchant'], rep:2 },
+  { id:'forgeorder', icon:'⚒️', name:'Forge a masterwork for a sect elder', checks:{str:2,int:2,wil:3}, paths:['dragon','cultivator'], rep:2 },
+  { id:'heal', icon:'🪷', name:'Heal a poisoned village near {region}', checks:{int:3,cha:2,wil:2}, paths:['healer','cultivator'], rep:3 },
+  { id:'trade', icon:'💰', name:'Run a risky trade route to {region}', checks:{cha:3,luck:2,per:2}, paths:['merchant'], rep:1 },
+  { id:'ritual', icon:'🔮', name:'Break a cursed array in {region}', checks:{int:3,wil:3,luck:1}, paths:['warlock','cultivator','vampire'], rep:1 },
+  { id:'duelquest', icon:'⚔️', name:'Champion a house duel in {region}', checks:{str:2,agi:3,wil:2}, paths:['swordsman','werewolf'], rep:2 },
+  { id:'tomb', icon:'🏺', name:'Loot a sealed tomb under {region}', checks:{per:3,luck:3,agi:1}, paths:['assassin','beastmaster','dragon'], rep:0 },
+  { id:'beasttame', icon:'🐾', name:'Tame a spirit beast in {region}', checks:{cha:2,wil:3,vit:2}, paths:['beastmaster','werewolf'], rep:1 },
+  { id:'bloodrite', icon:'🩸', name:'Complete a blood rite in {region}', checks:{vit:3,wil:2,int:2}, paths:['vampire','warlock'], rep:-2 },
+];
+const FOES = ['Ironhide Boar King','Ghost-Market Enforcer','Rogue Sect Disciple','Spirit Serpent','Bandit Warlord','Cursed Array Guardian','Moon-Scarred Alpha','Jade Tomb Warden'];
+const RANKS = ['D','C','B','A','S','SS','SSS'];
+export function questBoard(u, rng = Math.random) {
+  const j = ensureJ(u), a = attributes(u);
+  const mults = [0.5, 0.75, 1.0, 1.35, 1.85];
+  const region = REGIONS[j.region] || REGIONS.qinghe;
+  return mults.map((mult, i) => {
+    const t = QUEST_TYPES[Math.floor(rng() * QUEST_TYPES.length)];
+    const foe = Math.max(20, Math.round(a.power * mult * (0.85 + rng() * 0.3) + region.danger * 12));
+    const rankIdx = Math.min(RANKS.length - 1, i + Math.floor(j.realm / 3));
+    const rewardCash = Math.round((30000 + foe * 220) * mult);
+    return { id: `${t.id}-${Date.now()}-${i}`, type: t.id, icon: t.icon,
+      title: t.name.replace('{foe}', FOES[Math.floor(rng()*FOES.length)]).replace('{region}', region.name),
+      checks: Object.entries(t.checks).map(([attr, w]) => ({ attr, w })),
+      paths: t.paths, repFx: t.rep, foe, mult, rank: RANKS[rankIdx],
+      energy: 10 + i * 5, region: j.region,
+      reward: { cash: rewardCash, stones: Math.round(5 + mult * 12 + j.realm * 3),
+        qi: Math.round(20 + foe / 8), cores: Math.round(mult * 4), xp: Math.round(25 + mult * 45) } };
+  });
+}
+export function questChance(u, q) {
+  const j = ensureJ(u), a = attributes(u);
+  const expected = 10 + j.realm * 7 + j.sysLevel * 1.5;
+  let wsum = 0, score = 0;
+  for (const c of q.checks) { score += a[c.attr] * c.w; wsum += c.w; }
+  const checkEdge = (score / wsum - expected) / 60;
+  let chance = 0.60 + Math.log(Math.max(0.05, a.power / q.foe)) * 0.34 + checkEdge;
+  if (j.path && q.paths.includes(j.path)) chance += 0.08;
+  if (j.profession && q.paths.includes(j.profession)) chance += 0.04;
+  if ((q.repFx > 0 && j.rep > 10) || (q.repFx < 0 && j.chaos > 5)) chance += 0.04;
+  if (q.repFx < 0 && j.rep > 25) chance -= 0.05;
+  chance += Math.min(0.06, a.gear / 8000) + a.luck / 2500 - (j.injury||0) * 0.03;
+  return Math.max(0.05, Math.min(0.97, chance));
+}
+export function resolveQuest(u, q, roll) {
+  const j = ensureJ(u), a = attributes(u), chance = questChance(u, q);
+  const critBand = Math.min(0.2, a.crit * 0.5);
+  let outcome, lines = [];
+  if (roll < critBand) outcome = 'critical';
+  else if (roll < chance) outcome = 'success';
+  else if (roll < chance + 0.18) outcome = 'partial';
+  else outcome = 'failure';
+  if (outcome === 'critical' || outcome === 'success') {
+    const m = outcome === 'critical' ? 2 : 1;
+    const cash = Math.round(q.reward.cash * m * a.loot), stones = q.reward.stones * m;
+    u.wallet += cash; j.stones += stones; j.qi += q.reward.qi * m; j.cores += q.reward.cores * m;
+    j.rep += q.repFx; if (q.repFx < 0) { j.chaos += 2; j.bounty += 60000; }
+    j.questStreak++; j.questsDone++; j.injury = Math.max(0, (j.injury||0) - 1);
+    lines.push(`+${fmt(cash)} · +${stones} stones · +${q.reward.qi*m} qi · +${q.reward.cores*m} cores · rep ${q.repFx>=0?'+':''}${q.repFx} · streak ${j.questStreak}`);
+    if (outcome === 'critical') { j.crystals++; lines.push('💎 Luck struck: +1 crystal, double rewards.'); }
+  } else if (outcome === 'partial') {
+    const cash = Math.round(q.reward.cash * 0.4);
+    u.wallet += cash; j.qi += Math.round(q.reward.qi / 2); j.questStreak = 0; j.questsDone++;
+    j.injury = (j.injury||0) + 1;
+    lines.push(`Done, barely. +${fmt(cash)} · +${Math.round(q.reward.qi/2)} qi · 🤕 injury +1 (power -5% until healed: .cook/.profession healer/rest)`);
+  } else {
+    const lost = Math.min(u.wallet, Math.round(q.reward.cash * 0.25));
+    u.wallet -= lost; j.questStreak = 0; j.questsFailed++;
+    j.injury = (j.injury||0) + 2; j.rep -= 1;
+    if (q.mult >= 1.8 && roll > 0.97) { j.deaths++; const qiLost = Math.round(j.qi * 0.2); j.qi -= qiLost;
+      lines.push(`💀 DEATH PENALTY on an over-ranked quest: -${qiLost} qi, respawn Qinghe.`); j.region = 'qinghe'; }
+    lines.push(`- ${fmt(lost)} in bribes/bandages · 🤕 injury +2 · rep -1. Train attributes (.sysstats), gear (.forge/.refine), pick lower rank.`);
+  }
+  quest(u, 'quest'); quest(u, q.type);
+  j.questLog.unshift({ title: q.title, rank: q.rank, outcome, chance: Math.round(chance*100), at: Date.now() });
+  j.questLog = j.questLog.slice(0, 20);
+  return { outcome, chance, lines };
+}
+cmd('attrs', 'jianghu', 'Attribute sheet: STR AGI VIT INT LUK PER CHA WIL + derived', ctx => {
+  const a = attributes(ctx.u), j = ensureJ(ctx.u);
+  return R(`📊 *ATTRIBUTES — ${ctx.u.name}*\n${realmName(j)} · Level ${a.level} · ⚔️ Power ${a.power} · ❤️ HP ${a.hp}\n` +
+    `💪 STR ${a.str} · 🏃 AGI ${a.agi} · 🛡️ VIT ${a.vit} · 🧠 INT ${a.int}\n🍀 LUK ${a.luck} · 👁️ PER ${a.per} · 🗣️ CHA ${a.cha} · 🔥 WIL ${a.wil}\n` +
+    `🎯 Crit ${Math.round(a.crit*100)}% · 💨 Dodge ${Math.round(a.dodge*100)}% · 🎁 Loot ×${a.loot.toFixed(2)} · 🤝 Social ${a.social} · ⚙️ Gear ${a.gear}` +
+    `${a.injury?`\n🤕 Injury ${a.injury} — power reduced. Heal: .cook, healer profession, rest (energy regen).`:''}\n` +
+    `Path ${j.path||'none'} · Talent ${j.talent?.name||'unawakened'} · Rep ${j.rep} · Chaos ${j.chaos} · Quest streak ${j.questStreak}\n` +
+    `Grow: .sysstats add <stat> · .cells absorb · .awaken · .forge/.refine · quests: .quests`,
+    ['.quests','.sysstats','.awaken']);
+}, ['attributes','power','sheet']);
+cmd('quests', 'jianghu', 'Generated quest board scaled to your power/attributes', ctx => {
+  const j = ensureJ(ctx.u);
+  j.board = questBoard(ctx.u, ctx.peace.rng);
+  return R(`📜 *QUEST BOARD* — generated for your power ${attributes(ctx.u).power} in ${REGIONS[j.region].name}\n` +
+    j.board.map((q,i)=>`${i+1}. ${q.icon} [${q.rank}] ${q.title}\n   Foe power ${q.foe} · success ~${Math.round(questChance(ctx.u,q)*100)}% · checks ${q.checks.map(c=>c.attr.toUpperCase()).join('/')} · ⚡${q.energy} · pay ${fmt(q.reward.cash)} +${q.reward.stones} stones`).join('\n') +
+    `\nAccept: .quest accept <1-5> · your attributes decide: .attrs`,
+    ['.quest accept 1','.quest accept 3','.attrs']);
+}, ['questboard','missions']);
+cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
+  if (sub === 'accept') {
+    if (j.activeQuest) return R(`Active quest: ${j.activeQuest.title}. Attempt: .quest attempt · abandon: .quest abandon`);
+    if (!j.board) j.board = questBoard(ctx.u, ctx.peace.rng);
+    const q = j.board[(parseInt(ctx.args[1])||1)-1];
+    if (!q) return R('Pick 1-5 from .quests');
+    j.activeQuest = q;
+    return R(`📜 *QUEST ACCEPTED [${q.rank}]* ${q.icon} ${q.title}\nFoe ${q.foe} vs your power ${attributes(ctx.u).power} · success ~${Math.round(questChance(ctx.u,q)*100)}% · checks ${q.checks.map(c=>c.attr.toUpperCase()+'×'+c.w).join(' ')}\nAttempt costs ⚡${q.energy}: .quest attempt`, ['.quest attempt','.attrs']);
+  }
+  if (sub === 'attempt' || sub === 'go') {
+    const q = j.activeQuest; if (!q) return R('No active quest. Board: .quests');
+    if (!spendEnergy(j, q.energy)) return R(`⚡ Need ${q.energy} energy (have ${j.energy}).`);
+    j.activeQuest = null;
+    const res = resolveQuest(ctx.u, q, ctx.peace.rng());
+    sysGain(ctx, res.outcome==='failure' ? 5 : q.reward.xp);
+    const head = { critical:'🌟 *CRITICAL SUCCESS*', success:'✅ *QUEST SUCCESS*', partial:'⚠️ *PARTIAL SUCCESS*', failure:'💀 *QUEST FAILED*' }[res.outcome];
+    return R(`${head} [${q.rank}] ${q.icon} ${q.title}\nChance was ${Math.round(res.chance*100)}% (power/attributes/path/rep/gear/luck).\n${res.lines.join('\n')}`,
+      ['.quests','.attrs','.cultivate']);
+  }
+  if (sub === 'abandon') { const q=j.activeQuest; j.activeQuest=null; j.rep-=1;
+    return R(q?`📜 Abandoned: ${q.title}. Rep -1.`:'No active quest.'); }
+  if (sub === 'log') return R(`📜 *QUEST LOG* — done ${j.questsDone} · failed ${j.questsFailed} · streak ${j.questStreak}\n` +
+    (j.questLog.map(e=>`${e.outcome==='failure'?'💀':e.outcome==='critical'?'🌟':'✅'} [${e.rank}] ${e.title} (${e.chance}%)`).join('\n') || 'No quests yet — .quests'), ['.quests']);
+  return R(`📜 Active: ${j.activeQuest?`[${j.activeQuest.rank}] ${j.activeQuest.title} — .quest attempt`:'none'}\nBoard: .quests · log: .quest log · attributes: .attrs`, ['.quests','.quest log']);
+}, ['mission']);
+
 
 export const JIANGHU_COMMANDS = C;
