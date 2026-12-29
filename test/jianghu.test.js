@@ -39,7 +39,7 @@ test('cultivate to bottleneck then breakthrough', async () => {
   const r = await say(p, '.breakthrough');
   assert.match(r.text, /BREAKTHROUGH/);
   assert.equal(j.stage, 2);
-  j.stage = 9; j.qi = qiNeed(j);
+  j.stage = 9; j.qi = qiNeed(j); j.trial={kind:'cultivate',label:'Cultivate',need:1,at:0,level:10,rank:'C',forRealm:0}; j.quests.cultivate=1;
   await say(p, '.breakthrough');
   assert.equal(j.realm, 1); assert.equal(REALMS[j.realm], 'Qi Condensation');
 });
@@ -59,15 +59,16 @@ test('travel, explore, contract, forge, alchemy, profession', async () => {
   assert.match((await say(p, '.contracts')).text, /MERCENARY BOARD/);
 });
 
-test('duel, pass claim and VIP', async () => {
+test('duel, free pass claim, VIP dormant', async () => {
   const p = mk(() => 0.5); const u = p.user('u@s.whatsapp.net'); u.wallet = 5000000;
   p.user('v@s.whatsapp.net', 'Rival');
   const r = await say(p, '.duel @v', { mentions: ['v@s.whatsapp.net'] });
   assert.match(r.text, /DUEL/);
   const j = ensureJ(u); j.passXp = 250;
   assert.match((await say(p, '.pass claim')).text, /claimed/);
-  assert.match((await say(p, '.pass vip')).text, /VIP PASS UNLOCKED/);
-  assert.match((await say(p, '.pass chest')).text, /VIP chest/);
+  assert.match((await say(p, '.pass vip')).text, /dormant/);
+  assert.match((await say(p, '.pass chest')).text, /dormant/);
+  assert.equal(j.vip, 0);
 });
 
 test('arcade mines, wheel, blackjack', async () => {

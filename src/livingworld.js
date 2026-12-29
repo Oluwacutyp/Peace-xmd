@@ -240,7 +240,7 @@ cmd('legacy', 'Reputation, titles, legacy heir', ctx => {
   if (j.chaos >= 10) titles.push('Demon of the Jianghu');
   if (j.realm >= 3) titles.push('Golden Core Elder');
   if (j.servants.length >= 3) titles.push('House Founder');
-  if (j.vip) titles.push('👑 VIP (cosmetic)');
+  // VIP dormant: no title until launch
   if ((ctx.args[0] || '').toLowerCase() === 'heir') {
     if (j.realm < 2) return R('Legacy heir unlocks at Foundation Establishment — your line must be worth inheriting.');
     j.flags.heirNamed = true;

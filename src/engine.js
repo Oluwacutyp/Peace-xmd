@@ -143,11 +143,19 @@ export class Peace {
       if (entry.groupOnly && !isGroup) return R('Group only command.');
       if (entry.adminOnly && !isAdmin && !isOwner) return R('Admins only.');
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
+      const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
+      if (wmode === 'real' && entry.category === 'jianghu')
+        return R('🌆 This group is Real World mode — Jianghu locked. Admin: .worldmode blend|cultivation');
+      if (wmode === 'cultivation' && ['rob','clash','heist'].includes(cmd))
+        return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
       const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args,
         mentions, isOwner, isGroup, isAdmin, botAdmin });
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }
 
+    const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
+    if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
+      return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
     switch (cmd) {
       case 'ping': return R('🏓 Peace-xmd alive.');
       case 'stop': if (!isOwner) return R('Owner only.'); this.db.stopped = true; return R('🛑 Stopped. Owner: .start to resume.');
@@ -377,7 +385,7 @@ export class Peace {
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🍃 Jianghu realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep}${t.jianghu.vip ? ' · 👑 VIP' : ''} (.jianghu)` : ''}`);
+        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🍃 Jianghu realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.jianghu)` : ''}`);
       }
       default: return null;
     }
