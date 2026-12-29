@@ -36,6 +36,8 @@ test('cultivate to bottleneck then breakthrough', async () => {
   const p = mk(() => 0.1); // low roll = success path
   const u = p.user('u@s.whatsapp.net'), j = ensureJ(u);
   j.qi = qiNeed(j);
+  assert.match((await say(p, '.breakthrough')).text, /Promotion quest/); // every stage gated
+  j.promotion = { gate: 'realm', realm: 0, stage: 1 };
   const r = await say(p, '.breakthrough');
   assert.match(r.text, /BREAKTHROUGH/);
   assert.equal(j.stage, 2);

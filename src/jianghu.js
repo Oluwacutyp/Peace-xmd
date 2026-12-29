@@ -97,29 +97,71 @@ export function ensureJ(u) {
     energy:100, energyAt:Date.now(), vip:0, passXp:0, passClaimed:0, quests:{}, ach:{}, duels:0,
     cores:0, servants:[], aura:0, world:'real', deaths:0, hidden:{}, food:0,
     system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5,luck:5,per:5,cha:5,wil:5}, injury:0, activeQuest:null, board:null, questLog:[], questStreak:0, questsDone:0, questsFailed:0,
-    blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
+    bankedQi:0, bankedSysXp:0, promotion:null, blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
   const j = u.jianghu;
   j.cores ??= 0; j.servants ??= []; j.aura ??= 0; j.world ??= 'real'; j.deaths ??= 0;
   j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
   j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;
-  j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
+  j.bankedQi ??= 0; j.bankedSysXp ??= 0; j.promotion ??= null; j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
   const regen = Math.floor((Date.now() - (j.energyAt || Date.now())) / (9 * 60000)); // 1 energy / 9min
   if (regen > 0) { j.energy = Math.min(100, j.energy + regen); j.energyAt = Date.now(); }
   return j;
 }
 export const qiNeed = j => Math.round(100 * Math.pow(2.2, j.realm) * Math.pow(1.35, j.stage - 1));
-export function jPower(u) {
+// ── Progression law (owner redesign) ─────────────────────────────────────
+// The BODY levels, not the equipment. Qi/XP earned at a bottleneck is never
+// lost and never auto-promotes: overflow banks quietly, and banked overflow
+// tempers the body (partial strength, diminishing, cap +35%) so a hero stuck
+// at Lv10 awaiting the promotion quest still grows and can fight above level.
+// Promotion itself is gated by the promotion quest (.trial) at EVERY stage.
+// Bought/dropped gear adds combat power only; it never moves breakthrough
+// chance. Exceptions: celestial-grade crafting and soulbound/evolution gear
+// that grows with the body.
+export function tempering(j) {
+  const ratio = (j.bankedQi || 0) / qiNeed(j) + 0.5 * (j.bankedSysXp || 0) / (j.sysLevel * 100);
+  return 0.35 * (1 - Math.exp(-ratio));
+}
+export function gainQi(u, amount) {
+  const j = ensureJ(u); if (!(amount > 0)) return 0;
+  const room = Math.max(0, qiNeed(j) - j.qi);
+  const fill = Math.min(room, amount);
+  j.qi += fill;
+  const overflow = amount - fill;
+  j.bankedQi = (j.bankedQi || 0) + overflow;
+  return overflow; // banked quietly; callers may note it, never spam it
+}
+export function bodyPower(u) {
   const j = ensureJ(u);
   let p = 20 + j.realm * 120 + j.stage * 15;
   for (const [id, lv] of Object.entries(j.skills)) if (SKILLS[id]) p += SKILLS[id].power * lv;
+  p += j.aura * 12;
+  p += (j.stats.str + j.stats.agi) * 2 + j.sysLevel * 6 + j.evolution * 80 + j.cells * 3
+    + Object.values(j.abilities).reduce((a,x)=>a+x.level*20+x.sub*3,0)
+    + Object.values(j.shadow).reduce((a,x)=>a+x*15,0);
+  return Math.round(p * (1 + tempering(j)));
+}
+export function jPower(u) { // combat power: body + gear + servants
+  const j = ensureJ(u);
+  let p = bodyPower(u) + j.servants.reduce((sum, x) => sum + x.power, 0) + (j.soulbound?.power || 0);
   if (j.weapon) p += j.weapon.power;
   if (j.armor) p += j.armor.power * 0.6;
-  p += j.aura * 12 + j.servants.reduce((sum, x) => sum + x.power, 0);
-  p += (j.stats.str + j.stats.agi) * 2 + j.sysLevel * 6 + j.evolution * 80 + j.cells * 3 + Object.values(j.abilities).reduce((a,x)=>a+x.level*20+x.sub*3,0) + Object.values(j.shadow).reduce((a,x)=>a+x*15,0) + (j.soulbound?.power||0);
   if (j.transformUntil > Date.now()) p *= 1.5;
   const sect = SECTS[j.sect];
   if (sect && (sect.stat === 'atk' || sect.stat === 'def')) p *= sect.mult;
   return Math.round(p);
+}
+export function breakthroughChance(u, major) {
+  const j = ensureJ(u);
+  // Body only: will/vitality/luck, dao-heart skill, pill, talent, tempering.
+  // Ordinary equipment contributes exactly zero.
+  let chance = (major ? 0.55 : 0.8) + (j.skills.ironheart ? 0.08 : 0)
+    + Math.min(0.08, (j.stats.wil - 5) * 0.004) + Math.min(0.05, (j.stats.vit - 5) * 0.003)
+    + Math.min(0.04, (j.stats.luck - 5) * 0.002)
+    + ((j.talent?.mult || 1) - 1) * 0.1 + tempering(j) * 0.15 - j.realm * 0.02;
+  if (j.pills > 0) chance += 0.15;
+  // Soulbound celestial / evolution gear is part of the body, capped small.
+  if (j.soulbound && (j.soulbound.grade === 'celestial' || j.evolution > 0)) chance += 0.05;
+  return Math.max(0.05, Math.min(0.92, chance));
 }
 const realmName = j => `${REALMS[j.realm]} · Stage ${j.stage}`;
 function spendEnergy(j, n) { if (j.energy < n) return false; j.energy -= n; return true; }
@@ -136,7 +178,7 @@ const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
 cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ctx => {
   const j = ensureJ(ctx.u);
   return R(`🍃 *JIANGHU — the living world*\n${ctx.u.name} · ${realmName(j)} · Power ${jPower(ctx.u)}\n` +
-    `Qi ${j.qi}/${qiNeed(j)} · 🪨 ${j.stones} spirit stones · ⚡ ${j.energy} energy\n` +
+    `Qi ${j.qi}/${qiNeed(j)}${j.bankedQi ? ` · 🏦 banked ${j.bankedQi} (tempering +${Math.round(tempering(j)*100)}%)` : ''} · 🪨 ${j.stones} spirit stones · ⚡ ${j.energy} energy\n` +
     `Sect: ${j.sect ? SECTS[j.sect].icon + ' ' + SECTS[j.sect].name : 'none — .sect'} · Region: ${REGIONS[j.region].name}\n` +
     `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}\n\n` +
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
@@ -160,33 +202,42 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   if (!spendEnergy(j, 10)) return R(`⚡ Out of energy (${j.energy}). It regens 1/9min.`);
   const sectBonus = (j.sect === 'lotus' ? 1.1 : 1) * (j.talent?.mult || 1);
   const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * (0.8 + ctx.peace.rng() * 0.7));
-  j.qi += gain; quest(ctx.u, 'cultivate');
+  const banked = gainQi(ctx.u, gain); quest(ctx.u, 'cultivate');
   const ready = j.qi >= qiNeed(j);
-  return R(`🧘 Qi circulates through your meridians. +${gain} qi (${j.qi}/${qiNeed(j)})${ready ? '\n⚡ *Bottleneck reached!* .breakthrough when ready — tribulation is not a metaphor.' : ''}`,
+  return R(`🧘 Qi circulates through your meridians. +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${ready ? '\n⚡ *Bottleneck reached!* Promotion quest gates the next stage: .trial start, then .breakthrough. Overflow keeps banking — you keep growing.' : ''}`,
     ready ? ['.breakthrough'] : ['.cultivate', '.explore', '.contracts']);
 }, ['meditate', 'qi']);
-cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation', ctx => {
+cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion quest first)', ctx => {
   const j = ensureJ(ctx.u);
-  if (j.qi < qiNeed(j)) return R(`Not yet: qi ${j.qi}/${qiNeed(j)}. .cultivate, .explore, .story for qi.`);
+  if (j.qi < qiNeed(j)) return R(`Not yet: qi ${j.qi}/${qiNeed(j)}${j.bankedQi ? ` · banked ${j.bankedQi}` : ''}. .cultivate, .explore, .story for qi.`);
   if (j.realm >= REALMS.length - 1 && j.stage >= 9) return R('👑 Mahayana peak. The heavens themselves take notes.');
   const major = j.stage >= 9;
-  if (major && j.trial?.forRealm !== j.realm) return R(`⚖️ Major breakthrough needs a level trial first. .trial start — difficulty scales with your realm.`);
-  if (major && j.trial && !trialDone(j)) return R(`⚖️ Trial unfinished: ${trialText(j)}`);
-  const pillBonus = j.pills > 0 ? 0.15 : 0;
-  if (j.pills > 0) j.pills--;
-  const chance = Math.min(0.92, (major ? 0.55 : 0.8) + (j.skills.ironheart ? 0.08 : 0) + pillBonus - j.realm * 0.02);
-  j.qi = 0;
+  const promo = j.promotion?.gate === 'realm' && j.promotion.realm === j.realm && j.promotion.stage === j.stage;
+  const trialReady = j.trial && (!j.trial.gate || j.trial.gate === 'realm') && j.trial.forRealm === j.realm
+    && (j.trial.forStage === undefined || j.trial.forStage === j.stage) && trialDone(j);
+  if (!promo && !trialReady)
+    return R(`⚖️ *Promotion quest first.* The body does not cross Stage ${j.stage} → ${j.stage >= 9 ? 'next realm' : 'Stage ' + (j.stage + 1)} on qi alone. .trial start — difficulty scales with your level.\nMeanwhile overflow qi banks and tempers your body (+${Math.round(tempering(j)*100)}% body power): keep playing, keep growing, fight above your level.`,
+      ['.trial start', '.cultivate', '.contracts']);
+  j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
+  const pillUsed = j.pills > 0;
+  const chance = breakthroughChance(ctx.u, major); // body only; gear = 0
+  if (pillUsed) j.pills--;
   if (ctx.peace.rng() < chance) {
-    if (major) { j.realm++; j.stage = 1; j.trial = null; j.trialsDone++; j.shadowPts += 2; j.crystals += j.realm; } else j.stage++;
+    if (major) { j.realm++; j.stage = 1; j.shadowPts += 2; j.crystals += j.realm; } else j.stage++;
+    j.qi = 0;
+    const released = Math.min(j.bankedQi || 0, qiNeed(j));
+    j.qi = released; j.bankedQi -= released;
     const stones = 10 + j.realm * 15; j.stones += stones;
     ctx.peace.gain(ctx.u, 200 + j.realm * 100); quest(ctx.u, 'breakthrough', 3);
     return R(`⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
-      `Now: *${realmName(j)}* · Power ${jPower(ctx.u)} · +${stones} spirit stones${pillBonus ? ' (pill consumed)' : ''}`,
+      `Now: *${realmName(j)}* · Body ${bodyPower(ctx.u)} · Combat ${jPower(ctx.u)} · +${stones} spirit stones${pillUsed ? ' (pill consumed)' : ''}` +
+      `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}`,
       ['.cultivate', '.story', '.contracts']);
   }
   const lost = Math.round(j.stones * 0.1); j.stones -= lost;
-  return R(`🌩️ Tribulation wins this round. Qi scattered, -${lost} stones, dao heart shaken but unbroken. Train a skill (.skills), brew a pill (.alchemy), try again.`,
-    ['.cultivate', '.alchemy', '.skills']);
+  j.qi = Math.floor(qiNeed(j) / 2); // scattered, not erased; banked tempering is body, it stays
+  return R(`🌩️ Tribulation wins this round. Qi scattered to ${j.qi}/${qiNeed(j)}, -${lost} stones — but banked qi (${j.bankedQi}) and body tempering (+${Math.round(tempering(j)*100)}%) remain. The promotion quest must be earned again: .trial start. Train the body (.skills/.sysstats), brew a pill (.alchemy). Gear will not carry you through this gate.`,
+    ['.trial start', '.cultivate', '.alchemy']);
 });
 
 // ── Sects ────────────────────────────────────────────────────────────────
@@ -206,7 +257,7 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
     const jobs = ['Deliver sealed letters across rooftops','Guard the herb garden from spirit rabbits','Copy manuals until your wrist files a complaint','Escort a junior disciple who talks. Constantly.'];
     const job = jobs[Math.floor(ctx.peace.rng() * jobs.length)];
     const contrib = 20 + Math.floor(ctx.peace.rng() * 40), stones = 5 + Math.floor(ctx.peace.rng() * 15);
-    j.contribution += contrib; j.stones += stones; j.qi += 15; quest(ctx.u, 'errand');
+    j.contribution += contrib; j.stones += stones; gainQi(ctx.u, 15); quest(ctx.u, 'errand');
     const rank = j.contribution >= 1000 ? 'Elder' : j.contribution >= 500 ? 'Inner Disciple' : j.contribution >= 150 ? 'Outer Disciple' : 'Servant Disciple';
     return R(`${SECTS[j.sect].icon} *Sect errand:* ${job}\n+${contrib} contribution (rank: ${rank}) · +${stones} stones · +15 qi`, ['.sect errand', '.cultivate']);
   }
@@ -244,7 +295,7 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   const choice = node.choices[pickN - 1];
   if (!choice) return R(`Pick 1-${node.choices.length}.`);
   const fx = choice.fx || {}, gains = [];
-  if (fx.qi) { j.qi += fx.qi; gains.push(`+${fx.qi} qi`); }
+  if (fx.qi) { gainQi(ctx.u, fx.qi); gains.push(`+${fx.qi} qi`); }
   if (fx.stones) { j.stones = Math.max(0, j.stones + fx.stones); gains.push(`${fx.stones > 0 ? '+' : ''}${fx.stones} stones`); }
   if (fx.rep) { j.rep += fx.rep; gains.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep}`); }
   if (fx.chaos) { j.chaos += fx.chaos; j.bounty += fx.chaos * 50000; gains.push(`chaos +${fx.chaos}, bounty grows`); }
@@ -273,7 +324,7 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     const foe = Math.round((30 + r.danger * 45) * (0.7 + ctx.peace.rng() * 0.8));
     const mine = jPower(ctx.u) * (0.75 + ctx.peace.rng() * 0.6);
     if (mine > foe) { const stones = r.danger * 6, cash = r.danger * 25000;
-      j.stones += stones; ctx.u.wallet += cash; j.qi += r.danger * 8; j.duels++; j.cores += r.danger;
+      j.stones += stones; ctx.u.wallet += cash; gainQi(ctx.u, r.danger * 8); j.duels++; j.cores += r.danger;
       return R(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory*. +${stones} stones, +${r.danger} monster cores, +${fmt(cash)}, +${r.danger * 8} qi.`, ['.explore', '.cultivate']);
     }
     const lost = Math.min(ctx.u.wallet, r.danger * 15000); ctx.u.wallet -= lost;
@@ -283,7 +334,7 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const lootMult = j.sect === 'wanderer' ? 1.2 : 1;
   const amt = Math.max(1, Math.round(r.danger * (1 + ctx.peace.rng() * 3) * lootMult));
   if (r.loot === 'stones') j.stones += amt; else j.mats[r.loot] += amt;
-  j.qi += 10;
+  gainQi(ctx.u, 10);
   return R(`🌿 Roaming ${r.name}: found +${amt} ${r.loot === 'stones' ? 'spirit stones' : r.loot}, +10 qi. Mats: ore ${j.mats.ore} · herbs ${j.mats.herbs}`, ['.explore', '.forge', '.alchemy']);
 }, ['roam']);
 
@@ -303,7 +354,7 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
   quest(ctx.u, 'contract');
   if (mine > foe) {
     const pay = Math.round(c.pay * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
-    ctx.u.wallet += pay; j.rep += c.rep; j.qi += c.danger * 12; j.duels++;
+    ctx.u.wallet += pay; j.rep += c.rep; gainQi(ctx.u, c.danger * 12); j.duels++;
     if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
     ctx.peace.gain(ctx.u, 100);
     return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)} · +${c.danger * 12} qi · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
@@ -314,8 +365,23 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
 }, ['contract', 'merc']);
 
 // ── Forging & alchemy ────────────────────────────────────────────────────
-cmd('forge', 'jianghu', 'Forge weapons & armour from ore', ctx => {
+cmd('forge', 'jianghu', 'Forge weapons & armour; celestial grade is body-crafted', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'celestial') {
+    const kind = (ctx.args[1] || 'weapon').toLowerCase() === 'armor' || (ctx.args[1] || '').toLowerCase() === 'armour' ? 'armor' : 'weapon';
+    if (j.mats.ore < 12 || j.cores < 30 || j.stones < 100)
+      return R(`🌌 Celestial ${kind} needs 12 ore · 30 monster cores · 100 stones (have ${j.mats.ore}/${j.cores}/${j.stones}). Your body crafts it — current gear gives no help here.`);
+    j.mats.ore -= 12; j.cores -= 30; j.stones -= 100;
+    const a = attributes(ctx.u);
+    const chance = Math.min(0.9, 0.35 + a.wil * 0.006 + a.int * 0.005 + a.luck * 0.004
+      + (j.profession === 'blacksmith' ? 0.15 : 0) + (j.sect === 'thunder' ? 0.1 : 0) + j.realm * 0.02);
+    quest(ctx.u, 'forge');
+    if (ctx.peace.rng() >= chance)
+      return R(`🌌💥 Celestial forging fails at ${Math.round(chance*100)}% — materials scattered, body tempered by the attempt. Grow WIL/INT/LUK, blacksmith profession, Thunder Forge sect.`, ['.forge celestial weapon', '.attrs']);
+    const item = { name: kind === 'weapon' ? 'Celestial Starfall Blade' : 'Celestial Starfall Armour', power: 220 + j.realm * 90, tier: 6, grade: 'celestial' };
+    j[kind] = item;
+    return R(`🌌⚒️ *CELESTIAL ${kind.toUpperCase()} FORGED* — ${item.name} (+${item.power}). Soul-bind it (.soulforge bind) and it grows with your body, even aiding breakthrough.`, ['.soulforge bind', '.duel']);
+  }
   if (sub === 'weapon' || sub === 'armor' || sub === 'armour') {
     const kind = sub === 'weapon' ? 'weapon' : 'armor';
     const oreNeed = 3 + j.realm * 2, cost = 50000 + j.realm * 60000;
@@ -332,7 +398,7 @@ cmd('forge', 'jianghu', 'Forge weapons & armour from ore', ctx => {
   }
   return R(`⚒️ *THUNDER FORGE*\nOre ${j.mats.ore} · herbs ${j.mats.herbs} · stones ${j.stones}\n` +
     `Weapon: ${j.weapon ? j.weapon.name + ' +' + j.weapon.power : 'none'} · Armour: ${j.armor ? j.armor.name + ' +' + j.armor.power : 'none'}\n` +
-    `.forge weapon · .forge armor (ore ${3 + j.realm * 2} + ${fmt(50000 + j.realm * 60000)})\nGather ore: .travel desert → .explore`, ['.forge weapon', '.forge armor', '.explore']);
+    `.forge weapon · .forge armor (ore ${3 + j.realm * 2} + ${fmt(50000 + j.realm * 60000)}) · .forge celestial weapon|armor (12 ore·30 cores·100 stones, body-crafted)\nGather ore: .travel desert → .explore`, ['.forge weapon', '.forge armor', '.explore']);
 }, ['smith', 'craft']);
 cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
   const j = ensureJ(ctx.u);
@@ -359,7 +425,7 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
     const lv = 1 + Math.floor(j.profXp / 100);
     let out = '';
     if (j.profession === 'merchant') { const c = 60000 * lv; ctx.u.wallet += c; out = `Caravan profits +${fmt(c)}`; }
-    else if (j.profession === 'scholar') { j.qi += 40 * lv; out = `Lectured sect juniors. +${40 * lv} qi`; }
+    else if (j.profession === 'scholar') { gainQi(ctx.u, 40 * lv); out = `Lectured sect juniors. +${40 * lv} qi`; }
     else if (j.profession === 'healer') { const c = 45000 * lv; ctx.u.wallet += c; j.rep += 1; out = `Healed a caravan guard. +${fmt(c)}, rep +1`; }
     else if (j.profession === 'assassin') { const c = 90000 * lv; ctx.u.wallet += c; j.chaos += 1; j.bounty += 40000; out = `A name erased. +${fmt(c)}, chaos +1, bounty grows`; }
     else if (j.profession === 'blacksmith') { j.mats.ore += 2; out = 'Forged for clients. +2 ore kept as fee'; }
@@ -498,7 +564,7 @@ cmd('vrmmo', 'jianghu', 'Dual world: login/logout VR cultivation world', ctx => 
   return R(`🕶️ *DUAL WORLD* — you are in the *${j.world === 'vr' ? 'VR cultivation world' : 'real world'}*.\n.vrmmo login · .vrmmo logout\nVR: sects, auctions, monster cores, hidden quests. Real: wealth leaderboard .forbes, VIP rooms .auction.`, ['.vrmmo login', '.auction']);
 }, ['login', 'dualworld']);
 const AUCTION = [
-  { id:'manual', name:'Heaven-Tier Sword Manual', base:800000, fx:j=>{j.qi+=300;} },
+  { id:'manual', name:'Heaven-Tier Sword Manual', base:800000, fx:(j,u)=>{gainQi(u,300);} },
   { id:'core', name:'Nascent Soul Monster Core', base:1500000, fx:j=>{j.cores+=50;} },
   { id:'treasure', name:'Refining Treasure: Starfall Hammer', base:2500000, fx:j=>{j.mats.ore+=20;} },
   { id:'servant', name:'Golden Core Servant Contract', base:4000000, fx:j=>{j.servants.push({name:'Auction Servant',power:220,level:1});} },
@@ -513,7 +579,7 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
     if (bid < item.base) return R(`Opening bid is ${fmt(item.base)}.`);
     if (ctx.u.wallet < bid) return R(`Wallet ${fmt(ctx.u.wallet)} cannot cover ${fmt(bid)}.`);
     if (bid <= rival) return R(`🔨 Outbid! A masked elder bids ${fmt(rival)}.`);
-    ctx.u.wallet -= bid; item.fx(j); quest(ctx.u, 'auction');
+    ctx.u.wallet -= bid; item.fx(j, ctx.u); quest(ctx.u, 'auction');
     return R(`🔨 *SOLD* — ${item.name} for ${fmt(bid)}. Wealth rank check: .forbes`, ['.forbes', '.jianghu']);
   }
   return R(`🏛️ *AUCTION HOUSE* — floor open to all (VIP room dormant)\n` +
@@ -525,7 +591,7 @@ cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
   if ((ctx.args[0] || '').toLowerCase() === 'absorb') {
     const n = Math.min(j.cores, parseInt(ctx.args[1]) || j.cores);
     if (n <= 0) return R('No monster cores. Hunt: .explore .contracts');
-    j.cores -= n; j.qi += n * 15; sysGain(ctx, n * 8);
+    j.cores -= n; gainQi(ctx.u, n * 15); sysGain(ctx, n * 8);
     return R(`🔮 Absorbed ${n} monster cores: +${n * 15} qi, +${n * 8} system XP. Cores left ${j.cores}.`, ['.cultivate', '.system']);
   }
   return R(`🔮 Monster cores: ${j.cores}. Absorb: .cores absorb [n] · sell in .auction economy · drops from .explore victories.`, ['.cores absorb', '.explore']);
@@ -533,7 +599,7 @@ cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
 cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
   const j = ensureJ(ctx.u);
   if (j.mats.herbs < 2) return R(`Need 2 herbs (have ${j.mats.herbs}). .travel bamboo → .explore`);
-  j.mats.herbs -= 2; j.food++; j.energy = Math.min(100, j.energy + 25); j.qi += 20; j.injury = Math.max(0,(j.injury||0)-1);
+  j.mats.herbs -= 2; j.food++; j.energy = Math.min(100, j.energy + 25); gainQi(ctx.u, 20); j.injury = Math.max(0,(j.injury||0)-1);
   return R(`🍲 Spirit beast stew (meal #${j.food}): +25 energy, +20 qi. Cultivators who cook, live longer.`, ['.explore', '.cultivate']);
 }, ['cooking', 'food']);
 cmd('aura', 'jianghu', 'Sword aura training', ctx => {
@@ -578,7 +644,7 @@ cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
 cmd('hiddenquest', 'jianghu', 'Hidden quests discovered by play', ctx => {
   const j = ensureJ(ctx.u);
   const found = [];
-  if (j.deaths >= 1 && !j.hidden.phoenix) { j.hidden.phoenix = true; j.qi += 150; found.push('🐦‍🔥 Phoenix Rebirth (die once): +150 qi'); }
+  if (j.deaths >= 1 && !j.hidden.phoenix) { j.hidden.phoenix = true; gainQi(ctx.u, 150); found.push('🐦‍🔥 Phoenix Rebirth (die once): +150 qi'); }
   if (j.chaos >= 5 && !j.hidden.demon) { j.hidden.demon = true; j.stones += 50; found.push('😈 Demon Path (chaos 5): +50 stones, Blood Sect respects you'); }
   if (j.food >= 3 && !j.hidden.chef) { j.hidden.chef = true; j.mats.herbs += 10; found.push('🍲 Spirit Chef (cook 3): +10 herbs'); }
   if (j.servants.length >= 2 && !j.hidden.house) { j.hidden.house = true; ctx.u.wallet += 200000; found.push('🏯 House Founder (2 servants): +₦200,000'); }
@@ -599,11 +665,28 @@ export const SYSTEMS = {
     skills:['Blood Bolt','Curse Mark','Soul Drain','Warlock Ascension'], evolutions:['Acolyte','Warlock','Blood Archmage','Soul Sovereign'] },
 };
 function sysGain(ctx, xp) {
-  const j = ensureJ(ctx.u); j.sysXp += xp;
-  while (j.sysXp >= j.sysLevel * 100) { j.sysXp -= j.sysLevel * 100; j.sysLevel++; j.statPoints += 3; }
+  const j = ensureJ(ctx.u);
+  const room = Math.max(0, j.sysLevel * 100 - j.sysXp);
+  const fill = Math.min(room, xp);
+  j.sysXp += fill;
+  j.bankedSysXp = (j.bankedSysXp || 0) + (xp - fill); // overflow banks, never auto-promotes
+  return xp - fill;
 }
 cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'promote') {
+    if (!j.system) return R('Choose a system first: .system');
+    if (j.sysXp < j.sysLevel * 100) return R(`Not at the cap: XP ${j.sysXp}/${j.sysLevel * 100}. Overflow banks once full.`);
+    const promo = j.promotion?.gate === 'system' && j.promotion.level === j.sysLevel;
+    const trialReady = j.trial?.gate === 'system' && j.trial.level === j.sysLevel && trialDone(j);
+    if (!promo && !trialReady)
+      return R(`⚖️ *Promotion quest first.* Lv${j.sysLevel} → Lv${j.sysLevel + 1} is gated. .trial start. Banked XP (${j.bankedSysXp}) keeps tempering your body (+${Math.round(tempering(j)*100)}%) meanwhile.`, ['.trial start']);
+    j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
+    j.sysLevel++; j.statPoints += 3; j.sysXp = 0;
+    const released = Math.min(j.bankedSysXp || 0, j.sysLevel * 100);
+    j.sysXp = released; j.bankedSysXp -= released;
+    return R(`${SYSTEMS[j.system].icon}⬆️ *[SYSTEM PROMOTION — Lv${j.sysLevel}]* +3 stat points. Banked XP released: ${released} (${j.sysXp}/${j.sysLevel * 100})${j.bankedSysXp ? ` · ${j.bankedSysXp} still banked` : ''}.`, ['.system', '.sysstats']);
+  }
   if (sub === 'choose') {
     const id = (ctx.args[1] || '').toLowerCase();
     if (!SYSTEMS[id]) return R('Usage: .system choose <' + Object.keys(SYSTEMS).join('|') + '>');
@@ -617,7 +700,7 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   const s = SYSTEMS[j.system];
   const unlocked = s.skills.filter((_, i) => j.sysLevel >= i * 3 + 1);
   return R(`${s.icon} *[${s.name}]* Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}\n` +
-    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100\n` +
+    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100${j.bankedSysXp ? ` · 🏦 banked XP ${j.bankedSysXp} (tempering +${Math.round(tempering(j)*100)}%)` : ''}${j.sysXp >= j.sysLevel * 100 ? '\n⚖️ At cap — promotion quest: .trial start, then .system promote' : ''}\n` +
     `STR ${j.stats.str} AGI ${j.stats.agi} VIT ${j.stats.vit} INT ${j.stats.int} · stat points ${j.statPoints} (.sysstats add str)\n` +
     `Skills unlocked: ${unlocked.join(', ')}${j.transformUntil > Date.now() ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}`,
     ['.dailyquest', '.transform', '.systemshop']);
@@ -739,27 +822,35 @@ export function trialDone(j) { if (!j.trial) return false;
   return (j.quests[j.trial.kind]||0) - j.trial.at >= j.trial.need; }
 export function trialText(j) { const t=j.trial; if(!t) return 'no trial';
   return `${t.rank}-rank trial Lv${t.level}: ${t.label} ×${t.need} (${Math.min(t.need,(j.quests[t.kind]||0)-t.at)}/${t.need})`; }
-cmd('trial', 'jianghu', 'Level-up trial: difficulty scales with level', ctx => {
+cmd('trial', 'jianghu', 'Promotion quest: gates every stage/level, difficulty scales', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
   if (sub === 'start' || !j.trial) {
+    if (j.promotion) return R(`⚖️ Promotion already earned (${j.promotion.gate}). Spend it: ${j.promotion.gate === 'system' ? '.system promote' : '.breakthrough'}`);
     const level = totalLevel(j);
+    const sysCapped = j.system && j.sysXp >= j.sysLevel * 100;
+    const gate = sysCapped && j.qi < qiNeed(j) ? 'system' : 'realm';
     const [kind,label] = TRIAL_KINDS[Math.floor(ctx.peace.rng()*TRIAL_KINDS.length)];
-    const at = attributes(ctx.u); const need = Math.max(1, Math.min(30, 2 + Math.floor(level/3) - Math.floor(at.luck/25) - Math.floor(at.wil/30)));
+    const at = attributes(ctx.u);
+    const major = gate === 'realm' && j.stage >= 9;
+    const need = major
+      ? Math.max(1, Math.min(30, 2 + Math.floor(level/3) - Math.floor(at.luck/25) - Math.floor(at.wil/30)))
+      : Math.max(1, Math.min(8, 1 + Math.floor(level/6) - Math.floor(at.luck/40) - Math.floor(at.wil/50)));
     const rank = level>=60?'SSS':level>=45?'SS':level>=32?'S':level>=22?'A':level>=14?'B':level>=7?'C':'D';
-    j.trial = { kind, label, need, at: j.quests[kind]||0, level, rank, forRealm: j.realm };
-    return R(`⚖️ *${rank}-RANK LEVEL TRIAL* (your level ${level})\n${label} ×${need}. Harder as you grow — Lv10 trials bite, Lv50 trials kill.\nProgress: .trial · reward stones/crystals/shadow points, gates major breakthrough.`,
+    j.trial = { kind, label, need, at: j.quests[kind]||0, level: gate === 'system' ? j.sysLevel : level, rank, forRealm: j.realm, forStage: j.stage, gate };
+    return R(`⚖️ *${rank}-RANK PROMOTION QUEST* (${gate === 'system' ? `System Lv${j.sysLevel} → Lv${j.sysLevel + 1}` : `${realmName(j)} → next stage`})\n${label} ×${need}. The quest gates promotion; XP/qi earned meanwhile banks and tempers the body.\nProgress: .trial · then ${gate === 'system' ? '.system promote' : '.breakthrough'}.`,
       ['.cultivate','.explore','.contracts']);
   }
   if (sub === 'claim') {
     if (!trialDone(j)) return R(`⚖️ ${trialText(j)} — not done.`);
     const t=j.trial; j.trial=null; j.trialsDone++;
+    j.promotion = t.gate === 'system' ? { gate:'system', level:t.level } : { gate:'realm', realm:t.forRealm, stage:t.forStage ?? j.stage };
     let stones=10+t.level, crystals=Math.floor(t.level/10); const pts=1+Math.floor(t.level/15);
     const critTrial = ctx.peace.rng() < attributes(ctx.u).crit; if (critTrial) { stones*=2; crystals+=1; } j.stones+=stones; j.crystals+=crystals; j.shadowPts+=pts; j.cells+= t.level>=20?1:0;
-    return R(`⚖️🏆 *Trial complete (${t.rank})!* +${stones} stones · +${crystals} crystals · +${pts} shadow points${t.level>=20?' · +1 mutant cell':''}. Major breakthrough unlocked.`,
-      ['.breakthrough','.shadow','.trial start']);
+    return R(`⚖️🏆 *Trial complete (${t.rank})!* +${stones} stones · +${crystals} crystals · +${pts} shadow points${t.level>=20?' · +1 mutant cell':''}. Promotion unlocked: ${t.gate === 'system' ? '.system promote' : '.breakthrough'}.`,
+      [t.gate === 'system' ? '.system promote' : '.breakthrough','.shadow','.trial start']);
   }
   return R(`⚖️ ${trialText(j)}${trialDone(j)?'\n✅ Done — .trial claim':''}`, ['.trial claim','.trial start']);
-}, ['leveltask','levelup']);
+}, ['leveltask','levelup','promotion']);
 
 // ── Novel systems: abilities, books, cells, crystal shop, shadow, family ─
 export const ABILITIES = {
@@ -784,7 +875,7 @@ cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx =
     if ((j.books[id]||0)<=0) return R(`No ${id} books/originals left. .ability book ${id}`);
     j.books[id]--; a.sub++;
     if (a.sub>8) { if (a.level>=8){a.sub=8; return R(`${ABILITIES[id].icon} ${ABILITIES[id].name} MAX Lv8.8`);} a.level++; a.sub=1; j.shadowPts++; }
-    j.qi+=a.level*10;
+    gainQi(ctx.u, a.level*10);
     return R(`${ABILITIES[id].icon} *${ABILITIES[id].name} Lv${a.level}.${a.sub}* (levels 1-8, sublevels 1-8). Power ${jPower(ctx.u)}`,['.ability','.shadow']);
   }
   return R(`📚 *ABILITIES* (Lv1-8 · sublevels .1-.8)\n`+Object.entries(ABILITIES).map(([aid,a])=>{
@@ -850,11 +941,11 @@ cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx =
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
   if (sub==='bind') { if(!j.weapon) return R('Forge/buy a weapon first: .forge weapon · .crystalshop beastweapon');
     if(j.cores<20) return R(`Soul-binding needs 20 monster cores (have ${j.cores}).`);
-    j.cores-=20; j.soulbound={name:j.weapon.name,power:Math.round(j.weapon.power*0.5),skill:'Soul Strike'};
+    j.cores-=20; j.soulbound={name:j.weapon.name,power:Math.round(j.weapon.power*0.5),grade:j.weapon.grade||'mortal',skill:'Soul Strike'};
     return R(`🔥⚔️ *${j.weapon.name}* soul-bound. Active skill unlocked: Soul Strike. Power ${jPower(ctx.u)}. .soulforge strike`,['.soulforge strike']); }
   if (sub==='strike') { if(!j.soulbound) return R('No soul-bound weapon. .soulforge bind');
     if(!spendEnergy(j,15)) return R('Need 15 energy.');
-    const dmg=Math.round(jPower(ctx.u)*(0.8+ctx.peace.rng()*0.8)); j.qi+=30;
+    const dmg=Math.round(jPower(ctx.u)*(0.8+ctx.peace.rng()*0.8)); gainQi(ctx.u, 30);
     return R(`⚔️💥 *SOUL STRIKE* — ${j.soulbound.name} screams through the air for ${dmg} damage. +30 qi.`,['.contracts','.duel']); }
   return R(`🔥 *SOUL FORGE* — bound: ${j.soulbound?j.soulbound.name+' (Soul Strike)':'none'}\n.soulforge bind (20 cores) · .soulforge strike`,['.soulforge bind']);
 }, ['soulbound']);
@@ -884,7 +975,7 @@ export function attributes(u) {
     + (j.soulbound ? j.soulbound.power : 0);
   const injuryPenalty = Math.min(0.5, (j.injury||0) * 0.05);
   const power = Math.round((jPower(u) + a.str*3 + a.agi*2 + a.vit*2 + a.int*2 + a.wil*2) * (1 - injuryPenalty));
-  return { ...a, gear, power, level: totalLevel(j), realm: j.realm,
+  return { ...a, gear, power, body: bodyPower(u), bankedQi: j.bankedQi || 0, bankedSysXp: j.bankedSysXp || 0, tempering: tempering(j), level: totalLevel(j), realm: j.realm,
     crit: Math.min(0.45, 0.03 + a.luck/400 + a.agi/600 + (j.sect==='shadow'||j.sect==='blood'?0.06:0)),
     dodge: Math.min(0.4, a.agi/500 + a.per/700),
     loot: 1 + a.luck/200 + a.per/300 + (j.sect==='wanderer'?0.2:0),
@@ -936,7 +1027,7 @@ export function questChance(u, q) {
   if (j.profession && q.paths.includes(j.profession)) chance += 0.04;
   if ((q.repFx > 0 && j.rep > 10) || (q.repFx < 0 && j.chaos > 5)) chance += 0.04;
   if (q.repFx < 0 && j.rep > 25) chance -= 0.05;
-  chance += Math.min(0.06, a.gear / 8000) + a.luck / 2500 - (j.injury||0) * 0.03;
+  chance += (q.type === 'forgeorder' ? 0 : Math.min(0.06, a.gear / 8000)) + a.luck / 2500 - (j.injury||0) * 0.03;
   return Math.max(0.05, Math.min(0.97, chance));
 }
 export function resolveQuest(u, q, roll) {
@@ -950,14 +1041,14 @@ export function resolveQuest(u, q, roll) {
   if (outcome === 'critical' || outcome === 'success') {
     const m = outcome === 'critical' ? 2 : 1;
     const cash = Math.round(q.reward.cash * m * a.loot), stones = q.reward.stones * m;
-    u.wallet += cash; j.stones += stones; j.qi += q.reward.qi * m; j.cores += q.reward.cores * m;
+    u.wallet += cash; j.stones += stones; gainQi(u, q.reward.qi * m); j.cores += q.reward.cores * m;
     j.rep += q.repFx; if (q.repFx < 0) { j.chaos += 2; j.bounty += 60000; }
     j.questStreak++; j.questsDone++; j.injury = Math.max(0, (j.injury||0) - 1);
     lines.push(`+${fmt(cash)} · +${stones} stones · +${q.reward.qi*m} qi · +${q.reward.cores*m} cores · rep ${q.repFx>=0?'+':''}${q.repFx} · streak ${j.questStreak}`);
     if (outcome === 'critical') { j.crystals++; lines.push('💎 Luck struck: +1 crystal, double rewards.'); }
   } else if (outcome === 'partial') {
     const cash = Math.round(q.reward.cash * 0.4);
-    u.wallet += cash; j.qi += Math.round(q.reward.qi / 2); j.questStreak = 0; j.questsDone++;
+    u.wallet += cash; gainQi(u, Math.round(q.reward.qi / 2)); j.questStreak = 0; j.questsDone++;
     j.injury = (j.injury||0) + 1;
     lines.push(`Done, barely. +${fmt(cash)} · +${Math.round(q.reward.qi/2)} qi · 🤕 injury +1 (power -5% until healed: .cook/.profession healer/rest)`);
   } else {
@@ -975,9 +1066,10 @@ export function resolveQuest(u, q, roll) {
 }
 cmd('attrs', 'jianghu', 'Attribute sheet: STR AGI VIT INT LUK PER CHA WIL + derived', ctx => {
   const a = attributes(ctx.u), j = ensureJ(ctx.u);
-  return R(`📊 *ATTRIBUTES — ${ctx.u.name}*\n${realmName(j)} · Level ${a.level} · ⚔️ Power ${a.power} · ❤️ HP ${a.hp}\n` +
+  return R(`📊 *ATTRIBUTES — ${ctx.u.name}*\n${realmName(j)} · Level ${a.level} · 🧍 Body ${a.body} · ⚔️ Combat ${a.power} · ❤️ HP ${a.hp}\n` +
     `💪 STR ${a.str} · 🏃 AGI ${a.agi} · 🛡️ VIT ${a.vit} · 🧠 INT ${a.int}\n🍀 LUK ${a.luck} · 👁️ PER ${a.per} · 🗣️ CHA ${a.cha} · 🔥 WIL ${a.wil}\n` +
-    `🎯 Crit ${Math.round(a.crit*100)}% · 💨 Dodge ${Math.round(a.dodge*100)}% · 🎁 Loot ×${a.loot.toFixed(2)} · 🤝 Social ${a.social} · ⚙️ Gear ${a.gear}` +
+    `🎯 Crit ${Math.round(a.crit*100)}% · 💨 Dodge ${Math.round(a.dodge*100)}% · 🎁 Loot ×${a.loot.toFixed(2)} · 🤝 Social ${a.social} · ⚙️ Gear ${a.gear} (combat only)` +
+    `${a.bankedQi || a.bankedSysXp ? `\n🏦 Banked ${a.bankedQi} qi · ${a.bankedSysXp} XP — body tempering +${Math.round(a.tempering*100)}% while promotion quest gates the level` : ''}` +
     `${a.injury?`\n🤕 Injury ${a.injury} — power reduced. Heal: .cook, healer profession, rest (energy regen).`:''}\n` +
     `Path ${j.path||'none'} · Talent ${j.talent?.name||'unawakened'} · Rep ${j.rep} · Chaos ${j.chaos} · Quest streak ${j.questStreak}\n` +
     `Grow: .sysstats add <stat> · .cells absorb · .awaken · .forge/.refine · quests: .quests`,
@@ -1008,7 +1100,7 @@ cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
     const res = resolveQuest(ctx.u, q, ctx.peace.rng());
     sysGain(ctx, res.outcome==='failure' ? 5 : q.reward.xp);
     const head = { critical:'🌟 *CRITICAL SUCCESS*', success:'✅ *QUEST SUCCESS*', partial:'⚠️ *PARTIAL SUCCESS*', failure:'💀 *QUEST FAILED*' }[res.outcome];
-    return R(`${head} [${q.rank}] ${q.icon} ${q.title}\nChance was ${Math.round(res.chance*100)}% (power/attributes/path/rep/gear/luck).\n${res.lines.join('\n')}`,
+    return R(`${head} [${q.rank}] ${q.icon} ${q.title}\nChance was ${Math.round(res.chance*100)}% (body/attributes/path/rep${q.type === 'forgeorder' ? '' : '/combat gear'}/luck).\n${res.lines.join('\n')}`,
       ['.quests','.attrs','.cultivate']);
   }
   if (sub === 'abandon') { const q=j.activeQuest; j.activeQuest=null; j.rep-=1;
