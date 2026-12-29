@@ -13,8 +13,20 @@
 //  - Sending a reaction to someone else's status: same interaction message
 //    relayed to status@broadcast with the status key incl. participant;
 //    plain emoji reactions use reactionMessage via sendMessage react.
+
+// A reaction token must actually be an emoji (pictographic, allowing ZWJ
+// sequences / skin tones / variation selectors / flags), not a word the
+// owner typed first by mistake — that used to post emojis:"hello".
+const EMOJI_RE = /^[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}️‍]+$/u;
+export function isEmojiToken(token) {
+  return typeof token === 'string' && token.length > 0 &&
+    EMOJI_RE.test(token) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(token);
+}
+
 export function buildReactionAnnotation(emoji, coverage = 1) {
-  const c = Math.min(1, Math.max(0.05, coverage));
+  if (!isEmojiToken(String(emoji ?? ''))) return null;
+  const cov = Number.isFinite(coverage) ? coverage : 1;
+  const c = Math.min(1, Math.max(0.05, cov));
   const lo = (1 - c) / 2, hi = 1 - lo;
   return {
     polygonVertices: [
@@ -31,8 +43,9 @@ export function buildStatusReaction(key, emoji) {
 export function parseStatusReaction(msg) {
   if (msg?.key?.remoteJid !== 'status@broadcast') return null;
   const from = msg.key.participant || '';
+  if (!from) return null; // no viewer to name/notify — not a usable reaction
   const inter = msg.message?.statusStickerInteractionMessage;
-  if (inter) return { from, emoji: inter.stickerKey || '',
+  if (inter?.stickerKey) return { from, emoji: inter.stickerKey,
     statusId: inter.key?.id || '', kind: 'sticker' };
   const react = msg.message?.reactionMessage;
   if (react?.text) return { from, emoji: react.text,
@@ -44,7 +57,22 @@ export function parseStatusReactCommand(arg = '') {
   const parts = String(arg).trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return null;
   const [emoji, ...rest] = parts;
+  if (!isEmojiToken(emoji)) return null;
   return { emoji, caption: rest.join(' ') };
+}
+
+// Reaction log is owner-facing history, not an archive: cap it so a viral
+// status cannot grow peace.json without bound (one save per tap).
+export const STATUS_REACTION_CAP = 500;
+export function recordStatusReaction(db, reaction, at = Date.now()) {
+  if (!db || !reaction) return null;
+  if (!Array.isArray(db.statusReactions)) db.statusReactions = [];
+  const row = { ...reaction, at };
+  db.statusReactions.push(row);
+  if (db.statusReactions.length > STATUS_REACTION_CAP)
+    db.statusReactions.splice(0,
+      db.statusReactions.length - STATUS_REACTION_CAP);
+  return row;
 }
 
 // Black status card (SVG -> PNG in adapter) so .statusreact works with no
@@ -52,7 +80,10 @@ export function parseStatusReactCommand(arg = '') {
 export function statusCardSvg(caption = '') {
   const esc = s => String(s).replace(/[<>&"]/g,
     c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-  const lines = esc(caption).split(' ').reduce((rows, w) => {
+  // Hard-wrap over-long words too, else one long token overflows the card.
+  const words = esc(caption).split(' ')
+    .flatMap(w => w.length > 24 ? w.match(/.{1,24}/g) : [w]);
+  const lines = words.reduce((rows, w) => {
     if ((rows.at(-1) + ' ' + w).trim().length > 24) rows.push(w);
     else rows[rows.length - 1] = (rows.at(-1) + ' ' + w).trim();
     return rows;
