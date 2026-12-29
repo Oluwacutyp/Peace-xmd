@@ -2,7 +2,7 @@
   "name": "peace-xmd",
   "version": "2.2.0",
   "type": "module",
-  "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Jianghu living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (231 commands)",
+  "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Jianghu living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (232 commands)",
   "main": "src/whatsapp.js",
   "scripts": {
     "start": "node src/whatsapp.js",

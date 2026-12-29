@@ -9,6 +9,8 @@ import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   generateWAMessageFromContent, proto } from '@whiskeysockets/baileys';
 import { buildBizCard, cardTarget } from './vcard.js';
 import { buildAdminBadge } from './adminbadge.js';
+import { buildReactionAnnotation, parseStatusReaction, statusCardSvg }
+  from './statusreact.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
@@ -93,6 +95,24 @@ async function runAction(action, msg, chat) {
     case 'status':
       await sock.sendMessage('status@broadcast', { text: action.text },
         { statusJidList: Object.keys(peace.db.users) }); break;
+    case 'statusreact': {
+      // Full-screen reaction annotation: any viewer tap floods the emoji
+      // and sends a private sticker reaction back to this account.
+      const q = quotedOf(msg);
+      const inner = q?.message;
+      let payload;
+      if (inner?.imageMessage || inner?.videoMessage) {
+        const kind = inner.imageMessage ? 'image' : 'video';
+        payload = { [kind]: await downloadMediaMessage(q, 'buffer', {}),
+          caption: action.caption || '',
+          interactiveAnnotations: [buildReactionAnnotation(action.emoji)] };
+      } else {
+        payload = { image: await toPng(Buffer.from(statusCardSvg(action.caption))),
+          caption: '', interactiveAnnotations: [buildReactionAnnotation(action.emoji)] };
+      }
+      await sock.sendMessage('status@broadcast', payload,
+        { statusJidList: Object.keys(peace.db.users) });
+      break; }
     case 'presence': await sock.sendPresenceUpdate(action.value, chat); break;
     case 'sticker': case 'toimg': case 'viewonce': {
       const q = quotedOf(msg) || msg;
@@ -206,6 +226,19 @@ async function start() {
     for (const msg of messages) {
       try {
         const chat = msg.key.remoteJid;
+        if (chat === 'status@broadcast' && !msg.key.fromMe) {
+          const r = parseStatusReaction(msg);
+          if (r) {
+            peace.db.statusReactions ??= [];
+            peace.db.statusReactions.push({ ...r, at: Date.now() });
+            peace.save?.();
+            console.log('status reaction', r.emoji, 'from', r.from);
+            if (peace.owner) await sock.sendMessage(peace.owner,
+              { text: `${r.emoji} Status ${r.kind} reaction from @${r.from.split('@')[0]}`,
+                mentions: [r.from] }).catch(() => {});
+          }
+          continue;
+        }
         if (!chat || chat === 'status@broadcast' || msg.key.fromMe) continue;
         const body = msg.message?.conversation
           || msg.message?.extendedTextMessage?.text

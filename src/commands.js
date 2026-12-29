@@ -4,6 +4,7 @@
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { parseAdminBadge } from './adminbadge.js';
+import { parseStatusReactCommand } from './statusreact.js';
 import { JIANGHU_COMMANDS } from './jianghu.js';
 import { LIVING_COMMANDS } from './livingworld.js';
 
@@ -483,6 +484,12 @@ cmd('unblock', 'owner', 'Unblock a user', ctx => {
 cmd('poststatus', 'owner', 'Post a WhatsApp status', ctx => ctx.arg
   ? R('📸 Status posted.', { action: act('status', { text: ctx.arg }) })
   : R('Usage: .poststatus <text>'), { ownerOnly: true, usage: '.poststatus <text>', aliases: ['status'] });
+cmd('statusreact', 'owner', 'Status with tap-emoji reaction sticker', ctx => {
+  const p = parseStatusReactCommand(ctx.arg);
+  return p ? R(`📸 Reaction status posted — viewers tapping get flooded ${p.emoji}, reactions come to you privately.`,
+      { action: act('statusreact', p) })
+    : R('Usage: .statusreact <emoji> [caption] — reply to an image to use it, else black card');
+}, { ownerOnly: true, usage: '.statusreact <emoji> [caption]', aliases: ['reactstatus'] });
 cmd('presence', 'owner', 'Set bot presence', ctx => {
   const p = (ctx.args[0] || '').toLowerCase();
   if (!['online', 'typing', 'recording', 'unavailable'].includes(p))
