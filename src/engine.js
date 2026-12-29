@@ -7,6 +7,7 @@ import { findCommand } from './commands.js';
 import { menu } from './registry.js';
 import { makeDownloader } from './download.js';
 import { makeMaker } from './maker.js';
+import { slotReply } from './slotcard.js';
 
 export const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const now = () => Date.now();
@@ -304,7 +305,8 @@ export class Peace {
         if (spin[0] === spin[1] && spin[1] === spin[2]) mult = spin[0] === '7️⃣' ? 50 : spin[0] === '💎' ? 20 : 8;
         else if (spin[0] === spin[1] || spin[1] === spin[2]) mult = 1.5;
         const win = Math.round(bet * mult); u.wallet += win; this.gain(u, 10);
-        return R(`🎰 ${spin.join(' | ')}\n${win ? `Won ${fmt(win)} (${mult}×)` : `Lost ${fmt(bet)}`}. Wallet: ${fmt(u.wallet)}`, [`.slots ${bet}`, '.daily']);
+        this.save();
+        return slotReply({ spin, bet, win, mult, wallet: u.wallet, name: u.name || '' });
       }
       case 'math': {
         const a = 3 + Math.floor(this.rng() * 40), b = 3 + Math.floor(this.rng() * 40);

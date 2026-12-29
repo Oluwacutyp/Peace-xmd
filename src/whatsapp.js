@@ -139,11 +139,17 @@ async function sendReply(reply, msg, chat) {
   const footer = reply.buttons?.length ? `\n\n${reply.buttons.join('  ·  ')}` : '';
   if (reply.media) {
     const m = reply.media;
-    const payload = m.type === 'audio'
+    if (m.mimetype === 'image/svg+xml' && m.buffer) {
+      try { m.buffer = await toPng(m.buffer); m.mimetype = 'image/png'; }
+      catch { reply.media = null; } // ffmpeg without svg: caption text still sends below
+    }
+    const payload = !reply.media ? null : m.type === 'audio'
       ? { audio: m.buffer || { url: m.url }, mimetype: 'audio/mpeg', ptt: !!m.ptt }
       : { [m.type]: m.buffer || { url: m.url }, caption: (m.caption || '') + footer,
           mentions: reply.mentions || [] };
-    await sock.sendMessage(chat, payload, { quoted: msg });
+    if (payload) await sock.sendMessage(chat, payload, { quoted: msg });
+    else if (reply.text) await sock.sendMessage(chat,
+      { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg });
   } else if (reply.text) {
     await sock.sendMessage(chat, { text: reply.text + footer, mentions: reply.mentions || [] },
       { quoted: msg });
