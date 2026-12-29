@@ -11,7 +11,7 @@ export const ECONOMY = [
   ['hire','Hire units [qty|all]'],['trainall','Train everything affordable'],['hq','Military HQ'],
   ['clash','Clash another player'],['slots','Slot machine'],['math','Math race'],
   ['ans','Answer math race'],['heist','Bank heist'],['mine','Mine gems'],['fish','Fish'],
-  ['drill','Drill petroleum'],['leaderboard','Richest players'],['profile','Player profile'],
+  ['drill','Drill petroleum'],['leaderboard','Richest players'],['buygold','Gold identity tier ₦5m'],['profile','Player profile'],
   ['stop','Owner: stop bot'],['start','Owner: start bot'],
 ].map(([name, desc]) => ({ name, desc, category: 'economy', usage: `.${name}` }));
 

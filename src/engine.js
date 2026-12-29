@@ -8,6 +8,9 @@ import { menu } from './registry.js';
 import { makeDownloader } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
+import { goldLabel } from './adminbadge.js';
+export const GOLD_PRICE = 5000000; // ₦5m identity tier
+export const goldName = x => x.gold ? `👑 ${x.name} ✨` : x.name;
 
 export const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const now = () => Date.now();
@@ -159,7 +162,7 @@ export class Peace {
         '⛏️ .mine .fish .drill  🏆 .leaderboard .profile .level',
       ].join('\n'), ['.daily', '.shop', '.wallet', '.math']);
       case 'wallet': case 'balance': case 'bal':
-        return R(`💰 *${u.name}*\nWallet: ${fmt(u.wallet)}\nBank: ${fmt(u.bank)}\nSafe: ${fmt(u.safe)}\nLevel ${u.level} · ${u.xp} XP`, ['.daily', '.deposit all', '.shop']);
+        return R(`💰 *${goldName(u)}*\nWallet: ${fmt(u.wallet)}\nBank: ${fmt(u.bank)}\nSafe: ${fmt(u.safe)}\nLevel ${u.level} · ${u.xp} XP`, ['.daily', '.deposit all', '.shop']);
       case 'deposit': case 'dep': {
         const amt = args[0] === 'all' ? u.wallet : Math.min(u.wallet, parseInt(args[0]) || 0);
         if (amt <= 0) return R('Usage: .deposit <amount|all>');
@@ -348,16 +351,33 @@ export class Peace {
         u.wallet += amt; this.gain(u, 30);
         return R(`${{ mine: '⛏️ Mined gems', fish: '🎣 Caught fish', drill: '🛢️ Pumped petroleum' }[cmd]}: +${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
       }
+      case 'buygold': case 'goldtier': case 'gold': {
+        if (u.gold) return R(`👑 You already hold the GOLD tier. Your tag: ${goldLabel(u.name)}`);
+        if (u.wallet < GOLD_PRICE) return R(`👑 GOLD tier is ${fmt(GOLD_PRICE)}. Wallet: ${fmt(u.wallet)} — short ${fmt(GOLD_PRICE - u.wallet)}.`, ['.daily', '.slots 10000', '.forbes']);
+        u.wallet -= GOLD_PRICE; u.gold = now(); this.save();
+        const label = goldLabel(u.name);
+        // WhatsApp truth: a member label is set by the account itself — the
+        // bot can only apply it to its OWN label. Owner running Peace as
+        // their account gets it applied live; other buyers get the gold tag
+        // on every Peace surface + the exact label string for any client
+        // that can set their own tag.
+        const self = isOwner && isGroup;
+        return { text: `👑 *GOLD TIER UNLOCKED* — ${goldName(u)}\nTag: ${label}\nWallet: ${fmt(u.wallet)}` +
+            (self ? '\n🏅 Applied to the member list in this group now.'
+                  : '\nGold shows on your profile, Forbes and cards here. WhatsApp only lets an account set its own member tag, so no bot can paint another member\'s tag — run .adminbadge gold on your own account/bot to wear it in the member list.'),
+          buttons: ['.profile', '.forbes', '.slots 10000'],
+          ...(self ? { action: { type: 'adminbadge', on: true, label } } : {}) };
+      }
       case 'leaderboard': case 'lb': case 'forbes': {
         const rows = Object.values(this.db.users)
-          .map(x => ({ name: x.name, worth: x.wallet + x.bank + x.safe, level: x.level }))
+          .map(x => ({ name: goldName(x), worth: x.wallet + x.bank + x.safe, level: x.level }))
           .sort((a, b) => b.worth - a.worth).slice(0, 10)
           .map((x, i) => `${i + 1}. ${x.name} — ${fmt(x.worth)} (Lv ${x.level})`);
         return R(`🏆 *Leaderboard*\n${rows.join('\n') || 'No players yet.'}`);
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        return R(`👤 *${t.name}*\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L`);
+        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L`);
       }
       default: return null;
     }

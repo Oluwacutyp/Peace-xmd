@@ -1,0 +1,18 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Peace, GOLD_PRICE } from '../src/engine.js';
+test('buygold: price gate, grant, gold name on forbes/profile, owner self-label action', async () => {
+  const p = new Peace({ file: ':memory:', owner: '111@s.whatsapp.net' });
+  let r = await p.handle({ from: '222@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text: '.buygold', isGroup: true });
+  assert.ok(r.text.includes('short'));
+  p.user('222@s.whatsapp.net').wallet = GOLD_PRICE + 1000;
+  r = await p.handle({ from: '222@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text: '.buygold', isGroup: true });
+  assert.ok(r.text.includes('GOLD TIER UNLOCKED') && r.text.includes('👑 𝔄𝔇𝔄 ✨'));
+  assert.equal(r.action, undefined); // bot cannot set another member's tag — honest
+  r = await p.handle({ from: '222@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text: '.forbes', isGroup: true });
+  assert.ok(r.text.includes('👑 Ada ✨'));
+  p.user('111@s.whatsapp.net', 'Peace').wallet = GOLD_PRICE + 1000;
+  r = await p.handle({ from: '111@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text: '.buygold', isGroup: true });
+  assert.equal(r.action.type, 'adminbadge');
+  assert.equal(r.action.label, '👑 𝔓𝔈𝔄ℭ𝔈 ✨');
+});
