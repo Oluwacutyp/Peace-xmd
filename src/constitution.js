@@ -1,0 +1,272 @@
+// Peace-xmd Jianghu — decision & body-constitution system.
+// Original mechanics, genre-standard shapes: physique/foundation quality,
+// meridian strain, heart demon, dao heart, karma, delayed consequences.
+// Decisions are not flavour: they stress or temper the body, move karma and
+// reputation, and some consequences only mature actions later. A rushed
+// foundation breaks easier; a consolidated one carries breakthroughs.
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export const PHYSIQUES = {
+  vampire:   { name:'Bloodmoon Physique', desc:'Blood answers before thought. Hunger is a clock, not a mood.' },
+  werewolf:  { name:'Moonbone Physique', desc:'Bone and instinct. Anger is fuel with no brake pedal.' },
+  dragon:    { name:'Dragonbone Physique', desc:'Scales under skin. Evolution hurts; that is how you know it worked.' },
+  warlock:   { name:'Soulflame Physique', desc:'Soul burns brighter than the body built to hold it.' },
+  cultivator:{ name:'Clear Meridian Physique', desc:'Qi runs clean. Slow rivers carve the deepest beds.' },
+  swordsman: { name:'Swordbone Physique', desc:'Joints like drawn blades. Stillness is a stance.' },
+  healer:    { name:'Verdant Physique', desc:'Life qi pools in the palms. Others heal near you.' },
+  merchant:  { name:'Golden Abacus Physique', desc:'Fortune circulates like qi. Debts remember.' },
+  assassin:  { name:'Shadowvein Physique', desc:'Pulse slows on command. So does conscience, if fed.' },
+  beastmaster:{ name:'Beastheart Physique', desc:'Beasts read your heartbeat and answer it.' },
+  none:      { name:'Mortal Physique', desc:'Unremarkable clay. Clay, fired right, outlasts jade.' },
+};
+const gradeOf = j => {
+  const m = j.talent?.mult || 1;
+  return m >= 1.5 ? 'Heaven-grade' : m >= 1.3 ? 'Earth-grade' : m >= 1.15 ? 'Profound-grade' : 'Mortal-grade';
+};
+
+export function ensureConstitution(j) {
+  j.constitution ??= { foundation: 50, strain: 0, heartDemon: 0, daoHeart: 50,
+    karma: 0, soul: 50, decisions: [], pending: [], clock: 0, dilemma: null, restedDay: '' };
+  const c = j.constitution;
+  c.foundation ??= 50; c.strain ??= 0; c.heartDemon ??= 0; c.daoHeart ??= 50;
+  c.karma ??= 0; c.soul ??= 50; c.decisions ??= []; c.pending ??= []; c.clock ??= 0;
+  return c;
+}
+export const physiqueOf = j => PHYSIQUES[j.path] || PHYSIQUES.none;
+
+// Stress the body. Past 70 strain the heart demon feeds; dao heart resists.
+export function stress(j, amount, reason = '') {
+  const c = ensureConstitution(j);
+  c.strain = clamp(c.strain + amount, 0, 100);
+  const lines = [];
+  if (amount > 0 && c.strain >= 70) {
+    const feed = Math.max(1, Math.round((c.strain - 60) / 10) - Math.floor(c.daoHeart / 40));
+    if (feed > 0) { c.heartDemon = clamp(c.heartDemon + feed, 0, 100);
+      lines.push(`🖤 Meridian strain ${c.strain}/100 — heart demon feeds (+${feed}). Consolidate or rest before it chooses for you.`); }
+  }
+  if (reason && amount >= 8) lines.push(`🫀 Body constitution stressed: ${reason} (strain ${c.strain}/100)`);
+  return lines;
+}
+export function temper(j, { foundation = 0, daoHeart = 0, karma = 0, soul = 0, strain = 0 } = {}) {
+  const c = ensureConstitution(j);
+  c.foundation = clamp(c.foundation + foundation, 0, 100);
+  c.daoHeart = clamp(c.daoHeart + daoHeart, 0, 100);
+  c.karma = clamp(c.karma + karma, -100, 100);
+  c.soul = clamp(c.soul + soul, 0, 200);
+  if (strain) c.strain = clamp(c.strain + strain, 0, 100);
+  if (c.daoHeart >= 70 && c.heartDemon > 0) c.heartDemon = clamp(c.heartDemon - 2, 0, 100);
+  return c;
+}
+// Power/breakthrough modifiers: foundation carries, strain and demon drag.
+export const constitutionPowerMult = j => {
+  const c = ensureConstitution(j);
+  return clamp(0.88 + c.foundation / 400 - c.strain / 500 - c.heartDemon / 600, 0.6, 1.2);
+};
+export const breakthroughBonus = j => {
+  const c = ensureConstitution(j);
+  return clamp((c.foundation - 50) / 250 - c.strain / 400 - c.heartDemon / 300 + (c.daoHeart - 50) / 500, -0.3, 0.25);
+};
+
+// Delayed consequences mature as the player acts (cultivate/quest/story).
+export function tickConsequences(j, u) {
+  const c = ensureConstitution(j);
+  c.clock++;
+  const lines = [];
+  c.pending = c.pending.filter(p => {
+    if (c.clock < p.at) return true;
+    if (p.fx?.rep) j.rep += p.fx.rep;
+    if (p.fx?.chaos) j.chaos += p.fx.chaos;
+    if (p.fx?.stones) j.stones = Math.max(0, j.stones + p.fx.stones);
+    if (p.fx?.qi) j.qi = Math.max(0, j.qi + p.fx.qi);
+    if (p.fx?.cash && u) u.wallet = Math.max(0, u.wallet + p.fx.cash);
+    if (p.fx?.bounty) j.bounty += p.fx.bounty;
+    temper(j, p.fx?.temper || {});
+    if (p.fx?.strain) lines.push(...stress(j, p.fx.strain, p.title));
+    lines.push(`⏳ *Consequence arrives:* ${p.title} — ${p.text}`);
+    return false;
+  });
+  return lines;
+}
+
+// Dilemmas generated from live state. Every choice: immediate fx, body
+// stress/temper, karma, and often a delayed consequence. No free lunch,
+// no purely evil/good button — each road pays and charges.
+export const DILEMMAS = [
+  { id:'spare', title:'The defeated enemy kneels', text:'Your blade rests on a throat. The crowd waits. Your hand does not shake; that worries you more.',
+    choices:[
+      { label:'Spare them, take their oath', fx:{rep:3}, temper:{karma:6,daoHeart:3}, strain:2,
+        later:{after:3,title:'An oath remembered',text:'The one you spared warns you of an ambush. Mercy, compounding.',fx:{qi:60,temper:{karma:2}}},
+        out:'They swear on their sect name. Debts like that grow teeth or wings.' },
+      { label:'Finish it cleanly', fx:{chaos:2,bounty:30000}, temper:{karma:-6}, strain:6,
+        later:{after:4,title:'Blood calls blood',text:'Their sworn brother has found your trail.',fx:{bounty:60000,strain:8}},
+        out:'One stroke. The crowd exhales. Somewhere, a name is written in a revenge ledger.' },
+      { label:'Cripple their cultivation, let them live', fx:{chaos:1,rep:-1}, temper:{karma:-3,daoHeart:-2}, strain:4,
+        later:{after:5,title:'A ruined man talks',text:'He tells every tavern your techniques. Rivals study you now.',fx:{rep:-2}},
+        out:'Mercy with a knife in it. The Jianghu notices the shape of that.' } ] },
+  { id:'core', title:'A monster core, still warm', text:'The core pulses with wild qi. Absorb it raw and leap — or refine it slowly and safely.',
+    choices:[
+      { label:'Absorb it raw, now', fx:{qi:150}, temper:{foundation:-4}, strain:12,
+        later:{after:2,title:'Wild qi backlash',text:'Beast rage surfaces in meditation. Your meridians ache for days.',fx:{strain:10,temper:{heartDemon:0}}},
+        out:'Power floods in, untamed. Your reflection smiles a half-second late.' },
+      { label:'Refine it over days', fx:{qi:60}, temper:{foundation:4,daoHeart:2}, strain:1,
+        later:{after:3,title:'Refined core settles',text:'Clean qi, deep roots. The slow road pays interest.',fx:{qi:80,temper:{foundation:3}}},
+        out:'Patience. The core cools into something your body can actually keep.' },
+      { label:'Sell it to the ghost market', fx:{stones:40}, temper:{karma:-1}, strain:0,
+        later:{after:4,title:'Your core, their weapon',text:'A stranger wields a blade humming with that core. Against your sect.',fx:{rep:-2,chaos:1}},
+        out:'Stones now. Consequences invoice later.' } ] },
+  { id:'save', title:'Treasure ahead, stranger drowning', text:'The tomb door is closing. Behind you, a stranger screams in the flood channel. Both cannot be reached.',
+    choices:[
+      { label:'Save the stranger', fx:{rep:5}, temper:{karma:8,daoHeart:4}, strain:8,
+        later:{after:3,title:'The stranger was somebody',text:'A sect elder\'s only child. Gratitude arrives with gifts and introductions.',fx:{stones:50,rep:3}},
+        out:'The door seals. The stranger lives. Your dao heart feels heavier and cleaner.' },
+      { label:'Take the treasure', fx:{stones:60,qi:80}, temper:{karma:-7,daoHeart:-3}, strain:5,
+        later:{after:2,title:'Screams in meditation',text:'You hear the flood channel every time you close your eyes.',fx:{strain:12}},
+        out:'Rich. The screaming stops eventually. That is the worst part.' } ] },
+  { id:'order', title:'The sect order', text:'Your elder orders a village taxed into hunger before winter. The seal is real. So is the hunger.',
+    choices:[
+      { label:'Obey, collect in full', fx:{rep:-3}, temper:{karma:-6,daoHeart:-4}, strain:6,
+        later:{after:4,title:'Winter comes',text:'The village starves quietly. Refugees carry your name like a curse.',fx:{rep:-4,strain:6}},
+        out:'Contribution rises. Something in your chest files a protest.' },
+      { label:'Collect half, forge the ledger', fx:{rep:2,chaos:1}, temper:{karma:5,daoHeart:3}, strain:7,
+        later:{after:5,title:'The ledger is audited',text:'A sharp-eyed auditor circles your numbers.',fx:{bounty:40000,strain:8}},
+        out:'The village eats. You now sleep with one ear open, permanently.' },
+      { label:'Refuse openly', fx:{rep:4}, temper:{karma:6,daoHeart:6}, strain:10,
+        later:{after:3,title:'The elder answers',text:'Punishment detail: frontier patrol. Also, juniors whisper your name with respect.',fx:{qi:70,rep:2}},
+        out:'The hall goes silent. Dao heart: tempered in public fire.' } ] },
+  { id:'hunger', title:'The hunger speaks', text:'Your blood/energy runs low and the system of your body starts making suggestions you did not approve.',
+    choices:[
+      { label:'Feed on a willing donor / beast blood', fx:{}, temper:{karma:1}, strain:2, blood:40,
+        out:'Controlled. Consented. The hunger sits down like a trained dog.' },
+      { label:'Endure it, white-knuckled', fx:{}, temper:{daoHeart:5,foundation:2}, strain:14,
+        later:{after:2,title:'Will, proven',text:'You starved the beast and it learned who holds the leash.',fx:{temper:{daoHeart:3,soul:5}}},
+        out:'Hours of shaking hands. The hunger learns your name is not "prey".' },
+      { label:'Take what you need, from whoever is near', fx:{chaos:3,bounty:50000}, temper:{karma:-9}, strain:4, blood:60,
+        later:{after:3,title:'Hunters take interest',text:'A drained body, a witness, a description. Hunters love descriptions.',fx:{bounty:80000,strain:10}},
+        out:'Fed. Fast. The Jianghu starts pricing your head.' } ] },
+  { id:'pill', title:'Forbidden pill, offered free', text:'A smiling alchemist: "One pill, one realm. Side effects are for other people."',
+    choices:[
+      { label:'Swallow it', fx:{qi:250}, temper:{foundation:-8}, strain:16,
+        later:{after:2,title:'Pill poison settles',text:'Your foundation cracks hairline-thin. Breakthroughs will feel it.',fx:{temper:{foundation:-6},strain:10}},
+        out:'Qi explodes upward. So does your heart rate. Worth it? Ask your meridians.' },
+      { label:'Pocket it, study it', fx:{}, temper:{daoHeart:3,soul:4}, strain:1,
+        later:{after:4,title:'You reverse the recipe',text:'A safer version, half the power, none of the poison. Knowledge compounds.',fx:{qi:100,temper:{foundation:3}}},
+        out:'The alchemist\'s smile thins. Students are worse than customers.' },
+      { label:'Crush it underfoot', fx:{rep:2}, temper:{karma:3,daoHeart:4}, strain:0,
+        out:'Dust. The alchemist bows — to your dao heart, or your stupidity. Both look similar.' } ] },
+  { id:'loot', title:'Party loot, one priceless manual', text:'Your party found a manual everyone wants. You hold it. They watch your hands, not your face.',
+    choices:[
+      { label:'Share it, copy for all', fx:{rep:4}, temper:{karma:5,cha:0}, strain:2,
+        later:{after:3,title:'Allies, actual ones',text:'Party members start covering your blind side without being asked.',fx:{rep:3,qi:40}},
+        out:'Slower growth. Faster trust. Trust has saved more cultivators than manuals.' },
+      { label:'Claim it as party leader', fx:{qi:120,rep:-2}, temper:{karma:-4}, strain:5,
+        later:{after:4,title:'Quiet resentment',text:'Someone sells your route to bandits. Wonder who.',fx:{cash:-50000,strain:8}},
+        out:'The manual is yours. So is the silence at campfire.' } ] },
+  { id:'stand', title:'Retreat or stand', text:'The beast is above your realm. Your party is behind you. The road home is right there.',
+    choices:[
+      { label:'Stand, buy them time', fx:{rep:5}, temper:{daoHeart:6,foundation:3}, strain:18,
+        later:{after:2,title:'Scars that teach',text:'You survived something above your realm. Your body remembers how.',fx:{qi:120,temper:{foundation:4,soul:5}}},
+        out:'Bones complain. Dao heart sings. Heroes are just people who stayed.' },
+      { label:'Retreat, live, return stronger', fx:{}, temper:{daoHeart:1}, strain:4,
+        later:{after:4,title:'The beast grows bolder',text:'It raids the road now. Your retreat is in every traveller\'s story.',fx:{rep:-3}},
+        out:'Smart. Alive. The Jianghu respects smart — eventually, quietly.' } ] },
+];
+
+export function rollDilemma(j, rng = Math.random) {
+  const c = ensureConstitution(j);
+  // Hunger dilemma forced when blood is low: the body makes the agenda.
+  if ((j.blood ?? 50) < 20 && ['vampire','werewolf','dragon','warlock'].includes(j.path))
+    c.dilemma = DILEMMAS.find(d => d.id === 'hunger');
+  else c.dilemma = DILEMMAS[Math.floor(rng() * DILEMMAS.length)];
+  return c.dilemma;
+}
+export function chooseDecision(j, u, idx) {
+  const c = ensureConstitution(j);
+  const d = c.dilemma;
+  if (!d) return null;
+  const choice = d.choices[idx];
+  if (!choice) return null;
+  const fx = choice.fx || {};
+  if (fx.rep) j.rep += fx.rep;
+  if (fx.chaos) j.chaos += fx.chaos;
+  if (fx.qi) j.qi += fx.qi;
+  if (fx.stones) j.stones = Math.max(0, j.stones + fx.stones);
+  if (fx.bounty) j.bounty += fx.bounty;
+  if (choice.blood) j.blood = clamp((j.blood ?? 50) + choice.blood, 0, 100);
+  temper(j, choice.temper || {});
+  const lines = stress(j, choice.strain || 0, d.title);
+  if (choice.later) c.pending.push({ at: c.clock + choice.later.after, title: choice.later.title,
+    text: choice.later.text, fx: choice.later.fx });
+  c.decisions.unshift({ title: d.title, choice: choice.label, karma: c.karma, at: Date.now() });
+  c.decisions = c.decisions.slice(0, 20);
+  c.dilemma = null;
+  return { dilemma: d, choice, lines };
+}
+
+export function constitutionSheet(j, name) {
+  const c = ensureConstitution(j), p = physiqueOf(j);
+  const band = v => v >= 80 ? '▰▰▰▰▰' : v >= 60 ? '▰▰▰▰▱' : v >= 40 ? '▰▰▰▱▱' : v >= 20 ? '▰▰▱▱▱' : '▰▱▱▱▱';
+  return `🫀 *BODY CONSTITUTION — ${name}*\n${gradeOf(j)} ${p.name}\n${p.desc}\n` +
+    `🧱 Foundation ${c.foundation}/100 ${band(c.foundation)} — carries breakthroughs\n` +
+    `🫀 Meridian strain ${c.strain}/100 ${band(c.strain)} — past 70 the heart demon feeds\n` +
+    `🖤 Heart demon ${c.heartDemon}/100 · 🔥 Dao heart ${c.daoHeart}/100 · 👻 Soul ${c.soul}\n` +
+    `☯️ Karma ${c.karma} (${c.karma >= 30 ? 'righteous aura' : c.karma <= -30 ? 'blood aura' : 'unsettled'})\n` +
+    `⏳ Pending consequences: ${c.pending.length} · Decisions made: ${c.decisions.length}\n` +
+    `Decide: .decision · consolidate foundation: .consolidate · recover: .rest`;
+}
+
+export function registerConstitution(cmd, R, ensureJ, fmt, qiNeed) {
+  cmd('constitution', 'jianghu', 'Body constitution: physique, foundation, strain, heart demon, karma', ctx => {
+    const j = ensureJ(ctx.u);
+    return R(constitutionSheet(j, ctx.u.name), ['.decision', '.consolidate', '.rest']);
+  }, ['body', 'physique']);
+  cmd('decision', 'jianghu', 'A dilemma the world puts to you — choices stress/temper the body', ctx => {
+    const j = ensureJ(ctx.u), c = ensureConstitution(j);
+    const arg = (ctx.args[0] || '').toLowerCase();
+    if (arg === 'log') return R(`☯️ *DECISION LOG* — karma ${c.karma}\n` +
+      (c.decisions.map(d => `· ${d.title} → ${d.choice}`).join('\n') || 'No decisions yet — .decision'), ['.decision']);
+    const idx = parseInt(arg) - 1;
+    if (c.dilemma && idx >= 0) {
+      const res = chooseDecision(j, ctx.u, idx);
+      if (!res) return R('Pick a listed choice number.');
+      return R(`☯️ *${res.dilemma.title}*\nYou chose: *${res.choice.label}*\n${res.choice.out}\n` +
+        `Karma ${c.karma} · strain ${c.strain}/100 · foundation ${c.foundation}/100` +
+        (res.choice.later ? '\n⏳ This choice will echo later. The world keeps receipts.' : '') +
+        (res.lines.length ? '\n' + res.lines.join('\n') : ''),
+        ['.constitution', '.decision', '.cultivate']);
+    }
+    const d = c.dilemma || rollDilemma(j, ctx.peace.rng);
+    return R(`☯️ *DECISION — ${d.title}*\n${d.text}\n` +
+      d.choices.map((ch, i) => `${i + 1}. ${ch.label}`).join('\n') +
+      `\nChoose: .decision <1-${d.choices.length}> — your body and karma keep score.`,
+      d.choices.map((_, i) => `.decision ${i + 1}`));
+  }, ['dilemma', 'choose']);
+  cmd('consolidate', 'jianghu', 'Consolidate foundation: convert excess qi, ease strain (15 energy)', ctx => {
+    const j = ensureJ(ctx.u), c = ensureConstitution(j);
+    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    j.energy -= 15;
+    const need = qiNeed(j), excess = Math.max(0, j.qi - need) + (j.bankedQi || 0);
+    const converted = Math.min(excess, 200);
+    const fromBank = Math.min(converted, j.bankedQi || 0); j.bankedQi = (j.bankedQi || 0) - fromBank; j.qi -= (converted - fromBank);
+    const gain = 3 + Math.floor(converted / 40) + (excess > 0 ? 2 : 0);
+    temper(j, { foundation: gain, daoHeart: 1, strain: -8 });
+    c.heartDemon = clamp(c.heartDemon - 3, 0, 100);
+    return R(`🧱 *Foundation consolidated.* +${gain} foundation (${c.foundation}/100) · strain ${c.strain}/100 · heart demon ${c.heartDemon}` +
+      (converted ? `\nExcess qi above the bottleneck (${converted}) became roots instead of waste.` : '\nNo excess qi — consolidate at a bottleneck to convert overflow into foundation.'),
+      ['.constitution', '.breakthrough', '.cultivate']);
+  }, ['foundation']);
+  cmd('rest', 'jianghu', 'Rest and recover: strain, injury, hunger (20 energy or free at low energy)', ctx => {
+    const j = ensureJ(ctx.u), c = ensureConstitution(j);
+    const today = new Date().toISOString().slice(0, 10);
+    const free = c.restedDay !== today;
+    if (!free && j.energy < 20) return R(`⚡ Already rested today; need 20 energy (have ${j.energy}).`);
+    if (!free) j.energy -= 20;
+    c.restedDay = today;
+    temper(j, { strain: -25, daoHeart: 1 });
+    c.heartDemon = clamp(c.heartDemon - 2, 0, 100);
+    j.injury = Math.max(0, (j.injury || 0) - 2);
+    j.blood = clamp((j.blood ?? 50) + 10, 0, 100);
+    const lines = tickConsequences(j, ctx.u);
+    return R(`🛌 *Rest.* Strain ${c.strain}/100 · injury ${j.injury} · heart demon ${c.heartDemon} · blood/energy ${j.blood}` +
+      (lines.length ? '\n' + lines.join('\n') : ''), ['.constitution', '.cultivate', '.quests']);
+  }, ['recover', 'sleep']);
+}

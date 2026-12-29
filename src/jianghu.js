@@ -4,6 +4,7 @@
 // spirit stones, sect contribution, foundation quality). Original world and
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
+import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution } from './constitution.js';
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const H = 3600e3;
@@ -103,6 +104,7 @@ export function ensureJ(u) {
   j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
   j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;
   j.bankedQi ??= 0; j.bankedSysXp ??= 0; j.promotion ??= null; j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
+  ensureConstitution(j);
   const regen = Math.floor((Date.now() - (j.energyAt || Date.now())) / (9 * 60000)); // 1 energy / 9min
   if (regen > 0) { j.energy = Math.min(100, j.energy + regen); j.energyAt = Date.now(); }
   return j;
@@ -183,7 +185,7 @@ cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ct
     `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}\n\n` +
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
-    `🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial`, ['.story', '.cultivate', '.contracts', '.arcade']);
+    `🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
 }, ['wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u);
@@ -202,9 +204,9 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   if (!spendEnergy(j, 10)) return R(`⚡ Out of energy (${j.energy}). It regens 1/9min.`);
   const sectBonus = (j.sect === 'lotus' ? 1.1 : 1) * (j.talent?.mult || 1);
   const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * (0.8 + ctx.peace.rng() * 0.7));
-  const banked = gainQi(ctx.u, gain); quest(ctx.u, 'cultivate');
+  const banked = gainQi(ctx.u, gain); quest(ctx.u, 'cultivate'); temper(j,{strain:-2,daoHeart:1}); const echo = tickConsequences(j, ctx.u);
   const ready = j.qi >= qiNeed(j);
-  return R(`🧘 Qi circulates through your meridians. +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${ready ? '\n⚡ *Bottleneck reached!* Promotion quest gates the next stage: .trial start, then .breakthrough. Overflow keeps banking — you keep growing.' : ''}`,
+  return R(`🧘 Qi circulates through your meridians. +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${ready ? '\n⚡ *Bottleneck reached!* Promotion quest gates the next stage: .trial start, then .breakthrough. Overflow keeps banking — you keep growing.' : ''}${echo.length ? '\n' + echo.join('\n') : ''}`,
     ready ? ['.breakthrough'] : ['.cultivate', '.explore', '.contracts']);
 }, ['meditate', 'qi']);
 cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion quest first)', ctx => {
@@ -220,13 +222,14 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
       ['.trial start', '.cultivate', '.contracts']);
   j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
   const pillUsed = j.pills > 0;
-  const chance = breakthroughChance(ctx.u, major); // body only; gear = 0
+  const chance = Math.max(0.05, Math.min(0.95, breakthroughChance(ctx.u, major) + breakthroughBonus(j))); // body only; gear = 0; foundation/strain/demon count
   if (pillUsed) j.pills--;
   if (ctx.peace.rng() < chance) {
     if (major) { j.realm++; j.stage = 1; j.shadowPts += 2; j.crystals += j.realm; } else j.stage++;
     j.qi = 0;
     const released = Math.min(j.bankedQi || 0, qiNeed(j));
     j.qi = released; j.bankedQi -= released;
+    temper(j,{foundation:5,daoHeart:2,strain:-20}); ensureConstitution(j).heartDemon = Math.max(0, ensureConstitution(j).heartDemon - 5);
     const stones = 10 + j.realm * 15; j.stones += stones;
     ctx.peace.gain(ctx.u, 200 + j.realm * 100); quest(ctx.u, 'breakthrough', 3);
     return R(`⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
@@ -234,6 +237,7 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
       `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}`,
       ['.cultivate', '.story', '.contracts']);
   }
+  temper(j,{foundation:-3,daoHeart:-2}); stress(j, major?18:10, 'failed tribulation');
   const lost = Math.round(j.stones * 0.1); j.stones -= lost;
   j.qi = Math.floor(qiNeed(j) / 2); // scattered, not erased; banked tempering is body, it stays
   return R(`🌩️ Tribulation wins this round. Qi scattered to ${j.qi}/${qiNeed(j)}, -${lost} stones — but banked qi (${j.bankedQi}) and body tempering (+${Math.round(tempering(j)*100)}%) remain. The promotion quest must be earned again: .trial start. Train the body (.skills/.sysstats), brew a pill (.alchemy). Gear will not carry you through this gate.`,
@@ -974,7 +978,7 @@ export function attributes(u) {
     + (j.armor ? j.armor.power + (j.armor.tier||1)*8 + (j.armor.refine||0)*6 : 0)
     + (j.soulbound ? j.soulbound.power : 0);
   const injuryPenalty = Math.min(0.5, (j.injury||0) * 0.05);
-  const power = Math.round((jPower(u) + a.str*3 + a.agi*2 + a.vit*2 + a.int*2 + a.wil*2) * (1 - injuryPenalty));
+  const power = Math.round((jPower(u) + a.str*3 + a.agi*2 + a.vit*2 + a.int*2 + a.wil*2) * (1 - injuryPenalty) * constitutionPowerMult(j));
   return { ...a, gear, power, body: bodyPower(u), bankedQi: j.bankedQi || 0, bankedSysXp: j.bankedSysXp || 0, tempering: tempering(j), level: totalLevel(j), realm: j.realm,
     crit: Math.min(0.45, 0.03 + a.luck/400 + a.agi/600 + (j.sect==='shadow'||j.sect==='blood'?0.06:0)),
     dodge: Math.min(0.4, a.agi/500 + a.per/700),
@@ -1059,6 +1063,13 @@ export function resolveQuest(u, q, roll) {
       lines.push(`💀 DEATH PENALTY on an over-ranked quest: -${qiLost} qi, respawn Qinghe.`); j.region = 'qinghe'; }
     lines.push(`- ${fmt(lost)} in bribes/bandages · 🤕 injury +2 · rep -1. Train attributes (.sysstats), gear (.forge/.refine), pick lower rank.`);
   }
+  // Decisions in combat stress/temper the body; killing types move karma.
+  if (outcome === 'failure') lines.push(...stress(j, Math.round(6 + q.mult * 6), 'quest failure'));
+  else if (outcome === 'partial') lines.push(...stress(j, 6, 'barely survived'));
+  else temper(j, { foundation: 1, strain: -2 });
+  if (['assassinate','bloodrite'].includes(q.type) && outcome !== 'failure') temper(j, { karma: -3 });
+  if (['heal','escort'].includes(q.type) && outcome !== 'failure') temper(j, { karma: 3, daoHeart: 1 });
+  lines.push(...tickConsequences(j, u));
   quest(u, 'quest'); quest(u, q.type);
   j.questLog.unshift({ title: q.title, rank: q.rank, outcome, chance: Math.round(chance*100), at: Date.now() });
   j.questLog = j.questLog.slice(0, 20);
@@ -1110,5 +1121,7 @@ cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
   return R(`📜 Active: ${j.activeQuest?`[${j.activeQuest.rank}] ${j.activeQuest.title} — .quest attempt`:'none'}\nBoard: .quests · log: .quest log · attributes: .attrs`, ['.quests','.quest log']);
 }, ['mission']);
 
+
+registerConstitution(cmd, R, ensureJ, fmt, qiNeed);
 
 export const JIANGHU_COMMANDS = C;
