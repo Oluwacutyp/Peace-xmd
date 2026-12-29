@@ -377,7 +377,7 @@ export class Peace {
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L`);
+        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🍃 Jianghu realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep}${t.jianghu.vip ? ' · 👑 VIP' : ''} (.jianghu)` : ''}`);
       }
       default: return null;
     }

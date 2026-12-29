@@ -1,0 +1,693 @@
+// Peace-xmd Jianghu — living-world story game. Wuxia open-world shape
+// (sects, martial arts, inner ways, professions, reputation, bounty) fused
+// with cultivation-novel progression (realms, bottlenecks, tribulation,
+// spirit stones, sect contribution, foundation quality). Original world and
+// text; mechanics are genre-standard. State lives on user.jianghu so the
+// existing atomic JSON persistence carries it.
+const R = (text, buttons = []) => ({ text, buttons });
+const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const H = 3600e3;
+
+export const REALMS = ['Body Tempering','Qi Condensation','Foundation Establishment','Golden Core',
+  'Nascent Soul','Soul Formation','Void Refinement','Body Integration','Mahayana'];
+export const SECTS = {
+  azure:  { name:'Azure Sword Sect', icon:'🗡️', bonus:'sword +15% power', stat:'atk', mult:1.15, desc:'Orthodox sword path. Honour, discipline, duels at dawn.' },
+  lotus:  { name:'White Lotus Pavilion', icon:'🪷', bonus:'healing +25%, qi +10%', stat:'qi', mult:1.10, desc:'Healers and fan dancers. Mercy with teeth.' },
+  iron:   { name:'Iron Body Hall', icon:'🥋', bonus:'defence +20%', stat:'def', mult:1.20, desc:'Fists, gauntlets, bodies like temple bells.' },
+  shadow: { name:'Shadow Veil Court', icon:'🌑', bonus:'crit +12%, bounty pay +20%', stat:'crit', mult:1.12, desc:'Assassins, spies, names whispered then buried.' },
+  thunder:{ name:'Thunder Forge Clan', icon:'⚒️', bonus:'forging quality +1 tier chance', stat:'forge', mult:1.15, desc:'Smiths who hammer lightning into steel.' },
+  flying: { name:'Flying Sword Sect', icon:'⚔️', bonus:'sword aura +20%, travel free', stat:'atk', mult:1.20, desc:'Swords ride the wind. So do their disciples.' },
+  blood:  { name:'Blood Sect', icon:'🩸', bonus:'lifesteal duels, chaos contracts +25%', stat:'crit', mult:1.15, desc:'Forbidden arts, crimson banners, no apologies.' },
+  wanderer:{ name:'Free Wanderer', icon:'🍃', bonus:'explore loot +20%, no sect rules', stat:'loot', mult:1.20, desc:'No master, no leash. The road is the sect.' },
+};
+export const SKILLS = {
+  // martial (weapon), inner (passive), mystic (burst/utility)
+  flowing:  { name:'Flowing Sword Form', kind:'martial', weapon:'sword', power:18, cost:0, desc:'Water over stone. Combo opener.' },
+  nameless: { name:'Nameless Spear Thrust', kind:'martial', weapon:'spear', power:22, cost:80000, desc:'One thrust, no name, no mercy.' },
+  twin:     { name:'Twin Moon Blades', kind:'martial', weapon:'dual', power:20, cost:60000, desc:'Two moons, one throat.' },
+  umbrella: { name:'Rain Umbrella Dance', kind:'martial', weapon:'umbrella', power:16, cost:50000, desc:'Beautiful. Then the ribs open.' },
+  fan:      { name:'Jade Fan Gale', kind:'martial', weapon:'fan', power:15, cost:45000, desc:'A scholar\'s weapon, a storm\'s temper.' },
+  mo:       { name:'Mo Blade Avalanche', kind:'martial', weapon:'mo', power:28, cost:150000, desc:'Heavy blade, heavier consequences.' },
+  breath:   { name:'Nine Breaths Inner Way', kind:'inner', power:10, cost:0, desc:'Qi regen + cultivation speed.' },
+  ironheart:{ name:'Iron Heart Mental Method', kind:'inner', power:14, cost:100000, desc:'Dao heart hardens. Tribulation +8%.' },
+  voidstep: { name:'Void Step', kind:'mystic', power:24, cost:200000, desc:'Blink through the enemy\'s guard.' },
+  lion:     { name:'Lion\'s Roar', kind:'mystic', power:26, cost:180000, desc:'Sound that cracks roof tiles and resolve.' },
+  taiji:    { name:'Tai Chi Reversal', kind:'mystic', power:20, cost:120000, desc:'Borrow their force. Return it with interest.' },
+  toad:     { name:'Toad Style Leap', kind:'mystic', power:18, cost:90000, desc:'Ugly. Devastating. Unforgettable.' },
+};
+export const REGIONS = {
+  qinghe:  { name:'Qinghe Village', danger:1, loot:'herbs', desc:'Sleepy river village. Where every legend starts barefoot.' },
+  bamboo:  { name:'Bamboo Sea', danger:2, loot:'herbs', desc:'Bandits, pandas, and a hermit who owes everyone money.' },
+  kaifeng: { name:'Kaifeng Capital', danger:3, loot:'stones', desc:'Imperial capital. Sect rivalries, ghost markets, politics.' },
+  desert:  { name:'Hexi Desert', danger:4, loot:'ore', desc:'Caravans, buried tombs, sand that remembers armies.' },
+  ghost:   { name:'Ghost Market', danger:5, loot:'stones', desc:'Opens at midnight. Prices are memories and fingers.' },
+  abyss:   { name:'Sunken Abyss', danger:7, loot:'ore', desc:'Catacombs under a drowned dynasty. Bring light. And luck.' },
+};
+const CONTRACTS = [
+  { id:'escort', name:'Escort the silk caravan', danger:2, pay:120000, rep:2 },
+  { id:'bandits', name:'Clear Bamboo Sea bandits', danger:3, pay:200000, rep:3 },
+  { id:'beast', name:'Hunt the Ironhide Boar King', danger:4, pay:350000, rep:-0 },
+  { id:'assassin', name:'Silence a corrupt magistrate', danger:5, pay:600000, rep:-4 },
+  { id:'tomb', name:'Recover the Jade Seal from the Abyss', danger:7, pay:1200000, rep:5 },
+  { id:'duel', name:'Champion a merchant house duel', danger:4, pay:450000, rep:2 },
+];
+// Story: branching nodes. choice -> {text, fx:{qi,stones,rep,chaos,item,flag}, next}
+export const STORY = [
+  { id:'prologue', title:'Chapter 1 · Barefoot in Qinghe', text:'Rain. A masked rider burns the village granary and drops a jade pendant with your family name carved inside. Your aunt grabs your sleeve: "Run, or become someone."',
+    choices:[ {label:'Chase the rider', fx:{qi:30,chaos:1}, next:'rider', out:'You chase through mud and rooftops. He escapes — but drops a sect token.'},
+              {label:'Save the granary', fx:{rep:3,qi:15}, next:'granary', out:'Buckets, smoke, saved harvest. The village elder bows to you.'},
+              {label:'Hide and watch', fx:{qi:10,flag:'patient'}, next:'watch', out:'You memorise his sword form. Patience is also a weapon.'} ] },
+  { id:'rider', title:'Chapter 2 · The Token', text:'The token bears the Azure Sword mark — and fresh blood. A patrol captain demands you hand it over.',
+    choices:[ {label:'Give it, ask questions', fx:{rep:2,stones:5}, next:'sectgate', out:'She respects honesty. "Come to the sect gate at dawn."'},
+              {label:'Swallow it and run', fx:{chaos:2,qi:40}, next:'sectgate', out:'You run. It hurts. It works. Somewhere, a captain laughs.'} ] },
+  { id:'granary', title:'Chapter 2 · Elder\'s Debt', text:'The elder opens a buried box: a manual, spirit stones, and a letter in your mother\'s hand.',
+    choices:[ {label:'Read the letter', fx:{qi:50,flag:'mother'}, next:'sectgate', out:'"When the pendant returns, the Jianghu will come for you. Be ready."'},
+              { label:'Take stones, skip letter', fx:{stones:20}, next:'sectgate', out:'Stones now, feelings later. The elder sighs like a closing door.'} ] },
+  { id:'watch', title:'Chapter 2 · Borrowed Form', text:'At night you practise the rider\'s form behind the mill. A wandering drunk corrects your stance with a chicken bone.',
+    choices:[ {label:'Bow and beg teaching', fx:{qi:70,flag:'master'}, next:'sectgate', out:'"Fine. But you carry my wine. Forever." A master is a master.'},
+              {label:'Steal the form, leave', fx:{qi:45,chaos:1}, next:'sectgate', out:'Stolen forms cut both ways. You feel the edge already.'} ] },
+  { id:'sectgate', title:'Chapter 3 · Sect Gate at Dawn', text:'Six banners. Six futures. Recruiters circle like polite wolves. (Join for real with .sect join <id> — story continues either way.)',
+    choices:[ {label:'Test your sword publicly', fx:{rep:3,qi:30}, next:'kaifeng', out:'Three exchanges, one gasp from the crowd. Names travel fast.'},
+              {label:'Slip in as a servant', fx:{flag:'spy',qi:20}, next:'kaifeng', out:'Nobody watches servants. You watch everybody.'} ] },
+  { id:'kaifeng', title:'Chapter 4 · Kaifeng Nights', text:'Capital. A ghost-market auction sells a map to the Sunken Abyss — and your pendant\'s twin.',
+    choices:[ {label:'Bid with everything', fx:{stones:-10,flag:'map'}, next:'abyss', out:'You win the map. Half the room memorises your face.'},
+              {label:'Rob the auction house', fx:{chaos:4,stones:30}, next:'abyss', out:'Chaos, silk, screaming. You leave richer and wanted.'},
+              {label:'Follow the seller home', fx:{qi:40,flag:'map'}, next:'abyss', out:'Patience again. The seller leads you to a door with no handle.'} ] },
+  { id:'abyss', title:'Chapter 5 · Sunken Abyss', text:'Under the drowned dynasty, a stone general kneels before a sealed door. Your pendant burns cold.',
+    choices:[ {label:'Press pendant to door', fx:{qi:120,flag:'seal'}, next:'general', out:'The door opens like an eye. Something inside knows your name.'},
+              {label:'Fight the stone general', fx:{qi:80,chaos:1}, next:'general', out:'Stone cracks. So do two ribs. Worth it.'} ] },
+  { id:'general', title:'Chapter 6 · The General\'s Price', text:'"Heir of the Jade Seal," the general rumbles. "Take the inheritance and the hunt that comes with it — or walk away mortal."',
+    choices:[ {label:'Take the inheritance', fx:{qi:200,rep:5,flag:'heir'}, next:'end1', out:'Power floods your meridians. So do a hundred old enemies\' dreams.'},
+              {label:'Walk away', fx:{rep:2,flag:'free'}, next:'end1', out:'You choose the road over the throne. The general laughs like thunder.'} ] },
+  { id:'end1', title:'Season 1 Finale · Winds Rising', text:'Word spreads: the pendant has returned. Sects sharpen swords. Season 2 opens when you reach Foundation Establishment — cultivate, contract, forge. The Jianghu is watching.',
+    choices:[ {label:'Face the winds', fx:{qi:50}, next:'end1', out:'You step into the wind. It steps back.'} ] },
+];
+const storyNode = id => STORY.find(s => s.id === id) || STORY[0];
+
+export function ensureJ(u) {
+  u.jianghu ??= { realm:0, stage:1, qi:0, stones:10, sect:null, contribution:0,
+    skills:{ flowing:1, breath:1 }, equipped:['flowing'], weapon:null, armor:null,
+    mats:{ ore:0, herbs:0 }, pills:0, rep:0, chaos:0, bounty:0, region:'qinghe',
+    story:'prologue', flags:{}, contract:null, profession:null, profXp:0,
+    energy:100, energyAt:Date.now(), vip:0, passXp:0, passClaimed:0, quests:{}, ach:{}, duels:0,
+    cores:0, servants:[], aura:0, world:'real', deaths:0, hidden:{}, food:0,
+    system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5},
+    blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'' };
+  const j = u.jianghu;
+  j.cores ??= 0; j.servants ??= []; j.aura ??= 0; j.world ??= 'real'; j.deaths ??= 0;
+  j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
+  j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; j.blood ??= 50;
+  j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= '';
+  const regen = Math.floor((Date.now() - (j.energyAt || Date.now())) / (9 * 60000)); // 1 energy / 9min
+  if (regen > 0) { j.energy = Math.min(j.vip ? 160 : 100, j.energy + regen); j.energyAt = Date.now(); }
+  return j;
+}
+export const qiNeed = j => Math.round(100 * Math.pow(2.2, j.realm) * Math.pow(1.35, j.stage - 1));
+export function jPower(u) {
+  const j = ensureJ(u);
+  let p = 20 + j.realm * 120 + j.stage * 15;
+  for (const [id, lv] of Object.entries(j.skills)) if (SKILLS[id]) p += SKILLS[id].power * lv;
+  if (j.weapon) p += j.weapon.power;
+  if (j.armor) p += j.armor.power * 0.6;
+  p += j.aura * 12 + j.servants.reduce((sum, x) => sum + x.power, 0);
+  p += (j.stats.str + j.stats.agi) * 2 + j.sysLevel * 6 + j.evolution * 80;
+  if (j.transformUntil > Date.now()) p *= 1.5;
+  const sect = SECTS[j.sect];
+  if (sect && (sect.stat === 'atk' || sect.stat === 'def')) p *= sect.mult;
+  return Math.round(p);
+}
+const realmName = j => `${REALMS[j.realm]} · Stage ${j.stage}`;
+function spendEnergy(j, n) { if (j.energy < n) return false; j.energy -= n; return true; }
+function quest(u, key, n = 1) { const j = ensureJ(u); j.quests[key] = (j.quests[key] || 0) + n; j.passXp += n * 10; }
+const ACH = [ ['first_blood','Win a duel/contract', j => j.duels >= 1], ['foundation','Reach Foundation Establishment', j => j.realm >= 2],
+  ['golden','Forge a Golden Core', j => j.realm >= 3], ['rich','Hold 500 spirit stones', j => j.stones >= 500],
+  ['sect_elder','Earn 1000 sect contribution', j => j.contribution >= 1000], ['heir','Finish Season 1 story', j => !!j.flags.heir || !!j.flags.free] ];
+
+const C = [];
+const cmd = (name, category, desc, run, aliases = []) =>
+  C.push({ name, category, desc, run, usage: `.${name}`, aliases, ownerOnly:false, groupOnly:false, adminOnly:false });
+
+// ── Hub / character ──────────────────────────────────────────────────────
+cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ctx => {
+  const j = ensureJ(ctx.u);
+  return R(`🍃 *JIANGHU — the living world*\n${ctx.u.name} · ${realmName(j)} · Power ${jPower(ctx.u)}\n` +
+    `Qi ${j.qi}/${qiNeed(j)} · 🪨 ${j.stones} spirit stones · ⚡ ${j.energy} energy\n` +
+    `Sect: ${j.sect ? SECTS[j.sect].icon + ' ' + SECTS[j.sect].name : 'none — .sect'} · Region: ${REGIONS[j.region].name}\n` +
+    `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}${j.vip ? ' · 👑 VIP' : ''}\n\n` +
+    `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
+    `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
+    `🎟️ .pass — season pass & VIP · 🎰 .arcade`, ['.story', '.cultivate', '.contracts', '.arcade']);
+}, ['world', 'wuxia']);
+cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
+  const j = ensureJ(ctx.u);
+  const ach = ACH.filter(([, , f]) => f(j)).map(([, d]) => d);
+  return R(`🧘 *${ctx.u.name}* — ${realmName(j)}\nPower ${jPower(ctx.u)} · Qi ${j.qi}/${qiNeed(j)} · Stones ${j.stones}\n` +
+    `Sect ${j.sect ? SECTS[j.sect].name : 'none'} (contribution ${j.contribution})\n` +
+    `Weapon ${j.weapon ? `${j.weapon.name} (+${j.weapon.power})` : 'bare hands'} · Armour ${j.armor ? `${j.armor.name} (+${j.armor.power})` : 'cloth'}\n` +
+    `Skills ${Object.entries(j.skills).map(([id, lv]) => `${SKILLS[id]?.name} Lv${lv}`).join(', ')}\n` +
+    `Profession ${j.profession || 'none'} · Rep ${j.rep} · Chaos ${j.chaos}\n🏆 ${ach.join(' · ') || 'No achievements yet — .story'}`,
+    ['.cultivate', '.skills', '.story']);
+}, ['dao', 'realm']);
+
+// ── Cultivation ──────────────────────────────────────────────────────────
+cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
+  const j = ensureJ(ctx.u);
+  if (!spendEnergy(j, 10)) return R(`⚡ Out of energy (${j.energy}). It regens 1/9min${j.vip ? '' : ' — VIP raises the cap to 160'}.`);
+  const sectBonus = j.sect === 'lotus' ? 1.1 : 1;
+  const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * (0.8 + ctx.peace.rng() * 0.7));
+  j.qi += gain; quest(ctx.u, 'cultivate');
+  const ready = j.qi >= qiNeed(j);
+  return R(`🧘 Qi circulates through your meridians. +${gain} qi (${j.qi}/${qiNeed(j)})${ready ? '\n⚡ *Bottleneck reached!* .breakthrough when ready — tribulation is not a metaphor.' : ''}`,
+    ready ? ['.breakthrough'] : ['.cultivate', '.explore', '.contracts']);
+}, ['meditate', 'qi']);
+cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation', ctx => {
+  const j = ensureJ(ctx.u);
+  if (j.qi < qiNeed(j)) return R(`Not yet: qi ${j.qi}/${qiNeed(j)}. .cultivate, .explore, .story for qi.`);
+  if (j.realm >= REALMS.length - 1 && j.stage >= 9) return R('👑 Mahayana peak. The heavens themselves take notes.');
+  const major = j.stage >= 9;
+  const pillBonus = j.pills > 0 ? 0.15 : 0;
+  if (j.pills > 0) j.pills--;
+  const chance = Math.min(0.92, (major ? 0.55 : 0.8) + (j.skills.ironheart ? 0.08 : 0) + pillBonus - j.realm * 0.02);
+  j.qi = 0;
+  if (ctx.peace.rng() < chance) {
+    if (major) { j.realm++; j.stage = 1; } else j.stage++;
+    const stones = 10 + j.realm * 15; j.stones += stones;
+    ctx.peace.gain(ctx.u, 200 + j.realm * 100); quest(ctx.u, 'breakthrough', 3);
+    return R(`⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
+      `Now: *${realmName(j)}* · Power ${jPower(ctx.u)} · +${stones} spirit stones${pillBonus ? ' (pill consumed)' : ''}`,
+      ['.cultivate', '.story', '.contracts']);
+  }
+  const lost = Math.round(j.stones * 0.1); j.stones -= lost;
+  return R(`🌩️ Tribulation wins this round. Qi scattered, -${lost} stones, dao heart shaken but unbroken. Train a skill (.skills), brew a pill (.alchemy), try again.`,
+    ['.cultivate', '.alchemy', '.skills']);
+});
+
+// ── Sects ────────────────────────────────────────────────────────────────
+cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'join') {
+    const id = (ctx.args[1] || '').toLowerCase();
+    if (!SECTS[id]) return R('Usage: .sect join <' + Object.keys(SECTS).join('|') + '>');
+    j.sect = id; quest(ctx.u, 'sect');
+    return R(`${SECTS[id].icon} You kneel before the ${SECTS[id].name} banner. Bonus: ${SECTS[id].bonus}.\nErrands earn contribution: .sect errand`, ['.sect errand', '.skills', '.story']);
+  }
+  if (sub === 'leave') { const old = j.sect; j.sect = null; j.contribution = 0;
+    return R(old ? `🍃 You leave ${SECTS[old].name}. The gate closes softly. Contribution reset.` : 'You belong to no sect.'); }
+  if (sub === 'errand') {
+    if (!j.sect) return R('Join a sect first: .sect');
+    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    const jobs = ['Deliver sealed letters across rooftops','Guard the herb garden from spirit rabbits','Copy manuals until your wrist files a complaint','Escort a junior disciple who talks. Constantly.'];
+    const job = jobs[Math.floor(ctx.peace.rng() * jobs.length)];
+    const contrib = 20 + Math.floor(ctx.peace.rng() * 40), stones = 5 + Math.floor(ctx.peace.rng() * 15);
+    j.contribution += contrib; j.stones += stones; j.qi += 15; quest(ctx.u, 'errand');
+    const rank = j.contribution >= 1000 ? 'Elder' : j.contribution >= 500 ? 'Inner Disciple' : j.contribution >= 150 ? 'Outer Disciple' : 'Servant Disciple';
+    return R(`${SECTS[j.sect].icon} *Sect errand:* ${job}\n+${contrib} contribution (rank: ${rank}) · +${stones} stones · +15 qi`, ['.sect errand', '.cultivate']);
+  }
+  return R('🏯 *SECTS OF THE JIANGHU*\n' + Object.entries(SECTS).map(([id, s]) =>
+    `${s.icon} *${s.name}* (.sect join ${id})\n   ${s.desc} Bonus: ${s.bonus}`).join('\n') +
+    `\n\nYours: ${j.sect ? SECTS[j.sect].name + ` · contribution ${j.contribution}` : 'none'} · .sect errand · .sect leave`,
+    ['.sect join azure', '.sect join shadow', '.sect errand']);
+}, ['sects']);
+
+// ── Skills ───────────────────────────────────────────────────────────────
+cmd('skills', 'jianghu', 'Martial arts, inner ways, mystic skills', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase(), id = (ctx.args[1] || '').toLowerCase();
+  if (sub === 'learn' || sub === 'train') {
+    const s = SKILLS[id]; if (!s) return R('Usage: .skills learn <' + Object.keys(SKILLS).join('|') + '>');
+    const lv = j.skills[id] || 0;
+    const cost = lv === 0 ? s.cost : Math.round(s.cost * 0.6 * lv) + 20000;
+    if (ctx.u.wallet < cost) return R(`Need ${fmt(cost)} for ${s.name} ${lv ? 'Lv' + (lv + 1) : ''}. Wallet ${fmt(ctx.u.wallet)}. .contracts pays well.`);
+    ctx.u.wallet -= cost; j.skills[id] = lv + 1; quest(ctx.u, 'skill');
+    return R(`⚔️ *${s.name}* ${lv ? '→ Lv' + (lv + 1) : 'learned'} (${s.kind}). Power now ${jPower(ctx.u)}.`, ['.skills', '.duel', '.contracts']);
+  }
+  const rows = Object.entries(SKILLS).map(([sid, s]) =>
+    `${j.skills[sid] ? '✅' : '▫️'} ${sid} — ${s.name} [${s.kind}${s.weapon ? '/' + s.weapon : ''}] pow ${s.power}${j.skills[sid] ? ' Lv' + j.skills[sid] : ''} · ${s.cost ? fmt(s.cost) : 'free'}\n   ${s.desc}`);
+  return R(`📜 *MARTIAL LIBRARY* — learn/train: .skills learn <id>\n${rows.join('\n')}`, ['.skills learn voidstep', '.jianghu']);
+}, ['skill', 'martial']);
+
+// ── Story game ───────────────────────────────────────────────────────────
+cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
+  const j = ensureJ(ctx.u);
+  if ((ctx.args[0] || '').toLowerCase() === 'restart') { j.story = 'prologue'; j.flags = {}; return R('📖 Story restarted. .story'); }
+  const node = storyNode(j.story);
+  const pickN = parseInt(ctx.args[0]);
+  if (!pickN) return R(`📖 *${node.title}*\n${node.text}\n\n` +
+    node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nChoose: .story <1-${node.choices.length}>`,
+    node.choices.map((_, i) => `.story ${i + 1}`));
+  const choice = node.choices[pickN - 1];
+  if (!choice) return R(`Pick 1-${node.choices.length}.`);
+  const fx = choice.fx || {}, gains = [];
+  if (fx.qi) { j.qi += fx.qi; gains.push(`+${fx.qi} qi`); }
+  if (fx.stones) { j.stones = Math.max(0, j.stones + fx.stones); gains.push(`${fx.stones > 0 ? '+' : ''}${fx.stones} stones`); }
+  if (fx.rep) { j.rep += fx.rep; gains.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep}`); }
+  if (fx.chaos) { j.chaos += fx.chaos; j.bounty += fx.chaos * 50000; gains.push(`chaos +${fx.chaos}, bounty grows`); }
+  if (fx.flag) j.flags[fx.flag] = true;
+  j.story = choice.next; quest(ctx.u, 'story'); ctx.peace.gain(ctx.u, 60);
+  const next = storyNode(j.story);
+  return R(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}\n➡️ Next: *${next.title}* — .story`, ['.story', '.cultivate', '.jianghu']);
+}, ['chapter', 'quest']);
+
+// ── Open world ───────────────────────────────────────────────────────────
+cmd('travel', 'jianghu', 'Travel the open world', ctx => {
+  const j = ensureJ(ctx.u), id = (ctx.args[0] || '').toLowerCase();
+  if (!REGIONS[id]) return R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
+    `${rid} — ${r.name} (danger ${'💀'.repeat(r.danger)})\n   ${r.desc}`).join('\n') + `\nYou are in ${REGIONS[j.region].name}. Travel: .travel <id>`,
+    Object.keys(REGIONS).slice(0, 4).map(r => `.travel ${r}`));
+  if (!spendEnergy(j, 5)) return R('⚡ Need 5 energy to travel.');
+  j.region = id;
+  return R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']);
+}, ['map', 'regions']);
+cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
+  const j = ensureJ(ctx.u), r = REGIONS[j.region];
+  if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+  quest(ctx.u, 'explore');
+  const roll = ctx.peace.rng();
+  if (roll < 0.35) { // combat encounter
+    const foe = Math.round((30 + r.danger * 45) * (0.7 + ctx.peace.rng() * 0.8));
+    const mine = jPower(ctx.u) * (0.75 + ctx.peace.rng() * 0.6);
+    if (mine > foe) { const stones = r.danger * 6, cash = r.danger * 25000;
+      j.stones += stones; ctx.u.wallet += cash; j.qi += r.danger * 8; j.duels++; j.cores += r.danger;
+      return R(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory*. +${stones} stones, +${r.danger} monster cores, +${fmt(cash)}, +${r.danger * 8} qi.`, ['.explore', '.cultivate']);
+    }
+    const lost = Math.min(ctx.u.wallet, r.danger * 15000); ctx.u.wallet -= lost;
+    j.deaths++; const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; j.energy = Math.max(0, j.energy - 20);
+    return R(`💀 *DEATH PENALTY* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). Respawn in Qinghe: -${fmt(lost)}, -${qiLost} qi, -20 energy. Deaths: ${j.deaths}. Train: .skills · forge: .forge`, ['.skills', '.forge']);
+  }
+  const lootMult = j.sect === 'wanderer' ? 1.2 : 1;
+  const amt = Math.max(1, Math.round(r.danger * (1 + ctx.peace.rng() * 3) * lootMult));
+  if (r.loot === 'stones') j.stones += amt; else j.mats[r.loot] += amt;
+  j.qi += 10;
+  return R(`🌿 Roaming ${r.name}: found +${amt} ${r.loot === 'stones' ? 'spirit stones' : r.loot}, +10 qi. Mats: ore ${j.mats.ore} · herbs ${j.mats.herbs}`, ['.explore', '.forge', '.alchemy']);
+}, ['roam']);
+
+// ── Mercenary ────────────────────────────────────────────────────────────
+cmd('contracts', 'jianghu', 'Mercenary contract board', ctx => {
+  const j = ensureJ(ctx.u);
+  return R('📋 *MERCENARY BOARD* — take: .mercenary <id>\n' + CONTRACTS.map(c =>
+    `${c.id} — ${c.name} · danger ${'💀'.repeat(c.danger)} · pay ${fmt(c.pay)}${c.rep ? ` · rep ${c.rep > 0 ? '+' : ''}${c.rep}` : ''}`).join('\n') +
+    `\nYour power ${jPower(ctx.u)} · rep ${j.rep} · chaos ${j.chaos}`, CONTRACTS.slice(0, 4).map(c => `.mercenary ${c.id}`));
+}, ['board', 'bounty']);
+cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
+  const j = ensureJ(ctx.u), c = CONTRACTS.find(x => x.id === (ctx.args[0] || '').toLowerCase());
+  if (!c) return R('Usage: .mercenary <' + CONTRACTS.map(x => x.id).join('|') + '> · board: .contracts');
+  if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+  const foe = Math.round(c.danger * 70 * (0.7 + ctx.peace.rng() * 0.9));
+  const mine = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7);
+  quest(ctx.u, 'contract');
+  if (mine > foe) {
+    const pay = Math.round(c.pay * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1) * (j.vip ? 1.1 : 1));
+    ctx.u.wallet += pay; j.rep += c.rep; j.qi += c.danger * 12; j.duels++;
+    if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
+    ctx.peace.gain(ctx.u, 100);
+    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)}${j.vip ? ' (VIP +10%)' : ''} · +${c.danger * 12} qi · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
+      ['.contracts', '.cultivate', '.forge']);
+  }
+  const lost = Math.min(ctx.u.wallet, 40000); ctx.u.wallet -= lost;
+  return R(`💀 Contract failed: ${c.name} (foe ${foe} vs your ${jPower(ctx.u)}). -${fmt(lost)} in bribes and bandages. Grow: .cultivate .skills .forge`, ['.cultivate', '.skills']);
+}, ['contract', 'merc']);
+
+// ── Forging & alchemy ────────────────────────────────────────────────────
+cmd('forge', 'jianghu', 'Forge weapons & armour from ore', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'weapon' || sub === 'armor' || sub === 'armour') {
+    const kind = sub === 'weapon' ? 'weapon' : 'armor';
+    const oreNeed = 3 + j.realm * 2, cost = 50000 + j.realm * 60000;
+    if (j.mats.ore < oreNeed) return R(`Need ${oreNeed} ore (have ${j.mats.ore}). .travel desert/abyss then .explore.`);
+    if (ctx.u.wallet < cost) return R(`Forge fee ${fmt(cost)}. Wallet ${fmt(ctx.u.wallet)}.`);
+    j.mats.ore -= oreNeed; ctx.u.wallet -= cost;
+    let tier = 1 + Math.floor(ctx.peace.rng() * 3) + (j.profession === 'blacksmith' ? 1 : 0);
+    if (j.sect === 'thunder' && ctx.peace.rng() < 0.35) tier++;
+    const names = kind === 'weapon' ? ['Iron Sword','Jade-Edge Blade','Thunder Spear','Dragonbone Mo Blade','Heaven-Splitting Sword']
+                                     : ['Cloth Robe','Ironweave Vest','Jade Scale Armour','Dragonhide Coat','Heaven Silk Armour'];
+    const item = { name: names[Math.min(tier, names.length - 1)], power: Math.round((25 + j.realm * 35) * (0.8 + tier * 0.35)), tier };
+    j[kind] = item; quest(ctx.u, 'forge');
+    return R(`⚒️🔥 The forge roars… *${item.name}* (tier ${tier}, +${item.power} power) is yours. Total power ${jPower(ctx.u)}.`, ['.forge', '.duel', '.contracts']);
+  }
+  return R(`⚒️ *THUNDER FORGE*\nOre ${j.mats.ore} · herbs ${j.mats.herbs} · stones ${j.stones}\n` +
+    `Weapon: ${j.weapon ? j.weapon.name + ' +' + j.weapon.power : 'none'} · Armour: ${j.armor ? j.armor.name + ' +' + j.armor.power : 'none'}\n` +
+    `.forge weapon · .forge armor (ore ${3 + j.realm * 2} + ${fmt(50000 + j.realm * 60000)})\nGather ore: .travel desert → .explore`, ['.forge weapon', '.forge armor', '.explore']);
+}, ['smith', 'craft']);
+cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
+  const j = ensureJ(ctx.u);
+  if ((ctx.args[0] || '').toLowerCase() === 'brew') {
+    if (j.mats.herbs < 4) return R(`Need 4 herbs (have ${j.mats.herbs}). .travel bamboo → .explore.`);
+    j.mats.herbs -= 4;
+    const ok = ctx.peace.rng() < (j.profession === 'alchemist' ? 0.9 : 0.7);
+    if (!ok) return R('💥 The furnace coughs black smoke. Herbs lost. Alchemists fail less (.profession alchemist).', ['.alchemy brew']);
+    j.pills++; quest(ctx.u, 'alchemy');
+    return R(`🧪 *Breakthrough Pill* brewed (have ${j.pills}). +15% on your next .breakthrough, auto-used.`, ['.breakthrough', '.alchemy brew']);
+  }
+  return R(`🧪 *ALCHEMY* — herbs ${j.mats.herbs} · pills ${j.pills}\n.alchemy brew (4 herbs) → pill boosts breakthrough.`, ['.alchemy brew', '.explore']);
+}, ['pill', 'elixir']);
+
+// ── Professions ──────────────────────────────────────────────────────────
+const PROFS = { healer:'Heal for pay, +rep', scholar:'Sell knowledge, +qi', merchant:'Trade routes, +cash',
+  assassin:'Dark contracts, +chaos', blacksmith:'Forge tier +1', alchemist:'Brew success 90%' };
+cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blacksmith/alchemist', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (PROFS[sub]) { j.profession = sub; return R(`🧭 Profession: *${sub}* — ${PROFS[sub]}. Work it: .profession work`, ['.profession work']); }
+  if (sub === 'work') {
+    if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
+    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    j.profXp += 20; quest(ctx.u, 'profession');
+    const lv = 1 + Math.floor(j.profXp / 100);
+    let out = '';
+    if (j.profession === 'merchant') { const c = 60000 * lv; ctx.u.wallet += c; out = `Caravan profits +${fmt(c)}`; }
+    else if (j.profession === 'scholar') { j.qi += 40 * lv; out = `Lectured sect juniors. +${40 * lv} qi`; }
+    else if (j.profession === 'healer') { const c = 45000 * lv; ctx.u.wallet += c; j.rep += 1; out = `Healed a caravan guard. +${fmt(c)}, rep +1`; }
+    else if (j.profession === 'assassin') { const c = 90000 * lv; ctx.u.wallet += c; j.chaos += 1; j.bounty += 40000; out = `A name erased. +${fmt(c)}, chaos +1, bounty grows`; }
+    else if (j.profession === 'blacksmith') { j.mats.ore += 2; out = 'Forged for clients. +2 ore kept as fee'; }
+    else { j.mats.herbs += 2; out = 'Gathered for the furnace. +2 herbs'; }
+    return R(`🧭 *${j.profession}* Lv${lv}: ${out}.`, ['.profession work', '.jianghu']);
+  }
+  return R('🧭 *PROFESSIONS* — .profession <id>, then .profession work\n' +
+    Object.entries(PROFS).map(([id, d]) => `${id} — ${d}`).join('\n') + `\nYours: ${j.profession || 'none'}`, ['.profession merchant', '.profession work']);
+}, ['job2', 'prof']);
+
+// ── PvP duel ─────────────────────────────────────────────────────────────
+cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
+  const j = ensureJ(ctx.u);
+  const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+  if (!t) return R('Usage: .duel @user — stakes honour, winner takes 5% of loser wallet (max ₦200k).');
+  const tj = ensureJ(t);
+  if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+  const a = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7), b = jPower(t) * (0.7 + ctx.peace.rng() * 0.7);
+  j.duels++; tj.duels++; quest(ctx.u, 'duel');
+  const [winner, loser] = a > b ? [ctx.u, t] : [t, ctx.u];
+  const stake = Math.min(200000, Math.round(loser.wallet * 0.05));
+  loser.wallet -= stake; winner.wallet += stake;
+  ensureJ(winner).rep += 1;
+  return R(`⚔️ *DUEL* ${ctx.u.name} (${realmName(j)}, pow ${jPower(ctx.u)}) vs ${t.name} (${realmName(tj)}, pow ${jPower(t)})\n` +
+    `🏆 *${winner.name}* wins ${fmt(stake)} and +1 reputation.`, ['.duel', '.cultivator']);
+}, ['pvp', 'challenge']);
+
+// ── Season pass & VIP ────────────────────────────────────────────────────
+cmd('pass', 'jianghu', 'Season pass, quests & VIP', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  const level = 1 + Math.floor(j.passXp / 100);
+  if (sub === 'claim') {
+    if (j.passClaimed >= level) return R(`Nothing to claim. Pass Lv${level}, xp ${j.passXp}. Play: .story .contracts .explore .cultivate`);
+    let stones = 0, cash = 0;
+    for (let lv = j.passClaimed + 1; lv <= level; lv++) { stones += lv * 5; cash += lv * 20000 * (j.vip ? 2 : 1); }
+    j.passClaimed = level; j.stones += stones; ctx.u.wallet += cash;
+    return R(`🎟️ Pass rewards claimed to Lv${level}: +${stones} stones, +${fmt(cash)}${j.vip ? ' (VIP double cash)' : ''}.`, ['.pass', '.jianghu']);
+  }
+  if (sub === 'vip') {
+    if (j.vip) return R('👑 VIP active: energy cap 160, contract pay +10%, pass cash ×2, daily chest .pass chest.');
+    const price = 2000000;
+    if (ctx.u.wallet < price) return R(`👑 *VIP PASS* ${fmt(price)} (in-game). Wallet ${fmt(ctx.u.wallet)}.\nPerks: energy 160, contracts +10%, pass cash ×2, daily VIP chest, gold VIP title everywhere. Earn it: .contracts .mercenary tomb`);
+    ctx.u.wallet -= price; j.vip = Date.now(); j.energy = 160;
+    return R('👑 *VIP PASS UNLOCKED* — energy cap 160, contracts +10%, pass cash ×2, daily chest: .pass chest', ['.pass chest', '.contracts']);
+  }
+  if (sub === 'chest') {
+    if (!j.vip) return R('👑 VIP only. .pass vip');
+    const left = (j.lastChest || 0) + 20 * H - Date.now();
+    if (left > 0) return R(`⏳ VIP chest in ${Math.ceil(left / 60000)}m.`);
+    j.lastChest = Date.now(); const stones = 30, cash = 250000;
+    j.stones += stones; ctx.u.wallet += cash; j.qi += 50;
+    return R(`👑🎁 VIP chest: +${stones} stones, +${fmt(cash)}, +50 qi.`, ['.pass', '.cultivate']);
+  }
+  const q = Object.entries(j.quests).map(([k, v]) => `${k} ×${v}`).join(' · ') || 'none yet';
+  return R(`🎟️ *SEASON 1 PASS* Lv${level} · xp ${j.passXp} · claimed to Lv${j.passClaimed}\nQuests done: ${q}\n` +
+    `.pass claim — rewards · .pass vip — ${j.vip ? 'ACTIVE 👑' : fmt(2000000) + ' in-game, energy 160/contracts +10%/pass ×2/daily chest'}`,
+    ['.pass claim', '.pass vip', '.story']);
+}, ['vip', 'seasonpass']);
+
+// ── Arcade ───────────────────────────────────────────────────────────────
+cmd('arcade', 'arcade', 'Arcade hub: mines, wheel, blackjack', ctx => R(
+  '🎰 *PEACE ARCADE*\n💣 .mines <bet> [mines] then .mines pick <1-25> · .mines cashout\n' +
+  '🎡 .wheel <bet> — spin the fortune wheel\n🃏 .blackjack <bet> then .hit / .stand\n🎲 .dice · .slots <bet> · .ttt · .trivia',
+  ['.mines 10000', '.wheel 10000', '.blackjack 10000']), ['casino']);
+cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
+  const g = ctx.peace.db.games[ctx.chat] ??= {};
+  const key = 'mines:' + ctx.from, sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'pick' || sub === 'cashout') {
+    const game = g[key]; if (!game) return R('No live mines game. .mines <bet> [mines]');
+    if (sub === 'cashout') {
+      const win = Math.round(game.bet * game.mult); ctx.u.wallet += win; delete g[key];
+      return R(`💰 Cashed out ${fmt(win)} (${game.mult.toFixed(2)}×). Wallet ${fmt(ctx.u.wallet)}`, ['.mines 10000', '.arcade']);
+    }
+    const tile = parseInt(ctx.args[1]);
+    if (!(tile >= 1 && tile <= 25) || game.picked.includes(tile)) return R('Pick a fresh tile 1-25: .mines pick <n>');
+    if (game.bombs.includes(tile)) { delete g[key];
+      return R(`💥 BOOM on tile ${tile}. Lost ${fmt(game.bet)}. Bombs were ${game.bombs.join(', ')}.`, ['.mines 10000']); }
+    game.picked.push(tile);
+    const safe = 25 - game.bombs.length;
+    game.mult = Math.round(game.mult * (safe - game.picked.length + 1) / (safe - game.picked.length) * 0.97 * 100) / 100 || 1;
+    const board = Array.from({ length: 25 }, (_, i) => game.picked.includes(i + 1) ? '💎' : '⬜')
+      .reduce((rows, c, i) => (i % 5 === 0 ? [...rows, c] : [...rows.slice(0, -1), rows.at(-1) + c]), []).join('\n');
+    return R(`💎 Safe! ${game.picked.length} picks · next cashout ${fmt(game.bet * game.mult)} (${game.mult}×)\n${board}\n.mines pick <n> or .mines cashout`,
+      ['.mines cashout']);
+  }
+  const bet = Math.max(100, parseInt(ctx.args[0]) || 0), mines = Math.min(20, Math.max(1, parseInt(ctx.args[1]) || 3));
+  if (!bet || ctx.u.wallet < bet) return R(`Usage: .mines <bet> [mines 1-20] · wallet ${fmt(ctx.u.wallet)}`);
+  ctx.u.wallet -= bet;
+  const tiles = Array.from({ length: 25 }, (_, i) => i + 1);
+  for (let i = tiles.length - 1; i > 0; i--) { const k = Math.floor(ctx.peace.rng() * (i + 1)); [tiles[i], tiles[k]] = [tiles[k], tiles[i]]; }
+  const bombs = new Set(tiles.slice(0, mines));
+  g[key] = { bet, bombs: [...bombs], picked: [], mult: 1 };
+  return R(`💣 Mines started: bet ${fmt(bet)}, ${mines} bombs in 25 tiles.\nPick: .mines pick <1-25> · cash out anytime.`, ['.mines pick 13', '.arcade']);
+});
+cmd('wheel', 'arcade', 'Fortune wheel', ctx => {
+  const bet = Math.max(100, parseInt(ctx.args[0]) || 0);
+  if (!bet || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
+  ctx.u.wallet -= bet;
+  const seg = [[0,'💀 Bust'],[0.5,'Half back'],[1,'Money back'],[1.5,'Nice'],[2,'Double'],[3,'Triple'],[5,'JACKPOT slice'],[0,'💀 Bust']];
+  const [mult, label] = seg[Math.floor(ctx.peace.rng() * seg.length)];
+  const win = Math.round(bet * mult); ctx.u.wallet += win;
+  return R(`🎡 Wheel spins… *${label}* ${mult}× → ${fmt(win)}. Wallet ${fmt(ctx.u.wallet)}`, ['.wheel 10000', '.arcade']);
+});
+const cardVal = c => c === 'A' ? 11 : 'KQJ'.includes(c) ? 10 : parseInt(c);
+const handVal = h => { let v = h.reduce((s, c) => s + cardVal(c), 0), aces = h.filter(c => c === 'A').length;
+  while (v > 21 && aces--) v -= 10; return v; };
+function drawCard(ctx) { return ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][Math.floor(ctx.peace.rng() * 13)]; }
+cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
+  const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from;
+  const bet = Math.max(100, parseInt(ctx.args[0]) || 0);
+  if (!bet || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
+  ctx.u.wallet -= bet;
+  g[key] = { bet, hand: [drawCard(ctx), drawCard(ctx)], dealer: [drawCard(ctx), drawCard(ctx)] };
+  const v = handVal(g[key].hand);
+  if (v === 21) { const win = Math.round(bet * 2.5); ctx.u.wallet += win; delete g[key];
+    return R(`🃏 *BLACKJACK!* Paid ${fmt(win)}. Wallet ${fmt(ctx.u.wallet)}`, ['.blackjack 10000']); }
+  return R(`🃏 You: ${g[key].hand.join(' ')} (${v}) · Dealer shows ${g[key].dealer[0]}\n.hit or .stand`, ['.hit', '.stand']);
+}, ['bj']);
+cmd('hit', 'arcade', 'Blackjack: take a card', ctx => {
+  const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from, game = g[key];
+  if (!game) return R('No blackjack game. .blackjack <bet>');
+  game.hand.push(drawCard(ctx));
+  const v = handVal(game.hand);
+  if (v > 21) { delete g[key]; return R(`🃏 ${game.hand.join(' ')} (${v}) — bust. Lost ${fmt(game.bet)}.`, ['.blackjack 10000']); }
+  return R(`🃏 You: ${game.hand.join(' ')} (${v}) · Dealer shows ${game.dealer[0]}\n.hit or .stand`, ['.hit', '.stand']);
+});
+cmd('stand', 'arcade', 'Blackjack: stand', ctx => {
+  const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from, game = g[key];
+  if (!game) return R('No blackjack game. .blackjack <bet>');
+  while (handVal(game.dealer) < 17) game.dealer.push(drawCard(ctx));
+  const v = handVal(game.hand), d = handVal(game.dealer); delete g[key];
+  if (d > 21 || v > d) { const win = game.bet * 2; ctx.u.wallet += win;
+    return R(`🃏 You ${v} vs dealer ${game.dealer.join(' ')} (${d}) — *win ${fmt(win)}*. Wallet ${fmt(ctx.u.wallet)}`, ['.blackjack 10000']); }
+  if (v === d) { ctx.u.wallet += game.bet; return R(`🃏 Push at ${v}. Bet returned.`, ['.blackjack 10000']); }
+  return R(`🃏 You ${v} vs dealer ${game.dealer.join(' ')} (${d}) — house wins ${fmt(game.bet)}.`, ['.blackjack 10000']);
+});
+
+// ── Cultivation Online pack: dual world, auction, cores, servants ───────
+cmd('vrmmo', 'jianghu', 'Dual world: login/logout VR cultivation world', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'login') { j.world = 'vr'; j.energy = Math.min(j.vip ? 160 : 100, j.energy + 30);
+    return R('🕶️ *LOGIN — Cultivation World.* Body sleeps, soul cultivates. +30 energy. Real-world wealth and VR power feed each other: .auction .contracts .story', ['.jianghu', '.auction']); }
+  if (sub === 'logout') { j.world = 'real';
+    return R(`🕶️ Logout. Back in the real world — realm ${realmName(j)}, power ${jPower(ctx.u)} carried over. The line blurs every day.`, ['.vrmmo login']); }
+  return R(`🕶️ *DUAL WORLD* — you are in the *${j.world === 'vr' ? 'VR cultivation world' : 'real world'}*.\n.vrmmo login · .vrmmo logout\nVR: sects, auctions, monster cores, hidden quests. Real: wealth leaderboard .forbes, VIP rooms .auction.`, ['.vrmmo login', '.auction']);
+}, ['login', 'dualworld']);
+const AUCTION = [
+  { id:'manual', name:'Heaven-Tier Sword Manual', base:800000, fx:j=>{j.qi+=300;} },
+  { id:'core', name:'Nascent Soul Monster Core', base:1500000, fx:j=>{j.cores+=50;} },
+  { id:'treasure', name:'Refining Treasure: Starfall Hammer', base:2500000, fx:j=>{j.mats.ore+=20;} },
+  { id:'servant', name:'Golden Core Servant Contract', base:4000000, fx:j=>{j.servants.push({name:'Auction Servant',power:220,level:1});} },
+];
+cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'bid') {
+    const item = AUCTION.find(a => a.id === (ctx.args[1] || '').toLowerCase());
+    const bid = parseInt(ctx.args[2]) || 0;
+    if (!item || !bid) return R('Usage: .auction bid <' + AUCTION.map(a=>a.id).join('|') + '> <amount>');
+    const rival = Math.round(item.base * (1.1 + ctx.peace.rng() * 0.9) * (j.vip ? 0.85 : 1));
+    if (bid < item.base) return R(`Opening bid is ${fmt(item.base)}.`);
+    if (ctx.u.wallet < bid) return R(`Wallet ${fmt(ctx.u.wallet)} cannot cover ${fmt(bid)}.`);
+    if (bid <= rival) return R(`🔨 Outbid! A ${j.vip ? 'rival VIP' : 'masked elder'} bids ${fmt(rival)}. ${j.vip ? '' : 'VIP room bidders scare rivals off — .pass vip'}`);
+    ctx.u.wallet -= bid; item.fx(j); quest(ctx.u, 'auction');
+    return R(`🔨 *SOLD* — ${item.name} for ${fmt(bid)}${j.vip ? ' from the VIP room 👑' : ''}. Wealth rank check: .forbes`, ['.forbes', '.jianghu']);
+  }
+  return R(`🏛️ *AUCTION HOUSE*${j.vip ? ' — 👑 VIP room open' : ' — floor seats (VIP room: .pass vip)'}\n` +
+    AUCTION.map(a => `${a.id} — ${a.name} · opens ${fmt(a.base)}`).join('\n') +
+    `\nBid: .auction bid <id> <amount> · wallet ${fmt(ctx.u.wallet)}`, ['.auction bid manual 1000000', '.forbes']);
+}, ['bid']);
+cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
+  const j = ensureJ(ctx.u);
+  if ((ctx.args[0] || '').toLowerCase() === 'absorb') {
+    const n = Math.min(j.cores, parseInt(ctx.args[1]) || j.cores);
+    if (n <= 0) return R('No monster cores. Hunt: .explore .contracts');
+    j.cores -= n; j.qi += n * 15; sysGain(ctx, n * 8);
+    return R(`🔮 Absorbed ${n} monster cores: +${n * 15} qi, +${n * 8} system XP. Cores left ${j.cores}.`, ['.cultivate', '.system']);
+  }
+  return R(`🔮 Monster cores: ${j.cores}. Absorb: .cores absorb [n] · sell in .auction economy · drops from .explore victories.`, ['.cores absorb', '.explore']);
+}, ['core']);
+cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
+  const j = ensureJ(ctx.u);
+  if (j.mats.herbs < 2) return R(`Need 2 herbs (have ${j.mats.herbs}). .travel bamboo → .explore`);
+  j.mats.herbs -= 2; j.food++; j.energy = Math.min(j.vip ? 160 : 100, j.energy + 25); j.qi += 20;
+  return R(`🍲 Spirit beast stew (meal #${j.food}): +25 energy, +20 qi. Cultivators who cook, live longer.`, ['.explore', '.cultivate']);
+}, ['cooking', 'food']);
+cmd('aura', 'jianghu', 'Sword aura training', ctx => {
+  const j = ensureJ(ctx.u);
+  if (!j.skills.flowing && !j.skills.nameless) return R('Learn a sword/spear form first: .skills');
+  if (j.stones < 20) return R(`Sword aura training costs 20 spirit stones (have ${j.stones}).`);
+  j.stones -= 20; j.aura++; quest(ctx.u, 'aura');
+  return R(`⚔️✨ Sword aura Lv${j.aura} — blades hum when you pass. Power ${jPower(ctx.u)}.`, ['.aura', '.duel']);
+}, ['swordaura']);
+cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'hire') {
+    const cost = 300000 + j.servants.length * 200000;
+    if (ctx.u.wallet < cost) return R(`Servant contract ${fmt(cost)}. Wallet ${fmt(ctx.u.wallet)}.`);
+    ctx.u.wallet -= cost;
+    const names = ['Little Xue','Old Bao','A-Lan','Stone','Mei','Kofi','Zara'];
+    const sv = { name: names[Math.floor(ctx.peace.rng() * names.length)], power: 40 + Math.floor(ctx.peace.rng() * 60), level: 1 };
+    j.servants.push(sv);
+    return R(`🧎 *${sv.name}* signs the servant contract (power ${sv.power}). Servants add to your power and gather while you cultivate. Train: .servant train`, ['.servant train', '.jianghu']);
+  }
+  if (sub === 'train') {
+    if (!j.servants.length) return R('No servants. .servant hire');
+    if (j.stones < 10) return R('Training costs 10 spirit stones.');
+    j.stones -= 10;
+    for (const sv of j.servants) { sv.level++; sv.power += 15; }
+    return R(`🧎 Servants trained: ${j.servants.map(s=>`${s.name} Lv${s.level} pow${s.power}`).join(', ')}. Your power ${jPower(ctx.u)}.`, ['.servant']);
+  }
+  return R(`🧎 *SERVANTS* (${j.servants.length})\n${j.servants.map(s=>`${s.name} · Lv${s.level} · power ${s.power}`).join('\n') || 'None yet.'}\n.servant hire · .servant train`, ['.servant hire']);
+}, ['servants']);
+cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
+  const j = ensureJ(ctx.u), kind = (ctx.args[0] || 'weapon').toLowerCase() === 'armor' ? 'armor' : 'weapon';
+  const item = j[kind];
+  if (!item) return R(`No ${kind} to refine. .forge ${kind}`);
+  const cost = 15 + (item.refine || 0) * 10;
+  if (j.cores < cost) return R(`Refining needs ${cost} monster cores (have ${j.cores}). Hunt: .explore`);
+  j.cores -= cost;
+  const ok = ctx.peace.rng() < Math.max(0.35, 0.9 - (item.refine || 0) * 0.08);
+  if (!ok) return R(`💥 Refining failed — ${item.name} cracks but holds. Cores lost. Refine +${item.refine || 0}.`, ['.refine ' + kind]);
+  item.refine = (item.refine || 0) + 1; item.power = Math.round(item.power * 1.18);
+  return R(`🔥 *${item.name} +${item.refine}* refined with monster cores. Power +${item.power}. Total ${jPower(ctx.u)}.`, ['.refine ' + kind, '.duel']);
+}, ['enhance', 'treasure']);
+cmd('hiddenquest', 'jianghu', 'Hidden quests discovered by play', ctx => {
+  const j = ensureJ(ctx.u);
+  const found = [];
+  if (j.deaths >= 1 && !j.hidden.phoenix) { j.hidden.phoenix = true; j.qi += 150; found.push('🐦‍🔥 Phoenix Rebirth (die once): +150 qi'); }
+  if (j.chaos >= 5 && !j.hidden.demon) { j.hidden.demon = true; j.stones += 50; found.push('😈 Demon Path (chaos 5): +50 stones, Blood Sect respects you'); }
+  if (j.food >= 3 && !j.hidden.chef) { j.hidden.chef = true; j.mats.herbs += 10; found.push('🍲 Spirit Chef (cook 3): +10 herbs'); }
+  if (j.servants.length >= 2 && !j.hidden.house) { j.hidden.house = true; ctx.u.wallet += 200000; found.push('🏯 House Founder (2 servants): +₦200,000'); }
+  return R(found.length ? `🗝️ *HIDDEN QUEST COMPLETE*\n${found.join('\n')}`
+    : `🗝️ Hidden quests trigger from how you play — death, chaos, cooking, servants, story flags. Discovered: ${Object.keys(j.hidden).join(', ') || 'none yet'}. Keep living in the world.`,
+    ['.jianghu', '.story']);
+}, ['hidden']);
+
+// ── System novels pack: vampire / werewolf / dragon / warlock ───────────
+export const SYSTEMS = {
+  vampire: { name:'Vampire System', icon:'🧛', resource:'blood', desc:'Blood bank, shadow skills, evolve through vampire tiers.',
+    skills:['Blood Swipe','Shadow Cloak','Blood Bank','Night Lord Form'], evolutions:['Fledgling','Vampire Noble','Blood Prince','Night Sovereign'] },
+  werewolf:{ name:'Werewolf System', icon:'🐺', resource:'rage', desc:'Pack bonds, moon transformation, alpha evolution.',
+    skills:['Claw Rend','Pack Howl','Moon Skin','Alpha Form'], evolutions:['Cub','Pack Hunter','Alpha','Moon King'] },
+  dragon:  { name:'Dragon System', icon:'🐉', resource:'mana', desc:'Dragon bloodline, scales, breath, ancient evolution.',
+    skills:['Dragon Claw','Scale Guard','Fire Breath','True Dragon Form'], evolutions:['Hatchling','Young Dragon','Ancient Dragon','Dragon God'] },
+  warlock: { name:'Blood Warlock System', icon:'🔮', resource:'blood', desc:'Blood magic, curses, soul contracts, warlock evolution.',
+    skills:['Blood Bolt','Curse Mark','Soul Drain','Warlock Ascension'], evolutions:['Acolyte','Warlock','Blood Archmage','Soul Sovereign'] },
+};
+function sysGain(ctx, xp) {
+  const j = ensureJ(ctx.u); j.sysXp += xp;
+  while (j.sysXp >= j.sysLevel * 100) { j.sysXp -= j.sysLevel * 100; j.sysLevel++; j.statPoints += 3; }
+}
+cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'choose') {
+    const id = (ctx.args[1] || '').toLowerCase();
+    if (!SYSTEMS[id]) return R('Usage: .system choose <' + Object.keys(SYSTEMS).join('|') + '>');
+    if (j.system && j.system !== id) return R(`System bound: ${SYSTEMS[j.system].name}. Paths do not switch — choose once, evolve far.`);
+    j.system = id;
+    return R(`${SYSTEMS[id].icon} *[SYSTEM ACTIVATED: ${SYSTEMS[id].name}]*\n${SYSTEMS[id].desc}\nDaily quests: .dailyquest · stats: .sysstats · transform: .transform`, ['.dailyquest', '.sysstats']);
+  }
+  if (!j.system) return R('🖥️ *[SYSTEM]* Choose your path — one binding, four destinies:\n' +
+    Object.entries(SYSTEMS).map(([id, s]) => `${s.icon} .system choose ${id} — ${s.desc}`).join('\n'),
+    Object.keys(SYSTEMS).map(id => `.system choose ${id}`));
+  const s = SYSTEMS[j.system];
+  const unlocked = s.skills.filter((_, i) => j.sysLevel >= i * 3 + 1);
+  return R(`${s.icon} *[${s.name}]* Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}\n` +
+    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100\n` +
+    `STR ${j.stats.str} AGI ${j.stats.agi} VIT ${j.stats.vit} INT ${j.stats.int} · stat points ${j.statPoints} (.sysstats add str)\n` +
+    `Skills unlocked: ${unlocked.join(', ')}${j.transformUntil > Date.now() ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}`,
+    ['.dailyquest', '.transform', '.systemshop']);
+}, ['sys']);
+cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
+  const j = ensureJ(ctx.u);
+  if ((ctx.args[0] || '').toLowerCase() === 'add') {
+    const stat = (ctx.args[1] || '').toLowerCase();
+    if (!j.stats[stat]) return R('Usage: .sysstats add str|agi|vit|int');
+    if (j.statPoints <= 0) return R('No stat points. Level up: .dailyquest .cores absorb');
+    j.statPoints--; j.stats[stat]++;
+    return R(`📊 ${stat.toUpperCase()} → ${j.stats[stat]}. Points left ${j.statPoints}. Power ${jPower(ctx.u)}.`, ['.sysstats']);
+  }
+  return R(`📊 STR ${j.stats.str} · AGI ${j.stats.agi} · VIT ${j.stats.vit} · INT ${j.stats.int}\nStat points: ${j.statPoints} — .sysstats add <stat>`, ['.system']);
+});
+cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
+  const j = ensureJ(ctx.u);
+  const today = new Date().toISOString().slice(0, 10);
+  if (j.dailyDay !== today) { j.dailyDay = today; j.daily = {}; }
+  const quests = [['cultivate','Cultivate once',30],['explore','Explore once',30],['contract','Finish a contract/duel',50],['cook','Cook or brew',20]];
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'claim') {
+    let xp = 0;
+    for (const [key, , reward] of quests) if ((j.quests[key] || 0) > 0 && !j.daily[key]) { j.daily[key] = true; xp += reward; }
+    if (!xp) return R('No completed daily quests to claim. Do: .cultivate .explore .contracts');
+    sysGain(ctx, xp); j.blood = Math.min(100, j.blood + 20);
+    return R(`🖥️ *[Daily quests complete]* +${xp} system XP → Lv${j.sysLevel}, stat points ${j.statPoints}, blood/energy refilled.`, ['.system', '.stats']);
+  }
+  return R('🖥️ *[DAILY QUESTS]*\n' + quests.map(([key, label, reward]) =>
+    `${j.daily[key] ? '✅' : (j.quests[key] ? '🎁' : '▫️')} ${label} — ${reward} XP`).join('\n') +
+    '\nClaim finished: .dailyquest claim', ['.dailyquest claim', '.cultivate']);
+}, ['dailyquests']);
+cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
+  const j = ensureJ(ctx.u);
+  if (!j.system) return R('Choose a system first: .system');
+  if (j.blood < 30) return R(`Need 30 ${SYSTEMS[j.system].resource} (have ${j.blood}). Refill: .dailyquest claim, .cores absorb, .cook`);
+  j.blood -= 30; j.transformUntil = Date.now() + 30 * 60000;
+  const form = SYSTEMS[j.system].skills[3];
+  return R(`${SYSTEMS[j.system].icon}🔥 *${form}!* Power ×1.5 for 30 minutes — now ${jPower(ctx.u)}. Hunt while it lasts: .contracts .duel`, ['.contracts', '.explore']);
+}, ['form']);
+cmd('evolve', 'jianghu', 'Evolve your system bloodline', ctx => {
+  const j = ensureJ(ctx.u);
+  if (!j.system) return R('Choose a system first: .system');
+  const s = SYSTEMS[j.system];
+  if (j.evolution >= s.evolutions.length - 1) return R(`👑 Final evolution: ${s.evolutions[j.evolution]}.`);
+  const needLevel = (j.evolution + 1) * 5, needCores = (j.evolution + 1) * 25;
+  if (j.sysLevel < needLevel || j.cores < needCores)
+    return R(`Evolution to *${s.evolutions[j.evolution + 1]}* needs system Lv${needLevel} (you ${j.sysLevel}) + ${needCores} monster cores (you ${j.cores}).`);
+  j.cores -= needCores; j.evolution++;
+  return R(`${s.icon}🧬 *EVOLUTION — ${s.evolutions[j.evolution]}!* Bloodline rewritten. Power ${jPower(ctx.u)}.`, ['.system', '.transform']);
+}, ['evolution']);
+cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  const items = { bloodpack:['Blood/Energy Pack (+50)', 5, () => { j.blood = Math.min(100, j.blood + 50); }],
+    statpoint:['Stat Point +1', 10, () => { j.statPoints++; }],
+    xppotion:['XP Potion (+150 system XP)', 15, ctx2 => sysGain(ctx2, 150)],
+    evolutionstone:['Evolution Stone (+10 cores)', 20, () => { j.cores += 10; }] };
+  if (items[sub]) {
+    const [label, cost, fx] = items[sub];
+    if (j.stones < cost) return R(`Need ${cost} spirit stones (have ${j.stones}).`);
+    j.stones -= cost; fx(ctx);
+    return R(`🛒 *[System Shop]* ${label} bought for ${cost} stones.`, ['.system', '.systemshop']);
+  }
+  return R('🛒 *[SYSTEM SHOP]* — buy: .systemshop <id> (spirit stones)\n' +
+    Object.entries(items).map(([id, [label, cost]]) => `${id} — ${label} · ${cost} stones`).join('\n') +
+    `\nYour stones: ${j.stones}`, ['.systemshop bloodpack', '.system']);
+}, ['syshop']);
+
+
+export const JIANGHU_COMMANDS = C;
