@@ -28,6 +28,7 @@ export function ensureConstitution(j) {
   j.constitution ??= { foundation: 50, strain: 0, heartDemon: 0, daoHeart: 50,
     karma: 0, soul: 50, decisions: [], pending: [], clock: 0, dilemma: null, restedDay: '' };
   const c = j.constitution;
+  c.cultType ??= 'qi'; c.bodyRealm ??= 0; c.bodyStage ??= 1; c.bodyExp ??= 0; c.stuck ??= null; c.insight ??= 0; c.blessed ??= false; c.favor ??= null;
   c.foundation ??= 50; c.strain ??= 0; c.heartDemon ??= 0; c.daoHeart ??= 50;
   c.karma ??= 0; c.soul ??= 50; c.decisions ??= []; c.pending ??= []; c.clock ??= 0;
   return c;
@@ -64,7 +65,7 @@ export const constitutionPowerMult = j => {
 };
 export const breakthroughBonus = j => {
   const c = ensureConstitution(j);
-  return clamp((c.foundation - 50) / 250 - c.strain / 400 - c.heartDemon / 300 + (c.daoHeart - 50) / 500, -0.3, 0.25);
+  return clamp((c.foundation - 50) / 250 - c.strain / 400 - c.heartDemon / 300 + (c.daoHeart - 50) / 500 + (c.blessed ? 0.15 : 0) - (typeof stuckPenalty === 'function' ? stuckPenalty(j) : 0), -0.45, 0.35);
 };
 
 // Delayed consequences mature as the player acts (cultivate/quest/story).
@@ -196,6 +197,7 @@ export function chooseDecision(j, u, idx) {
   const lines = stress(j, choice.strain || 0, d.title);
   if (choice.later) c.pending.push({ at: c.clock + choice.later.after, title: choice.later.title,
     text: choice.later.text, fx: choice.later.fx });
+  c.insight = (c.insight || 0) + 1; if (c.stuck && c.insight >= c.stuck.need) c.stuck = null;
   c.decisions.unshift({ title: d.title, choice: choice.label, karma: c.karma, at: Date.now() });
   c.decisions = c.decisions.slice(0, 20);
   c.dilemma = null;
@@ -210,7 +212,8 @@ export function constitutionSheet(j, name) {
     `🫀 Meridian strain ${c.strain}/100 ${band(c.strain)} — past 70 the heart demon feeds\n` +
     `🖤 Heart demon ${c.heartDemon}/100 · 🔥 Dao heart ${c.daoHeart}/100 · 👻 Soul ${c.soul}\n` +
     `☯️ Karma ${c.karma} (${c.karma >= 30 ? 'righteous aura' : c.karma <= -30 ? 'blood aura' : 'unsettled'})\n` +
-    `⏳ Pending consequences: ${c.pending.length} · Decisions made: ${c.decisions.length}\n` +
+    `☯️ Type ${c.cultType || 'qi'} · Body ${BODY_REALMS[c.bodyRealm || 0]} Stage ${c.bodyStage || 1}${c.blessed ? ' · 🌟 HEAVEN-BLESSED' : c.favor ? ` · 👑 Favored (${c.favor})` : ''}${c.stuck ? ` · 🧱 STUCK gate (insight ${c.insight}/${c.stuck.need})` : ''}\n` +
+    `⏳ Pending consequences: ${c.pending.length} · Decisions made: ${c.decisions.length} · Insight ${c.insight || 0}\n` +
     `Decide: .decision · consolidate foundation: .consolidate · recover: .rest`;
 }
 
@@ -248,7 +251,7 @@ export function registerConstitution(cmd, R, ensureJ, fmt, qiNeed) {
     const converted = Math.min(excess, 200);
     const fromBank = Math.min(converted, j.bankedQi || 0); j.bankedQi = (j.bankedQi || 0) - fromBank; j.qi -= (converted - fromBank);
     const gain = 3 + Math.floor(converted / 40) + (excess > 0 ? 2 : 0);
-    temper(j, { foundation: gain, daoHeart: 1, strain: -8 });
+    temper(j, { foundation: gain, daoHeart: 1, strain: -8 }); c.insight = (c.insight || 0) + 1; if (c.stuck && c.insight >= c.stuck.need) c.stuck = null;
     c.heartDemon = clamp(c.heartDemon - 3, 0, 100);
     return R(`🧱 *Foundation consolidated.* +${gain} foundation (${c.foundation}/100) · strain ${c.strain}/100 · heart demon ${c.heartDemon}` +
       (converted ? `\nExcess qi above the bottleneck (${converted}) became roots instead of waste.` : '\nNo excess qi — consolidate at a bottleneck to convert overflow into foundation.'),
@@ -269,4 +272,118 @@ export function registerConstitution(cmd, R, ensureJ, fmt, qiNeed) {
     return R(`🛌 *Rest.* Strain ${c.strain}/100 · injury ${j.injury} · heart demon ${c.heartDemon} · blood/energy ${j.blood}` +
       (lines.length ? '\n' + lines.join('\n') : ''), ['.constitution', '.cultivate', '.quests']);
   }, ['recover', 'sleep']);
+}
+
+// ── Qi vs body cultivation, stuck bottlenecks, heaven blessing, favor ────
+// Have-it-all: qi path, body path, or dual (body forged alongside qi).
+// Some cultivators naturally stick at a gate; insight unsticks them.
+// Heaven-blessed are born rare exceptions; admins/owner can grant favor
+// exceptions (blessing/unstuck/dual) — rules bend for the favored, openly.
+export const CULT_TYPES = {
+  qi:   { name:'Qi Cultivator', desc:'Meridians, realms, techniques. Body is the vessel.' },
+  body: { name:'Body Cultivator', desc:'Flesh, bone, blood. The body itself is the weapon and the realm.' },
+  dual: { name:'Dual Cultivator (Qi + Body)', desc:'Both roads at once. Slower each, terrifying together.' },
+};
+export const BODY_REALMS = ['Skin Tempering','Bone Forging','Blood Boiling','Marrow Cleansing','Viscera Refinement',
+  'Golden Body','Diamond Body','Dragon Body','Titan Body','Immortal Body'];
+export const bodyNeed = c => Math.round(80 * Math.pow(2.1, c.bodyRealm) * Math.pow(1.3, c.bodyStage - 1));
+export function ensureCultivation(j) {
+  const c = ensureConstitution(j);
+  c.cultType ??= 'qi'; c.bodyRealm ??= 0; c.bodyStage ??= 1; c.bodyExp ??= 0;
+  c.stuck ??= null; c.insight ??= 0; c.blessed ??= false; c.favor ??= null;
+  return c;
+}
+export const isFavored = j => { const c = ensureCultivation(j); return c.blessed || !!c.favor; };
+export function stuckPenalty(j) {
+  const c = ensureCultivation(j);
+  if (!c.stuck || c.blessed || c.favor === 'unstuck') return 0;
+  if (c.stuck.realm !== j.realm || c.stuck.stage !== j.stage) return 0;
+  return c.insight >= c.stuck.need ? 0 : 0.35; // stuck gate: breakthrough nearly sealed
+}
+export function maybeStick(j, rng = Math.random) {
+  const c = ensureCultivation(j);
+  if (c.blessed || c.favor || c.stuck) return null;
+  if (rng() >= 0.25) return null; // some stick, most don't — fate, not fairness
+  c.stuck = { realm: j.realm, stage: j.stage, need: 3 + Math.floor(rng() * 3), since: Date.now() };
+  c.insight = 0;
+  return c.stuck;
+}
+export function rollBlessing(j, rng = Math.random) {
+  const c = ensureCultivation(j);
+  if (c.blessed) return false;
+  const odds = j.talent?.name === 'Ancient Bloodline' ? 0.08 : 0.01; // heaven-blessed: naturally rare
+  if (rng() < odds) { c.blessed = true; c.stuck = null; temper(j, { daoHeart: 10, soul: 20, foundation: 10 }); return true; }
+  return false;
+}
+export function registerCultivation(cmd, R, ensureJ, fmt) {
+  cmd('culttype', 'jianghu', 'Cultivation type: qi | body | dual (have-it-all)', ctx => {
+    const j = ensureJ(ctx.u), c = ensureCultivation(j);
+    const sub = (ctx.args[0] || '').toLowerCase();
+    if (CULT_TYPES[sub]) {
+      if (sub === 'dual' && !(c.bodyStage >= 3 || c.bodyRealm >= 1 || c.blessed || c.favor === 'dual'))
+        return R('☯️ Dual cultivation needs a forged body first: Body Stage 3+ (.bodytrain), heaven blessing, or admin favor (.favor). Qi and body both — earn the second road.');
+      c.cultType = sub;
+      return R(`☯️ *${CULT_TYPES[sub].name}* — ${CULT_TYPES[sub].desc}\nQi: ${j.realm >= 0 ? 'realm track' : ''} · Body: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}`,
+        ['.cultivate', '.bodytrain', '.constitution']);
+    }
+    return R(`☯️ *CULTIVATION TYPE* — yours: *${CULT_TYPES[c.cultType].name}*\n` +
+      Object.entries(CULT_TYPES).map(([id, t]) => `.culttype ${id} — ${t.desc}`).join('\n') +
+      `\nBody track: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage} (${c.bodyExp}/${bodyNeed(c)}) · train: .bodytrain`,
+      ['.culttype qi', '.culttype body', '.bodytrain']);
+  }, ['cultivationtype']);
+  cmd('bodytrain', 'jianghu', 'Train the body track (12 energy): flesh/bone/blood progression', ctx => {
+    const j = ensureJ(ctx.u), c = ensureCultivation(j);
+    if (j.energy < 12) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    j.energy -= 12;
+    const gain = Math.round((16 + c.bodyRealm * 12 + j.stats.vit) * (c.cultType === 'body' ? 1.4 : c.cultType === 'dual' ? 1.15 : 0.8) * (0.8 + ctx.peace.rng() * 0.6));
+    c.bodyExp += gain;
+    const lines = stress(j, 4, 'body training');
+    temper(j, { foundation: 1 });
+    const ready = c.bodyExp >= bodyNeed(c);
+    return R(`🥋 *Body training* +${gain} body exp (${c.bodyExp}/${bodyNeed(c)}) · ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}` +
+      (ready ? '\n⚡ *Body bottleneck!* .bodybreakthrough — flesh against heaven.' : '') +
+      (lines.length ? '\n' + lines.join('\n') : ''), ready ? ['.bodybreakthrough'] : ['.bodytrain', '.cultivate']);
+  }, ['bodycultivate', 'temperbody']);
+  cmd('bodybreakthrough', 'jianghu', 'Body-track breakthrough (stuck gates apply)', ctx => {
+    const j = ensureJ(ctx.u), c = ensureCultivation(j);
+    if (c.bodyExp < bodyNeed(c)) return R(`Not yet: body exp ${c.bodyExp}/${bodyNeed(c)}. .bodytrain`);
+    if (c.bodyRealm >= BODY_REALMS.length - 1 && c.bodyStage >= 9) return R('👑 Immortal Body peak. Weapons file complaints about you.');
+    const major = c.bodyStage >= 9;
+    let chance = (major ? 0.5 : 0.78) + (c.foundation - 50) / 300 - c.strain / 400
+      + (c.blessed ? 0.2 : 0) + (c.cultType === 'body' ? 0.08 : 0) - stuckPenalty(j);
+    chance = Math.max(0.05, Math.min(0.95, chance));
+    c.bodyExp = 0;
+    if (ctx.peace.rng() < chance) {
+      if (major) { c.bodyRealm++; c.bodyStage = 1; } else c.bodyStage++;
+      j.stats.str += 2; j.stats.vit += 2;
+      temper(j, { foundation: 4, strain: -15 });
+      if (c.stuck && c.insight >= c.stuck.need) c.stuck = null;
+      return R(`🥋⚡ *BODY BREAKTHROUGH!* ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage} · STR/VIT +2 · foundation ${c.foundation}/100`,
+        ['.bodytrain', '.culttype', '.constitution']);
+    }
+    stress(j, major ? 20 : 12, 'failed body breakthrough');
+    const stuck = maybeStick(j, ctx.peace.rng);
+    return R(`🥋💥 Body breakthrough fails. Meridians scream, bones remember.` +
+      (stuck ? `\n🧱 *STUCK BOTTLENECK:* heaven seals this gate for you. Earn insight (${c.insight}/${stuck.need}) via .decision, .consolidate, critical quests — or receive favor.` : ' Train, consolidate, retry.'),
+      ['.bodytrain', '.consolidate', '.decision']);
+  }, ['bodybreak']);
+  cmd('blessing', 'jianghu', 'Heaven blessing / favor status', ctx => {
+    const j = ensureJ(ctx.u), c = ensureCultivation(j);
+    return R(c.blessed ? '🌟 *HEAVEN-BLESSED.* Born exception: no stuck gates, breakthroughs favour you, heaven looks the other way.'
+      : c.favor ? `👑 *Favored (${c.favor}).* An admin/owner bent the rules for you. Exceptions are a feature of every heaven.`
+      : 'No blessing, no favor. Heaven-blessed are born (~1%, more with Ancient Bloodline at .awaken). Favor is admin/owner-granted: .favor @user blessing|unstuck|dual.',
+      ['.awaken', '.constitution']);
+  }, ['heavenblessed', 'favored']);
+  cmd('favor', 'jianghu', 'Admin/owner: grant favor exception @user blessing|unstuck|dual|insight|revoke', ctx => {
+    const target = ctx.mentions[0];
+    const kind = (ctx.args.find(a => ['blessing','unstuck','dual','insight','revoke'].includes(a.toLowerCase())) || '').toLowerCase();
+    if (!target || !kind) return R('Usage: .favor @user blessing|unstuck|dual|insight|revoke');
+    const tu = ctx.peace.user(target), tj = ensureJ(tu), tc = ensureCultivation(tj);
+    if (kind === 'revoke') { tc.favor = null; return R(`👑 Favor revoked from @${target.split('@')[0]}. Rules apply again.`, [], ); }
+    if (kind === 'blessing') { tc.blessed = true; tc.stuck = null; }
+    else if (kind === 'unstuck') { tc.favor = 'unstuck'; tc.stuck = null; }
+    else if (kind === 'dual') { tc.favor = 'dual'; tc.cultType = 'dual'; }
+    else if (kind === 'insight') { tc.insight += 5; if (tc.stuck && tc.insight >= tc.stuck.need) tc.stuck = null; }
+    return { text: `👑 *FAVOR GRANTED (${kind})* to @${target.split('@')[0]}. The rules bend — openly, by authority.`, buttons: [], mentions: [target] };
+  }, [], { groupOnly: true, adminOnly: true });
 }

@@ -4,7 +4,7 @@
 // spirit stones, sect contribution, foundation quality). Original world and
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
-import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution } from './constitution.js';
+import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const H = 3600e3;
@@ -140,6 +140,7 @@ export function bodyPower(u) {
   p += (j.stats.str + j.stats.agi) * 2 + j.sysLevel * 6 + j.evolution * 80 + j.cells * 3
     + Object.values(j.abilities).reduce((a,x)=>a+x.level*20+x.sub*3,0)
     + Object.values(j.shadow).reduce((a,x)=>a+x*15,0);
+  const c = ensureCultivation(j); if (c.cultType === 'body' || c.cultType === 'dual') p += c.bodyRealm * 100 + c.bodyStage * 14;
   return Math.round(p * (1 + tempering(j)));
 }
 export function jPower(u) { // combat power: body + gear + servants
@@ -237,10 +238,10 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
       `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}`,
       ['.cultivate', '.story', '.contracts']);
   }
-  temper(j,{foundation:-3,daoHeart:-2}); stress(j, major?18:10, 'failed tribulation');
+  temper(j,{foundation:-3,daoHeart:-2}); stress(j, major?18:10, 'failed tribulation'); const stuckNow = maybeStick(j, ctx.peace.rng);
   const lost = Math.round(j.stones * 0.1); j.stones -= lost;
   j.qi = Math.floor(qiNeed(j) / 2); // scattered, not erased; banked tempering is body, it stays
-  return R(`🌩️ Tribulation wins this round. Qi scattered to ${j.qi}/${qiNeed(j)}, -${lost} stones — but banked qi (${j.bankedQi}) and body tempering (+${Math.round(tempering(j)*100)}%) remain. The promotion quest must be earned again: .trial start. Train the body (.skills/.sysstats), brew a pill (.alchemy). Gear will not carry you through this gate.`,
+  return R(`🌩️ Tribulation wins this round.${stuckNow ? ` 🧱 *STUCK BOTTLENECK* at this gate — earn insight (${ensureCultivation(j).insight}/${stuckNow.need}) via .decision/.consolidate, or receive favor.` : ''} Qi scattered to ${j.qi}/${qiNeed(j)}, -${lost} stones — but banked qi (${j.bankedQi}) and body tempering (+${Math.round(tempering(j)*100)}%) remain. The promotion quest must be earned again: .trial start. Train the body (.skills/.sysstats), brew a pill (.alchemy). Gear will not carry you through this gate.`,
     ['.trial start', '.cultivate', '.alchemy']);
 });
 
@@ -802,7 +803,8 @@ cmd('awaken', 'jianghu', 'Random awakening: talent grade rolled once', ctx => {
   j.talent = { name: picked[0], mult: picked[1] };
   if (picked[0] === 'Mutant Cell') j.cells += 5;
   if (picked[0] === 'Ancient Bloodline') j.crystals += 3;
-  return R(`🧬⚡ *AWAKENING — ${picked[0]}!* Cultivation speed ×${picked[1]}${picked[0]==='Mutant Cell'?' · +5 mutant cells':''}${picked[0]==='Ancient Bloodline'?' · +3 crystals':''}\nChoose your path: .path`, ['.path','.cultivate']);
+  const blessed = rollBlessing(j, ctx.peace.rng);
+  return R(`🧬⚡ *AWAKENING — ${picked[0]}!*${blessed ? '\n🌟 *HEAVEN-BLESSED!* Born exception — no stuck gates, heaven favours your breakthroughs.' : ''} Cultivation speed ×${picked[1]}${picked[0]==='Mutant Cell'?' · +5 mutant cells':''}${picked[0]==='Ancient Bloodline'?' · +3 crystals':''}\nChoose your path: .path`, ['.path','.cultivate']);
 }, ['awakening','talent']);
 cmd('path', 'jianghu', 'Choose your class/path', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
@@ -1123,5 +1125,6 @@ cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
 
 
 registerConstitution(cmd, R, ensureJ, fmt, qiNeed);
+registerCultivation(cmd, R, ensureJ, fmt);
 
 export const JIANGHU_COMMANDS = C;

@@ -70,3 +70,33 @@ test('commands constitution/decision/consolidate/rest flow',async()=>{
   assert.match((await say(p,'.consolidate')).text,/Foundation consolidated/);
   assert.match((await say(p,'.rest')).text,/Rest/);
 });
+
+test('qi/body/dual cultivation, stuck gate, blessing, favor exceptions', async () => {
+  const { ensureCultivation, stuckPenalty, maybeStick, rollBlessing, bodyNeed } = await import('../src/constitution.js');
+  const p = mk(() => 0.1); const u = p.user('u@s.whatsapp.net'); const j = ensureJ(u);
+  const c = ensureCultivation(j); j.energy = 100;
+  assert.match((await say(p, '.culttype')).text, /CULTIVATION TYPE/);
+  assert.match((await say(p, '.culttype dual')).text, /needs a forged body/);
+  assert.match((await say(p, '.culttype body')).text, /Body Cultivator/);
+  assert.match((await say(p, '.bodytrain')).text, /Body training/);
+  c.bodyStage = 3;
+  assert.match((await say(p, '.culttype dual')).text, /Dual Cultivator/);
+  // stuck gate seals breakthrough until insight
+  c.stuck = { realm: j.realm, stage: j.stage, need: 3 }; c.insight = 0;
+  assert.ok(stuckPenalty(j) > 0);
+  c.insight = 3; assert.equal(stuckPenalty(j), 0);
+  // heaven-blessed never sticks
+  c.blessed = true; c.stuck = { realm: j.realm, stage: j.stage, need: 9 }; c.insight = 0;
+  assert.equal(stuckPenalty(j), 0);
+  assert.equal(maybeStick(j, () => 0), null);
+  assert.match((await say(p, '.blessing')).text, /HEAVEN-BLESSED/);
+  // favor: non-admin refused, admin grants unstuck/dual
+  const p2 = mk(() => 0.5);
+  const denied = await p2.handle({ from:'x@s.whatsapp.net', name:'X', chat:'g@g.us', text:'.favor @u@s.whatsapp.net unstuck', isGroup:true, mentions:['u@s.whatsapp.net'] });
+  assert.match(denied.text, /Admins only|admin/i);
+  const granted = await p2.handle({ from:'a@s.whatsapp.net', name:'A', chat:'g@g.us', text:'.favor @u@s.whatsapp.net dual', isGroup:true, isAdmin:true, botAdmin:true, mentions:['u@s.whatsapp.net'] });
+  assert.match(granted.text, /FAVOR GRANTED/);
+  const tj = ensureJ(p2.user('u@s.whatsapp.net'));
+  assert.equal(ensureCultivation(tj).cultType, 'dual');
+  assert.ok(bodyNeed(c) > 0);
+});
