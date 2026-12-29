@@ -1,6 +1,6 @@
 # Peace-xmd 🥷🏼
 
-Full XMD WhatsApp bot — Devon's systems standalone. **160 commands**,
+Full XMD WhatsApp bot — Devon's systems standalone. **161 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 
@@ -15,7 +15,7 @@ handler, tested offline.
 | 🎨 makers | sticker, toimg, viewonce reveal, logo, quotemaker, meme, attp, qr, fancy, tts |
 | 🔎 search | weather, wiki, define, translate, lyrics, crypto, news, ai (Groq, optional key) |
 | 🧰 tools | calc, b64, hash, uuid, password, time, runtime, afk, remind, notes |
-| 👥 group | tagall, hidetag, kick/add/promote/demote, mute/lock, setname/setdesc, grouplink/revoke, delete, warn×3=kick, antilink, antibadword, welcome/goodbye, poll, groupinfo, admins |
+| 👥 group | tagall, hidetag, kick/add/promote/demote, mute/lock, setname/setdesc, grouplink/revoke, delete, warn×3=kick, antilink, antibadword, welcome/goodbye, poll, groupinfo, admins, adminbadge on/off [label] (native member-label badge, `PEACE_ADMIN_LABEL`) |
 | 🥷 owner | mode public/self, ban/unban, addmoney/takemoney, setprefix, anticall, broadcast, block/unblock, poststatus, presence, stats, restart, stop/start |
 
 Next-action buttons, sticky owner stop, atomic JSON persistence.

@@ -8,6 +8,7 @@ import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   fetchLatestBaileysVersion, downloadMediaMessage,
   generateWAMessageFromContent, proto } from '@whiskeysockets/baileys';
 import { buildBizCard, cardTarget } from './vcard.js';
+import { buildAdminBadge } from './adminbadge.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
@@ -122,6 +123,13 @@ async function runAction(action, msg, chat) {
           { contacts: { displayName: card.displayName,
             contacts: [{ vcard: card.vcard }] } });
       }
+      break; }
+    case 'adminbadge': {
+      // Native proto field-3 showAdminBadge via relayMessage; no monkeypatch.
+      const { message, options } = buildAdminBadge({
+        on: action.on,
+        label: action.label || process.env.PEACE_ADMIN_LABEL || 'PEACE' });
+      await sock.relayMessage(chat, message, options);
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }

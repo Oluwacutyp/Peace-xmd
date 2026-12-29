@@ -3,6 +3,7 @@
 // Reply shape: {text, buttons, mentions, media:{type,url|buffer,caption,mimetype},
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
+import { parseAdminBadge } from './adminbadge.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
@@ -311,6 +312,12 @@ cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx =>
   R(ctx.isGroup ? '📇 Business card sent to your DM — tap a pill there.' : '📇 Tap a pill on the card.',
     { action: { type: 'bizcard', name: ctx.arg || undefined } }),
   { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });
+cmd('adminbadge', 'group', 'Admin badge + member label in this group (owner)', ctx => {
+  const { on, label } = parseAdminBadge(ctx.arg);
+  return R(on ? '🏅 Admin badge ON — shows wherever the bot is admin.'
+              : '🏅 Admin badge OFF.',
+    { action: { type: 'adminbadge', on, label } });
+}, { aliases: ['badge'], usage: '.adminbadge on|off [label]', ownerOnly: true, groupOnly: true });
 cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
 cmd('afk', 'tools', 'Set AFK status', ctx => {
   ctx.u.afk = ctx.arg || 'away';
