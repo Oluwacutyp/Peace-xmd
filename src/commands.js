@@ -317,7 +317,7 @@ cmd('adminbadge', 'group', 'Admin badge + member label in this group (owner)', c
   return R(on ? '🏅 Admin badge ON — shows wherever the bot is admin.'
               : '🏅 Admin badge OFF.',
     { action: { type: 'adminbadge', on, label } });
-}, { aliases: ['badge'], usage: '.adminbadge on|off [label]', ownerOnly: true, groupOnly: true });
+}, { aliases: ['badge', 'goldlabel'], usage: '.adminbadge on|off [label] · .adminbadge gold|crown|royal [name]', ownerOnly: true, groupOnly: true });
 cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
 cmd('afk', 'tools', 'Set AFK status', ctx => {
   ctx.u.afk = ctx.arg || 'away';

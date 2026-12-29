@@ -3,10 +3,29 @@
 // and ProtocolMessage type 30 GROUP_MEMBER_LABEL_CHANGE, and relayMessage
 // accepts additionalNodes — so no encode monkeypatch is needed; Baileys'
 // own updateMemberLabel just doesn't expose the badge flag.
+// Gold identity in the member list: WhatsApp gives no colour control over
+// names/labels, so gold is carried by glyphs that render gold everywhere —
+// crown/sparkle emoji + mathematical fraktur letters. Honest ceiling: the
+// label TEXT is styled, WhatsApp still owns the colour.
+const FRAKTUR = { A:'𝔄',B:'𝔅',C:'ℭ',D:'𝔇',E:'𝔈',F:'𝔉',G:'𝔊',H:'ℌ',I:'ℑ',J:'𝔍',K:'𝔎',L:'𝔏',M:'𝔐',N:'𝔑',O:'𝔒',P:'𝔓',Q:'𝔔',R:'ℜ',S:'𝔖',T:'𝔗',U:'𝔘',V:'𝔙',W:'𝔚',X:'𝔛',Y:'𝔜',Z:'ℨ' };
+export function goldLabel(name = 'PEACE') {
+  const styled = [...String(name).toUpperCase()].map(c => FRAKTUR[c] || c).join('');
+  return [...`👑 ${styled} ✨`].slice(0, 30).join('');
+}
+export const GOLD_PRESETS = {
+  gold: name => goldLabel(name || 'PEACE'),
+  crown: name => [...`👑 ${name || 'PEACE'} 👑`].slice(0, 30).join(''),
+  royal: name => [...`⚜️ ${name || 'PEACE'} ⚜️`].slice(0, 30).join(''),
+};
+
 export function parseAdminBadge(arg = '') {
   const parts = String(arg).trim().split(/\s+/).filter(Boolean);
   let on = true;
   if (parts[0] && /^(on|off)$/i.test(parts[0])) on = parts.shift().toLowerCase() === 'on';
+  if (parts[0] && GOLD_PRESETS[parts[0].toLowerCase()]) {
+    const preset = parts.shift().toLowerCase();
+    return { on: true, label: GOLD_PRESETS[preset](parts.join(' ') || undefined) };
+  }
   return { on, label: parts.length ? parts.join(' ') : undefined };
 }
 
@@ -16,7 +35,7 @@ export function buildAdminBadge({ on = true, label = 'PEACE', timestamp } = {}) 
       protocolMessage: {
         type: 30, // GROUP_MEMBER_LABEL_CHANGE
         memberLabel: {
-          label: String(label ?? '').slice(0, 30), // Baileys caps labels at 30
+          label: [...String(label ?? '')].slice(0, 30).join(''), // 30 code points, never split a surrogate pair
           labelTimestamp: timestamp ?? Math.floor(Date.now() / 1000),
           showAdminBadge: !!on,
         },

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { proto } from '@whiskeysockets/baileys';
-import { buildAdminBadge, parseAdminBadge } from '../src/adminbadge.js';
+import { buildAdminBadge, parseAdminBadge, goldLabel } from '../src/adminbadge.js';
 import { COMMANDS } from '../src/commands.js';
 
 test('proto native: MemberLabel.showAdminBadge field 3, type 30', () => {
@@ -31,15 +31,24 @@ test('label capped 30 chars like Baileys updateMemberLabel, empty label allowed 
 test('parseAdminBadge: on/off + configurable label', () => {
   assert.deepEqual(parseAdminBadge(''), { on: true, label: undefined });
   assert.deepEqual(parseAdminBadge('off'), { on: false, label: undefined });
-  assert.deepEqual(parseAdminBadge('on GOLD BOSS'), { on: true, label: 'GOLD BOSS' });
-  assert.deepEqual(parseAdminBadge('GOLD BOSS'), { on: true, label: 'GOLD BOSS' });
+  assert.deepEqual(parseAdminBadge('on GOLD BOSS'), { on: true, label: '👑 𝔅𝔒𝔖𝔖 ✨' });
+  assert.deepEqual(parseAdminBadge('BIG BOSS'), { on: true, label: 'BIG BOSS' });
 });
 
 test('command .adminbadge owner-only group-only emits action', async () => {
   const c = COMMANDS.find(x => x.name === 'adminbadge');
   assert.ok(c && c.ownerOnly && c.groupOnly);
-  const r = await c.run({ arg: 'on GOLD', args: ['on', 'GOLD'] });
+  const r = await c.run({ arg: 'on BOSS', args: ['on', 'BOSS'] });
   assert.equal(r.action.type, 'adminbadge');
   assert.equal(r.action.on, true);
-  assert.equal(r.action.label, 'GOLD');
+  assert.equal(r.action.label, 'BOSS');
+});
+
+test('gold preset: crown + fraktur + sparkle, fits 30 code points', () => {
+  assert.deepEqual(parseAdminBadge('gold'), { on: true, label: '👑 𝔓𝔈𝔄ℭ𝔈 ✨' });
+  assert.equal(parseAdminBadge('gold DEVON').label, '👑 𝔇𝔈𝔙𝔒𝔑 ✨');
+  assert.equal(parseAdminBadge('crown BOSS').label, '👑 BOSS 👑');
+  assert.ok([...goldLabel('A'.repeat(40))].length <= 30);
+  const lbl = buildAdminBadge({ label: '👑'.repeat(40) }).message.protocolMessage.memberLabel.label;
+  assert.equal([...lbl].length, 30); // no split surrogate pairs
 });
