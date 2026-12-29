@@ -137,7 +137,7 @@ cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ct
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
     `🎟️ .pass — season pass & VIP · 🎰 .arcade`, ['.story', '.cultivate', '.contracts', '.arcade']);
-}, ['world', 'wuxia']);
+}, ['wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u);
   const ach = ACH.filter(([, , f]) => f(j)).map(([, d]) => d);
@@ -295,11 +295,11 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
   const mine = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7);
   quest(ctx.u, 'contract');
   if (mine > foe) {
-    const pay = Math.round(c.pay * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1) * (j.vip ? 1.1 : 1));
+    const pay = Math.round(c.pay * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
     ctx.u.wallet += pay; j.rep += c.rep; j.qi += c.danger * 12; j.duels++;
     if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
     ctx.peace.gain(ctx.u, 100);
-    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)}${j.vip ? ' (VIP +10%)' : ''} · +${c.danger * 12} qi · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
+    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)} · +${c.danger * 12} qi · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
       ['.contracts', '.cultivate', '.forge']);
   }
   const lost = Math.min(ctx.u.wallet, 40000); ctx.u.wallet -= lost;
@@ -388,16 +388,16 @@ cmd('pass', 'jianghu', 'Season pass, quests & VIP', ctx => {
   if (sub === 'claim') {
     if (j.passClaimed >= level) return R(`Nothing to claim. Pass Lv${level}, xp ${j.passXp}. Play: .story .contracts .explore .cultivate`);
     let stones = 0, cash = 0;
-    for (let lv = j.passClaimed + 1; lv <= level; lv++) { stones += lv * 5; cash += lv * 20000 * (j.vip ? 2 : 1); }
+    for (let lv = j.passClaimed + 1; lv <= level; lv++) { stones += lv * 5; cash += lv * 20000; } // VIP cosmetic/convenience only
     j.passClaimed = level; j.stones += stones; ctx.u.wallet += cash;
-    return R(`🎟️ Pass rewards claimed to Lv${level}: +${stones} stones, +${fmt(cash)}${j.vip ? ' (VIP double cash)' : ''}.`, ['.pass', '.jianghu']);
+    return R(`🎟️ Pass rewards claimed to Lv${level}: +${stones} stones, +${fmt(cash)}.`, ['.pass', '.jianghu']);
   }
   if (sub === 'vip') {
-    if (j.vip) return R('👑 VIP active: energy cap 160, contract pay +10%, pass cash ×2, daily chest .pass chest.');
+    if (j.vip) return R('👑 VIP active (cosmetics/convenience/status, never power): energy cap 160, VIP auction room, gold title/frame, daily chest .pass chest.');
     const price = 2000000;
-    if (ctx.u.wallet < price) return R(`👑 *VIP PASS* ${fmt(price)} (in-game). Wallet ${fmt(ctx.u.wallet)}.\nPerks: energy 160, contracts +10%, pass cash ×2, daily VIP chest, gold VIP title everywhere. Earn it: .contracts .mercenary tomb`);
+    if (ctx.u.wallet < price) return R(`👑 *VIP PASS* ${fmt(price)} (in-game). Wallet ${fmt(ctx.u.wallet)}.\nPerks are cosmetics/convenience/status only — no power, no pay boost: energy cap 160, VIP auction room, gold title/frame, daily chest. Earn it: .contracts .mercenary tomb`);
     ctx.u.wallet -= price; j.vip = Date.now(); j.energy = 160;
-    return R('👑 *VIP PASS UNLOCKED* — energy cap 160, contracts +10%, pass cash ×2, daily chest: .pass chest', ['.pass chest', '.contracts']);
+    return R('👑 *VIP PASS UNLOCKED* — cosmetics/convenience/status only, never power. Energy cap 160, VIP auction room, gold title, daily chest: .pass chest', ['.pass chest', '.contracts']);
   }
   if (sub === 'chest') {
     if (!j.vip) return R('👑 VIP only. .pass vip');
@@ -409,7 +409,7 @@ cmd('pass', 'jianghu', 'Season pass, quests & VIP', ctx => {
   }
   const q = Object.entries(j.quests).map(([k, v]) => `${k} ×${v}`).join(' · ') || 'none yet';
   return R(`🎟️ *SEASON 1 PASS* Lv${level} · xp ${j.passXp} · claimed to Lv${j.passClaimed}\nQuests done: ${q}\n` +
-    `.pass claim — rewards · .pass vip — ${j.vip ? 'ACTIVE 👑' : fmt(2000000) + ' in-game, energy 160/contracts +10%/pass ×2/daily chest'}`,
+    `.pass claim — rewards · .pass vip — ${j.vip ? 'ACTIVE 👑' : fmt(2000000) + ' in-game, energy 160/VIP room/gold title/daily chest, no power'}`,
     ['.pass claim', '.pass vip', '.story']);
 }, ['vip', 'seasonpass']);
 

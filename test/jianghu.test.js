@@ -129,3 +129,31 @@ test('system paths: choose, daily quest, stats, transform, evolve, shop', async 
   j.stones = 50;
   assert.match((await say(p, '.systemshop statpoint')).text, /System Shop/);
 });
+
+test('living world: market moves, faction memory, territory, supply, raid, GM, legacy, character code', async () => {
+  const p = mk(() => 0.1); const u = p.user('u@s.whatsapp.net'); u.wallet = 9000000;
+  const j = ensureJ(u); j.energy = 500; j.mats.ore = 20; j.mats.herbs = 20; j.cores = 20; j.stones = 20;
+  assert.match((await say(p, '.world')).text, /LIVING WORLD/);
+  const before = p.db.world.prices.ore;
+  assert.match((await say(p, '.market sell ore 10')).text, /moved the market/);
+  assert.notEqual(p.db.world.prices.ore, before);
+  assert.match((await say(p, '.faction merchants')).text, /remember/);
+  await say(p, '.sect join azure');
+  assert.match((await say(p, '.territory war bamboo')).text, /FALLS|War lost/);
+  await say(p, '.profession blacksmith');
+  assert.match((await say(p, '.supply')).text, /Supply chain/);
+  assert.match((await say(p, '.raid start')).text, /RAID BOSS/);
+  p.db.world.raid.hp = 1;
+  assert.match((await say(p, '.raid attack')).text, /SLAIN/);
+  assert.match((await say(p, '.gm')).text, /GM SPEAKS/);
+  await say(p, '.gm accept');
+  j.mats.ore = 50; j.mats.herbs = 50; j.cores = 50; j.stones = 50;
+  assert.match((await say(p, '.gm deliver')).text, /GM quest complete/);
+  assert.match((await say(p, '.legacy')).text, /Titles/);
+  const exp = await say(p, '.charsave export');
+  const code = exp.text.match(/PEACE1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}/)[0];
+  const p2 = mk(() => 0.5);
+  const imp = await p2.handle({ from:'x@s.whatsapp.net', name:'X', chat:'g@g.us', text:'.charsave import ' + code, isGroup:true });
+  assert.match(imp.text, /imported/);
+  assert.match((await say(p, '.season')).text, /Season|Spring|Summer|Autumn|Winter/);
+});

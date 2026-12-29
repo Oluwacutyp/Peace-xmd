@@ -1,6 +1,6 @@
 # Peace-xmd 🥷🏼
 
-Full XMD WhatsApp bot — Devon's systems standalone. **198 commands**,
+Full XMD WhatsApp bot — Devon's systems standalone. **208 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 
@@ -17,6 +17,7 @@ handler, tested offline.
 | 🧰 tools | calc, b64, hash, uuid, password, time, runtime, afk, remind, notes |
 | 👥 group | tagall, hidetag, kick/add/promote/demote, mute/lock, setname/setdesc, grouplink/revoke, delete, warn×3=kick, antilink, antibadword, welcome/goodbye, poll, groupinfo, admins, adminbadge on/off [label] (native member-label badge, `PEACE_ADMIN_LABEL`) |
 | 🍃 jianghu | living-world story game: 9 realms×9 stages, tribulation breakthroughs, 6 sects+errands, martial/inner/mystic skills, branching Season 1 chapters, open-world regions/explore, mercenary contracts, forging, alchemy pills, professions, PvP duels, season pass + VIP, dual-world VR login, auction/VIP room, monster cores, servants, refining treasures, sword aura, cooking, hidden quests, death penalty, System paths (vampire/werewolf/dragon/warlock: daily quests, stats, transform, evolve, system shop) |
+| 🌍 living world | persistent shared world: player-driven market prices, NPC faction memory/mood, sect territory wars, profession supply chains, economy-born GM dynamic quests, seasons/events, group raids, reputation/legacy, cross-surface character code (WA/TG/Canary), VIP cosmetics/convenience only — never power |
 | 🎰 arcade | mines (pick/cashout), fortune wheel, blackjack hit/stand, slots card |
 | 🥷 owner | mode public/self, ban/unban, addmoney/takemoney, setprefix, anticall, broadcast, block/unblock, poststatus, presence, stats, restart, stop/start |
 
@@ -28,7 +29,7 @@ Next-action buttons, sticky owner stop, atomic JSON persistence.
 npm install   # also needs yt-dlp + ffmpeg on PATH for downloaders/makers
 PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start   # scan QR
 PEACE_PAIRING=2348xxxxxxxxx PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start
-npm test      # 36 tests, offline
+npm test      # 37 tests, offline
 ```
 
 ## Host
