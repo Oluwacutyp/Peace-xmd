@@ -4724,6 +4724,62 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  // Wave 106: partner donjons over wave-104 keep skim pools
+  // (forgery/buyback, claim/dissent, ultimate/lock,
+  // endowment/forfeit, release/reprieve, graduation/royalty,
+  // dividend/reunion, yield/resonance, panel/sunset).
+  // Partner donjons cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-104 keep skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction donjon compounding
+  // marks the wave-104 keep skim pool (+10% growth atop each
+  // new skim). Donjon-suffixed counters complement wave 105's:
+  // the plain precedent/mark/royalty names and the ledger/
+  // charter/writ/decree/edict/mandate/ordinance/statute/canon/
+  // codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+  // dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep-suffixed names already
+  // count cites/marks on the older pools. (Donjon-family
+  // names complement wave 105's first-in-pair half; plain
+  // 'tablet' already routes to .enlighten and is never a family name, and plain
+  // 'donjon'/'donjons'/'sectdonjon' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionDonjonPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionDonjonPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionDonjonRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionDonjonMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -9615,6 +9671,47 @@ export const yieldCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 106 shared helpers (composed into wave 1–105 paths too) ────
+// Compound-auction-compound-auction donjon precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-104 keep skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction donjon compounding marks that keep skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Donjon-suffixed names complement wave
+// 105's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/writ/decree/edict/mandate/ordinance/
+// statute/canon/codex/tome/scroll/stele/obelisk/monolith/
+// pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionDonjonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -33517,5 +33614,120 @@ cmd('sunsetdonjon', 'Heir-war sunset-compound-auction-compound-auction donjon pr
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionDonjonPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctiondonjonlaw', 'panelcompoundauctioncompoundauctiondonjonmark']);
+
+// ── Wave 106: forgery donjons, claim donjons, ultimate
+// donjons, endowment donjons, release donjons, graduation
+// donjons, dividend donjons, yield donjons, panel donjons.
+// Compound-auction-compound-auction donjon precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction donjon precedents + buyback compounding,
+// claim donjon precedents + dissent compounding, ultimate donjon
+// precedents + lock compounding, endowment donjon precedents
+// + forfeit compounding, release donjon precedents +
+// reprieve compounding, graduation donjon precedents + royalty
+// compounding, dividend donjon precedents + reunion
+// compounding, yield donjon precedents + resonance
+// compounding, panel donjon precedents + sunset compounding.
+// All composed into wave 1–105 state: the donjon cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-104 keep skim pool by 15%), first-in-pair compounding
+// marks that keep skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave 104 keep skim pools. Donjon-suffixed law/mark aliases
+// and counters complement wave 105's: the plain
+// compound-auction-compound-auction law/mark aliases and the
+// ledger/charter/writ/decree/edict/mandate/ordinance/statute/
+// canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+// dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep law/mark aliases already
+// route to the older commands. Donjon-family names complement
+// wave 105's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'donjon'/'donjons'/'sectdonjon' stay free.
+
+cmd('forgerydonjon', 'Provenance forgery-compound-auction-compound-auction donjon precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerydonjon', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'buybackCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctiondonjonlaw', 'buybackcompoundauctioncompoundauctiondonjonmark']);
+
+cmd('claimdonjon', 'Precedent claim-compound-auction-compound-auction donjon precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimdonjon', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'dissentCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'claimCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctiondonjonlaw', 'dissentcompoundauctioncompoundauctiondonjonmark']);
+
+cmd('ultimatedonjon', 'Raid ultimate-compound-auction-compound-auction donjon precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatedonjon', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'lockCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctiondonjonlaw', 'lockcompoundauctioncompoundauctiondonjonmark']);
+
+cmd('endowmentdonjon', 'Regent endowment-compound-auction-compound-auction donjon precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentdonjon', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctiondonjonlaw', 'forfeitcompoundauctioncompoundauctiondonjonmark']);
+
+cmd('releasedonjon', 'Stable league release-compound-auction-compound-auction donjon precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasedonjon', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'releaseCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctiondonjonlaw', 'reprievecompoundauctioncompoundauctiondonjonmark']);
+
+cmd('graduationdonjon', 'Lineage graduation-compound-auction-compound-auction donjon precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationdonjon', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'graduationCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctiondonjonlaw', 'royaltycompoundauctioncompoundauctiondonjonmark']);
+
+cmd('dividenddonjon', 'Pet syndicate dividend-compound-auction-compound-auction donjon precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividenddonjon', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'reunionCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'dividendCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctiondonjonlaw', 'reunioncompoundauctioncompoundauctiondonjonmark']);
+
+cmd('yielddonjon', 'Hunter guild hall yield-compound-auction-compound-auction donjon precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yielddonjon', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'yieldCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctiondonjonlaw', 'resonancecompoundauctioncompoundauctiondonjonmark']);
+
+cmd('paneldonjon', 'Heir-war panel-compound-auction-compound-auction donjon precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'paneldonjon', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionDonjonMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionDonjonRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DONJON', precedentCounter: 'panelCompoundAuctionCompoundAuctionDonjonPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DONJON_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctiondonjonlaw', 'sunsetcompoundauctioncompoundauctiondonjonmark']);
 
 export const NOVEL_COMMANDS = C;
