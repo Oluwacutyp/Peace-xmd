@@ -5718,6 +5718,61 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  // Wave 124: partner glacises over wave-122 redoubt skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner glacises cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-122 redoubt skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction glacis compounding marks
+  // the wave-122 redoubt skim pool (+10% growth atop each new
+  // skim). Glacis-suffixed counters complement wave 123's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis-suffixed names already
+  // count cites/marks on the older pools. (Plain 'tablet'
+  // already routes to .enlighten and is never a family name,
+  // and plain 'glacis'/'glacises'/'sectglacis' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionGlacisPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionGlacisPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionGlacisRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionGlacisMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -11337,6 +11392,47 @@ export const yieldCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 124 shared helpers (composed into wave 1–123 paths too) ────
+// Compound-auction-compound-auction glacis precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-122 redoubt skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction glacis compounding marks that redoubt skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Glacis-suffixed names complement wave
+// 123's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionGlacisMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -37325,5 +37421,120 @@ cmd('sunsetglacis', 'Heir-war sunset-compound-auction-compound-auction glacis pr
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionGlacisPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionglacislaw', 'panelcompoundauctioncompoundauctionglacismark']);
+
+// ── Wave 124: forgery glacises, claim glacises, ultimate
+// glacises, endowment glacises, release glacises, graduation
+// glacises, dividend glacises, yield glacises, panel glacises.
+// Compound-auction-compound-auction glacis precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction glacis precedents + buyback compounding,
+// claim glacis precedents + dissent compounding, ultimate
+// glacis precedents + lock compounding, endowment glacis
+// precedents + forfeit compounding, release glacis precedents
+// + reprieve compounding, graduation glacis precedents +
+// royalty compounding, dividend glacis precedents + reunion
+// compounding, yield glacis precedents + resonance
+// compounding, panel glacis precedents + sunset compounding.
+// All composed into wave 1–123 state: the glacis cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-122 redoubt skim pool by 15%), first-in-pair compounding
+// marks that redoubt skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave-122 redoubt skim pools. Glacis-suffixed law/mark aliases
+// and counters complement wave 123's first-in-pair half: the
+// plain compound-auction-compound-auction law/mark aliases and
+// the ledger/charter/writ/decree/edict/mandate/ordinance/statute/
+// canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+// dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis law/mark aliases already
+// route to the older commands. Glacis-family names complement
+// wave 123's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'glacis'/'glacises'/'sectglacis' stay free.
+
+cmd('forgeryglacis', 'Provenance forgery-compound-auction-compound-auction glacis precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryglacis', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'buybackCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionglacislaw', 'buybackcompoundauctioncompoundauctionglacismark']);
+
+cmd('claimglacis', 'Precedent claim-compound-auction-compound-auction glacis precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimglacis', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'dissentCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'claimCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionglacislaw', 'dissentcompoundauctioncompoundauctionglacismark']);
+
+cmd('ultimateglacis', 'Raid ultimate-compound-auction-compound-auction glacis precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimateglacis', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'lockCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionglacislaw', 'lockcompoundauctioncompoundauctionglacismark']);
+
+cmd('endowmentglacis', 'Regent endowment-compound-auction-compound-auction glacis precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentglacis', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionglacislaw', 'forfeitcompoundauctioncompoundauctionglacismark']);
+
+cmd('releaseglacis', 'Stable league release-compound-auction-compound-auction glacis precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releaseglacis', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'releaseCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionglacislaw', 'reprievecompoundauctioncompoundauctionglacismark']);
+
+cmd('graduationglacis', 'Lineage graduation-compound-auction-compound-auction glacis precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationglacis', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'graduationCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionglacislaw', 'royaltycompoundauctioncompoundauctionglacismark']);
+
+cmd('dividendglacis', 'Pet syndicate dividend-compound-auction-compound-auction glacis precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendglacis', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'reunionCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'dividendCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionglacislaw', 'reunioncompoundauctioncompoundauctionglacismark']);
+
+cmd('yieldglacis', 'Hunter guild hall yield-compound-auction-compound-auction glacis precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldglacis', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'yieldCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionglacislaw', 'resonancecompoundauctioncompoundauctionglacismark']);
+
+cmd('panelglacis', 'Heir-war panel-compound-auction-compound-auction glacis precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelglacis', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionGlacisMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionGlacisRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GLACIS', precedentCounter: 'panelCompoundAuctionCompoundAuctionGlacisPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_GLACIS_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionglacislaw', 'sunsetcompoundauctioncompoundauctionglacismark']);
 
 export const NOVEL_COMMANDS = C;
