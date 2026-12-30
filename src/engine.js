@@ -3,7 +3,8 @@
 // adapter (src/whatsapp.js) feeds messages in and sends replies out.
 import fs from 'node:fs';
 import path from 'node:path';
-import { findCommand } from './commands.js';
+import { findCommand, COMMANDS } from './commands.js';
+import { aiChat } from './feegaps.js';
 import { menu } from './registry.js';
 import { makeDownloader } from './download.js';
 import { makeMaker } from './maker.js';
@@ -95,6 +96,7 @@ export class Peace {
   cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
   static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
+  allCommands() { return COMMANDS; }
   dueReminders() {
     const nowMs = Date.now();
     const due = (this.db.reminders || []).filter(r => r.at <= nowMs);
@@ -104,11 +106,11 @@ export class Peace {
   }
 
   // Returns {text, buttons, mentions, media, action} or null when not a command.
-  handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false }) {
+  handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
-    this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= [];
-    const isOwnerEarly = this.owner && from === this.owner;
+    this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
+    const isOwnerEarly = (this.owner && from === this.owner) || this.db.sudo.includes(from);
     if (this.db.banned.includes(from) && !isOwnerEarly) return null;
     // AFK: own message clears it; mentioning an AFK user notifies.
     const me = this.db.users[from];
@@ -124,14 +126,37 @@ export class Peace {
       if (isGroup && g?.antibadword && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw))
         return { text: `🤬 @${from.split('@')[0]} mind your language.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antitag && !isAdmin && mentions.length >= 5) {
+        const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1;
+        const limit = g.warnLimit || 3; this.save();
+        if (warns[from] >= limit) { warns[from] = 0; this.save();
+          return { text: `🚫 @${from.split('@')[0]} mass-tagging — kicked at ${limit} warnings.`,
+            buttons: [], mentions: [from],
+            actions: [{ type: 'deleteCurrent' }, { type: 'participants', op: 'remove', targets: [from] }] }; }
+        return { text: `🏷️ @${from.split('@')[0]} mass-tagging is not allowed. Warning ${warns[from]}/${limit}.`,
+          buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
+      }
+      if (isGroup && g?.antistatusmention && !isAdmin && statusMention)
+        return { text: `🚫 @${from.split('@')[0]} status mentions are not allowed here.`, buttons: [],
+          mentions: [from], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antiviewonce && !isAdmin && msgKind === 'viewonce')
+        return { text: `👁️ @${from.split('@')[0]} view-once media is not allowed here.`, buttons: [],
+          mentions: [from], action: { type: 'deleteCurrent' } };
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
       if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${afkHit.afk}`, buttons: [], mentions };
+      const wantAI = raw.length > 1 && ((this.db.settings.chatbotpm && !isGroup) ||
+        (this.db.settings.autoai && isGroup && botJid && mentions.includes(botJid)));
+      if (wantAI && !isOwnerEarly)
+        return aiChat(this, raw.replace(/@\d+/g, '').trim() || raw)
+          .then(out => out ? { text: `🤖 ${out}`, buttons: [], mentions: [] } : null)
+          .catch(() => null);
       return null;
     }
     const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
     const args = arg.split(/\s+/).filter(Boolean);
     const u = this.user(from, name);
-    const isOwner = this.owner && from === this.owner;
+    const isTrueOwner = !!(this.owner && from === this.owner);
+    const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
@@ -140,6 +165,7 @@ export class Peace {
     const entry = findCommand(cmd);
     if (entry) {
       if (entry.ownerOnly && !isOwner) return R('Owner only.');
+      if (entry.trueOwnerOnly && !isTrueOwner) return R('True owner only.');
       if (entry.groupOnly && !isGroup) return R('Group only command.');
       if (entry.adminOnly && !isAdmin && !isOwner) return R('Admins only.');
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
@@ -149,7 +175,7 @@ export class Peace {
       if (wmode === 'cultivation' && ['rob','clash','heist'].includes(cmd))
         return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
       const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args,
-        mentions, isOwner, isGroup, isAdmin, botAdmin });
+        mentions, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin });
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }
 

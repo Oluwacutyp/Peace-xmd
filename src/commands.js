@@ -9,6 +9,7 @@ import { JIANGHU_COMMANDS } from './jianghu.js';
 import { LIVING_COMMANDS } from './livingworld.js';
 import { WORK_COMMANDS } from './workloops.js';
 import { NOVEL_COMMANDS } from './novelsystems.js';
+import { FEE_COMMANDS } from './feegaps.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
@@ -400,14 +401,15 @@ cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
   if (!t) return R('Usage: .warn @user');
   const warns = (gset(ctx).warns ??= {});
   warns[t] = (warns[t] || 0) + 1;
-  if (warns[t] >= 3) { warns[t] = 0;
-    return R(`🚫 @${t.split('@')[0]} hit 3 warnings — kicked.`,
+  const limit = gset(ctx).warnLimit || 3;
+  if (warns[t] >= limit) { warns[t] = 0;
+    return R(`🚫 @${t.split('@')[0]} hit ${limit} warnings — kicked.`,
       { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) }); }
-  return R(`⚠️ @${t.split('@')[0]} warning ${warns[t]}/3`, { mentions: [t] });
+  return R(`⚠️ @${t.split('@')[0]} warning ${warns[t]}/${limit}`, { mentions: [t] });
 }, { groupOnly: true, adminOnly: true, usage: '.warn @user' });
 cmd('warnings', 'group', 'Check warnings', ctx => {
   const t = ctx.mentions[0] || ctx.from;
-  return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/3 warnings`, { mentions: [t] });
+  return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/${gset(ctx).warnLimit || 3} warnings`, { mentions: [t] });
 }, { groupOnly: true });
 cmd('resetwarn', 'group', 'Clear warnings', ctx => {
   const t = ctx.mentions[0]; if (!t) return R('Usage: .resetwarn @user');
@@ -506,7 +508,7 @@ cmd('stats', 'owner', 'Bot statistics', ctx => R(
 cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...FEE_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

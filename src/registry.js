@@ -19,7 +19,7 @@ export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
 export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))];
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
-  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🍃', arcade: '🎰' };
+  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🍃', arcade: '🎰', ai: '🤖', coding: '💻' };
 
 export function menu(category = '', prefix = '.') {
   const cat = String(category).toLowerCase();

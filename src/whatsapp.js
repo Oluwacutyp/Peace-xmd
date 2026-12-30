@@ -14,6 +14,9 @@ import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
   from './statusreact.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
@@ -23,6 +26,13 @@ const peace = new Peace({
   owner: process.env.PEACE_OWNER || '',
 });
 let sock = null, backoff = 2000, connected = false;
+const presenceCache = new Map(); // jid -> lastKnownPresence
+const msgCache = new Map(); // chat:id -> {from, text} for antidelete/antiedit
+const cacheMsg = (chat, id, from, text) => {
+  if (!text) return;
+  msgCache.set(`${chat}:${id}`, { from, text });
+  if (msgCache.size > 500) msgCache.delete(msgCache.keys().next().value);
+};
 
 http.createServer((req, res) => {
   if (req.url === '/healthz' || req.url === '/') {
@@ -38,6 +48,13 @@ setInterval(async () => {
       mentions: [r.from] }); } catch {}
   }
 }, 15000).unref?.();
+setInterval(async () => {
+  const bio = peace.db.settings?.autobio;
+  if (bio && sock && connected) {
+    const up = Math.floor((Date.now() - peace.startedAt) / 60000);
+    await sock.updateProfileStatus(`${bio} · up ${Math.floor(up / 60)}h ${up % 60}m`).catch(() => {});
+  }
+}, 3600e3).unref?.();
 
 const ffmpegPipe = (args, input) => new Promise((resolve, reject) => {
   const p = execFile(process.env.FFMPEG_BIN || 'ffmpeg', args,
@@ -57,7 +74,8 @@ function quotedOf(msg) {
     message: ctx.quotedMessage };
 }
 
-async function runAction(action, msg, chat) {
+async function runAction(action, msg, chat, replyText = '') {
+  if (action?.type === 'tagadmins' && replyText) action = { ...action, text: replyText };
   if (!action || !sock) return;
   const meta = chat.endsWith('@g.us') ? await sock.groupMetadata(chat).catch(() => null) : null;
   switch (action.type) {
@@ -155,6 +173,121 @@ async function runAction(action, msg, chat) {
         label: action.label || process.env.PEACE_ADMIN_LABEL || 'PEACE' });
       await sock.relayMessage(chat, message, options);
       break; }
+    case 'tagadmins': {
+      const admins = (meta?.participants || []).filter(p => p.admin).map(p => p.id);
+      await sock.sendMessage(chat, { text: action.text || '👑 Admins, attention please.',
+        mentions: admins }); break; }
+    case 'foreigners': {
+      const bad = (meta?.participants || []).map(p => p.id)
+        .filter(id => !id.split('@')[0].startsWith(action.code));
+      await sock.sendMessage(chat, { text: bad.length
+        ? `🌍 Outside +${action.code}:\n${bad.map(a => '@' + a.split('@')[0]).join('\n')}`
+        : `✅ Everyone is +${action.code}.`, mentions: bad }); break; }
+    case 'groupRequests': case 'groupRequestsApprove': case 'groupRequestsReject': {
+      const reqs = await sock.groupRequestParticipantsList(chat).catch(() => []);
+      if (action.type === 'groupRequests') {
+        await sock.sendMessage(chat, { text: reqs.length
+          ? `📥 Join requests (${reqs.length}):\n${reqs.map(r => '@' + r.jid.split('@')[0]).join('\n')}`
+          : '📥 No pending join requests.', mentions: reqs.map(r => r.jid) });
+      } else if (reqs.length) {
+        await sock.groupRequestParticipantsUpdate(chat, reqs.map(r => r.jid),
+          action.type === 'groupRequestsApprove' ? 'approve' : 'reject');
+        await sock.sendMessage(chat, { text: `✅ ${reqs.length} request(s) ${action.type === 'groupRequestsApprove' ? 'approved' : 'rejected'}.` });
+      } else await sock.sendMessage(chat, { text: '📥 No pending join requests.' });
+      break; }
+    case 'pin': { const q = quotedOf(msg);
+      if (q) await sock.sendMessage(chat, { pin: q.key, type: action.pin ? 1 : 2, time: 604800 });
+      break; }
+    case 'listOnline': {
+      const all = (meta?.participants || []).map(p => p.id);
+      for (const id of all) await sock.presenceSubscribe(id).catch(() => {});
+      await new Promise(r => setTimeout(r, 2000));
+      const online = all.filter(id => ['available', 'composing', 'recording']
+        .includes(presenceCache.get(id)));
+      await sock.sendMessage(chat, { text: online.length
+        ? `🟢 Online (${online.length}):\n${online.map(a => '@' + a.split('@')[0]).join('\n')}`
+        : '⚪ Nobody showing online right now.', mentions: online });
+      break; }
+    case 'clearChat':
+      await sock.chatModify({ clear: { messages: [{ id: msg.key.id, fromMe: !!msg.key.fromMe,
+        timestamp: msg.messageTimestamp }] } }, chat).catch(() => {}); break;
+    case 'privacy':
+      await sock.updatePrivacySettings(action.key, action.value); break;
+    case 'privacyShow': {
+      const p = await sock.fetchPrivacySettings(true).catch(() => null);
+      await sock.sendMessage(chat, { text: p
+        ? '🔒 *Privacy*\n' + Object.entries(p).map(([k, v]) => `${k}: ${v}`).join('\n')
+        : '⚠️ Could not fetch privacy settings.' });
+      break; }
+    case 'vision': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const key = process.env.GROQ_API_KEY;
+      if (!key) { await sock.sendMessage(chat, { text: '🤖 AI brain not configured (GROQ_API_KEY).' }); break; }
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
+          messages: [{ role: 'user', content: [{ type: 'text', text: action.prompt },
+            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }] }) });
+      const j = await res.json().catch(() => ({}));
+      await sock.sendMessage(chat, { text: `👁️ ${j.choices?.[0]?.message?.content?.slice(0, 2000) || 'Vision failed — try again.'}` },
+        { quoted: msg });
+      break; }
+    case 'transcribe': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const key = process.env.GROQ_API_KEY;
+      if (!key) { await sock.sendMessage(chat, { text: '🤖 AI brain not configured (GROQ_API_KEY).' }); break; }
+      const form = new FormData();
+      form.append('file', new Blob([buf], { type: 'audio/ogg' }), 'voice.ogg');
+      form.append('model', process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo');
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions',
+        { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form });
+      const j = await res.json().catch(() => ({}));
+      await sock.sendMessage(chat, { text: `🎙️ ${j.text || 'Transcription failed — try again.'}` }, { quoted: msg });
+      break; }
+    case 'enhance': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
+        'scale=iw*2:ih*2:flags=lanczos,unsharp=5:5:1.0:5:5:0.0', '-f', 'image2pipe',
+        '-vcodec', 'png', 'pipe:1'], buf);
+      await sock.sendMessage(chat, { image: out, caption: '✨ Enhanced' }, { quoted: msg });
+      break; }
+    case 'clearTmp': {
+      for (const d of [os.tmpdir(), 'tmp', 'data/tmp']) {
+        try { for (const f of fs.readdirSync(d))
+          if (/^(peace|ytdlp|wa-)/i.test(f)) fs.rmSync(path.join(d, f), { recursive: true, force: true });
+        } catch {}
+      }
+      break; }
+    case 'leaveGroup': await sock.groupLeave(chat); break;
+    case 'joinGroup': {
+      const id = await sock.groupAcceptInvite(action.code).catch(() => null);
+      await sock.sendMessage(chat, { text: id ? '✅ Joined group.' : '⚠️ Could not join — link invalid/expired.' });
+      break; }
+    case 'blocklist': {
+      const list = await sock.fetchBlocklist().catch(() => []);
+      await sock.sendMessage(chat, { text: list.length
+        ? `🚫 Blocked:\n${list.map(a => '@' + a.split('@')[0]).join('\n')}` : 'Nobody blocked.',
+        mentions: list });
+      break; }
+    case 'fullpp': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      await sock.updateProfilePicture(sock.user.id, buf); break; }
+    case 'saveMedia': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const inner = q.message?.viewOnceMessageV2?.message || q.message;
+      const kind = inner?.videoMessage ? 'video' : inner?.audioMessage ? 'audio' : 'image';
+      if (peace.owner) await sock.sendMessage(peace.owner,
+        { [kind]: buf, caption: `💾 Saved from ${chat}` });
+      break; }
+    case 'autobio': {
+      const bio = peace.db.settings?.autobio;
+      if (bio) await sock.updateProfileStatus(bio).catch(() => {});
+      break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
@@ -179,7 +312,7 @@ async function sendReply(reply, msg, chat) {
       { quoted: msg });
   }
   for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-    await runAction(a, msg, chat).catch(e => console.error('action', a.type, e.message));
+    await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
 }
 
 async function start() {
@@ -197,7 +330,11 @@ async function start() {
       } else qrcode.generate(qr, { small: true });
     }
     if (connection === 'open') { backoff = 2000; connected = true;
-      console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`); }
+      console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);
+      if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
+      if (peace.db.settings?.startmessage && peace.owner)
+        await sock.sendMessage(peace.owner, { text: `🥷 Peace-xmd connected · ${ALL_COMMANDS.length} commands` }).catch(() => {});
+    }
     if (connection === 'close') {
       connected = false;
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -207,21 +344,45 @@ async function start() {
     }
   });
 
+  sock.ev.on('presence.update', ({ id, presences }) => {
+    for (const [jid, p] of Object.entries(presences || {}))
+      presenceCache.set(jid, p.lastKnownPresence);
+  });
+
   sock.ev.on('call', async calls => {
     if (!peace.db.settings.anticall) return;
     for (const c of calls) if (c.status === 'offer')
       await sock.rejectCall(c.id, c.from).catch(() => {});
   });
 
-  sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
-    const g = peace.db.groups[id];
-    if (!g) return;
+  sock.ev.on('group-participants.update', async ({ id, participants, action, author }) => {
+    const g = peace.db.groups[id] || {};
+    const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
+    // Anti-promote/demote: revert changes not made by owner/sudo/bot itself.
+    const trusted = !author || author === me || author === peace.owner ||
+      (peace.db.sudo || []).includes(author);
+    if (!trusted && ((action === 'promote' && g.antipromote) || (action === 'demote' && g.antidemote))) {
+      await sock.groupParticipantsUpdate(id, participants,
+        action === 'promote' ? 'demote' : 'promote').catch(() => {});
+      await sock.sendMessage(id, { text: `🛡️ @${author.split('@')[0]} unauthorised ${action} reverted.`,
+        mentions: [author] }).catch(() => {});
+      return;
+    }
+    if (peace.db.settings?.gcevents === false) return;
     for (const p of participants) {
       const tag = '@' + p.split('@')[0];
+      if (action === 'add' && g.antiforeign && !p.split('@')[0].startsWith(g.antiforeign)) {
+        await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
+        await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${g.antiforeign} numbers allowed here.`,
+          mentions: [p] }).catch(() => {});
+        continue;
+      }
       if (action === 'add' && g.welcome)
-        await sock.sendMessage(id, { text: `👋 Welcome ${tag}! Send .menu to start.`, mentions: [p] }).catch(() => {});
+        await sock.sendMessage(id, { text: (g.welcomeText || '👋 Welcome @user! Send .menu to start.')
+          .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
       if (action === 'remove' && g.goodbye)
-        await sock.sendMessage(id, { text: `👋 ${tag} left.`, mentions: [p] }).catch(() => {});
+        await sock.sendMessage(id, { text: (g.goodbyeText || '👋 @user left.')
+          .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
     }
   });
 
@@ -230,7 +391,14 @@ async function start() {
     for (const msg of messages) {
       try {
         const chat = msg.key.remoteJid;
+        const st = peace.db.settings || {};
         if (chat === 'status@broadcast' && !msg.key.fromMe) {
+          if (st.autoview || st.autolike)
+            await sock.readMessages([msg.key]).catch(() => {});
+          if (st.autolike && msg.key.participant)
+            await sock.sendMessage('status@broadcast',
+              { react: { text: '❤️', key: msg.key } },
+              { statusJidList: [msg.key.participant] }).catch(() => {});
           const r = parseStatusReaction(msg);
           if (r) {
             recordStatusReaction(peace.db, r);
@@ -243,26 +411,56 @@ async function start() {
           continue;
         }
         if (!chat || chat === 'status@broadcast' || msg.key.fromMe) continue;
+        const from = msg.key.participant || chat;
+        const isGroup = chat.endsWith('@g.us');
+        const g = peace.db.groups[chat] || {};
+        // Anti-delete / anti-edit via protocol messages.
+        const protoMsg = msg.message?.protocolMessage;
+        if (protoMsg && isGroup) {
+          const targetId = protoMsg.key?.id;
+          const cached = targetId ? msgCache.get(`${chat}:${targetId}`) : null;
+          if (protoMsg.type === 0 && g.antidelete && cached) // REVOKE
+            await sock.sendMessage(chat, { text:
+              `🗑️ @${from.split('@')[0]} deleted a message:\n“${cached.text.slice(0, 500)}”`,
+              mentions: [from] }).catch(() => {});
+          if (protoMsg.type === 14 && g.antiedit) { // MESSAGE_EDIT
+            const edited = protoMsg.editedMessage?.conversation ||
+              protoMsg.editedMessage?.extendedTextMessage?.text || '';
+            if (edited) await sock.sendMessage(chat, { text:
+              `✏️ @${from.split('@')[0]} edited:\nBefore: “${(cached?.text || '?').slice(0, 300)}”\nAfter: “${edited.slice(0, 300)}”`,
+              mentions: [from] }).catch(() => {});
+          }
+          continue;
+        }
         const body = msg.message?.conversation
           || msg.message?.extendedTextMessage?.text
           || msg.message?.imageMessage?.caption
           || msg.message?.videoMessage?.caption
           || msg.message?.buttonsResponseMessage?.selectedButtonId
           || msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
-        if (!body) continue;
+        const inner = msg.message?.viewOnceMessageV2?.message || msg.message?.viewOnceMessage?.message;
+        const msgKind = inner ? 'viewonce' : '';
+        const statusMention = !!msg.message?.groupStatusMentionMessage;
+        if (!body && !msgKind && !statusMention) continue;
+        cacheMsg(chat, msg.key.id, from, body);
+        if (st.autoread) await sock.readMessages([msg.key]).catch(() => {});
+        if (st.autoreact)
+          await sock.sendMessage(chat, { react: { text: st.autoreact, key: msg.key } }).catch(() => {});
         const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-        const from = msg.key.participant || chat;
-        const isGroup = chat.endsWith('@g.us');
         let isAdmin = false, botAdmin = false;
+        const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
         if (isGroup) {
           const meta = await sock.groupMetadata(chat).catch(() => null);
-          const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
           isAdmin = !!meta?.participants.find(p => p.id === from)?.admin;
           botAdmin = !!meta?.participants.find(p => p.id === me)?.admin;
+          if (st.gcpresence && body)
+            await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
         const reply = await peace.handle({ from, name: msg.pushName || '', chat,
-          text: body, mentions, isGroup, isAdmin, botAdmin });
+          text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention });
         if (reply) await sendReply(reply, msg, chat);
+        if (isGroup && st.gcpresence)
+          await sock.sendPresenceUpdate('paused', chat).catch(() => {});
       } catch (e) { console.error('message error', e.message); }
     }
   });

@@ -1,0 +1,466 @@
+// FEE-XMD gap lane — reimplemented from scratch (feature shapes mined from
+// Fred1e/FEE-XMD plugin inventory, no code copied): group protection,
+// automation, presence/privacy, AI, media/search, owner/coding.
+// No bug/crash/spam commands. Every command is a real handler; adapter
+// actions are executed in src/whatsapp.js.
+import { execFile } from 'node:child_process';
+import vm from 'node:vm';
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) =>
+  C.push({ name, category, desc, run, usage: opts.usage || `.${name}`,
+    aliases: opts.aliases || [], ownerOnly: !!opts.ownerOnly,
+    trueOwnerOnly: !!opts.trueOwnerOnly, groupOnly: !!opts.groupOnly,
+    adminOnly: !!opts.adminOnly });
+const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
+const settings = ctx => (ctx.peace.db.settings ??= {});
+const guarded = fn => async ctx => {
+  try { return await fn(ctx); }
+  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+};
+async function getJSON(ctx, url, opts) {
+  const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
+  if (!res.ok) throw new Error(`source returned ${res.status}`);
+  return res.json();
+}
+const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
+const act = (type, extra = {}) => ({ type, ...extra });
+
+// ── AI brain shared with engine auto-reply ───────────────────────────────
+export async function aiChat(peace, prompt, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.') {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) return null;
+  const res = await peace.fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST', signal: AbortSignal.timeout(30000),
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
+  });
+  if (!res.ok) throw new Error(`AI source returned ${res.status}`);
+  const j = await res.json();
+  return j.choices?.[0]?.message?.content?.slice(0, 3000) || null;
+}
+const aiCmd = (system, label) => guarded(async ctx => {
+  if (!ctx.arg) return R(`Usage: .${label} <prompt>`);
+  const out = await aiChat(ctx.peace, ctx.arg, system);
+  return R(out ? `🤖 ${out}` : '🤖 AI brain not configured on this host (owner: set GROQ_API_KEY).');
+});
+
+// ── Group protection toggles ─────────────────────────────────────────────
+const PROTECTION = [
+  ['antitag', 'Anti-tag (mass mentions deleted + warn)'],
+  ['antistatusmention', 'Anti status-mention in group'],
+  ['antidelete', 'Anti-delete (deleted msgs reposted to group)'],
+  ['antiedit', 'Anti-edit (edits announced)'],
+  ['antipromote', 'Anti-promote (unauthorised promotes reverted)'],
+  ['antidemote', 'Anti-demote (unauthorised demotes reverted)'],
+  ['antiviewonce', 'Anti view-once (view-once media deleted in group)'],
+];
+for (const [name, label] of PROTECTION) {
+  cmd(name, 'group', `${label} on/off`, ctx => {
+    const on = (ctx.args[0] || '').toLowerCase();
+    if (!['on', 'off'].includes(on))
+      return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
+    gset(ctx)[name] = on === 'on';
+    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off`,
+    aliases: name === 'antistatusmention' ? ['antistatus'] : [] });
+}
+cmd('antiforeign', 'group', 'Only allow one country code to join/stay', ctx => {
+  const a = (ctx.args[0] || '').toLowerCase();
+  if (a === 'off') { gset(ctx).antiforeign = null; return R('⚪ Anti-foreign off.'); }
+  const code = a.replace(/\D/g, '');
+  if (!code) return R(`Usage: .antiforeign <country code e.g. 234>|off (now: ${gset(ctx).antiforeign || 'off'})`);
+  gset(ctx).antiforeign = code;
+  return R(`🛡️ Anti-foreign on — only +${code} numbers may join. Existing members: .foreigners`);
+}, { groupOnly: true, adminOnly: true, usage: '.antiforeign <code>|off' });
+cmd('foreigners', 'group', 'List members outside the allowed country code', ctx =>
+  R('', { action: act('foreigners', { code: gset(ctx).antiforeign || '234' }) }),
+  { groupOnly: true, adminOnly: true });
+cmd('setwarncount', 'group', 'Warnings before kick', ctx => {
+  const n = parseInt(ctx.args[0]);
+  if (!n || n < 1 || n > 10) return R(`Usage: .setwarncount <1-10> (now: ${gset(ctx).warnLimit || 3})`);
+  gset(ctx).warnLimit = n;
+  return R(`⚠️ Kick at *${n}* warnings.`);
+}, { groupOnly: true, adminOnly: true, usage: '.setwarncount <n>' });
+cmd('warncount', 'group', 'Check warnings', ctx => {
+  const t = ctx.mentions[0] || ctx.from;
+  return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/${gset(ctx).warnLimit || 3} warnings`,
+    { mentions: [t] });
+}, { groupOnly: true });
+cmd('tagadmins', 'group', 'Tag group admins', ctx =>
+  R(ctx.arg || '👑 Admins, attention please.', { action: act('tagadmins') }),
+  { groupOnly: true, usage: '.tagadmins [message]' });
+cmd('requests', 'group', 'Pending join requests', () =>
+  R('', { action: act('groupRequests') }), { groupOnly: true, adminOnly: true });
+cmd('approveall', 'group', 'Approve all join requests', () =>
+  R('✅ Approving all join requests…', { action: act('groupRequestsApprove') }),
+  { groupOnly: true, adminOnly: true, aliases: ['approve-all'] });
+cmd('rejectall', 'group', 'Reject all join requests', () =>
+  R('🚫 Rejecting all join requests…', { action: act('groupRequestsReject') }),
+  { groupOnly: true, adminOnly: true, aliases: ['reject-all'] });
+cmd('pin', 'group', 'Pin replied message', () =>
+  R('📌 Pinned.', { action: act('pin', { pin: true }) }), { groupOnly: true, adminOnly: true });
+cmd('unpin', 'group', 'Unpin replied message', () =>
+  R('📌 Unpinned.', { action: act('pin', { pin: false }) }), { groupOnly: true, adminOnly: true });
+cmd('listonline', 'group', 'Members online now', () =>
+  R('🟢 Checking presence…', { action: act('listOnline') }),
+  { groupOnly: true, aliases: ['onlinelist', 'usersonline'] });
+cmd('setwelcome', 'group', 'Custom welcome text (@user placeholder)', ctx => {
+  if (!ctx.arg) return R('Usage: .setwelcome Welcome @user to the family!');
+  const g = gset(ctx); g.welcome = true; g.welcomeText = ctx.arg.slice(0, 500);
+  return R('👋 Welcome text set.');
+}, { groupOnly: true, adminOnly: true, usage: '.setwelcome <text>' });
+cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
+  if (!ctx.arg) return R('Usage: .setgoodbye @user left us.');
+  const g = gset(ctx); g.goodbye = true; g.goodbyeText = ctx.arg.slice(0, 500);
+  return R('👋 Goodbye text set.');
+}, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
+cmd('gcsettings', 'group', 'Group protection settings', ctx => {
+  const g = gset(ctx);
+  const rows = ['antilink', 'antibadword', 'antitag', 'antistatusmention', 'antidelete',
+    'antiedit', 'antipromote', 'antidemote', 'antiviewonce', 'welcome', 'goodbye']
+    .map(k => `${g[k] ? '🟢' : '⚪'} ${k}`);
+  return R(`🛡️ *Group settings*\n${rows.join('\n')}\n⚪ antiforeign: ${g.antiforeign ? '+' + g.antiforeign : 'off'}` +
+    `\n⚠️ warn limit: ${g.warnLimit || 3} · world: ${g.worldMode || 'blend'}`);
+}, { groupOnly: true, aliases: ['groupsettings'] });
+cmd('clearchat', 'group', 'Clear this chat for the bot account', () =>
+  R('🧹 Chat cleared.', { action: act('clearChat') }),
+  { groupOnly: true, adminOnly: true, aliases: ['clear'] });
+
+// ── Automation (owner) ───────────────────────────────────────────────────
+const AUTO = [
+  ['autoread', 'Auto-read incoming messages (blue ticks)'],
+  ['autoview', 'Auto-view statuses'],
+  ['autolike', 'Auto-like statuses (reaction)'],
+  ['chatbotpm', 'AI auto-reply in DMs'],
+  ['autoai', 'AI auto-reply when bot is mentioned in groups'],
+  ['stealth', 'Stealth presence (appear offline)'],
+  ['startmessage', 'DM owner when bot connects'],
+  ['gcevents', 'Welcome/goodbye events master switch'],
+  ['multiprefix', 'Accept . ! / # prefixes together'],
+];
+for (const [name, label] of AUTO) {
+  cmd(name, 'owner', `${label} on/off`, ctx => {
+    const on = (ctx.args[0] || '').toLowerCase();
+    if (!['on', 'off'].includes(on))
+      return R(`Usage: .${name} on|off (now: ${settings(ctx)[name] ? 'on' : 'off'})`);
+    settings(ctx)[name] = on === 'on';
+    return R(`${on === 'on' ? '🤖' : '⚪'} ${label} ${on}.`,
+      name === 'stealth' ? { action: act('presence', { value: on === 'on' ? 'unavailable' : 'available' }) } : {});
+  }, { ownerOnly: true, usage: `.${name} on|off` });
+}
+cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
+  if ((ctx.args[0] || '').toLowerCase() === 'off') { settings(ctx).autobio = null; return R('⚪ Auto-bio off.'); }
+  if (!ctx.arg) return R(`Usage: .autobio <text>|off (now: ${settings(ctx).autobio || 'off'})`);
+  settings(ctx).autobio = ctx.arg.slice(0, 120);
+  return R('📝 Auto-bio set — updates hourly with uptime.', { action: act('autobio') });
+}, { ownerOnly: true, usage: '.autobio <text>|off' });
+cmd('autoreact', 'owner', 'Auto-react to messages with emoji', ctx => {
+  const a = ctx.args[0];
+  if (!a) return R(`Usage: .autoreact <emoji>|off (now: ${settings(ctx).autoreact || 'off'})`);
+  settings(ctx).autoreact = a.toLowerCase() === 'off' ? null : a;
+  return R(settings(ctx).autoreact ? `💟 Auto-react ${a} on.` : '⚪ Auto-react off.');
+}, { ownerOnly: true, usage: '.autoreact <emoji>|off', aliases: ['reaction'] });
+cmd('gcpresence', 'owner', 'Typing/recording presence in groups before replies', ctx => {
+  const v = (ctx.args[0] || '').toLowerCase();
+  if (!['typing', 'recording', 'off'].includes(v))
+    return R(`Usage: .gcpresence typing|recording|off (now: ${settings(ctx).gcpresence || 'off'})`);
+  settings(ctx).gcpresence = v === 'off' ? null : v === 'typing' ? 'composing' : 'recording';
+  return R(`👁️ Group presence: ${v}.`);
+}, { ownerOnly: true, usage: '.gcpresence typing|recording|off' });
+cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
+  const s = settings(ctx);
+  const rows = [...AUTO.map(([n]) => n), 'anticall']
+    .map(k => `${s[k] ? '🟢' : '⚪'} ${k}`);
+  return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
+    `\n💟 autoreact: ${s.autoreact || 'off'} · gcpresence: ${s.gcpresence || 'off'}` +
+    `\nMode: ${s.mode} · Prefix: ${s.prefix} · Sudo: ${(ctx.peace.db.sudo || []).length}`);
+}, { ownerOnly: true });
+
+// ── Presence / privacy (owner) ───────────────────────────────────────────
+const PRIVACY = [
+  ['lastseen', 'last', 'Last seen privacy'],
+  ['online', 'online', 'Online privacy'],
+  ['mypp', 'profile', 'Profile picture privacy'],
+  ['mystatus', 'status', 'Status privacy'],
+  ['callprivacy', 'calladd', 'Who can call'],
+  ['groupadd', 'groupadd', 'Who can add bot to groups'],
+];
+for (const [name, key, label] of PRIVACY) {
+  cmd(name, 'owner', `${label}: all|contacts|contact_blacklist|none`, ctx => {
+    const v = (ctx.args[0] || '').toLowerCase();
+    if (!['all', 'contacts', 'contact_blacklist', 'none'].includes(v))
+      return R(`Usage: .${name} all|contacts|contact_blacklist|none`);
+    return R(`🔒 ${label} → ${v}.`, { action: act('privacy', { key, value: v }) });
+  }, { ownerOnly: true, usage: `.${name} <value>` });
+}
+cmd('privacy', 'owner', 'Show current WhatsApp privacy settings', () =>
+  R('', { action: act('privacyShow') }), { ownerOnly: true });
+
+// ── AI ───────────────────────────────────────────────────────────────────
+cmd('imagine', 'ai', 'Generate an image from a prompt', ctx => ctx.arg
+  ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?width=1024&height=1024&nologo=true`,
+      `🎨 ${ctx.arg}`)
+  : R('Usage: .imagine <prompt>'), { usage: '.imagine <prompt>', aliases: ['draw', 'genimg'] });
+cmd('vision', 'ai', 'Ask AI about a replied image', ctx =>
+  R('', { action: act('vision', { prompt: ctx.arg || 'Describe this image briefly.' }) }),
+  { usage: '.vision [question] (reply to image)' });
+cmd('transcribe', 'ai', 'Transcribe a replied voice note/audio', () =>
+  R('', { action: act('transcribe') }), { aliases: ['stt'] });
+cmd('aicode', 'ai', 'AI writes code for you', aiCmd(
+  'You are a senior engineer. Reply with clean code and a one-line explanation. No fluff.', 'aicode'),
+  { usage: '.aicode <what to build>' });
+cmd('codegen', 'ai', 'AI generates a full small program', aiCmd(
+  'Generate a complete, runnable small program for the request. Code first, brief usage after.', 'codegen'),
+  { usage: '.codegen <spec>' });
+cmd('gemini', 'ai', 'Ask Gemini (owner key)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .gemini <question>');
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return R('🤖 Gemini not configured on this host (owner: set GEMINI_API_KEY).');
+  const j = await getJSON(ctx,
+    `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.0-flash'}:generateContent`,
+    { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: ctx.arg }] }] }) });
+  const text = j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No answer.';
+  return R(`♊ ${text.slice(0, 3000)}`);
+}), { usage: '.gemini <question>' });
+cmd('hdimage', 'ai', 'Enhance a replied image (upscale+sharpen)', () =>
+  R('', { action: act('enhance') }), { aliases: ['remini'] });
+
+// ── Search / media ───────────────────────────────────────────────────────
+cmd('google', 'search', 'Web search (DuckDuckGo)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .google <query>');
+  const j = await getJSON(ctx,
+    `https://api.duckduckgo.com/?q=${encodeURIComponent(ctx.arg)}&format=json&no_html=1&skip_disambig=1`);
+  const topics = (j.RelatedTopics || []).flatMap(t => t.Topics || [t])
+    .filter(t => t.Text).slice(0, 5);
+  if (!j.AbstractText && !topics.length) return R(`🔎 No instant answer for *${ctx.arg}*. Try .wiki ${ctx.arg}`);
+  return R(`🔎 *${j.Heading || ctx.arg}*\n${j.AbstractText || ''}` +
+    (topics.length ? `\n\n${topics.map(t => `• ${t.Text.slice(0, 160)}`).join('\n')}` : ''));
+}), { usage: '.google <query>', aliases: ['search'] });
+cmd('github', 'search', 'Search GitHub repos', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .github <query>');
+  const j = await getJSON(ctx,
+    `https://api.github.com/search/repositories?q=${encodeURIComponent(ctx.arg)}&sort=stars&per_page=5`,
+    { headers: { 'user-agent': 'Peace-xmd' } });
+  if (!j.items?.length) return R('No repos found.');
+  return R('🐙 *GitHub*\n' + j.items.map(r =>
+    `• *${r.full_name}* ⭐${r.stargazers_count}\n  ${(r.description || '').slice(0, 100)}\n  ${r.html_url}`).join('\n'));
+}), { usage: '.github <query>', aliases: ['ghsearch'] });
+cmd('npm', 'search', 'Search npm packages', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .npm <package>');
+  const j = await getJSON(ctx,
+    `https://registry.npmjs.org/-/v1/search?text=${encodeURIComponent(ctx.arg)}&size=5`);
+  if (!j.objects?.length) return R('No packages found.');
+  return R('📦 *npm*\n' + j.objects.map(o =>
+    `• *${o.package.name}* v${o.package.version} — ${(o.package.description || '').slice(0, 90)}`).join('\n'));
+}), { usage: '.npm <package>' });
+cmd('movie', 'search', 'Search movies/shows', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .movie <title>');
+  const j = await getJSON(ctx, `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(ctx.arg)}`);
+  const s = j[0]?.show; if (!s) return R('Not found.');
+  const summary = (s.summary || '').replace(/<[^>]+>/g, '').slice(0, 350);
+  return s.image?.medium
+    ? media('image', s.image.medium, `🎬 *${s.name}* (${(s.premiered || '').slice(0, 4)})\n⭐ ${s.rating?.average || '-'} · ${s.genres?.join(', ')}\n${summary}`)
+    : R(`🎬 *${s.name}*\n${summary}`);
+}), { usage: '.movie <title>' });
+cmd('wallpaper', 'search', 'Wallpaper search', guarded(async ctx => {
+  const q = ctx.arg || 'nature';
+  const j = await getJSON(ctx,
+    `https://wallhaven.cc/api/v1/search?q=${encodeURIComponent(q)}&purity=100&sorting=toplist`);
+  const w = j.data?.[0]; if (!w) return R('No wallpaper found.');
+  return media('image', w.path, `🖼️ ${q} wallpaper · ${w.resolution}`);
+}), { usage: '.wallpaper <query>' });
+cmd('imagesearch', 'search', 'Image search (Openverse)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .imagesearch <query>');
+  const j = await getJSON(ctx,
+    `https://api.openverse.org/v1/images/?q=${encodeURIComponent(ctx.arg)}&page_size=1&license_type=all`);
+  const img = j.results?.[0]; if (!img) return R('No image found.');
+  return media('image', img.url, `🖼️ ${img.title || ctx.arg}`);
+}), { usage: '.imagesearch <query>', aliases: ['imgsearch'] });
+cmd('songsearch', 'search', 'Search songs (iTunes)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .songsearch <song>');
+  const j = await getJSON(ctx,
+    `https://itunes.apple.com/search?term=${encodeURIComponent(ctx.arg)}&entity=song&limit=5`);
+  if (!j.results?.length) return R('No songs found.');
+  return R('🎵 *Songs*\n' + j.results.map(r =>
+    `• *${r.trackName}* — ${r.artistName} (${r.collectionName || ''})`).join('\n') +
+    '\nDownload: .play <song>');
+}), { usage: '.songsearch <song>', aliases: ['yts'] });
+cmd('screenshot', 'tools', 'Screenshot a website', ctx => /^https?:\/\//.test(ctx.arg)
+  ? media('image', `https://image.thum.io/get/width/1200/${ctx.arg}`, `🌐 ${ctx.arg}`)
+  : R('Usage: .screenshot <url>'), { usage: '.screenshot <url>', aliases: ['ss'] });
+cmd('shorten', 'tools', 'Shorten a link', guarded(async ctx => {
+  if (!/^https?:\/\//.test(ctx.arg)) return R('Usage: .shorten <url>');
+  const res = await ctx.peace.fetch(
+    `https://is.gd/create.php?format=simple&url=${encodeURIComponent(ctx.arg)}`,
+    { signal: AbortSignal.timeout(15000) });
+  const text = (await res.text()).trim();
+  return R(res.ok && text.startsWith('http') ? `🔗 ${text}` : '⚠️ Shortener refused that link.');
+}), { usage: '.shorten <url>', aliases: ['tinyurl'] });
+const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\])/i;
+cmd('fetchurl', 'tools', 'Fetch a page as text', guarded(async ctx => {
+  let u; try { u = new URL(ctx.arg); } catch { return R('Usage: .fetchurl <url>'); }
+  if (!/^https?:$/.test(u.protocol) || PRIVATE_HOST.test(u.hostname))
+    return R('🚫 Only public http(s) pages.');
+  const res = await ctx.peace.fetch(u, { signal: AbortSignal.timeout(15000),
+    headers: { 'user-agent': 'Peace-xmd' } });
+  const html = (await res.text()).slice(0, 200000);
+  const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 1800);
+  return R(`🌐 *${u.hostname}* (${res.status})\n${text || '(no text)'}`);
+}), { usage: '.fetchurl <url>', aliases: ['fetch', 'inspectweb'] });
+cmd('gitclone', 'tools', 'GitHub repo info + zip link', guarded(async ctx => {
+  const m = ctx.arg.match(/github\.com\/([\w.-]+\/[\w.-]+)/) || ctx.arg.match(/^([\w.-]+\/[\w.-]+)$/);
+  if (!m) return R('Usage: .gitclone <owner/repo or github url>');
+  const j = await getJSON(ctx, `https://api.github.com/repos/${m[1].replace(/\.git$/, '')}`,
+    { headers: { 'user-agent': 'Peace-xmd' } });
+  return R(`🐙 *${j.full_name}* ⭐${j.stargazers_count} 🍴${j.forks_count}\n${j.description || ''}\n` +
+    `Clone: git clone ${j.clone_url}\nZip: https://github.com/${j.full_name}/archive/refs/heads/${j.default_branch}.zip`);
+}), { usage: '.gitclone <owner/repo>' });
+for (const [name, label] of [['spotify', 'Spotify'], ['soundcloud', 'SoundCloud'],
+  ['bilibili', 'Bilibili'], ['threadsdl', 'Threads'], ['alldl', 'any site']]) {
+  cmd(name, 'downloaders', `Download from ${label}`, guarded(async ctx => {
+    if (!/^https?:\/\//.test(ctx.arg)) return R(`Usage: .${name} <link>`);
+    const got = await ctx.peace.downloader(ctx.arg, name === 'spotify' || name === 'soundcloud' ? 'audio' : 'video');
+    return media(name === 'spotify' || name === 'soundcloud' ? 'audio' : 'video', got.url, `⬇️ *${got.title}*`);
+  }), { usage: `.${name} <link>` });
+}
+
+// ── Owner / sudo / coding ────────────────────────────────────────────────
+cmd('addsudo', 'owner', 'Add sudo user (owner-level commands)', ctx => {
+  const t = ctx.mentions[0] || (ctx.args[0] ? ctx.args[0].replace(/\D/g, '') + '@s.whatsapp.net' : null);
+  if (!t) return R('Usage: .addsudo @user');
+  const sudo = (ctx.peace.db.sudo ??= []);
+  if (!sudo.includes(t)) sudo.push(t);
+  return R(`🥷 @${t.split('@')[0]} is now sudo.`, { mentions: [t] });
+}, { ownerOnly: true, trueOwnerOnly: true, usage: '.addsudo @user' });
+cmd('delsudo', 'owner', 'Remove sudo user', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .delsudo @user');
+  ctx.peace.db.sudo = (ctx.peace.db.sudo || []).filter(x => x !== t);
+  return R(`⚪ @${t.split('@')[0]} sudo removed.`, { mentions: [t] });
+}, { ownerOnly: true, trueOwnerOnly: true, usage: '.delsudo @user' });
+cmd('sudolist', 'owner', 'List sudo users', ctx => {
+  const sudo = ctx.peace.db.sudo || [];
+  return R(sudo.length ? `🥷 Sudo:\n${sudo.map(s => '@' + s.split('@')[0]).join('\n')}` : 'No sudo users.',
+    { mentions: sudo });
+}, { ownerOnly: true, aliases: ['checksudo'] });
+cmd('banlist', 'owner', 'List banned users', ctx => {
+  const b = ctx.peace.db.banned || [];
+  return R(b.length ? `🚫 Banned:\n${b.map(s => '@' + s.split('@')[0]).join('\n')}` : 'Nobody banned.',
+    { mentions: b });
+}, { ownerOnly: true });
+cmd('alive', 'tools', 'Bot alive card', ctx => R(
+  `🥷 *Peace-xmd alive*\n⏱️ Uptime ${Math.floor((Date.now() - ctx.peace.startedAt) / 60000)}m · ` +
+  `${Object.keys(ctx.peace.db.users).length} users · Mode ${settings(ctx).mode}\nPowered by peacethefirst`,
+  { buttons: ['.menu', '.ping'] }));
+cmd('device', 'tools', 'Host/device info', () => R(
+  `📱 Node ${process.version} · ${process.platform}/${process.arch}\n` +
+  `RAM ${(process.memoryUsage().rss / 1048576).toFixed(0)}MB · PID ${process.pid}`));
+cmd('prefix', 'owner', 'Show/change prefix', ctx => {
+  if (!ctx.args[0]) return R(`Prefix: *${settings(ctx).prefix}* (change: .setprefix <symbol>)`);
+  if (ctx.args[0].length > 2) return R('Usage: .prefix <symbol>');
+  settings(ctx).prefix = ctx.args[0];
+  return R(`⚙️ Prefix is now *${ctx.args[0]}*`);
+}, { ownerOnly: true, usage: '.prefix [symbol]' });
+const VAR_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
+  'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents', 'multiprefix', 'autobio', 'autoreact', 'gcpresence'];
+cmd('allvar', 'owner', 'All bot variables', ctx => R('⚙️ *Variables*\n' +
+  VAR_KEYS.map(k => `${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`).join('\n')), { ownerOnly: true });
+cmd('getvar', 'owner', 'Get a bot variable', ctx => {
+  const k = (ctx.args[0] || '').toLowerCase();
+  if (!VAR_KEYS.includes(k)) return R(`Variables: ${VAR_KEYS.join(', ')}`);
+  return R(`${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`);
+}, { ownerOnly: true, usage: '.getvar <name>' });
+cmd('setvar', 'owner', 'Set a bot variable', ctx => {
+  const [k, ...rest] = ctx.args;
+  const key = (k || '').toLowerCase();
+  if (!VAR_KEYS.includes(key) || !rest.length) return R(`Usage: .setvar <${VAR_KEYS.join('|')}> <value>`);
+  const v = rest.join(' ');
+  settings(ctx)[key] = v === 'true' ? true : v === 'false' ? false : v;
+  return R(`⚙️ ${key} = ${JSON.stringify(settings(ctx)[key])}`);
+}, { ownerOnly: true, usage: '.setvar <name> <value>' });
+cmd('cleartmp', 'owner', 'Clear temp download files', () =>
+  R('🧹 Temp cleared.', { action: act('clearTmp') }), { ownerOnly: true });
+cmd('leavegc', 'owner', 'Bot leaves this group', () =>
+  R('👋 Leaving…', { action: act('leaveGroup') }), { ownerOnly: true, groupOnly: true });
+cmd('joingc', 'owner', 'Bot joins group by invite link/code', ctx => {
+  const code = (ctx.arg.match(/chat\.whatsapp\.com\/([\w-]+)/) || [])[1] || ctx.args[0];
+  if (!code) return R('Usage: .joingc <invite link>');
+  return R('🚪 Joining…', { action: act('joinGroup', { code }) });
+}, { ownerOnly: true, usage: '.joingc <link>' });
+cmd('blocklist', 'owner', 'Blocked numbers', () =>
+  R('', { action: act('blocklist') }), { ownerOnly: true });
+cmd('fullpp', 'owner', 'Set bot profile pic from replied image (full size)', () =>
+  R('🖼️ Profile picture updated.', { action: act('fullpp') }), { ownerOnly: true });
+cmd('save', 'owner', 'Save replied media to owner DM', () =>
+  R('💾 Saved to owner DM.', { action: act('saveMedia') }), { ownerOnly: true });
+cmd('getcmd', 'coding', 'Command info from registry', ctx => {
+  const name = (ctx.args[0] || '').toLowerCase().replace(/^\./, '');
+  const all = ctx.peace.allCommands?.() || [];
+  const c = all.find(x => x.name === name || x.aliases?.includes(name));
+  if (!c) return R(`Unknown command. Try .menu`);
+  return R(`🧩 *.${c.name}* (${c.category})\n${c.desc}\nUsage: ${c.usage}` +
+    (c.aliases?.length ? `\nAliases: ${c.aliases.join(', ')}` : '') +
+    `\nOwner: ${!!c.ownerOnly} · Admin: ${!!c.adminOnly} · Group: ${!!c.groupOnly}`);
+}, { usage: '.getcmd <name>', aliases: ['getfunc'] });
+cmd('carbon', 'coding', 'Code snippet image card', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .carbon <code>');
+  const buf = await ctx.peace.maker(ctx.arg.slice(0, 300), 'quote');
+  return { text: '', buttons: [], media: { type: 'image', buffer: buf, caption: '💻 code' } };
+}), { usage: '.carbon <code>' });
+cmd('encrypt', 'coding', 'Obfuscate JS into eval-packed form', ctx => {
+  if (!ctx.arg) return R('Usage: .encrypt <javascript>');
+  const b64 = Buffer.from(ctx.arg).toString('base64');
+  return R(`🔐\n\`\`\`js\neval(Buffer.from("${b64}","base64").toString())\n\`\`\``);
+}, { usage: '.encrypt <js>' });
+const runSandboxed = (code, lang) => new Promise(resolve => {
+  if (lang === 'js') {
+    const logs = [];
+    const sandbox = { console: { log: (...a) => logs.push(a.map(String).join(' ')) } };
+    try {
+      const out = vm.runInNewContext(code, sandbox, { timeout: 3000 });
+      resolve([...logs, out !== undefined ? String(out) : ''].filter(Boolean).join('\n') || '(no output)');
+    } catch (e) { resolve(`❌ ${e.message}`); }
+    return;
+  }
+  const bin = lang === 'py' ? (process.env.PYTHON_BIN || 'python3') : null;
+  if (!bin) return resolve('❌ language not available on this host');
+  const p = execFile(bin, ['-c', code], { timeout: 5000, maxBuffer: 65536 },
+    (err, stdout, stderr) => resolve((stdout + stderr).slice(0, 2000) ||
+      (err ? `❌ ${err.message}` : '(no output)')));
+  p.stdin.end();
+});
+cmd('runjs', 'coding', 'Run JavaScript (owner, sandboxed, 3s)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .runjs console.log(1+1)');
+  return R(`▶️\n${(await runSandboxed(ctx.arg, 'js')).slice(0, 2000)}`);
+}), { ownerOnly: true, usage: '.runjs <code>', aliases: ['run-js'] });
+cmd('runpy', 'coding', 'Run Python (owner, 5s timeout)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .runpy print(1+1)');
+  return R(`▶️\n${(await runSandboxed(ctx.arg, 'py')).slice(0, 2000)}`);
+}), { ownerOnly: true, usage: '.runpy <code>', aliases: ['run-py'] });
+cmd('eval', 'coding', 'Eval JS with bot context (owner)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .eval <js expression>');
+  const logs = [];
+  const sandbox = { console: { log: (...a) => logs.push(a.map(String).join(' ')) },
+    peace: ctx.peace, db: ctx.peace.db };
+  try {
+    const out = vm.runInNewContext(ctx.arg, sandbox, { timeout: 3000 });
+    const shown = typeof out === 'object' ? JSON.stringify(out)?.slice(0, 1500) : String(out);
+    return R(`▶️ ${[...logs, shown].filter(x => x !== 'undefined').join('\n') || 'undefined'}`);
+  } catch (e) { return R(`❌ ${e.message}`); }
+}), { ownerOnly: true, trueOwnerOnly: true, usage: '.eval <js>' });
+cmd('shell', 'coding', 'Shell command on host (owner, 10s)', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .shell <command>');
+  const out = await new Promise(resolve => {
+    execFile('/bin/sh', ['-c', ctx.arg], { timeout: 10000, maxBuffer: 65536 },
+      (err, stdout, stderr) => resolve((stdout + stderr).slice(0, 2000) ||
+        (err ? `❌ ${err.message}` : '(no output)')));
+  });
+  return R(`▶️\n${out}`);
+}), { ownerOnly: true, trueOwnerOnly: true, usage: '.shell <command>' });
+
+export const FEE_COMMANDS = C;
