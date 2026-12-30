@@ -83,13 +83,13 @@ const pairFlow = async ({ cmd, source, sourceList, seed,
 };
 
 
-test('registry carries wave 24, 1551 commands, no alias collisions', () => {
+test('registry carries wave 24, 1560 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerycite', 'claimmark', 'ultimatemark',
     'endowmentmark', 'releasemark', 'graduationmark',
     'dividendmark', 'yieldcite', 'panelmark'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 1551);
+  assert.equal(ALL_COMMANDS.length, 1560);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
