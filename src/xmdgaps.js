@@ -1,0 +1,306 @@
+// XMD-search gap lane — feature shapes mined from DULLAH-XMD, VORTEX-XMD
+// and the GitHub "Xmd" repository search (2.3k results; sampled batch,
+// see mining report). Reimplemented from scratch, no code copied; both
+// named repos are remote-eval loaders, so only their feature names/shapes
+// were mineable. No bug/crash/spam/NSFW commands.
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) =>
+  C.push({ name, category, desc, run, usage: opts.usage || `.${name}`,
+    aliases: opts.aliases || [], ownerOnly: !!opts.ownerOnly,
+    groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
+const guarded = fn => async ctx => {
+  try { return await fn(ctx); }
+  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+};
+async function getJSON(ctx, url) {
+  const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error(`source returned ${res.status}`);
+  return res.json();
+}
+const tag = jid => '@' + String(jid).split('@')[0];
+
+// ── Group activity / XP (DULLAH trackActivity+level, FEI/VENOM analytics) ──
+const activity = ctx => (gset(ctx).activity ??= {});
+const ranked = ctx => Object.entries(activity(ctx))
+  .sort((a, b) => b[1].count - a[1].count);
+cmd('topmembers', 'group', 'Most active members in this group', ctx => {
+  const rows = ranked(ctx).slice(0, 10);
+  if (!rows.length) return R('📊 No activity tracked yet — chat a bit first.');
+  return R('📊 *Top members*\n' + rows.map(([jid, a], i) =>
+    `${i + 1}. ${tag(jid)} — ${a.count} msgs · Lv${1 + Math.floor(Math.sqrt(a.count / 10))}`).join('\n'),
+    { mentions: rows.map(([jid]) => jid) });
+}, { groupOnly: true, aliases: ['listactive', 'activity'] });
+cmd('listinactive', 'group', 'Least active tracked members', ctx => {
+  const rows = ranked(ctx).slice(-10).reverse();
+  if (!rows.length) return R('📊 No activity tracked yet.');
+  return R('💤 *Least active*\n' + rows.map(([jid, a]) =>
+    `${tag(jid)} — ${a.count} msgs, last ${new Date(a.last).toISOString().slice(0, 10)}`).join('\n'),
+    { mentions: rows.map(([jid]) => jid) });
+}, { groupOnly: true, adminOnly: true, aliases: ['leastactive'] });
+cmd('rankxp', 'group', 'Your group activity rank/XP', ctx => {
+  const rows = ranked(ctx);
+  const i = rows.findIndex(([jid]) => jid === ctx.from);
+  if (i < 0) return R('📊 No activity yet — send some messages first.');
+  const a = rows[i][1];
+  return R(`📊 ${tag(ctx.from)} rank #${i + 1}/${rows.length} · ${a.count} msgs · ` +
+    `Lv${1 + Math.floor(Math.sqrt(a.count / 10))} (${a.count * 5} XP)`, { mentions: [ctx.from] });
+}, { groupOnly: true, aliases: ['myrank', 'xprank'] });
+cmd('totalmembers', 'group', 'Tracked member count', ctx =>
+  R(`👥 ${Object.keys(activity(ctx)).length} members tracked in this group.`),
+  { groupOnly: true });
+
+// ── Extra protection toggles (DULLAH bdd/ shapes) ─────────────────────────
+for (const [name, label] of [
+  ['antibot', 'Anti-bot (other bots\' messages deleted)'],
+  ['antisticker', 'Anti-sticker (stickers deleted)'],
+  ['antispam', 'Anti-spam flood control (6 msgs/10s = delete+warn)'],
+  ['antitagadmin', 'Anti tag-admin (tagging admins deleted)'],
+  ['onlyadmin', 'Only admins may use the bot here'],
+  ['bangroup', 'Bot disabled in this group'],
+]) {
+  cmd(name, 'group', `${label} on/off`, ctx => {
+    const on = (ctx.args[0] || '').toLowerCase();
+    if (!['on', 'off'].includes(on))
+      return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
+    gset(ctx)[name] = on === 'on';
+    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off`,
+    aliases: name === 'antispam' ? ['antiflood'] : [] });
+}
+
+// ── Keyword filters (XBOT cfilter/dfilter/gfilter) ────────────────────────
+const filters = ctx => (ctx.peace.db.filters ??= { chat: {}, dm: {}, group: {} });
+const parseFilter = arg => {
+  const m = String(arg).match(/^(.+?)\s*=>\s*(.+)$/s);
+  return m ? [m[1].trim().toLowerCase(), m[2].trim()] : null;
+};
+cmd('cfilter', 'group', 'Auto-reply trigger in this chat: .cfilter hi => hello', ctx => {
+  const p = parseFilter(ctx.arg);
+  if (!p) return R('Usage: .cfilter <keyword> => <reply>');
+  (filters(ctx).chat[ctx.chat] ??= {})[p[0]] = p[1].slice(0, 500);
+  return R(`🔑 Filter set: "${p[0]}" → "${p[1].slice(0, 80)}"`);
+}, { groupOnly: true, adminOnly: true, usage: '.cfilter <kw> => <reply>' });
+cmd('groupfilter', 'owner', 'Auto-reply trigger in all groups', ctx => {
+  const p = parseFilter(ctx.arg);
+  if (!p) return R('Usage: .groupfilter <keyword> => <reply>');
+  filters(ctx).group[p[0]] = p[1].slice(0, 500);
+  return R(`🔑 Global group filter set: "${p[0]}"`);
+}, { ownerOnly: true, usage: '.gfilter <kw> => <reply>' });
+cmd('dfilter', 'owner', 'Auto-reply trigger in all DMs', ctx => {
+  const p = parseFilter(ctx.arg);
+  if (!p) return R('Usage: .dfilter <keyword> => <reply>');
+  filters(ctx).dm[p[0]] = p[1].slice(0, 500);
+  return R(`🔑 DM filter set: "${p[0]}"`);
+}, { ownerOnly: true, usage: '.dfilter <kw> => <reply>' });
+cmd('listfilters', 'group', 'List keyword filters', ctx => {
+  const f = filters(ctx);
+  const rows = [
+    ...Object.keys(f.chat[ctx.chat] || {}).map(k => `chat: ${k}`),
+    ...Object.keys(f.group).map(k => `groups: ${k}`),
+    ...Object.keys(f.dm).map(k => `dm: ${k}`)];
+  return R(rows.length ? '🔑 *Filters*\n' + rows.join('\n') : '🔑 No filters set. .cfilter hi => hello');
+}, { groupOnly: true, aliases: ['filters'] });
+cmd('delfilter', 'group', 'Delete a keyword filter', ctx => {
+  const kw = ctx.arg.trim().toLowerCase();
+  const f = filters(ctx);
+  const hit = [f.chat[ctx.chat], f.group, f.dm].some(m => m && delete m[kw]);
+  return R(hit ? `🗑️ Filter "${kw}" deleted.` : `No filter "${kw}". .listfilters`);
+}, { groupOnly: true, adminOnly: true, usage: '.delfilter <keyword>' });
+
+// ── Scheduled messages (XBOT setschedule; Peace remind is self-only) ──────
+cmd('setschedule', 'tools', 'Schedule a message here: .setschedule 30m <text>', ctx => {
+  const m = ctx.arg.match(/^(\d+)([mh])\s+(.+)$/s);
+  if (!m) return R('Usage: .setschedule 30m|2h <message>');
+  const at = Date.now() + (+m[1]) * (m[2] === 'h' ? 3600e3 : 60e3);
+  (ctx.peace.db.schedules ??= []).push({ at, chat: ctx.chat, from: ctx.from, text: m[3].slice(0, 1000) });
+  return R(`🗓️ Scheduled in ${m[1]}${m[2]}: "${m[3].slice(0, 80)}"`);
+}, { usage: '.setschedule <30m|2h> <message>' });
+cmd('getschedule', 'tools', 'Your scheduled messages here', ctx => {
+  const rows = (ctx.peace.db.schedules || []).filter(s => s.chat === ctx.chat);
+  return R(rows.length ? '🗓️ *Scheduled*\n' + rows.map((s, i) =>
+    `${i + 1}. in ${Math.max(1, Math.round((s.at - Date.now()) / 60000))}m — ${s.text.slice(0, 60)}`).join('\n')
+    : '🗓️ Nothing scheduled. .setschedule 30m hello');
+});
+cmd('delschedule', 'tools', 'Delete scheduled message by number', ctx => {
+  const n = parseInt(ctx.args[0]) - 1;
+  const all = ctx.peace.db.schedules || [];
+  const mine = all.filter(s => s.chat === ctx.chat);
+  if (!mine[n]) return R('Usage: .delschedule <number from .getschedule>');
+  ctx.peace.db.schedules = all.filter(s => s !== mine[n]);
+  return R('🗑️ Schedule deleted.');
+}, { usage: '.delschedule <n>' });
+
+// ── Social layer (DULLAH relationship/friends/respect) ────────────────────
+cmd('propose', 'fun', 'Propose to a user', ctx => {
+  const t = ctx.mentions[0];
+  if (!t || t === ctx.from) return R('Usage: .propose @user');
+  if (ctx.u.partner) return R(`💍 You already have a partner: ${tag(ctx.u.partner)}`);
+  ctx.peace.user(t).proposalFrom = ctx.from;
+  return R(`💍 ${tag(ctx.from)} proposed to ${tag(t)}! ${tag(t)}: .acceptpartner or .rejectpartner`,
+    { mentions: [ctx.from, t] });
+}, { usage: '.propose @user' });
+cmd('acceptpartner', 'fun', 'Accept a proposal', ctx => {
+  const from = ctx.u.proposalFrom;
+  if (!from) return R('💍 No pending proposal.');
+  delete ctx.u.proposalFrom;
+  ctx.u.partner = from; ctx.peace.user(from).partner = ctx.from;
+  return R(`💞 ${tag(from)} + ${tag(ctx.from)} are now partners!`, { mentions: [from, ctx.from] });
+});
+cmd('rejectpartner', 'fun', 'Reject a proposal', ctx => {
+  if (!ctx.u.proposalFrom) return R('💍 No pending proposal.');
+  delete ctx.u.proposalFrom;
+  return R('💔 Proposal rejected.');
+});
+cmd('partner', 'fun', 'Your partner', ctx =>
+  R(ctx.u.partner ? `💞 Partner: ${tag(ctx.u.partner)}` : '💍 Single. .propose @user',
+    ctx.u.partner ? { mentions: [ctx.u.partner] } : {}));
+cmd('breakup', 'fun', 'Break up with your partner', ctx => {
+  if (!ctx.u.partner) return R('💍 No partner to break up with.');
+  const p = ctx.u.partner;
+  delete ctx.u.partner; delete ctx.peace.user(p).partner;
+  return R(`💔 ${tag(ctx.from)} broke up with ${tag(p)}.`, { mentions: [ctx.from, p] });
+});
+cmd('addfriend', 'fun', 'Add a friend', ctx => {
+  const t = ctx.mentions[0];
+  if (!t || t === ctx.from) return R('Usage: .addfriend @user');
+  const f = (ctx.u.friends ??= []);
+  if (!f.includes(t)) f.push(t);
+  const tf = (ctx.peace.user(t).friends ??= []);
+  if (!tf.includes(ctx.from)) tf.push(ctx.from);
+  return R(`🤝 ${tag(ctx.from)} + ${tag(t)} are friends.`, { mentions: [ctx.from, t] });
+}, { usage: '.addfriend @user' });
+cmd('friends', 'fun', 'Your friends list', ctx => {
+  const f = ctx.u.friends || [];
+  return R(f.length ? '🤝 *Friends*\n' + f.map(tag).join('\n') : '🤝 No friends yet. .addfriend @user',
+    { mentions: f });
+});
+cmd('respect', 'fun', 'Give respect to a user (daily)', ctx => {
+  const t = ctx.mentions[0];
+  if (!t || t === ctx.from) return R('Usage: .respect @user');
+  const left = ctx.peace.cool(ctx.u, 'respect', 20 * 3600e3);
+  if (left) return R('⏳ Respect again tomorrow.');
+  ctx.u.last.respect = Date.now();
+  const tu = ctx.peace.user(t);
+  tu.respect = (tu.respect || 0) + 1;
+  return R(`🫡 ${tag(t)} now has ${tu.respect} respect.`, { mentions: [t] });
+}, { usage: '.respect @user' });
+
+// ── Scripture / reference (4+ repos) ──────────────────────────────────────
+cmd('bible', 'search', 'Bible verse lookup', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .bible john 3:16');
+  const j = await getJSON(ctx, `https://bible-api.com/${encodeURIComponent(ctx.arg)}`);
+  return R(`📖 *${j.reference}*\n${j.text.trim().slice(0, 1500)}`);
+}), { usage: '.bible <reference>' });
+cmd('quran', 'search', 'Quran verse lookup (surah:ayah)', guarded(async ctx => {
+  const m = ctx.arg.match(/^(\d{1,3})[:\s](\d{1,3})$/);
+  if (!m) return R('Usage: .quran 2:255');
+  const j = await getJSON(ctx, `https://api.alquran.cloud/v1/ayah/${m[1]}:${m[2]}/en.asad`);
+  return R(`📖 *Quran ${m[1]}:${m[2]}* (${j.data.surah.englishName})\n${j.data.text.slice(0, 1500)}`);
+}), { usage: '.quran <surah:ayah>' });
+cmd('urban', 'search', 'Urban Dictionary lookup', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .urban <word>');
+  const j = await getJSON(ctx,
+    `https://api.urbandictionary.com/v0/define?term=${encodeURIComponent(ctx.arg)}`);
+  const d = j.list?.[0];
+  return R(d ? `📚 *${d.word}*\n${d.definition.replace(/[\[\]]/g, '').slice(0, 1000)}`
+    : `No definition for "${ctx.arg}".`);
+}), { usage: '.urban <word>' });
+cmd('countryinfo', 'search', 'Country information', guarded(async ctx => {
+  if (!ctx.arg) return R('Usage: .countryinfo nigeria');
+  const j = await getJSON(ctx,
+    `https://restcountries.com/v3.1/name/${encodeURIComponent(ctx.arg)}?fields=name,capital,population,region,currencies,languages,flag`);
+  const c = j[0];
+  return R(`${c.flag} *${c.name.common}*\nCapital: ${c.capital?.[0] || '-'} · Region: ${c.region}\n` +
+    `Population: ${c.population.toLocaleString()}\nCurrency: ${Object.values(c.currencies || {}).map(x => x.name).join(', ')}\n` +
+    `Languages: ${Object.values(c.languages || {}).join(', ')}`);
+}), { usage: '.countryinfo <country>' });
+cmd('iplookup', 'search', 'IP address lookup', guarded(async ctx => {
+  const ip = ctx.args[0];
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip || '')) return R('Usage: .iplookup 8.8.8.8');
+  const j = await getJSON(ctx, `http://ip-api.com/json/${ip}`);
+  return R(j.status === 'success'
+    ? `🌐 ${ip}\n${j.city}, ${j.regionName}, ${j.country}\nISP: ${j.isp}\nTZ: ${j.timezone}`
+    : `No data for ${ip}.`);
+}), { usage: '.iplookup <ip>' });
+cmd('domainwhois', 'search', 'Domain registration lookup', guarded(async ctx => {
+  const d = (ctx.args[0] || '').replace(/^https?:\/\//, '').split('/')[0];
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d)) return R('Usage: .domainwhois example.com');
+  const j = await getJSON(ctx, `https://rdap.org/domain/${d}`);
+  const ev = Object.fromEntries((j.events || []).map(e => [e.eventAction, e.eventDate?.slice(0, 10)]));
+  return R(`🌐 *${d}*\nStatus: ${(j.status || []).join(', ') || '-'}\nRegistered: ${ev.registration || '-'}\nExpires: ${ev.expiration || '-'}`);
+}), { usage: '.domainwhois <domain>' });
+
+// ── Money / units / age (DULLAH conversion/age; currency in 4+ repos) ─────
+cmd('currency', 'tools', 'Convert currency: .currency 100 USD NGN', guarded(async ctx => {
+  const [amt, from, to] = [parseFloat(ctx.args[0]),
+    (ctx.args[1] || '').toUpperCase(), (ctx.args[2] || '').toUpperCase()];
+  if (!amt || !/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to))
+    return R('Usage: .currency 100 USD NGN');
+  const j = await getJSON(ctx,
+    `https://api.frankfurter.app/latest?amount=${amt}&from=${from}&to=${to}`);
+  const out = j.rates?.[to];
+  return R(out ? `💱 ${amt} ${from} = *${out.toLocaleString()} ${to}* (rate ${j.date})`
+    : `No rate ${from}→${to}.`);
+}), { usage: '.currency <amt> <FROM> <TO>', aliases: ['convertcurrency', 'fx'] });
+const UNITS = { km: ['m', 1000], m: ['km', 0.001], mi: ['km', 1.60934], kg: ['lb', 2.20462],
+  lb: ['kg', 0.453592], cm: ['in', 0.393701], in: ['cm', 2.54], l: ['gal', 0.264172],
+  gal: ['l', 3.78541], gb: ['mb', 1024], mb: ['gb', 1 / 1024] };
+cmd('conversion', 'tools', 'Unit conversion: .conversion 5 km', ctx => {
+  const amt = parseFloat(ctx.args[0]), unit = (ctx.args[1] || '').toLowerCase();
+  if (ctx.args[1] === 'c' || ctx.args[1] === 'f') {
+    const f = ctx.args[1] === 'c';
+    return R(`🌡️ ${amt}°${f ? 'C' : 'F'} = ${(f ? amt * 9 / 5 + 32 : (amt - 32) * 5 / 9).toFixed(1)}°${f ? 'F' : 'C'}`);
+  }
+  const u = UNITS[unit];
+  if (!amt || !u) return R(`Usage: .conversion 5 <${Object.keys(UNITS).join('|')}|c|f>`);
+  return R(`📐 ${amt} ${unit} = ${(amt * u[1]).toLocaleString(undefined, { maximumFractionDigits: 4 })} ${u[0]}`);
+}, { usage: '.conversion <amt> <unit>', aliases: ['unitconvert'] });
+cmd('agecalc', 'tools', 'Age from birthdate', ctx => {
+  const d = new Date(ctx.args[0] || '');
+  if (isNaN(d)) return R('Usage: .age 2000-01-15');
+  const now = new Date();
+  let years = now.getFullYear() - d.getFullYear();
+  if (now < new Date(now.getFullYear(), d.getMonth(), d.getDate())) years--;
+  const days = Math.floor((now - d) / 86400e3);
+  return R(`🎂 Age: *${years} years* (${days.toLocaleString()} days)`);
+}, { usage: '.age <YYYY-MM-DD>', aliases: ['agefrom'] });
+
+// ── Word Chain multiplayer (FEI wcg) ──────────────────────────────────────
+cmd('wcg', 'games', 'Word chain: next word starts with last letter', ctx => {
+  const g = (ctx.peace.db.games[ctx.chat] ??= {});
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'start' || !g.wcg) {
+    g.wcg = { last: 'peace', used: ['peace'], players: {}, alive: true };
+    return R('🔤 *Word Chain* started! Last word: *peace* — next word starts with *E*. .wcg <word>');
+  }
+  if (sub === 'stop') { delete g.wcg; return R('🔤 Word Chain stopped.'); }
+  const word = sub.replace(/[^a-z]/g, '');
+  if (word.length < 3) return R('Usage: .wcg <word 3+ letters> | start | stop');
+  const need = g.wcg.last.slice(-1);
+  if (word[0] !== need)
+    return R(`❌ Must start with *${need.toUpperCase()}* (last: ${g.wcg.last}).`);
+  if (g.wcg.used.includes(word)) return R(`❌ "${word}" already used.`);
+  g.wcg.used.push(word); g.wcg.last = word;
+  g.wcg.players[ctx.from] = (g.wcg.players[ctx.from] || 0) + 1;
+  ctx.u.wallet += 1000;
+  return R(`✅ *${word}* (+₦1,000) — next starts with *${word.slice(-1).toUpperCase()}*. Chain: ${g.wcg.used.length}`);
+}, { usage: '.wcg <word>|start|stop', aliases: ['wordchain'] });
+
+// ── Football table (DULLAH league tables, one command) ────────────────────
+const LEAGUES = { epl: '4328', laliga: '4335', seriea: '4332', bundesliga: '4331',
+  ligue1: '4334', eredivisie: '4337' };
+cmd('table', 'search', 'Football league table', guarded(async ctx => {
+  const league = (ctx.args[0] || 'epl').toLowerCase();
+  if (!LEAGUES[league]) return R(`Usage: .table <${Object.keys(LEAGUES).join('|')}>`);
+  const j = await getJSON(ctx,
+    `https://www.thesportsdb.com/api/v1/json/3/lookuptable.php?l=${LEAGUES[league]}&s=2026-2027`);
+  const rows = (j.table || []).slice(0, 10);
+  if (!rows.length) return R(`No table data for ${league} yet.`);
+  return R(`⚽ *${league.toUpperCase()}*\n` + rows.map(t =>
+    `${t.intRank}. ${t.strTeam} — ${t.intPoints}pts (${t.intWin}W ${t.intDraw}D ${t.intLoss}L)`).join('\n'));
+}), { usage: '.table <epl|laliga|seriea|bundesliga|ligue1|eredivisie>',
+  aliases: ['epl', 'laliga', 'seriea', 'bundesliga'] });
+
+export const XMD_COMMANDS = C;

@@ -78,10 +78,10 @@ export const AHMED_COMMANDS = [
     const out = await ai(ctx, `Tell the story of Prophet ${name} in Islam in about 180 words, respectful and factual, ending with one lesson.`);
     return R(`🕌 *Prophet ${name}*\n\n${out}\n\nProphets: ${PROPHETS.join(', ')}`);
   })),
-  cmd('gemini', 'ai', 'AI chat .gemini <question>', guarded('Gemini', async (ctx) => ctx.arg ? R(await ai(ctx, ctx.arg)) : R('Usage: .gemini <question>'))),
+  cmd('gemini2', 'ai', 'AI chat .gemini <question>', guarded('Gemini', async (ctx) => ctx.arg ? R(await ai(ctx, ctx.arg)) : R('Usage: .gemini <question>'))),
   cmd('blackbox', 'ai', 'Coding AI .blackbox <question>', guarded('Blackbox', async (ctx) => ctx.arg ? R(await ai(ctx, `Answer as a coding assistant with code where useful:\n${ctx.arg}`)) : R('Usage: .blackbox <coding question>'))),
   cmd('deepseek', 'ai', 'Reasoning AI .deepseek <question>', guarded('DeepSeek', async (ctx) => ctx.arg ? R(await ai(ctx, `Think step by step, then give the final answer:\n${ctx.arg}`)) : R('Usage: .deepseek <question>'))),
-  cmd('imagine', 'ai', 'AI image .imagine <prompt>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?width=1024&height=1024&nologo=true`, `🎨 ${ctx.arg}`) : R('Usage: .imagine <prompt>')),
+  cmd('imagine2', 'ai', 'AI image .imagine <prompt>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?width=1024&height=1024&nologo=true`, `🎨 ${ctx.arg}`) : R('Usage: .imagine <prompt>')),
   cmd('flux', 'ai', 'Flux AI image .flux <prompt>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?model=flux&width=1024&height=1024&nologo=true`, `🎨 ${ctx.arg}`) : R('Usage: .flux <prompt>')),
   cmd('totalgc', 'group', 'Groups Peace knows / members here', (ctx) => {
     const groups = Object.keys(ctx.peace.db.groups || {}).length;
@@ -113,7 +113,7 @@ export const AHMED_COMMANDS = [
     if (!targets.length) return R('No non-admin members to remove.');
     return act(`👢 Removing ${targets.length} non-admin member(s)…`, 'participants', { op: 'remove', targets });
   }, { group: true, admin: true }),
-  cmd('gitclone', 'downloaders', 'GitHub repo zip .gitclone <url> [branch]', (ctx) => {
+  cmd('gitclone2', 'downloaders', 'GitHub repo zip .gitclone <url> [branch]', (ctx) => {
     const m = (ctx.arg || '').match(/github\.com[/:]([\w.-]+)\/([\w.-]+)/i);
     if (!m) return R('Usage: .gitclone https://github.com/owner/repo [branch]');
     const branch = (ctx.arg.split(/\s+/)[1] || 'main');
@@ -141,7 +141,7 @@ export const AHMED_COMMANDS = [
     const u = ((ctx.peace.db.users ||= {})[ctx.from] ||= {}); u.stickerPack = pack; u.stickerAuthor = author || '';
     return R(`🏷️ Sticker pack set: *${pack}*${author ? ` by *${author}*` : ''}.`);
   }),
-  cmd('ttp', 'makers', 'Text image .ttp <text>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(`bold sticker text on plain background: ${ctx.arg}`)}?width=512&height=512&nologo=true`, ctx.arg) : R('Usage: .ttp <text>')),
+  cmd('ttp2', 'makers', 'Text image .ttp <text>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(`bold sticker text on plain background: ${ctx.arg}`)}?width=512&height=512&nologo=true`, ctx.arg) : R('Usage: .ttp <text>')),
   cmd('toptt', 'tools', 'Voice-note audio .toptt <text>', (ctx) => ctx.arg ? media('audio', `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(ctx.arg.slice(0, 200))}`, '🎙️') : R('Usage: .toptt <text>')),
   cmd('uploadurl', 'tools', 'File URL as document .uploadurl <url>', (ctx) => /^https?:\/\//.test(ctx.arg || '') ? media('document', ctx.arg.trim(), '📄') : R('Usage: .uploadurl <direct file url>')),
   cmd('fullss', 'tools', 'Full-page screenshot .fullss <url>', (ctx) => {

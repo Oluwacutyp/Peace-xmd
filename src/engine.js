@@ -97,6 +97,13 @@ export class Peace {
   static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
   allCommands() { return COMMANDS; }
+  dueSchedules() {
+    const nowMs = Date.now();
+    const due = (this.db.schedules || []).filter(x => x.at <= nowMs);
+    this.db.schedules = (this.db.schedules || []).filter(x => x.at > nowMs);
+    if (due.length) this.save();
+    return due;
+  }
   dueReminders() {
     const nowMs = Date.now();
     const due = (this.db.reminders || []).filter(r => r.at <= nowMs);
@@ -115,6 +122,12 @@ export class Peace {
     // AFK: own message clears it; mentioning an AFK user notifies.
     const me = this.db.users[from];
     if (me?.afk && !/^[.!/#]afk\b/.test(raw)) delete me.afk;
+    if (isGroup && chat) {
+      const g = (this.db.groups[chat] ??= {});
+      const act = (g.activity ??= {});
+      const a = (act[from] ??= { count: 0, last: 0, name: '' });
+      a.count++; a.last = Date.now(); if (name) a.name = name;
+    }
     const prefix = this.db.settings.prefix || '.';
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
@@ -142,6 +155,29 @@ export class Peace {
       if (isGroup && g?.antiviewonce && !isAdmin && msgKind === 'viewonce')
         return { text: `👁️ @${from.split('@')[0]} view-once media is not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antisticker && !isAdmin && msgKind === 'sticker')
+        return { text: `🚫 @${from.split('@')[0]} stickers are not allowed here.`, buttons: [],
+          mentions: [from], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antibot && msgKind === 'bot')
+        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antitagadmin && !isAdmin && mentions.length &&
+          (g.admins || []).some(id => mentions.includes(id)))
+        return { text: `🚫 @${from.split('@')[0]} do not tag admins.`, buttons: [],
+          mentions: [from], action: { type: 'deleteCurrent' } };
+      if (isGroup && g?.antispam && !isAdmin) {
+        const flood = (g.flood ??= {});
+        const win = (flood[from] = (flood[from] || []).filter(t => Date.now() - t < 10000));
+        win.push(Date.now());
+        if (win.length >= 6) { flood[from] = [];
+          const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1; this.save();
+          return { text: `🌊 @${from.split('@')[0]} slow down — flood warning ${warns[from]}/${g.warnLimit || 3}.`,
+            buttons: [], mentions: [from], action: { type: 'deleteCurrent' } }; }
+      }
+      const filt = this.db.filters || {};
+      const fmap = { ...(isGroup ? filt.group : filt.dm), ...(filt.chat?.[chat] || {}) };
+      const fhit = Object.entries(fmap).find(([kw]) =>
+        new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(raw));
+      if (fhit && !isOwnerEarly) return { text: fhit[1], buttons: [], mentions: [] };
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
       if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${afkHit.afk}`, buttons: [], mentions };
       const wantAI = raw.length > 1 && ((this.db.settings.chatbotpm && !isGroup) ||
@@ -161,6 +197,8 @@ export class Peace {
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
     if (this.db.settings.mode === 'self' && !isOwner) return null;
+    if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
+    if (isGroup && this.db.groups[chat]?.onlyadmin && !isAdmin && !isOwner) return null;
     if (cmd === 'menu' || cmd === 'help') { const out = menu(arg, prefix); this.save(); return out; }
     const entry = findCommand(cmd);
     if (entry) {

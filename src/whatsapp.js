@@ -51,6 +51,9 @@ http.createServer((req, res) => {
 }).listen(process.env.PORT || 8080);
 
 setInterval(async () => {
+  for (const s of peace.dueSchedules()) {
+    try { await sock?.sendMessage(s.chat, { text: `🗓️ ${s.text}` }); } catch {}
+  }
   for (const r of peace.dueReminders()) {
     try { await sock?.sendMessage(r.chat, { text: `⏰ @${r.from.split('@')[0]} reminder: ${r.text}`,
       mentions: [r.from] }); } catch {}
@@ -460,7 +463,8 @@ async function start() {
           || msg.message?.buttonsResponseMessage?.selectedButtonId
           || msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
         const inner = msg.message?.viewOnceMessageV2?.message || msg.message?.viewOnceMessage?.message;
-        const msgKind = inner ? 'viewonce' : '';
+        const msgKind = inner ? 'viewonce' : msg.message?.stickerMessage ? 'sticker'
+          : msg.message?.botInvokeMessage ? 'bot' : '';
         const statusMention = !!msg.message?.groupStatusMentionMessage;
         if (!body && !msgKind && !statusMention) continue;
         cacheMsg(chat, msg.key.id, from, body);
