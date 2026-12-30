@@ -4051,7 +4051,63 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
-  n.panelCompoundAuctionCompoundAuctionDunMarks ??= 0;  // hunger upkeep: decays with real time, meat is the fast restore
+  n.panelCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  // Wave 94: partner duns over wave-92 broch skim pools
+  // (forgery/buyback, claim/dissent, ultimate/lock,
+  // endowment/forfeit, release/reprieve, graduation/royalty,
+  // dividend/reunion, yield/resonance, panel/sunset).
+  // Partner duns cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-92 broch skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction dun compounding
+  // marks the wave-92 broch skim pool (+10% growth atop each
+  // new skim). Dun-suffixed counters complement wave 93's:
+  // the plain precedent/mark/royalty names and the ledger/
+  // charter/writ/decree/edict/mandate/ordinance/statute/canon/
+  // codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+  // dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch-suffixed names already
+  // count cites/marks on the older pools. (No dun-family
+  // name existed in the registry before wave 93; plain
+  // 'tablet' already routes to .enlighten and is never a family name, and plain
+  // 'dun'/'duns'/'sectdun' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionDunMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionDunPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionDunPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionDunRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionDunMarks ??= 0;  // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
   return n;
@@ -8456,6 +8512,47 @@ export const yieldCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 94 shared helpers (composed into wave 1–93 paths too) ────
+// Compound-auction-compound-auction dun precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-92 broch skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction dun compounding marks that broch skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Dun-suffixed names complement wave
+// 93's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/writ/decree/edict/mandate/ordinance/
+// statute/canon/codex/tome/scroll/stele/obelisk/monolith/
+// pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionDunMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);// Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
 const foldSkimPool = (list, opener, openerName, amount, extra = {}) => {
@@ -30974,5 +31071,120 @@ cmd('sunsetdun', 'Heir-war sunset-compound-auction-compound-auction dun preceden
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionDunPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctiondunlaw', 'panelcompoundauctioncompoundauctiondunmark']);
+
+// ── Wave 94: forgery duns, claim duns, ultimate
+// duns, endowment duns, release duns, graduation
+// duns, dividend duns, yield duns, panel duns.
+// Compound-auction-compound-auction dun precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction dun precedents + buyback compounding,
+// claim dun precedents + dissent compounding, ultimate
+// dun precedents + lock compounding, endowment dun
+// precedents + forfeit compounding, release dun precedents
+// + reprieve compounding, graduation dun precedents +
+// royalty compounding, dividend dun precedents + reunion
+// compounding, yield dun precedents + resonance
+// compounding, panel dun precedents + sunset compounding.
+// All composed into wave 1–93 state: the dun cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-92 broch skim pool by 15%), first-in-pair compounding
+// marks that broch skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave 92 broch skim pools. Dun-suffixed law/mark aliases
+// and counters complement wave 93's: the plain
+// compound-auction-compound-auction law/mark aliases and the
+// ledger/charter/writ/decree/edict/mandate/ordinance/statute/
+// canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+// dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch law/mark aliases already
+// route to the older commands. No dun-family name existed
+// in the registry before wave 93 (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'dun'/'duns'/'sectdun' stay free.
+
+cmd('forgerydun', 'Provenance forgery-compound-auction-compound-auction dun precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerydun', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'buybackCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctiondunlaw', 'buybackcompoundauctioncompoundauctiondunmark']);
+
+cmd('claimdun', 'Precedent claim-compound-auction-compound-auction dun precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimdun', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'dissentCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'claimCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctiondunlaw', 'dissentcompoundauctioncompoundauctiondunmark']);
+
+cmd('ultimatedun', 'Raid ultimate-compound-auction-compound-auction dun precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatedun', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'lockCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctiondunlaw', 'lockcompoundauctioncompoundauctiondunmark']);
+
+cmd('endowmentdun', 'Regent endowment-compound-auction-compound-auction dun precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentdun', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctiondunlaw', 'forfeitcompoundauctioncompoundauctiondunmark']);
+
+cmd('releasedun', 'Stable league release-compound-auction-compound-auction dun precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasedun', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'releaseCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctiondunlaw', 'reprievecompoundauctioncompoundauctiondunmark']);
+
+cmd('graduationdun', 'Lineage graduation-compound-auction-compound-auction dun precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationdun', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'graduationCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctiondunlaw', 'royaltycompoundauctioncompoundauctiondunmark']);
+
+cmd('dividenddun', 'Pet syndicate dividend-compound-auction-compound-auction dun precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividenddun', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'reunionCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'dividendCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctiondunlaw', 'reunioncompoundauctioncompoundauctiondunmark']);
+
+cmd('yielddun', 'Hunter guild hall yield-compound-auction-compound-auction dun precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yielddun', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'yieldCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctiondunlaw', 'resonancecompoundauctioncompoundauctiondunmark']);
+
+cmd('paneldun', 'Heir-war panel-compound-auction-compound-auction dun precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'paneldun', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionDunMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionDunRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DUN', precedentCounter: 'panelCompoundAuctionCompoundAuctionDunPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DUN_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctiondunlaw', 'sunsetcompoundauctioncompoundauctiondunmark']);
 
 export const NOVEL_COMMANDS = C;

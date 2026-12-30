@@ -18,13 +18,13 @@ const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
   return { u, j, n };
 };
 
-test('registry carries wave 2, 1323 commands with wave 8, no alias collisions', () => {
+test('registry carries wave 2, 1332 commands with wave 8, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['settlement', 'higherfaction', 'worldevo', 'branchevolve', 'majorquest',
     'statcap', 'huntlaw', 'guildtag', 'dualpath', 'beastcrystal', 'pet', 'beasthuman',
     'curse', 'traitsteal', 'ascension', 'pillforge', 'starchase', 'spirittree'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 1323);
+  assert.equal(ALL_COMMANDS.length, 1332);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
