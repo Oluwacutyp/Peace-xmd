@@ -1,0 +1,22 @@
+# Koyeb service definition (import via dashboard / CLI). Attach a volume at
+# /data so the WhatsApp session survives redeploys.
+name: peace-xmd
+services:
+  - name: peace-xmd
+    git:
+      repository: github.com/Oluwacutyp/Peace-xmd
+      branch: main
+    instance_types:
+      - type: nano
+    env:
+      - key: PEACE_DATA
+        value: /data/peace.json
+      - key: PEACE_CREDS
+        value: /data/.creds
+    ports:
+      - port: 8080
+        protocol: http
+    health_checks:
+      - http:
+          path: /healthz
+          port: 8080

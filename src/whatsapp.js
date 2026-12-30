@@ -20,6 +20,11 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
+import { formatPairingCode, pairingInstructions, sessionStatus } from './pairing.js';
+import { checkForUpdate, updateMessage } from './update.js';
+
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+let updateInfo = { current: VERSION, latest: null, updateAvailable: false };
 
 const peace = new Peace({
   file: process.env.PEACE_DATA || 'data/peace.json',
@@ -37,7 +42,10 @@ const cacheMsg = (chat, id, from, text) => {
 http.createServer((req, res) => {
   if (req.url === '/healthz' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, connected, commands: ALL_COMMANDS.length,
+    res.end(JSON.stringify({ ok: true, connected, version: VERSION,
+      updateAvailable: updateInfo.updateAvailable, latestVersion: updateInfo.latest,
+      session: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
+      commands: ALL_COMMANDS.length,
       users: Object.keys(peace.db.users).length }));
   } else { res.writeHead(404); res.end(); }
 }).listen(process.env.PORT || 8080);
@@ -326,7 +334,8 @@ async function start() {
     if (qr) {
       if (process.env.PEACE_PAIRING && !sock.authState.creds.registered) {
         const code = await sock.requestPairingCode(process.env.PEACE_PAIRING.replace(/\D/g, ''));
-        console.log('Pairing code:', code);
+        console.log(pairingInstructions(process.env.PEACE_PAIRING.replace(/\D/g, ''), code));
+        console.log('Pairing code:', formatPairingCode(code));
       } else qrcode.generate(qr, { small: true });
     }
     if (connection === 'open') { backoff = 2000; connected = true;
@@ -334,6 +343,18 @@ async function start() {
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
         await sock.sendMessage(peace.owner, { text: `🥷 Peace-xmd connected · ${ALL_COMMANDS.length} commands` }).catch(() => {});
+      if (process.env.PEACE_UPDATE_NOTIFY !== 'off') {
+        updateInfo = await checkForUpdate(VERSION).catch(() => updateInfo);
+        if (updateInfo.updateAvailable) {
+          console.log(updateMessage(updateInfo));
+          peace.db.settings ??= {};
+          if (peace.owner && peace.db.settings.lastUpdateNotified !== updateInfo.latest) {
+            peace.db.settings.lastUpdateNotified = updateInfo.latest;
+            peace.save?.();
+            await sock.sendMessage(peace.owner, { text: updateMessage(updateInfo) }).catch(() => {});
+          }
+        }
+      }
     }
     if (connection === 'close') {
       connected = false;

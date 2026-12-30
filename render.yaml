@@ -1,0 +1,28 @@
+# Render blueprint — one-click: https://render.com/deploy?repo=https://github.com/Oluwacutyp/Peace-xmd
+# NOTE: free web services spin down + lose local files; use a paid instance
+# with the disk below for a persistent WhatsApp session.
+services:
+  - type: web
+    name: peace-xmd
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: PEACE_OWNER
+        sync: false
+      - key: PEACE_PAIRING
+        sync: false
+      - key: PEACE_DATA
+        value: /data/peace.json
+      - key: PEACE_CREDS
+        value: /data/.creds
+      - key: GROQ_API_KEY
+        sync: false
+    disk:
+      name: peace-data
+      mountPath: /data
+      sizeGB: 1

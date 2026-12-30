@@ -1,0 +1,16 @@
+{
+  "name": "Peace-xmd",
+  "description": "Full XMD WhatsApp bot — economy, Jianghu living-world story game, arcade, downloaders, group admin (842 commands)",
+  "repository": "https://github.com/Oluwacutyp/Peace-xmd",
+  "logo": "https://github.com/Oluwacutyp.png",
+  "keywords": ["whatsapp", "xmd", "baileys", "bot"],
+  "env": {
+    "PEACE_OWNER": { "description": "Owner JID, e.g. 2348xxxxxxxxx@s.whatsapp.net", "required": true },
+    "PEACE_PAIRING": { "description": "Bot number with country code for pairing-code login (no QR)", "required": false },
+    "PEACE_DATA": { "description": "Economy/state file path", "value": "data/peace.json" },
+    "PEACE_CREDS": { "description": "WhatsApp session creds folder (needs persistent storage)", "value": ".creds" },
+    "GROQ_API_KEY": { "description": "Optional — lights .ai / vision / transcribe", "required": false }
+  },
+  "formation": { "worker": { "quantity": 1, "size": "basic" } },
+  "buildpacks": [{ "url": "heroku/nodejs" }]
+}

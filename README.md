@@ -1,5 +1,15 @@
 # Peace-xmd 🥷🏼
 
+[![Stars](https://img.shields.io/github/stars/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)](https://github.com/Oluwacutyp/Peace-xmd/stargazers)
+[![Forks](https://img.shields.io/github/forks/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)](https://github.com/Oluwacutyp/Peace-xmd/forks)
+[![Release](https://img.shields.io/github/v/release/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)](https://github.com/Oluwacutyp/Peace-xmd/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat-square)](package.json)
+[![Commands](https://img.shields.io/badge/commands-842-7c3aed?style=flat-square)](#)
+[![Baileys](https://img.shields.io/badge/baileys-7.3.1-blue?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
+
+> ⭐ Star the repo if Peace-xmd earns it — forks welcome, issues open.
+
 Full XMD WhatsApp bot — Devon's systems standalone. **842 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
@@ -39,3 +49,41 @@ see `FLY_DEPLOY.md` (always-on 512MB + volume ≈ $3.84/mo; Sprites sleep,
 see `SPRITE_ASSESSMENT.md`). Health: `GET /healthz`.
 
 Ported from nomorals-2.0 (Devon). Powered by peacethefirst.
+
+## One-click deploy
+
+| Platform | Button | Notes |
+|---|---|---|
+| Render | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Oluwacutyp/Peace-xmd) | Blueprint in `render.yaml`; paid instance + disk for persistent session (free spins down) |
+| Heroku | [![Deploy](https://www.herokucdn.com/deploy/button.svg)](https://heroku.com/deploy?template=https://github.com/Oluwacutyp/Peace-xmd) | `app.json` + `Procfile` worker; add persistent storage for creds |
+| Railway | [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/new/template?template=https%3A%2F%2Fgithub.com%2FOluwacutyp%2FPeace-xmd) | `railway.toml`; mount a volume at `/data`, set `PEACE_DATA=/data/peace.json`, `PEACE_CREDS=/data/.creds` |
+| Koyeb | [Deploy on Koyeb](https://app.koyeb.com/deploy?name=peace-xmd&repository=github.com/Oluwacutyp/Peace-xmd&branch=main) | `koyeb.yaml`; attach a volume at `/data` |
+| Fly.io | see `FLY_DEPLOY.md` | Always-on Machine + volume ≈ $3.84/mo, honest floor 512MB |
+| Botkeep / bot-hosting | [botkeep.cloud](https://botkeep.cloud/) · [bot-hosting.net](https://bot-hosting.net/) | Free XMD panels: upload/clone this repo, start command `npm start`, heap cap `NODE_OPTIONS=--max-old-space-size=384`; confirm creds persist across restarts |
+
+Every platform needs: `PEACE_OWNER=<number>@s.whatsapp.net` and either
+`PEACE_PAIRING=<bot number>` (pairing code in logs) or a QR scan.
+**Session persistence is the gate** — creds (`PEACE_CREDS`) + state
+(`PEACE_DATA`) must live on a volume/disk, or every redeploy re-pairs.
+
+## Pairing helper
+
+```bash
+npm run pair -- 2348xxxxxxxxx   # validates number, reports existing session,
+                                # starts in pairing-code mode (no QR)
+```
+
+On the bot phone: WhatsApp → Settings → Linked devices → Link a device →
+“Link with phone number instead” → enter the code from the logs.
+Use a dedicated number, not your main SIM.
+
+## Updates & releases
+
+Releases are tagged `vX.Y.Z` (see `CHANGELOG.md`, GitHub Releases). On
+connect the bot checks for a newer release and DMs the owner once per
+version — it never auto-updates. Silence with `PEACE_UPDATE_NOTIFY=off`.
+`/healthz` reports `version`, `updateAvailable`, `latestVersion`, `session`.
+
+## License
+
+MIT — see `LICENSE`. Powered by peacethefirst.

@@ -1,12 +1,13 @@
 {
   "name": "peace-xmd",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Jianghu living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (842 commands)",
   "main": "src/whatsapp.js",
   "scripts": {
     "start": "node src/whatsapp.js",
-    "test": "node --test"
+    "test": "node --test",
+    "pair": "node scripts/pair.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -14,5 +15,24 @@
   "dependencies": {
     "@whiskeysockets/baileys": "7.3.1",
     "qrcode-terminal": "^0.12.0"
-  }
+  },
+  "license": "MIT",
+  "author": "peacethefirst (Oluwacutyp)",
+  "homepage": "https://github.com/Oluwacutyp/Peace-xmd#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Oluwacutyp/Peace-xmd.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Oluwacutyp/Peace-xmd/issues"
+  },
+  "keywords": [
+    "whatsapp",
+    "xmd",
+    "baileys",
+    "bot",
+    "jianghu",
+    "economy",
+    "rpg"
+  ]
 }

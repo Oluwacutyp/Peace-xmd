@@ -1,0 +1,8 @@
+# Railway — deploy from repo, add a volume mounted at /data for session persistence.
+[build]
+builder = "nixpacks"
+
+[deploy]
+startCommand = "npm start"
+healthcheckPath = "/healthz"
+restartPolicyType = "always"
