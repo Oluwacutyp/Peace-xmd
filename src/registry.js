@@ -21,21 +21,39 @@ export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))];
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
   downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🍃', arcade: '🎰', ai: '🤖', coding: '💻' };
 
-export function menu(category = '', prefix = '.') {
+// Framed header shape mined from XLICON's menu (founder/owner/user/date/
+// time/prefix), but registry-derived: their hand-listed menu drifts and
+// misses half their plugins; this one cannot.
+export function menu(category = '', prefix = '.', user = '') {
   const cat = String(category).toLowerCase();
   if (cat && CATEGORIES.includes(cat)) {
     const rows = ALL_COMMANDS.filter(c => c.category === cat)
-      .map(c => `${prefix}${c.name} — ${c.desc}`);
-    return { text: `${ICON[cat] || '•'} *${cat.toUpperCase()}* (${rows.length})\n${rows.join('\n')}`,
+      .map(c => `│ ᪣ ${prefix}${c.name} — ${c.desc}`);
+    return { text: `┌─ム ${ICON[cat] || '•'} *${cat.toUpperCase()}* (${rows.length})\n${rows.join('\n')}\n╰──────────────────╯`,
       buttons: [`${prefix}menu`] };
   }
-  const lines = [`🥷 *PEACE-XMD* — ${ALL_COMMANDS.length} commands`,
-    `Prefix: ${prefix} · Powered by peacethefirst`, ''];
+  const now = new Date();
+  const date = now.toLocaleDateString('en-GB',
+    { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
+  const time = now.toLocaleTimeString('en-US',
+    { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' });
+  const lines = [
+    '┌─ム PEACE-XMD 🥷🏼',
+    '│ *ғᴏᴜɴᴅᴇʀ:* peacethefirst',
+    ...(user ? [`│ *ᴜsᴇʀ:* ${user}`] : []),
+    `│ *ᴅᴀᴛᴇ:* ${date}`,
+    `│ *ᴛɪᴍᴇ:* ${time} (WAT)`,
+    `│ *ᴘʀᴇғɪx:* ${prefix} · ${ALL_COMMANDS.length} commands`,
+    '╰──────────────────╯', '',
+    '┌─ム ᴀᴠᴀɪʟᴀʙʟᴇ ᴄᴏᴍᴍᴀɴᴅs', '│'];
   for (const c of CATEGORIES) {
     const names = ALL_COMMANDS.filter(x => x.category === c).map(x => `${prefix}${x.name}`);
-    lines.push(`${ICON[c] || '•'} *${c.toUpperCase()}* (${names.length})`);
-    lines.push(names.join('  '), '');
+    lines.push(`├─ム ${ICON[c] || '•'} *${c.toUpperCase()}* (${names.length})`);
+    lines.push(`│ ${names.join('  ')}`, '│');
   }
-  lines.push(`Details: ${prefix}menu <category>`, `◆ Telegram https://t.me/mjhmtgrg · ${prefix}house · ${prefix}channel`, '✦ Think Creativity · Think Peace ✦');
+  lines.push('╰─────────◆────────╯', '',
+    `Details: ${prefix}menu <category> · ${prefix}guide`,
+    `◆ Telegram https://t.me/mjhmtgrg · ${prefix}house · ${prefix}channel`,
+    '> 「 ✦ Think Creativity · Think Peace ✦ 」');
   return { text: lines.join('\n'), buttons: CATEGORIES.slice(0, 4).map(c => `${prefix}menu ${c}`) };
 }

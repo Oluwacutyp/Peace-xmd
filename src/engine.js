@@ -6,7 +6,7 @@ import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { aiChat } from './feegaps.js';
 import { menuReply } from './menucard.js';
-import { makeDownloader } from './download.js';
+import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { goldLabel } from './adminbadge.js';
@@ -64,10 +64,11 @@ function freshUser(name) {
 }
 
 export class Peace {
-  constructor({ file = null, rng = Math.random, owner = '', fetchImpl = null, downloader = null, maker = null } = {}) {
+  constructor({ file = null, rng = Math.random, owner = '', fetchImpl = null, downloader = null, maker = null, searcher = null } = {}) {
     this.file = file; this.rng = rng; this.owner = owner;
     this.fetch = fetchImpl || globalThis.fetch;
     this.downloader = downloader || makeDownloader();
+    this.searcher = searcher || makeSearcher();
     this.maker = maker || makeMaker();
     this.startedAt = Date.now();
     this.db = { users: {}, groups: {}, math: {}, games: {}, reminders: [], banned: [],
@@ -161,6 +162,8 @@ export class Peace {
         return { text: `🏷️ @${from.split('@')[0]} mass-tagging is not allowed. Warning ${warns[from]}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
+      if (isGroup && g?.antigst && !isAdmin && msgKind === 'groupstatus')
+        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
       if (isGroup && g?.antistatusmention && !isAdmin && statusMention)
         return { text: `🚫 @${from.split('@')[0]} status mentions are not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };

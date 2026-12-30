@@ -1,25 +1,46 @@
 # Peace-xmd 🥷🏼
 
+<p align="center">
+  <img src="assets/house/peace-xmd-banner-1500x500.png" alt="Peace-xmd — peacethefirst" width="100%">
+</p>
+
+<p align="center">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&pause=1000&color=7C3AED&center=true&vCenter=true&width=720&lines=Peace-xmd+%E2%80%94+1885+commands;Think+Creativity+%C2%B7+Think+Peace;Devon+%C2%B7+GoldenSwing+%C2%B7+Peace-xmd;Building+while+others+flex" alt="Peace-xmd">
+</p>
+
+<p align="center">
+  <a href="https://t.me/mjhmtgrg"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-Peacethefirst-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white"></a>
+  <a href="https://whatsapp.com/channel/0029Vb98gZO1noz9cuVDbo47"><img alt="WhatsApp channel" src="https://img.shields.io/badge/WhatsApp-Peacethefirst-25D366?style=for-the-badge&logo=whatsapp&logoColor=white"></a>
+  <a href="https://github.com/Oluwacutyp/Peace-xmd/fork"><img alt="Fork repo" src="https://img.shields.io/badge/Fork-Repo-7C3AED?style=for-the-badge&logo=github&logoColor=white"></a>
+</p>
+
 [![Stars](https://img.shields.io/github/stars/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)](https://github.com/Oluwacutyp/Peace-xmd/stargazers)
 [![Forks](https://img.shields.io/github/forks/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)](https://github.com/Oluwacutyp/Peace-xmd/forks)
 [![Release](https://img.shields.io/github/v/release/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)](https://github.com/Oluwacutyp/Peace-xmd/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat-square)](package.json)
-[![Commands](https://img.shields.io/badge/commands-1857-7c3aed?style=flat-square)](#)
+[![Commands](https://img.shields.io/badge/commands-1885-7c3aed?style=flat-square)](#)
 [![Baileys](https://img.shields.io/badge/baileys-7.3.1-blue?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
 
 > ⭐ Star the repo if Peace-xmd earns it — forks welcome, issues open.
 
-Full XMD WhatsApp bot — Devon's systems standalone. **1857 commands**,
+![Repo size](https://img.shields.io/github/repo-size/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
+![Issues](https://img.shields.io/github/issues/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
+![Pull requests](https://img.shields.io/github/issues-pr/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
+![Contributors](https://img.shields.io/github/contributors/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
+![Watchers](https://img.shields.io/github/watchers/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
+![Last commit](https://img.shields.io/github/last-commit/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)
+
+Full XMD WhatsApp bot — Devon's systems standalone. **1885 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 
 | Category | Highlights |
 |---|---|
 | 💰 economy | wallet/bank, daily/weekly/work, rob, shop by category (anime + big weapons), qty buy cap-fill, land/rent/tax, hire/trainall/HQ/clash, slots, math race, heist, mine/fish/drill, leaderboard |
-| 🎮 games | tictactoe, hangman, trivia, scramble, guess, rps, dice, coinflip, truth/dare, wyr, 8ball, ship/rate/iq |
+| 🎮 games | tictactoe, hangman, trivia, scramble, guess, rps, dice, coinflip, truth/dare, wyr, 8ball, ship/rate/iq, squidgame (lobby/red-light/quiz/glass bridge), guessflag |
 | 😂 fun | joke, fact, quote, advice, pickup, roast, compliment, flirt, simp, stupid, goodnight, roseday, shayari |
-| 🎌 anime | waifu, neko, husbando, anime/manga/character search (MyAnimeList) |
+| 🎌 anime | waifu, neko, husbando, kitsune, bluearchive, couplepp, anime/manga/character search (MyAnimeList) |
 | 💞 reactions | hug, kiss, slap, pat, bite, cuddle, dance, wink + 10 more |
 | ⬇️ downloaders | play/song, video, tiktok/dltiktok, instagram/igs, facebook, twitter, pinterest, mediafire, ytdl, dlimg, download (yt-dlp) |
 | 🎨 makers | sticker, stickermaker, stickeralt (circle/full), fancytext, toimg, viewonce reveal, logo, quotemaker, meme, attp, qr, fancy, tts, take, simage, gif, imgblur, wasted, removebg, textmaker, emojimix, stickertelegram |

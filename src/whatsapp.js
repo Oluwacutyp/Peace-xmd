@@ -6,7 +6,7 @@
 //      PEACE_CREDS=.creds PORT=8080 GROQ_API_KEY=... (optional, .ai)
 import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   fetchLatestBaileysVersion, downloadMediaMessage,
-  generateWAMessageFromContent, proto } from '@whiskeysockets/baileys';
+  generateWAMessageFromContent, prepareWAMessageMedia, proto } from '@whiskeysockets/baileys';
 import { buildBizCard, cardTarget } from './vcard.js';
 import { buildAdminBadge } from './adminbadge.js';
 import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
@@ -24,6 +24,7 @@ import { mediaPayload } from './menucard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus } from './pairing.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
+import { webAuthorized, pairingPage } from './webpair.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 let updateInfo = { current: VERSION, latest: null, updateAvailable: false };
@@ -35,13 +36,50 @@ const peace = new Peace({
 let sock = null, backoff = 2000, connected = false;
 const presenceCache = new Map(); // jid -> lastKnownPresence
 const msgCache = new Map(); // chat:id -> {from, text} for antidelete/antiedit
+const waMsgStore = new Map(); // id -> message, LRU for getMessage retries
+const rememberWaMsg = msg => {
+  if (!msg?.key?.id || !msg.message) return;
+  waMsgStore.delete(msg.key.id);
+  waMsgStore.set(msg.key.id, msg.message);
+  while (waMsgStore.size > 1500) waMsgStore.delete(waMsgStore.keys().next().value);
+};
 const cacheMsg = (chat, id, from, text) => {
   if (!text) return;
   msgCache.set(`${chat}:${id}`, { from, text });
   if (msgCache.size > 500) msgCache.delete(msgCache.keys().next().value);
 };
 
-http.createServer((req, res) => {
+http.createServer(async (req, res) => {
+  if (req.url?.startsWith('/pair')) {
+    if (!webAuthorized(req.url, process.env.PEACE_WEB_TOKEN)) {
+      res.writeHead(403, { 'content-type': 'text/plain' });
+      return res.end('Forbidden — set PEACE_WEB_TOKEN and pass ?token=');
+    }
+    if (req.method === 'POST') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const phone = (new URLSearchParams(body).get('phone') || '').replace(/\D/g, '');
+      if (!sock || !/^\d{10,15}$/.test(phone)) {
+        res.writeHead(400, { 'content-type': 'text/plain' });
+        return res.end('Bad phone or bot not started.');
+      }
+      try {
+        const code = await sock.requestPairingCode(phone);
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        return res.end(`<body style="font-family:system-ui;text-align:center;margin-top:60px">` +
+          `<h2>Pairing code</h2><p style="font-size:32px;letter-spacing:3px"><strong>${formatPairingCode(code)}</strong></p>` +
+          `<p>WhatsApp → Linked devices → Link with phone number instead</p></body>`);
+      } catch (e) {
+        res.writeHead(500, { 'content-type': 'text/plain' });
+        return res.end('Pairing failed: ' + e.message);
+      }
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(pairingPage({ connected, commands: ALL_COMMANDS.length,
+      version: VERSION,
+      paired: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
+      uptimeMin: Math.floor((Date.now() - peace.startedAt) / 60000) }));
+  }
   if (req.url === '/healthz' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true, connected, version: VERSION,
@@ -453,6 +491,94 @@ async function runAction(action, msg, chat, replyText = '') {
       const png = await peace.maker(action.text, action.style || 'attp');
       await sock.sendMessage(chat, { sticker: await toSticker(png) }, { quoted: msg });
       break; }
+    case 'channelId': {
+      // Newsletter invite-code -> JID via the w:mex GraphQL-ish query
+      // (same protocol shape every XMD channelid uses; own code).
+      const res = await sock.query({ tag: 'iq',
+        attrs: { id: 'peace' + Date.now(), type: 'get', to: 's.whatsapp.net', xmlns: 'w:mex' },
+        content: [{ tag: 'query', attrs: { query_id: '6563316087068696' },
+          content: Buffer.from(JSON.stringify({ variables: {
+            fetch_creation_time: true, fetch_full_image: true, fetch_viewer_metadata: true,
+            input: { key: action.code, type: 'INVITE' } } })) }] }).catch(() => null);
+      const child = res?.content?.find(x => x.tag === 'result');
+      const match = child?.content?.toString().match(/(\d{10,30}@newsletter)/);
+      await sock.sendMessage(chat, { text: match
+        ? `📡 Channel ID: ${match[1]}` : '⚠️ Could not resolve that channel invite.' },
+        { quoted: msg });
+      break; }
+    case 'groupStatus': {
+      // Silent group status: groupStatusMessageV2 wrapping text (coloured
+      // background) or quoted image/video/audio, relayed to the group.
+      const q = quotedOf(msg);
+      const inner0 = q?.message?.viewOnceMessageV2?.message || q?.message;
+      let inner;
+      if (inner0?.imageMessage || inner0?.videoMessage || inner0?.audioMessage) {
+        const kind = inner0.imageMessage ? 'image' : inner0.videoMessage ? 'video' : 'audio';
+        const buf = await downloadMediaMessage(q, 'buffer', {});
+        const media = await prepareWAMessageMedia(
+          { [kind]: buf, caption: action.text || inner0[kind + 'Message'].caption || '' },
+          { upload: sock.waUploadToServer });
+        inner = { [kind + 'Message']: media[kind + 'Message'] };
+      } else if (action.text) {
+        inner = { extendedTextMessage: { text: action.text,
+          backgroundArgb: action.color, font: 1 } };
+      } else {
+        await sock.sendMessage(chat,
+          { text: '📣 .groupstatus <text> [colour], or reply to media.' }, { quoted: msg });
+        break;
+      }
+      const gen = generateWAMessageFromContent(action.chat,
+        proto.Message.fromObject({ groupStatusMessageV2: { message: inner } }),
+        { userJid: sock.user.id });
+      await sock.relayMessage(action.chat, gen.message, { messageId: gen.key.id });
+      if (action.chat !== chat)
+        await sock.sendMessage(chat, { text: '📣 Group status sent.' }, { quoted: msg });
+      break; }
+    case 'ocr': {
+      const key = process.env.OCR_API_KEY;
+      if (!key) { await sock.sendMessage(chat,
+        { text: '🔤 OCR not configured on this host (owner: set OCR_API_KEY, ocr.space).' },
+        { quoted: msg }); break; }
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const form = new FormData();
+      form.append('apikey', key);
+      form.append('file', new Blob([buf], { type: 'image/jpeg' }), 'image.jpg');
+      form.append('OCREngine', '2');
+      const res = await fetch('https://api.ocr.space/parse/image',
+        { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+      const j = await res.json().catch(() => ({}));
+      const text = j.ParsedResults?.[0]?.ParsedText?.trim();
+      await sock.sendMessage(chat, { text: text ? `🔤 ${text.slice(0, 3000)}`
+        : '⚠️ No text found in that image.' }, { quoted: msg });
+      break; }
+    case 'imgResize': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
+        `scale=${action.width}:${action.height}`, '-frames:v', '1',
+        '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], buf);
+      await sock.sendMessage(chat, { image: out,
+        caption: `🖼️ ${action.width}x${action.height}` }, { quoted: msg });
+      break; }
+    case 'tweetCard': {
+      const from = msg.key.participant || chat;
+      const avatar = await sock.profilePictureUrl(from, 'image').catch(() => null)
+        || 'https://i.ibb.co/4T7Y5qD/ab-tech-logo.jpg';
+      const url = 'https://some-random-api.com/canvas/misc/tweet?' +
+        new URLSearchParams({ displayname: action.name || 'peacethefirst',
+          username: from.split('@')[0], avatar, comment: action.text,
+          replies: '0', retweets: '0', theme: 'dark' });
+      const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      if (!res.ok) { await sock.sendMessage(chat,
+        { text: '⚠️ Tweet card service refused — try again.' }, { quoted: msg }); break; }
+      await sock.sendMessage(chat, { image: Buffer.from(await res.arrayBuffer()),
+        caption: '🐦 Tweet card' }, { quoted: msg });
+      break; }
+    case 'sendMediaUrl':
+      await sock.sendMessage(chat, { image: { url: action.url },
+        caption: action.caption || '' }, { quoted: msg });
+      break;
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
@@ -481,9 +607,18 @@ async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(process.env.PEACE_CREDS || '.creds');
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   sock = makeWASocket({ auth: state, version, printQRInTerminal: false,
-    browser: ['Peace-xmd', 'Chrome', '2.0'] });
+    browser: ['Peace-xmd', 'Chrome', '2.0'],
+    getMessage: async key => waMsgStore.get(key?.id) });
 
-  sock.ev.on('creds.update', saveCreds);
+  let savingCreds = false, credsQueued = false;
+  const safeSaveCreds = async () => {
+    if (savingCreds) { credsQueued = true; return; }
+    savingCreds = true;
+    try { await saveCreds(); } catch (e) { console.error('creds save', e.message); }
+    savingCreds = false;
+    if (credsQueued) { credsQueued = false; safeSaveCreds(); }
+  };
+  sock.ev.on('creds.update', safeSaveCreds);
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       if (process.env.PEACE_PAIRING && !sock.authState.creds.registered) {
@@ -564,6 +699,7 @@ async function start() {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const msg of messages) {
+      rememberWaMsg(msg);
       try {
         const chat = msg.key.remoteJid;
         const st = peace.db.settings || {};
@@ -628,10 +764,13 @@ async function start() {
         const inner = msg.message?.viewOnceMessageV2?.message || msg.message?.viewOnceMessage?.message;
         const msgKind = inner ? 'viewonce' : msg.message?.stickerMessage ? 'sticker'
           : msg.message?.imageMessage ? 'image'
-          : msg.message?.botInvokeMessage ? 'bot' : '';
+          : msg.message?.botInvokeMessage ? 'bot'
+          : msg.message?.groupStatusMessageV2 ? 'groupstatus' : '';
         const statusMention = !!msg.message?.groupStatusMentionMessage;
         if (!body && !msgKind && !statusMention) continue;
         cacheMsg(chat, msg.key.id, from, body);
+        if (st.logger) console.log('📝', chat, from,
+          Object.keys(msg.message || {})[0] || '', body.length);
         if (st.autoread) await sock.readMessages([msg.key]).catch(() => {});
         if (st.autoreact)
           await sock.sendMessage(chat, { react: { text: st.autoreact, key: msg.key } }).catch(() => {});
