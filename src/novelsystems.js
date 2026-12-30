@@ -7234,6 +7234,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  // Wave 151: first-in-pair fleches over wave-149 merlon skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair fleches cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-149 merlon skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction fleche compounding marks
+  // the wave-149 merlon skim pool (+10% growth atop each new
+  // skim). Fleche-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche-suffixed names already
+  // count cites/marks on the older pools. (No fleche-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'fleche'/'fleches'/'sectfleche' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionFlechePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionFlechePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionFlecheRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionFlecheMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -13947,6 +14003,46 @@ export const resonanceCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 151 shared helpers (composed into wave 1–150 paths too) ────
+// Compound-auction-compound-auction fleche precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-149 merlon skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// fleche compounding marks that merlon skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Fleche-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionFlecheMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -43059,3 +43155,118 @@ cmd('panelmerlon', 'Heir-war panel-compound-auction-compound-auction merlon prec
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'panelCompoundAuctionCompoundAuctionMerlonPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionmerlonlaw', 'sunsetcompoundauctioncompoundauctionmerlonmark']);
+
+// ── Wave 151: buyback fleches, dissent fleches, lock
+// fleches, forfeit fleches, reprieve fleches, royalty
+// fleches, reunion fleches, resonance fleches, sunset
+// fleches.
+// Compound-auction-compound-auction fleche precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction fleche precedents + forgery compounding,
+// dissent fleche precedents + claim compounding, lock fleche
+// precedents + ultimate compounding, forfeit fleche precedents
+// + endowment compounding, reprieve fleche precedents +
+// release compounding, royalty fleche precedents + graduation
+// compounding, reunion fleche precedents + dividend
+// compounding, resonance fleche precedents + yield
+// compounding, sunset fleche precedents + panel compounding.
+// All composed into wave 1–150 state: the fleche cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-149 merlon skim pool by 15%), partner compounding marks
+// that merlon skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-149
+// merlon skim pools. Fleche-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche law/mark aliases already
+// route to the older commands. No fleche-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'fleche'/'fleches'/'sectfleche' stay free.
+
+cmd('buybackfleche', 'Provenance buyback-compound-auction-compound-auction fleche precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackfleche', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionflechelaw', 'forgerycompoundauctioncompoundauctionflechemark']);
+
+cmd('dissentfleche', 'Precedent dissent-compound-auction-compound-auction fleche precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentfleche', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'claimCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionflechelaw', 'claimcompoundauctioncompoundauctionflechemark']);
+
+cmd('lockfleche', 'Raid lock-compound-auction-compound-auction fleche precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockfleche', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'lockCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionflechelaw', 'ultimatecompoundauctioncompoundauctionflechemark']);
+
+cmd('forfeitfleche', 'Regent forfeit-compound-auction-compound-auction fleche precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitfleche', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionflechelaw', 'endowmentcompoundauctioncompoundauctionflechemark']);
+
+cmd('reprievefleche', 'Stable league reprieve-compound-auction-compound-auction fleche precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievefleche', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionflechelaw', 'releasecompoundauctioncompoundauctionflechemark']);
+
+cmd('royaltyfleche', 'Patent royalty-compound-auction-compound-auction fleche precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyfleche', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionflechelaw', 'graduationcompoundauctioncompoundauctionflechemark']);
+
+cmd('reunionfleche', 'Pet syndicate reunion-compound-auction-compound-auction fleche precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionfleche', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionflechelaw', 'dividendcompoundauctioncompoundauctionflechemark']);
+
+cmd('resonancefleche', 'Hunter guild hall resonance-compound-auction-compound-auction fleche precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancefleche', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionflechelaw', 'yieldcompoundauctioncompoundauctionflechemark']);
+
+cmd('sunsetfleche', 'Heir-war sunset-compound-auction-compound-auction fleche precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetfleche', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', compoundCounter: 'panelCompoundAuctionCompoundAuctionFlecheMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionFlecheRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-FLECHE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionFlechePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_FLECHE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionflechelaw', 'panelcompoundauctioncompoundauctionflechemark']);
