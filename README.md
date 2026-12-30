@@ -1,6 +1,6 @@
 # Peace-xmd 🥷🏼
 
-Full XMD WhatsApp bot — Devon's systems standalone. **482 commands**,
+Full XMD WhatsApp bot — Devon's systems standalone. **491 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 
