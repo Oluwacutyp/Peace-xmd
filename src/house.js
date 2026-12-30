@@ -6,17 +6,27 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+// Env link override: trimmed; whitespace/control-bearing values rejected to
+// the default (no frame injection); empty hides a hideable link (WhatsApp).
+const envLink = (name, def, hideable = false) => {
+  const v = process.env[name];
+  if (v === undefined) return def;
+  const t = v.trim();
+  if (!t) return hideable ? '' : def;
+  return /\s/.test(t) ? def : t;
+};
+
 export const HOUSE = {
   name: 'peacethefirst',
   signature: '✦ Think Creativity · Think Peace ✦',
   tagline: 'building while others flex',
   footer: 'Powered by peacethefirst',
   links: {
-    telegram: process.env.PEACE_TELEGRAM_CHANNEL || 'https://t.me/mjhmtgrg',
-    whatsapp: process.env.PEACE_WHATSAPP_CHANNEL || 'https://whatsapp.com/channel/0029Vb98gZO1noz9cuVDbo47',
-    github: process.env.PEACE_GITHUB || 'https://github.com/Oluwacutyp/Peace-xmd',
-    x: process.env.PEACE_X || 'https://x.com/Oluwacutyp',
-    linkedin: process.env.PEACE_LINKEDIN || 'https://www.linkedin.com/in/pelumi-oluwadare',
+    telegram: envLink('PEACE_TELEGRAM_CHANNEL', 'https://t.me/mjhmtgrg'),
+    whatsapp: envLink('PEACE_WHATSAPP_CHANNEL', 'https://whatsapp.com/channel/0029Vb98gZO1noz9cuVDbo47', true),
+    github: envLink('PEACE_GITHUB', 'https://github.com/Oluwacutyp/Peace-xmd'),
+    x: envLink('PEACE_X', 'https://x.com/Oluwacutyp'),
+    linkedin: envLink('PEACE_LINKEDIN', 'https://www.linkedin.com/in/pelumi-oluwadare'),
   },
   products: [
     ['Devon', 'universal personal AI OS', 'https://github.com/Oluwacutyp/nomorals-2.0'],
@@ -66,14 +76,20 @@ export const houseProducts = () => frame('THE HOUSE', [
   ...HOUSE.products.map(([n, d, r]) => `◆ ${n} — ${d}\n  ${r}`), '', ...linkLines(),
 ]);
 
+const imageCache = new Map();
+
 // Reply with image card when asset ships, honest text fallback otherwise.
 export function houseReply(kind = 'menu') {
   const text = kind === 'channel' ? channelCard() : kind === 'house' ? houseProducts() : houseMenu();
   const rel = HOUSE.images[kind === 'channel' ? 'square' : kind === 'house' ? 'banner' : 'menu'];
   const abs = join(ROOT, rel);
   const buttons = ['.menu', '.channel', '.house'];
-  if (existsSync(abs)) {
-    return { text, buttons, media: { type: 'image', buffer: readFileSync(abs), caption: text, mimetype: 'image/png' } };
-  }
-  return { text, buttons };
+  // WhatsApp caption cap is 1024 (adapter appends the buttons footer):
+  // overlong card text ships as full text, never a truncated caption.
+  if (text.length > 1024 - 32) return { text, buttons };
+  try {
+    if (!existsSync(abs)) return { text, buttons };
+    if (!imageCache.has(abs)) imageCache.set(abs, readFileSync(abs));
+    return { text, buttons, media: { type: 'image', buffer: imageCache.get(abs), caption: text, mimetype: 'image/png' } };
+  } catch { return { text, buttons }; } // unreadable asset: honest text fallback
 }
