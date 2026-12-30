@@ -5110,6 +5110,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  // Wave 113: first-in-pair battlements over wave-111 portcullis skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair battlements cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-111 portcullis skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction battlement compounding marks
+  // the wave-111 portcullis skim pool (+10% growth atop each new
+  // skim). Battlement-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis-suffixed names already
+  // count cites/marks on the older pools. (No battlement-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'battlement'/'battlements'/'sectbattlement' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBattlementPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBattlementPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionBattlementRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionBattlementMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -10285,6 +10341,46 @@ export const resonanceCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool 
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 113 shared helpers (composed into wave 1–112 paths too) ────
+// Compound-auction-compound-auction battlement precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-111 portcullis skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// battlement compounding marks that portcullis skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Battlement-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionBattlementMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -34999,5 +35095,120 @@ cmd('panelportcullis', 'Heir-war panel-compound-auction-compound-auction portcul
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionportcullislaw', 'sunsetcompoundauctioncompoundauctionportcullismark']);
 
+
+// ── Wave 113: buyback battlements, dissent battlements, lock
+// battlements, forfeit battlements, reprieve battlements, royalty
+// battlements, reunion battlements, resonance battlements, sunset
+// battlements.
+// Compound-auction-compound-auction battlement precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction battlement precedents + forgery compounding,
+// dissent battlement precedents + claim compounding, lock battlement
+// precedents + ultimate compounding, forfeit battlement precedents
+// + endowment compounding, reprieve battlement precedents +
+// release compounding, royalty battlement precedents + graduation
+// compounding, reunion battlement precedents + dividend
+// compounding, resonance battlement precedents + yield
+// compounding, sunset battlement precedents + panel compounding.
+// All composed into wave 1–112 state: the battlement cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-111 portcullis skim pool by 15%), partner compounding marks
+// that portcullis skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 111
+// portcullis skim pools. Battlement-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis law/mark aliases already
+// route to the older commands. No battlement-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'battlement'/'battlements'/'sectbattlement' stay free.
+
+cmd('buybackbattlement', 'Provenance buyback-compound-auction-compound-auction battlement precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackbattlement', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'buybackCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionbattlementlaw', 'forgerycompoundauctioncompoundauctionbattlementmark']);
+
+cmd('dissentbattlement', 'Precedent dissent-compound-auction-compound-auction battlement precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentbattlement', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'claimCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'dissentCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionbattlementlaw', 'claimcompoundauctioncompoundauctionbattlementmark']);
+
+cmd('lockbattlement', 'Raid lock-compound-auction-compound-auction battlement precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockbattlement', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'lockCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionbattlementlaw', 'ultimatecompoundauctioncompoundauctionbattlementmark']);
+
+cmd('forfeitbattlement', 'Regent forfeit-compound-auction-compound-auction battlement precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitbattlement', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionbattlementlaw', 'endowmentcompoundauctioncompoundauctionbattlementmark']);
+
+cmd('reprievebattlement', 'Stable league reprieve-compound-auction-compound-auction battlement precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievebattlement', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'releaseCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionbattlementlaw', 'releasecompoundauctioncompoundauctionbattlementmark']);
+
+cmd('royaltybattlement', 'Patent royalty-compound-auction-compound-auction battlement precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltybattlement', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'graduationCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionbattlementlaw', 'graduationcompoundauctioncompoundauctionbattlementmark']);
+
+cmd('reunionbattlement', 'Pet syndicate reunion-compound-auction-compound-auction battlement precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionbattlement', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'dividendCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'reunionCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionbattlementlaw', 'dividendcompoundauctioncompoundauctionbattlementmark']);
+
+cmd('resonancebattlement', 'Hunter guild hall resonance-compound-auction-compound-auction battlement precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancebattlement', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'yieldCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionbattlementlaw', 'yieldcompoundauctioncompoundauctionbattlementmark']);
+
+cmd('sunsetbattlement', 'Heir-war sunset-compound-auction-compound-auction battlement precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetbattlement', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', compoundCounter: 'panelCompoundAuctionCompoundAuctionBattlementMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionBattlementRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BATTLEMENT', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionBattlementPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BATTLEMENT_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionbattlementlaw', 'panelcompoundauctioncompoundauctionbattlementmark']);
 
 export const NOVEL_COMMANDS = C;
