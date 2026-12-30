@@ -2932,6 +2932,62 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  // Wave 74: partner henges over wave-72 trilithon skim pools
+  // (forgery/buyback, claim/dissent, ultimate/lock,
+  // endowment/forfeit, release/reprieve, graduation/royalty,
+  // dividend/reunion, yield/resonance, panel/sunset).
+  // Partner henges cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-72 trilithon skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction henge compounding
+  // marks the wave-72 trilithon skim pool (+10% growth atop each
+  // new skim). Henge-suffixed counters complement wave 73's:
+  // the plain precedent/mark/royalty names and the ledger/
+  // charter/writ/decree/edict/mandate/ordinance/statute/canon/
+  // codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+  // dolmen/cromlech/cairn/trilithon-suffixed names already
+  // count cites/marks on the older pools. (No henge-family
+  // name existed in the registry before wave 73; plain
+  // 'tablet' already routes to .enlighten and is never a family name, and plain
+  // 'henge'/'henges'/'secthenge' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionHengeMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionHengePrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionHengePrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionHengeRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionHengeMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -6527,6 +6583,47 @@ export const yieldCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 74 shared helpers (composed into wave 1–73 paths too) ────
+// Compound-auction-compound-auction henge precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-72 trilithon skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction henge compounding marks that trilithon skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Henge-suffixed names complement wave
+// 73's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/writ/decree/edict/mandate/ordinance/
+// statute/canon/codex/tome/scroll/stele/obelisk/monolith/
+// pylon/menhir/dolmen/cromlech/cairn/trilithon-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionHengeMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -26728,5 +26825,122 @@ cmd('sunsethenge', 'Heir-war sunset-compound-auction-compound-auction henge prec
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionHengePrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionhengelaw', 'panelcompoundauctioncompoundauctionhengemark']);
+
+// ── Wave 74: forgery henges, claim henges, ultimate
+// henges, endowment henges, release henges,
+// graduation henges, dividend henges, yield henges,
+// panel henges.
+// Compound-auction-compound-auction henge precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction henge precedents + buyback compounding,
+// claim henge precedents + dissent compounding, ultimate
+// henge precedents + lock compounding, endowment henge
+// precedents + forfeit compounding, release henge
+// precedents + reprieve compounding, graduation henge
+// precedents + royalty compounding, dividend henge
+// precedents + reunion compounding, yield henge precedents
+// + resonance compounding, panel henge precedents + sunset
+// compounding.
+// All composed into wave 1–73 state: the henge cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-72 trilithon skim pool by 15%), first-in-pair compounding
+// marks that trilithon skim pool (+10% growth atop each new skim),
+// and the royalty claim collects skim + citations and writes
+// fresh law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 72
+// trilithon skim pools. Henge-suffixed law/mark aliases and
+// counters complement wave 73's: the plain compound-auction-
+// compound-auction law/mark aliases and the ledger/charter/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/
+// tome/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/
+// cromlech/cairn/trilithon law/mark aliases already route
+// to the older commands. No henge-family name existed
+// in the registry before wave 73 (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'henge'/'henges'/'secthenge' stay free.
+
+cmd('forgeryhenge', 'Provenance forgery-compound-auction-compound-auction henge precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryhenge', icon: '👑🏺⭕💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'buybackCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionhengelaw', 'buybackcompoundauctioncompoundauctionhengemark']);
+
+cmd('claimhenge', 'Precedent claim-compound-auction-compound-auction henge precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimhenge', icon: '👑⚖️⛓️📈💎⭕🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'dissentCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'claimCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionhengelaw', 'dissentcompoundauctioncompoundauctionhengemark']);
+
+cmd('ultimatehenge', 'Raid ultimate-compound-auction-compound-auction henge precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatehenge', icon: '🏷️🌕🔒💥🔨⭕', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'lockCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionhengelaw', 'lockcompoundauctioncompoundauctionhengemark']);
+
+cmd('endowmenthenge', 'Regent endowment-compound-auction-compound-auction henge precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmenthenge', icon: '🏛️👑⚖️🔨⭕💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionhengelaw', 'forfeitcompoundauctioncompoundauctionhengemark']);
+
+cmd('releasehenge', 'Stable league release-compound-auction-compound-auction henge precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasehenge', icon: '🐎⬆️🕊️🔨💎⭕', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'releaseCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionhengelaw', 'reprievecompoundauctioncompoundauctionhengemark']);
+
+cmd('graduationhenge', 'Lineage graduation-compound-auction-compound-auction henge precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationhenge', icon: '💉🎓⭕🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'graduationCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionhengelaw', 'royaltycompoundauctioncompoundauctionhengemark']);
+
+cmd('dividendhenge', 'Pet syndicate dividend-compound-auction-compound-auction henge precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendhenge', icon: '🐾🤝🪑🔨💎⭕', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'reunionCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'dividendCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionhengelaw', 'reunioncompoundauctioncompoundauctionhengemark']);
+
+cmd('yieldhenge', 'Hunter guild hall yield-compound-auction-compound-auction henge precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldhenge', icon: '🎯🏛️👑🎼🔔⭕🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'yieldCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionhengelaw', 'resonancecompoundauctioncompoundauctionhengemark']);
+
+cmd('panelhenge', 'Heir-war panel-compound-auction-compound-auction henge precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelhenge', icon: '🕊️🔏⭕💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionHengeMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionHengeRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-HENGE', precedentCounter: 'panelCompoundAuctionCompoundAuctionHengePrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HENGE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionhengelaw', 'sunsetcompoundauctioncompoundauctionhengemark']);
 
 export const NOVEL_COMMANDS = C;
