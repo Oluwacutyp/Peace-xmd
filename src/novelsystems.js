@@ -3100,6 +3100,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionBarrowPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionBarrowRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionBarrowMarks ??= 0;
+  // Wave 77: first-in-pair tumuluss over wave-75 barrow skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair tumuluss cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-75 barrow skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction tumulus compounding marks
+  // the wave-75 barrow skim pool (+10% growth atop each new
+  // skim). Tumulus-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow-suffixed names already
+  // count cites/marks on the older pools. (No tumulus-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'tumulus'/'tumuluss'/'secttumulus' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTumulusPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -6817,6 +6873,46 @@ export const resonanceCompoundAuctionCompoundAuctionBarrowMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_BARROW_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionBarrowMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 77 shared helpers (composed into wave 1–76 paths too) ────
+// Compound-auction-compound-auction tumulus precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-75 barrow skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// tumulus compounding marks that barrow skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Tumulus-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -27367,5 +27463,120 @@ cmd('panelbarrow', 'Heir-war panel-compound-auction-compound-auction barrow prec
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BARROW', precedentCounter: 'panelCompoundAuctionCompoundAuctionBarrowPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_BARROW_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionbarrowlaw', 'sunsetcompoundauctioncompoundauctionbarrowmark']);
+
+// ── Wave 77: buyback tumuluss, dissent tumuluss, lock
+// tumuluss, forfeit tumuluss, reprieve tumuluss, royalty
+// tumuluss, reunion tumuluss, resonance tumuluss, sunset
+// tumuluss.
+// Compound-auction-compound-auction tumulus precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction tumulus precedents + forgery compounding,
+// dissent tumulus precedents + claim compounding, lock tumulus
+// precedents + ultimate compounding, forfeit tumulus precedents
+// + endowment compounding, reprieve tumulus precedents +
+// release compounding, royalty tumulus precedents + graduation
+// compounding, reunion tumulus precedents + dividend
+// compounding, resonance tumulus precedents + yield
+// compounding, sunset tumulus precedents + panel compounding.
+// All composed into wave 1–76 state: the tumulus cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-75 barrow skim pool by 15%), partner compounding marks
+// that barrow skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 75
+// barrow skim pools. Tumulus-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow law/mark aliases already
+// route to the older commands. No tumulus-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'tumulus'/'tumuluss'/'secttumulus' stay free.
+
+cmd('buybacktumulus', 'Provenance buyback-compound-auction-compound-auction tumulus precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybacktumulus', icon: '👑🏺⛰️🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'buybackCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctiontumuluslaw', 'forgerycompoundauctioncompoundauctiontumulusmark']);
+
+cmd('dissenttumulus', 'Precedent dissent-compound-auction-compound-auction tumulus precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissenttumulus', icon: '👑⚖️⛰️🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'claimCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'dissentCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctiontumuluslaw', 'claimcompoundauctioncompoundauctiontumulusmark']);
+
+cmd('locktumulus', 'Raid lock-compound-auction-compound-auction tumulus precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'locktumulus', icon: '🏷️🌕🔒⛰️🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'lockCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctiontumuluslaw', 'ultimatecompoundauctioncompoundauctiontumulusmark']);
+
+cmd('forfeittumulus', 'Regent forfeit-compound-auction-compound-auction tumulus precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeittumulus', icon: '🏛️👑⚖️🔨⛰️💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctiontumuluslaw', 'endowmentcompoundauctioncompoundauctiontumulusmark']);
+
+cmd('reprievetumulus', 'Stable league reprieve-compound-auction-compound-auction tumulus precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievetumulus', icon: '🐎⬆️🕊️⛰️🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'releaseCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctiontumuluslaw', 'releasecompoundauctioncompoundauctiontumulusmark']);
+
+cmd('royaltytumulus', 'Patent royalty-compound-auction-compound-auction tumulus precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltytumulus', icon: '☠️⛰️⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'graduationCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctiontumuluslaw', 'graduationcompoundauctioncompoundauctiontumulusmark']);
+
+cmd('reuniontumulus', 'Pet syndicate reunion-compound-auction-compound-auction tumulus precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reuniontumulus', icon: '🐾🤝↩️⛰️🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'dividendCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'reunionCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctiontumuluslaw', 'dividendcompoundauctioncompoundauctiontumulusmark']);
+
+cmd('resonancetumulus', 'Hunter guild hall resonance-compound-auction-compound-auction tumulus precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancetumulus', icon: '🎯🏛️👑🎼🔔⛰️', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'yieldCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctiontumuluslaw', 'yieldcompoundauctioncompoundauctiontumulusmark']);
+
+cmd('sunsettumulus', 'Heir-war sunset-compound-auction-compound-auction tumulus precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsettumulus', icon: '👑🌑🕊️🌇⛰️🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', compoundCounter: 'panelCompoundAuctionCompoundAuctionTumulusMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionTumulusRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionTumulusPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctiontumuluslaw', 'panelcompoundauctioncompoundauctiontumulusmark']);
 
 export const NOVEL_COMMANDS = C;
