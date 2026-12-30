@@ -93,14 +93,14 @@ const pairFlow = async ({ cmd, source, precedentList,
   assert.equal(holder.j.stones, hRoyalty + 116 + 105); // skim + law pool + citation
 };
 
-test('registry carries wave 108, 2021 commands, no alias collisions', () => {
+test('registry carries wave 108, 2030 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerybarbican', 'claimbarbican', 'ultimatebarbican', 'endowmentbarbican', 'releasebarbican', 'graduationbarbican', 'dividendbarbican', 'yieldbarbican', 'panelbarbican'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2021);
+  assert.equal(ALL_COMMANDS.length, 2030);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 5255);
+  assert.equal(all.length, 5282);
 });
 
 
