@@ -22,6 +22,7 @@ import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { formatPairingCode, pairingInstructions, sessionStatus } from './pairing.js';
 import { checkForUpdate, updateMessage } from './update.js';
+import { buildVcf } from './xmdallgaps.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 let updateInfo = { current: VERSION, latest: null, updateAvailable: false };
@@ -299,6 +300,134 @@ async function runAction(action, msg, chat, replyText = '') {
       const bio = peace.db.settings?.autobio;
       if (bio) await sock.updateProfileStatus(bio).catch(() => {});
       break; }
+    case 'vcfExport': {
+      const { vcf, count } = buildVcf(meta?.participants || [], meta?.subject || 'group');
+      if (!count) { await sock.sendMessage(chat,
+        { text: '📇 No exportable numbers (members hidden behind LIDs).' }); break; }
+      await sock.sendMessage(chat, { document: Buffer.from(vcf),
+        mimetype: 'text/vcard',
+        fileName: `${(meta?.subject || 'group').replace(/[^\w.-]+/g, '_')}.vcf`,
+        caption: `📇 ${count} contacts from ${meta?.subject || 'this group'}` },
+        { quoted: msg });
+      break; }
+    case 'getpp': {
+      const url = await sock.profilePictureUrl(action.target, 'image').catch(() => null);
+      if (url) await sock.sendMessage(chat,
+        { image: { url }, caption: `🖼️ @${String(action.target).split('@')[0]}`,
+          mentions: String(action.target).endsWith('@s.whatsapp.net') ? [action.target] : [] },
+        { quoted: msg });
+      else await sock.sendMessage(chat,
+        { text: '🖼️ No profile picture visible (none set, or privacy hides it).' },
+        { quoted: msg });
+      break; }
+    case 'setpp': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      await sock.updateProfilePicture(
+        action.scope === 'group' ? chat : sock.user.id, buf);
+      await sock.sendMessage(chat, { text: '🖼️ Profile picture updated.' }, { quoted: msg });
+      break; }
+    case 'imgEffect': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const vf = action.effect === 'blur' ? 'gblur=sigma=14'
+        : "format=gray,eq=contrast=1.35:brightness=-0.08,vignette=PI/4," +
+          "drawtext=text='WASTED':fontcolor=red:fontsize=h/8:x=(w-text_w)/2:y=h*0.78:borderw=3:bordercolor=black";
+      const out = await ffmpegPipe(['-i', 'pipe:0', '-vf', vf,
+        '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], buf);
+      await sock.sendMessage(chat, { image: out,
+        caption: action.effect === 'blur' ? '🌫️ Blurred' : '💀 WASTED' }, { quoted: msg });
+      break; }
+    case 'removebg': {
+      const key = process.env.REMOVEBG_API_KEY;
+      if (!key) { await sock.sendMessage(chat,
+        { text: '🖼️ Background removal not configured on this host (owner: set REMOVEBG_API_KEY).' },
+        { quoted: msg }); break; }
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const form = new FormData();
+      form.append('image_file', new Blob([buf], { type: 'image/jpeg' }), 'image.jpg');
+      form.append('size', 'auto');
+      const res = await fetch('https://api.remove.bg/v1.0/removebg', {
+        method: 'POST', headers: { 'X-Api-Key': key }, body: form });
+      if (!res.ok) { await sock.sendMessage(chat,
+        { text: `⚠️ remove.bg returned ${res.status} — check the key/credits.` },
+        { quoted: msg }); break; }
+      await sock.sendMessage(chat,
+        { image: Buffer.from(await res.arrayBuffer()), caption: '🖼️ Background removed' },
+        { quoted: msg });
+      break; }
+    case 'toGif': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
+        'fps=15,scale=360:-2:flags=lanczos', '-an', '-pix_fmt', 'yuv420p',
+        '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'], buf);
+      await sock.sendMessage(chat, { video: out, gifPlayback: true, caption: '🎞️ GIF' },
+        { quoted: msg });
+      break; }
+    case 'forwardQuoted': {
+      const q = quotedOf(msg);
+      if (!q) { await sock.sendMessage(chat,
+        { text: '↪️ Reply to a message with .forward [@user].' }, { quoted: msg }); break; }
+      await sock.sendMessage(action.target || chat, { forward: q });
+      if (action.target && action.target !== chat)
+        await sock.sendMessage(chat, { text: '↪️ Forwarded.' }, { quoted: msg });
+      break; }
+    case 'uploadUrl': {
+      const q = quotedOf(msg) || msg;
+      const inner = q.message?.viewOnceMessageV2?.message || q.message || {};
+      const kind = inner.videoMessage ? ['mp4', 'video/mp4']
+        : inner.audioMessage ? ['ogg', 'audio/ogg']
+        : inner.stickerMessage ? ['webp', 'image/webp']
+        : inner.documentMessage ? [(inner.documentMessage.fileName || 'file.bin').split('.').pop(),
+            inner.documentMessage.mimetype || 'application/octet-stream']
+        : ['jpg', 'image/jpeg'];
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const form = new FormData();
+      form.append('reqtype', 'fileupload');
+      form.append('fileToUpload', new Blob([buf], { type: kind[1] }), `peace.${kind[0]}`);
+      const res = await fetch('https://catbox.moe/user/api.php',
+        { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+      const text = (await res.text()).trim();
+      await sock.sendMessage(chat, { text: res.ok && text.startsWith('http')
+        ? `🔗 ${text}` : '⚠️ Upload failed — catbox refused the file.' }, { quoted: msg });
+      break; }
+    case 'telegramSticker': {
+      const token = process.env.TELEGRAM_BOT_TOKEN;
+      if (!token) { await sock.sendMessage(chat,
+        { text: '✈️ Telegram stickers not configured on this host (owner: set TELEGRAM_BOT_TOKEN).' },
+        { quoted: msg }); break; }
+      const api = `https://api.telegram.org/bot${token}`;
+      const set = await (await fetch(
+        `${api}/getStickerSet?name=${encodeURIComponent(action.pack)}`)).json();
+      const sticker = set.result?.stickers?.[action.index || 0];
+      if (!sticker) { await sock.sendMessage(chat,
+        { text: `✈️ Pack "${action.pack}" not found or index out of range.` },
+        { quoted: msg }); break; }
+      if (sticker.is_animated) { await sock.sendMessage(chat,
+        { text: '✈️ That sticker is animated (.tgs) — WhatsApp cannot take it. Try another index.' },
+        { quoted: msg }); break; }
+      const file = await (await fetch(
+        `${api}/getFile?file_id=${encodeURIComponent(sticker.file_id)}`)).json();
+      const path = file.result?.file_path;
+      if (!path) throw new Error('telegram file lookup failed');
+      const buf = Buffer.from(await (await fetch(
+        `https://api.telegram.org/file/bot${token}/${path}`)).arrayBuffer());
+      await sock.sendMessage(chat, { sticker: await toSticker(buf) }, { quoted: msg });
+      break; }
+    case 'clearSession': {
+      const dir = process.env.PEACE_CREDS || '.creds';
+      let removed = 0;
+      for (const f of fs.readdirSync(dir)) {
+        if (f === 'creds.json') continue;
+        fs.rmSync(path.join(dir, f), { recursive: true, force: true });
+        removed++;
+      }
+      await sock.sendMessage(chat,
+        { text: `🧹 Session cleared: ${removed} file(s) removed, login kept.` },
+        { quoted: msg });
+      break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
@@ -314,7 +443,9 @@ async function sendReply(reply, msg, chat) {
     const payload = !reply.media ? null : m.type === 'audio'
       ? { audio: m.buffer || { url: m.url }, mimetype: 'audio/mpeg', ptt: !!m.ptt }
       : { [m.type]: m.buffer || { url: m.url }, caption: (m.caption || '') + footer,
-          mentions: reply.mentions || [] };
+          mentions: reply.mentions || [],
+          ...(m.type === 'document' ? { mimetype: m.mimetype || 'application/octet-stream',
+            fileName: m.fileName || 'file' } : {}) };
     if (payload) await sock.sendMessage(chat, payload, { quoted: msg });
     else if (reply.text) await sock.sendMessage(chat,
       { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg });
@@ -417,9 +548,9 @@ async function start() {
         const chat = msg.key.remoteJid;
         const st = peace.db.settings || {};
         if (chat === 'status@broadcast' && !msg.key.fromMe) {
-          if (st.autoview || st.autolike)
+          if (st.autostatus || st.autoview || st.autolike)
             await sock.readMessages([msg.key]).catch(() => {});
-          if (st.autolike && msg.key.participant)
+          if ((st.autostatus || st.autolike) && msg.key.participant)
             await sock.sendMessage('status@broadcast',
               { react: { text: '❤️', key: msg.key } },
               { statusJidList: [msg.key.participant] }).catch(() => {});
