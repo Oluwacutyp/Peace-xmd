@@ -11,6 +11,7 @@ import { WORK_COMMANDS } from './workloops.js';
 import { NOVEL_COMMANDS } from './novelsystems.js';
 import { FEE_COMMANDS } from './feegaps.js';
 
+
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
 const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0] : (ctx.arg || ctx.name || 'you');
@@ -508,8 +509,9 @@ cmd('stats', 'owner', 'Bot statistics', ctx => R(
 cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...FEE_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }
 export const findCommand = name => byName.get(String(name).toLowerCase());
+import { AHMED_COMMANDS } from './ahmedgaps.js';
