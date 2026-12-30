@@ -343,6 +343,32 @@ export function ensureNovel(u) {
   n.resonanceClaimPrecedentCited ??= false;
   n.yieldAuctionRoyalties ??= 0;
   n.sunsetAuctionRoyalties ??= 0; n.panelClaimAuctions ??= 0;
+  // wave 22: buyback-claim auctions/forgery-royalty compounding,
+  // dissent-auction royalties/claim-compound precedents,
+  // ultimate-claim auctions/lock-royalty compounding, endowment-
+  // claim auctions/forfeit-royalty compounding, release-auction
+  // royalties/reprieve-royalty compounding, graduation-claim
+  // auctions/royalty-royalty compounding, dividend-claim
+  // auctions/reunion-royalty compounding, yield-royalty
+  // compounding/resonance-auction royalties, panel-auction
+  // compounding/sunset-claim auctions.
+  n.buybackClaimAuctions ??= 0;
+  n.forgeryAuctionRoyaltyCompounds ??= 0;
+  n.dissentAuctionRoyalties ??= 0; n.claimCompoundPrecedents ??= 0;
+  n.claimCompoundPrecedentCited ??= false;
+  n.ultimateClaimAuctions ??= 0;
+  n.lockAuctionRoyaltyCompounds ??= 0;
+  n.endowmentClaimAuctions ??= 0;
+  n.forfeitAuctionRoyaltyCompounds ??= 0;
+  n.releaseAuctionRoyalties ??= 0;
+  n.reprieveAuctionRoyaltyCompounds ??= 0;
+  n.graduationClaimAuctions ??= 0;
+  n.royaltyAuctionRoyaltyCompounds ??= 0;
+  n.dividendClaimAuctions ??= 0;
+  n.reunionAuctionRoyaltyCompounds ??= 0;
+  n.yieldAuctionRoyaltyCompounds ??= 0;
+  n.resonanceAuctionRoyalties ??= 0; n.resonanceClaimAuctions ??= 0;
+  n.panelAuctionCompounds ??= 0; n.sunsetClaimAuctions ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -411,6 +437,10 @@ const world = ctx => {
   w.reunionAuctionRoyaltyPools ??= []; w.dividendClaimPrecedents ??= [];
   w.resonanceClaimPrecedents ??= []; w.yieldAuctionRoyaltyPools ??= [];
   w.sunsetAuctionRoyaltyPools ??= [];
+  w.dissentAuctionRoyaltyPools ??= []; w.claimCompoundPrecedents ??= [];
+  w.lockAuctionRoyaltyPools ??= []; w.forfeitAuctionRoyaltyPools ??= [];
+  w.releaseAuctionRoyaltyPools ??= [];
+  w.resonanceAuctionRoyaltyPools ??= [];
   return w;
 };
 const spendEnergy = (j, n) => { if (j.energy < n) return false; j.energy -= n; return true; };
@@ -1718,6 +1748,62 @@ export const citedClaimBonusFor = amount =>
   Math.floor(Math.max(0, amount || 0) * 0.15);
 export const claimRoyaltyCompoundGrowth = pool =>
   royaltyCompoundGrowth(pool);
+
+// ── Wave 22 shared helpers (composed into wave 1–21 paths too) ────
+// Claim-auction skim pools (forgery/lock/forfeit/release/royalty/
+// reunion/yield/panel) compound: a marked pool grows 10% atop
+// every new 5% skim folded into it, whichever auction close pays
+// the skim. Dissent/release/resonance-auction royalties are the
+// 5% skim those pool-auction closes leave their opener. Claim-
+// compound precedents are written by a claim-auction royalty
+// claim; citing one pays its holder 5 and adds 15% to the
+// citer's next claim-auction royalty claim, which writes fresh law.
+export const CLAIM_COMPOUND_PRECEDENT_ROYALTY = 5;
+export const dissentAuctionRoyalty = bid => buybackAuctionRoyalty(bid);
+export const releaseAuctionRoyalty = bid => buybackAuctionRoyalty(bid);
+export const resonanceAuctionRoyalty = bid => buybackAuctionRoyalty(bid);
+export const auctionRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const forgeryRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const lockRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const forfeitRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const reprieveRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const royaltyRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const reunionRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const yieldRoyaltyCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const panelAuctionCompoundGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// Fold a skim into the opener's marked pool (+10% growth atop),
+// else pool it fresh for the opener.
+const foldSkimPool = (list, opener, openerName, amount, extra = {}) => {
+  const marked = list.find(x => x.royaltyCompound
+    && (x.holder === opener || x.holderName === openerName));
+  if (marked)
+    marked.royaltyPool = (marked.royaltyPool || 0) + amount
+      + auctionRoyaltyCompoundGrowth(marked.royaltyPool || 0);
+  else list.push({ holder: opener, holderName: openerName,
+    ...extra, royaltyPool: amount, at: Date.now() });
+};
+// Shared skim-pool compounding mark.
+const compoundSkimPool = (ctx, o) => {
+  const n = ensureNovel(ctx.u);
+  const mine = o.list.find(x => x.holder === ctx.from
+    || x.holderName === ctx.u.name);
+  if (!mine) return R(o.emptyMsg);
+  if (mine.royaltyCompound)
+    return R(`${o.icon} Your ${o.label.toLowerCase()} skim pool (${mine.royaltyPool || 0} stones) already compounds — each new skim grows it 10% atop the 5% (${o.source} composes the growth). Claim: ${o.claimCmd}`);
+  mine.royaltyCompound = true;
+  n[o.counter]++; n.fame += 2;
+  return R(`${o.icon}✨ *${o.label} COMPOUNDING — ${ctx.u.name}'s ${o.label.toLowerCase()} skim pool (${mine.royaltyPool || 0} stones) now compounds*: every new skim pays 5% plus 10% growth on the standing pool (${o.source} composes it), fame +2. Claim: ${o.claimCmd}`,
+    o.buttons || []);
+};
 // Shared pool auction: the pool owner opens, bids escrow whole and
 // refund outbid bidders, the winner takes the pool, opener nets 95%.
 const poolAuction = (ctx, w, o) => {
@@ -1784,9 +1870,8 @@ const poolAuction = (ctx, w, o) => {
   // Wave 21 auction royalties: the 5% skim (bid − 95% net) pools
   // for the opener where the auction names a skim list.
   if (o.skimPools)
-    o.skimPools.push({ holder: auction.opener,
-      holderName: auction.openerName,
-      royaltyPool: auction.bid - net, at: Date.now() });
+    foldSkimPool(o.skimPools, auction.opener, auction.openerName,
+      auction.bid - net);
   const wn = ensureNovel(winner);
   wn[o.counter]++; n.fame += 3; wn.fame += 3;
   w.chronicle2.unshift(`${o.icon} ${auction.bidderName} won a ${o.label.toLowerCase()} auction`);
@@ -14043,10 +14128,9 @@ cmd('reunionyield', 'Pet syndicate reunion-reinvestment dividends + royalty auct
     // Wave 21 reunion-auction royalties (.reunionbid): 5% atop the
     // winning bid pools for the opener as a royalty.
     w.reunionAuctionRoyaltyPools ??= [];
-    w.reunionAuctionRoyaltyPools.push({ holder: auction.opener,
-      holderName: auction.openerName, lot: lot.id,
-      royaltyPool: reunionAuctionRoyalty(auction.bid),
-      at: Date.now() });
+    foldSkimPool(w.reunionAuctionRoyaltyPools, auction.opener,
+      auction.openerName, reunionAuctionRoyalty(auction.bid),
+      { lot: lot.id });
     lot.royaltyAuction = null;
     ensureJ(winner).stones += poolPaid + remainder;
     for (const id of members) {
@@ -14876,10 +14960,8 @@ cmd('sunsetclaim', 'Heir-war sunset-compound claims + panel-royalty auctions', c
     // Wave 20 panel-auction royalties (.panellaw): the 5% skim
     // pools for the opener as a royalty.
     w.panelAuctionRoyaltyPools ??= [];
-    w.panelAuctionRoyaltyPools.push({ holder: auction.opener,
-      holderName: auction.openerName,
-      royaltyPool: panelAuctionRoyalty(auction.bid),
-      at: Date.now() });
+    foldSkimPool(w.panelAuctionRoyaltyPools, auction.opener,
+      auction.openerName, panelAuctionRoyalty(auction.bid));
     const wn = ensureNovel(winner);
     wn.panelRoyaltyAuctions++; n.fame += 3; wn.fame += 3;
     w.chronicle2.unshift(`🕊️🔏📜💎📈💎🔨 ${auction.bidderName} won a panel-royalty auction`);
@@ -14938,6 +15020,7 @@ cmd('buybackcompound', 'Provenance buyback-royalty compounding + forgery-claim a
 cmd('claimbid', 'Precedent claim-auction royalties + dissent-claim precedents', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
   w.claimAuctionRoyaltyPools ??= []; w.dissentClaimPrecedents ??= [];
+  w.claimCompoundPrecedents ??= [];
   if (sub === 'precedent' || sub === 'cite')
     return citeClaimPrecedent(ctx, { list: w.dissentClaimPrecedents,
       royalty: DISSENT_CLAIM_PRECEDENT_ROYALTY, label: 'DISSENT-CLAIM',
@@ -14957,7 +15040,11 @@ cmd('claimbid', 'Precedent claim-auction royalties + dissent-claim precedents', 
         { list: w.claimAuctionRoyaltyPools, ownerKey: 'holder',
           ownerNameKey: 'holderName' },
         { list: w.dissentClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.claimCompoundPrecedents, ownerKey: 'holder',
           ownerNameKey: 'holderName' }],
+      citedFlag: 'claimCompoundPrecedentCited',
+      writeList: w.claimCompoundPrecedents,
       emptyMsg: `👑⚖️⛓️📈💎🔨💎 No claim-auction or dissent-claim royalties wait in your name. Claim-royalty auctions skim 5% for the opener (.dissentbid auction close); citations pay ${DISSENT_CLAIM_PRECEDENT_ROYALTY} each (.claimbid precedent cite).`,
       note: '5% claim-auction skim + dissent-claim citations',
       buttons: ['.claimbid precedent cite', '.dissentclaim claim'] });
@@ -15316,6 +15403,7 @@ cmd('dissentauction', 'Precedent dissent-claim auctions + claim-royalty compound
       ownerKey: 'holder', ownerNameKey: 'holderName',
       ownerLabel: 'holder', label: 'DISSENT-CLAIM',
       cmdName: 'dissentauction', counter: 'dissentClaimAuctions',
+      skimPools: w.dissentAuctionRoyaltyPools ??= [],
       icon: '👑⚖️📜💎📈🔨' });
   return R(`👑⚖️📜🔨💎📈 *DISSENT-CLAIM AUCTIONS / CLAIM-ROYALTY COMPOUNDING* — auctions ${n.dissentClaimAuctions} · skim pools compounded by you ${n.claimRoyaltyCompounds} · dissent-claim precedents on record ${w.dissentClaimPrecedents.length}\n` +
     `Auction a dissent-claim pool: .dissentauction auction open|bid|close [stones] · compound your claim skim pool: .dissentauction compound`,
@@ -15422,6 +15510,7 @@ cmd('reprievelaw', 'Stable league reprieve-claim precedents + release-royalty au
       ownerKey: 'holder', ownerNameKey: 'holderName',
       ownerLabel: 'holder', label: 'RELEASE-ROYALTY',
       cmdName: 'reprievelaw', counter: 'releaseRoyaltyAuctions',
+      skimPools: w.releaseAuctionRoyaltyPools ??= [],
       icon: '🧎💍💰📜💎🔨' });
   return R(`🐎📜🧎💍🔨 *REPRIEVE-CLAIM PRECEDENTS / RELEASE-ROYALTY AUCTIONS* — reprieve-claim precedents on record ${w.reprieveClaimPrecedents.length} · cited by you ${n.reprieveClaimPrecedents} · auctions ${n.releaseRoyaltyAuctions}\n` +
     `Cite reprieve-claim precedent (+15% claim): .reprievelaw precedent cite · claim its royalties: .reprievelaw royalty · auction a release-royalty pool: .reprievelaw auction open|bid|close [stones]`,
@@ -15549,6 +15638,326 @@ cmd('sunsetbid', 'Heir-war sunset-auction royalties + panel-claim auctions', ctx
     `Auction a panel-claim pool: .sunsetbid auction open|bid|close [stones] · claim sunset-auction royalties: .sunsetbid royalty`,
     ['.sunsetbid auction open', '.sunsetclaim claim']);
 }, ['sunsetauctionroyalty', 'panelclaimauction']);
+
+
+// ── Wave 22: buyback bids, claim law, ultimate bids, endowment
+// bids, release bids, graduation bids, dividend bids, yield bids,
+// panel bids.
+// Buyback-claim auctions + forgery-royalty compounding, dissent-
+// auction royalties + claim-compound precedents, ultimate-claim
+// auctions + lock-royalty compounding, endowment-claim auctions
+// + forfeit-royalty compounding, release-auction royalties +
+// reprieve-royalty compounding, graduation-claim auctions +
+// royalty-royalty compounding, dividend-claim auctions + reunion-
+// royalty compounding, yield-royalty compounding + resonance-
+// auction royalties, panel-auction compounding + sunset-claim
+// auctions. All composed into wave 1–21 state. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+
+// ── Buyback-claim auctions + forgery-royalty compounding ─────────────────
+cmd('buybackbid', 'Provenance buyback-claim auctions + forgery-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.buybackClaimPrecedents ??= []; w.forgeryAuctionRoyaltyPools ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.forgeryAuctionRoyaltyPools,
+      counter: 'forgeryAuctionRoyaltyCompounds',
+      label: 'FORGERY-ROYALTY', icon: '👑🏺📜💎📈🔨💎📈',
+      emptyMsg: '👑🏺📜💎📈🔨💎📈 Forgery-royalty compounding marks your own forgery-auction skim pool. A forgery-claim auction writes one: .buybackcompound auction close',
+      source: '.buybackcompound auction close / .buybackbid auction close',
+      claimCmd: '.forgerybid royalty',
+      buttons: ['.forgerybid royalty', '.buybackbid auction open'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'FORGERY-AUCTION',
+      counter: 'forgeryAuctionRoyalties', icon: '👑🏺📜💎📈🔨💎',
+      pools: [
+        { list: w.forgeryAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.buybackClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '👑🏺📜💎📈🔨💎 No forgery-auction royalties wait in your name. Forgery/buyback-claim auctions skim 5% for the opener (.buybackcompound auction close).',
+      note: '5% forgery/buyback auction skim, compounded where marked',
+      buttons: ['.buybackbid compound', '.forgerylaw royalty'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.buybackClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'BUYBACK-CLAIM',
+      cmdName: 'buybackbid', counter: 'buybackClaimAuctions',
+      skimPools: w.forgeryAuctionRoyaltyPools,
+      icon: '👑🏺🔨↩️💎📜🔨' });
+  return R(`👑🏺🔨↩️📜🔨💎📈 *BUYBACK-CLAIM AUCTIONS / FORGERY-ROYALTY COMPOUNDING* — auctions ${n.buybackClaimAuctions} · skim pools compounded by you ${n.forgeryAuctionRoyaltyCompounds} · buyback-claim precedents on record ${w.buybackClaimPrecedents.length}\n` +
+    `Auction a buyback-claim pool: .buybackbid auction open|bid|close [stones] · compound your forgery skim pool: .buybackbid compound · claim its royalties: .buybackbid royalty`,
+    ['.buybackbid auction open', '.forgerybid royalty']);
+}, ['buybackclaimauction', 'forgeryroyaltygrow']);
+
+// ── Dissent-auction royalties + claim-compound precedents ─────────────────
+cmd('claimlaw', 'Precedent dissent-auction royalties + claim-compound precedents', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.dissentAuctionRoyaltyPools ??= []; w.claimCompoundPrecedents ??= [];
+  w.claimAuctionRoyaltyPools ??= [];
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.claimCompoundPrecedents,
+      royalty: CLAIM_COMPOUND_PRECEDENT_ROYALTY,
+      label: 'CLAIM-COMPOUND', holderNameKey: 'holderName',
+      flag: 'claimCompoundPrecedentCited',
+      counter: 'claimCompoundPrecedents', icon: '👑⚖️⛓️📈💎📜',
+      emptyMsg: '👑⚖️⛓️📈💎📜 No claim-compound precedent stands to cite. A claim-auction royalty claim writes one: .claimbid royalty',
+      standing: w.claimAuctionRoyaltyPools.some(x =>
+        (x.royaltyPool || 0) > 0
+        && (x.holder === ctx.from || x.holderName === ctx.u.name)),
+      standingMsg: '👑⚖️⛓️📈💎📜 Precedent citation deepens a standing claim-auction skim claim. A claim-royalty auction writes one: .dissentbid auction close',
+      effect: 'Your next claim-auction royalty claim pays a further 15% (.claimbid royalty composes the citation)',
+      buttons: ['.claimbid royalty', '.claimlaw royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'DISSENT-AUCTION',
+      counter: 'dissentAuctionRoyalties', icon: '👑⚖️📜🔨💎💎',
+      pools: [
+        { list: w.dissentAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.claimCompoundPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: `👑⚖️📜🔨💎💎 No dissent-auction or claim-compound royalties wait in your name. Dissent-claim auctions skim 5% for the opener (.dissentauction auction close); citations pay ${CLAIM_COMPOUND_PRECEDENT_ROYALTY} each (.claimlaw precedent cite).`,
+      note: '5% dissent-auction skim + claim-compound citations',
+      buttons: ['.claimlaw precedent cite', '.claimbid royalty'] });
+  return R(`👑⚖️🔨💎⛓️📈📜 *DISSENT-AUCTION ROYALTIES / CLAIM-COMPOUND PRECEDENTS* — royalties collected ${n.dissentAuctionRoyalties} stones · claim-compound precedents on record ${w.claimCompoundPrecedents.length} · cited by you ${n.claimCompoundPrecedents}\n` +
+    `Cite claim-compound precedent (+15% claim): .claimlaw precedent cite · claim dissent-auction/claim-compound royalties: .claimlaw royalty`,
+    ['.claimlaw precedent cite', '.claimbid royalty']);
+}, ['dissentauctionroyalty', 'claimcompoundlaw']);
+
+// ── Ultimate-claim auctions + lock-royalty compounding ───────────────────
+cmd('ultimatebid', 'Raid ultimate-claim auctions + lock-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.ultimateClaimPrecedents ??= []; w.lockAuctionRoyaltyPools ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.lockAuctionRoyaltyPools,
+      counter: 'lockAuctionRoyaltyCompounds',
+      label: 'LOCK-ROYALTY', icon: '🏷️🌕🔒💥📜💎📈',
+      emptyMsg: '🏷️🌕🔒💥📜💎📈 Lock-royalty compounding marks your own ultimate-auction skim pool. An ultimate-claim auction writes one: .ultimatebid auction close',
+      source: '.ultimatebid auction close',
+      claimCmd: '.ultimatebid royalty',
+      buttons: ['.ultimatebid royalty', '.lockcompound royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'LOCK-AUCTION',
+      counter: 'lockPrecedentRoyalties', icon: '🏷️🌟⛓️↩️🔨💎',
+      pools: [
+        { list: w.lockAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.ultimateClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '🏷️🌟⛓️↩️🔨💎 No lock-auction royalties wait in your name. Ultimate-claim auctions skim 5% for the opener (.ultimatebid auction close).',
+      note: '5% ultimate-claim auction skim, compounded where marked',
+      buttons: ['.ultimatebid compound', '.lockbid royalty'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.ultimateClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'ULTIMATE-CLAIM',
+      cmdName: 'ultimatebid', counter: 'ultimateClaimAuctions',
+      skimPools: w.lockAuctionRoyaltyPools,
+      icon: '🏷️🌟⛓️↩️📜💎🔨' });
+  return R(`🏷️🌟📜🔨🔒💎📈 *ULTIMATE-CLAIM AUCTIONS / LOCK-ROYALTY COMPOUNDING* — auctions ${n.ultimateClaimAuctions} · skim pools compounded by you ${n.lockAuctionRoyaltyCompounds} · ultimate-claim precedents on record ${w.ultimateClaimPrecedents.length}\n` +
+    `Auction an ultimate-claim pool: .ultimatebid auction open|bid|close [stones] · compound your lock skim pool: .ultimatebid compound · claim its royalties: .ultimatebid royalty`,
+    ['.ultimatebid auction open', '.lockcompound royalty']);
+}, ['ultimateclaimauction', 'lockroyaltygrow']);
+
+// ── Endowment-claim auctions + forfeit-royalty compounding ───────────────
+cmd('endowmentbid', 'Regent endowment-claim auctions + forfeit-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.endowmentClaimPrecedents ??= []; w.forfeitAuctionRoyaltyPools ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.forfeitAuctionRoyaltyPools,
+      counter: 'forfeitAuctionRoyaltyCompounds',
+      label: 'FORFEIT-ROYALTY', icon: '🏛️👑⚖️📜💎📈',
+      emptyMsg: '🏛️👑⚖️📜💎📈 Forfeit-royalty compounding marks your own endowment-auction skim pool. An endowment-claim auction writes one: .endowmentbid auction close',
+      source: '.endowmentbid auction close',
+      claimCmd: '.endowmentbid royalty',
+      buttons: ['.endowmentbid royalty', '.forfeitcompound yield'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'FORFEIT-AUCTION',
+      counter: 'forfeitRoyalties', icon: '🏛️👑🔔💎🏦🔨💎',
+      pools: [
+        { list: w.forfeitAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.endowmentClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '🏛️👑🔔💎🏦🔨💎 No forfeit-auction royalties wait in your name. Endowment-claim auctions skim 5% for the opener (.endowmentbid auction close).',
+      note: '5% endowment-claim auction skim, compounded where marked',
+      buttons: ['.endowmentbid compound', '.forfeitbid royalty'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.endowmentClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'ENDOWMENT-CLAIM',
+      cmdName: 'endowmentbid', counter: 'endowmentClaimAuctions',
+      skimPools: w.forfeitAuctionRoyaltyPools,
+      icon: '🏛️👑🔔💎🏦📜🔨' });
+  return R(`🏛️🔔📜🔨⚖️💎📈 *ENDOWMENT-CLAIM AUCTIONS / FORFEIT-ROYALTY COMPOUNDING — ${REGIONS[j.region].name}* · auctions ${n.endowmentClaimAuctions} · skim pools compounded by you ${n.forfeitAuctionRoyaltyCompounds} · endowment-claim precedents on record ${w.endowmentClaimPrecedents.length}\n` +
+    `Auction an endowment-claim pool: .endowmentbid auction open|bid|close [stones] · compound your forfeit skim pool: .endowmentbid compound · claim its royalties: .endowmentbid royalty`,
+    ['.endowmentbid auction open', '.forfeitcompound yield']);
+}, ['endowmentclaimauction', 'forfeitroyaltygrow']);
+
+// ── Release-auction royalties + reprieve-royalty compounding ─────────────
+cmd('releasebid', 'Stable league release-auction royalties + reprieve-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.releaseAuctionRoyaltyPools ??= []; w.releaseClaimPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.releaseAuctionRoyaltyPools,
+      counter: 'reprieveAuctionRoyaltyCompounds',
+      label: 'REPRIEVE-ROYALTY', icon: '🐎⬆️🕊️💎🤝📈',
+      emptyMsg: '🐎⬆️🕊️💎🤝📈 Reprieve-royalty compounding marks your own release-auction skim pool. A release-royalty auction writes one: .reprievelaw auction close',
+      source: '.reprievelaw auction close',
+      claimCmd: '.releasebid royalty',
+      buttons: ['.releasebid royalty', '.reprieveclaim claim'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'RELEASE-AUCTION',
+      counter: 'releaseAuctionRoyalties', icon: '🧎💍💰📜🔨💎',
+      pools: [{ list: w.releaseAuctionRoyaltyPools, ownerKey: 'holder',
+        ownerNameKey: 'holderName' }],
+      emptyMsg: '🧎💍💰📜🔨💎 No release-auction royalties wait in your name. Release-royalty auctions skim 5% for the opener (.reprievelaw auction close).',
+      note: '5% release-auction skim, compounded where marked',
+      buttons: ['.releasebid compound', '.reprievelaw royalty'] });
+  return R(`🧎💍🔨💎🐎💎📈 *RELEASE-AUCTION ROYALTIES / REPRIEVE-ROYALTY COMPOUNDING* — royalties collected ${n.releaseAuctionRoyalties} stones · skim pools compounded by you ${n.reprieveAuctionRoyaltyCompounds} · release-claim precedents on record ${w.releaseClaimPrecedents.length}\n` +
+    `Compound your release skim pool: .releasebid compound · claim release-auction royalties: .releasebid royalty · auction a release pool: .reprievelaw auction open`,
+    ['.releasebid compound', '.reprievelaw auction open']);
+}, ['releaseauctionroyalty', 'reprieveroyaltycompound']);
+
+// ── Graduation-claim auctions + royalty-royalty compounding ──────────────
+cmd('graduationbid', 'Lineage graduation-claim auctions + royalty-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.graduationClaimPrecedents ??= []; w.royaltyAuctionRoyaltyPools ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.royaltyAuctionRoyaltyPools,
+      counter: 'royaltyAuctionRoyaltyCompounds',
+      label: 'ROYALTY-ROYALTY', icon: '☠️📜⚖️💎📈🔨💎📈',
+      emptyMsg: '☠️📜⚖️💎📈🔨💎📈 Royalty-royalty compounding marks your own royalty-auction skim pool. A royalty-claim auction writes one: .graduationlaw auction close',
+      source: '.graduationlaw auction close / .graduationbid auction close',
+      claimCmd: '.royaltybid royalty',
+      buttons: ['.royaltybid royalty', '.graduationbid auction open'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'ROYALTY-AUCTION',
+      counter: 'royaltyAuctionRoyalties', icon: '☠️📜⚖️💎📈🔨💎',
+      pools: [
+        { list: w.royaltyAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.graduationClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '☠️📜⚖️💎📈🔨💎 No royalty-auction royalties wait in your name. Royalty/graduation-claim auctions skim 5% for the opener (.graduationlaw auction close).',
+      note: '5% royalty/graduation auction skim, compounded where marked',
+      buttons: ['.graduationbid compound', '.graduationlaw royalty'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.graduationClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'GRADUATION-CLAIM',
+      cmdName: 'graduationbid', counter: 'graduationClaimAuctions',
+      skimPools: w.royaltyAuctionRoyaltyPools,
+      icon: '💉🧬🏫🎓📜💎🔨' });
+  return R(`💉🎓📜🔨☠️💎📈 *GRADUATION-CLAIM AUCTIONS / ROYALTY-ROYALTY COMPOUNDING* — auctions ${n.graduationClaimAuctions} · skim pools compounded by you ${n.royaltyAuctionRoyaltyCompounds} · graduation-claim precedents on record ${w.graduationClaimPrecedents.length}\n` +
+    `Auction a graduation-claim pool: .graduationbid auction open|bid|close [stones] · compound your royalty skim pool: .graduationbid compound · claim its royalties: .graduationbid royalty`,
+    ['.graduationbid auction open', '.royaltybid royalty']);
+}, ['graduationclaimauction', 'royaltyroyaltygrow']);
+
+// ── Dividend-claim auctions + reunion-royalty compounding ────────────────
+cmd('dividendbid', 'Pet syndicate dividend-claim auctions + reunion-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.dividendClaimPrecedents ??= []; w.reunionAuctionRoyaltyPools ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.reunionAuctionRoyaltyPools,
+      counter: 'reunionAuctionRoyaltyCompounds',
+      label: 'REUNION-ROYALTY', icon: '🐾🤝↩️🔨💎📈',
+      emptyMsg: '🐾🤝↩️🔨💎📈 Reunion-royalty compounding marks your own reunion-auction royalty pool. A syndicate royalty auction writes one: .reunionyield auction close <lot>',
+      source: '.reunionyield auction close / .dividendbid auction close',
+      claimCmd: '.reunionbid royalty',
+      buttons: ['.reunionbid royalty', '.dividendbid auction open'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'REUNION-AUCTION',
+      counter: 'reunionAuctionRoyalties', icon: '🐾🤝↩️🔨💎💎',
+      pools: [
+        { list: w.reunionAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.dividendClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '🐾🤝↩️🔨💎💎 No reunion-auction royalties wait in your name. Syndicate/dividend-claim auctions pool 5% for the opener (.reunionyield auction close).',
+      note: '5% reunion/dividend auction royalty, compounded where marked',
+      buttons: ['.dividendbid compound', '.reunioncompound dividend'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.dividendClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'DIVIDEND-CLAIM',
+      cmdName: 'dividendbid', counter: 'dividendClaimAuctions',
+      skimPools: w.reunionAuctionRoyaltyPools,
+      icon: '🐾🤝🪑🔨💎📜🔨' });
+  return R(`🐾🪑📜🔨↩️💎📈 *DIVIDEND-CLAIM AUCTIONS / REUNION-ROYALTY COMPOUNDING* — auctions ${n.dividendClaimAuctions} · royalty pools compounded by you ${n.reunionAuctionRoyaltyCompounds} · dividend-claim precedents on record ${w.dividendClaimPrecedents.length}\n` +
+    `Auction a dividend-claim pool: .dividendbid auction open|bid|close [stones] · compound your reunion royalty pool: .dividendbid compound · claim its royalties: .dividendbid royalty`,
+    ['.dividendbid auction open', '.reunionbid royalty']);
+}, ['dividendclaimauction', 'reunionroyaltygrow']);
+
+// ── Yield-royalty compounding + resonance-auction royalties ──────────────
+cmd('yieldbid', 'Hunter guild hall yield-royalty compounding + resonance-auction royalties', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.yieldAuctionRoyaltyPools ??= []; w.resonanceClaimPrecedents ??= [];
+  w.resonanceAuctionRoyaltyPools ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.yieldAuctionRoyaltyPools,
+      counter: 'yieldAuctionRoyaltyCompounds',
+      label: 'YIELD-ROYALTY', icon: '🎯🛡️💎📈🔨💎📈',
+      emptyMsg: '🎯🛡️💎📈🔨💎📈 Yield-royalty compounding marks your own yield-auction skim pool. A resonance-royalty auction writes one: .yieldlaw auction close',
+      source: '.yieldlaw auction close',
+      claimCmd: '.resonancelaw royalty',
+      buttons: ['.resonancelaw royalty', '.yieldbid auction open'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'RESONANCE-AUCTION',
+      counter: 'resonanceAuctionRoyalties', icon: '🎯🏛️👑🎼🔔🔨💎',
+      pools: [
+        { list: w.resonanceAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.resonanceClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '🎯🏛️👑🎼🔔🔨💎 No resonance-auction royalties wait in your name. Resonance-claim auctions skim 5% for the opener (.yieldbid auction close).',
+      note: '5% resonance-claim auction skim + resonance-claim citations',
+      buttons: ['.yieldbid compound', '.resonanceclaim claim'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.resonanceClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'RESONANCE-CLAIM',
+      cmdName: 'yieldbid', counter: 'resonanceClaimAuctions',
+      skimPools: w.resonanceAuctionRoyaltyPools,
+      icon: '🎯🏛️👑🎼🔔📜🔨' });
+  return R(`🎯🛡️💎📈🔨🎼🔔🔨 *YIELD-ROYALTY COMPOUNDING / RESONANCE-AUCTION ROYALTIES* — skim pools compounded by you ${n.yieldAuctionRoyaltyCompounds} · royalties collected ${n.resonanceAuctionRoyalties} stones · auctions ${n.resonanceClaimAuctions}\n` +
+    `Compound your yield skim pool: .yieldbid compound · auction a resonance-claim pool: .yieldbid auction open|bid|close [stones] · claim resonance-auction royalties: .yieldbid royalty`,
+    ['.yieldbid compound', '.resonancelaw royalty']);
+}, ['yieldroyaltygrow', 'resonanceauctionroyalty']);
+
+// ── Panel-auction compounding + sunset-claim auctions ────────────────────
+cmd('panelbid', 'Heir-war panel-auction compounding + sunset-claim auctions', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.panelAuctionRoyaltyPools ??= []; w.sunsetClaimPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow')
+    return compoundSkimPool(ctx, { list: w.panelAuctionRoyaltyPools,
+      counter: 'panelAuctionCompounds',
+      label: 'PANEL-AUCTION', icon: '🕊️🔏📜💎📈🔨💎📈',
+      emptyMsg: '🕊️🔏📜💎📈🔨💎📈 Panel-auction compounding marks your own panel-auction skim pool. A panel-royalty auction writes one: .sunsetclaim auction close',
+      source: '.sunsetclaim auction close / .panelbid auction close',
+      claimCmd: '.panellaw royalty',
+      buttons: ['.panellaw royalty', '.panelbid auction open'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'PANEL-AUCTION',
+      counter: 'panelAuctionRoyalties', icon: '🕊️🔏📜💎📈🔨💎',
+      pools: [
+        { list: w.panelAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.sunsetClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: '🕊️🔏📜💎📈🔨💎 No panel-auction royalties wait in your name. Panel/sunset-claim auctions skim 5% for the opener (.sunsetclaim auction close).',
+      note: '5% panel/sunset auction skim, compounded where marked',
+      buttons: ['.panelbid compound', '.sunsetclaim claim'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.sunsetClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'SUNSET-CLAIM',
+      cmdName: 'panelbid', counter: 'sunsetClaimAuctions',
+      skimPools: w.panelAuctionRoyaltyPools,
+      icon: '👑🌑🕊️🌇📜💎🔨' });
+  return R(`🕊️🔏🔨💎📈👑🌇📜🔨 *PANEL-AUCTION COMPOUNDING / SUNSET-CLAIM AUCTIONS* — skim pools compounded by you ${n.panelAuctionCompounds} · auctions ${n.sunsetClaimAuctions} · sunset-claim precedents on record ${w.sunsetClaimPrecedents.length}\n` +
+    `Compound your panel skim pool: .panelbid compound · auction a sunset-claim pool: .panelbid auction open|bid|close [stones] · claim panel-auction royalties: .panelbid royalty`,
+    ['.panelbid compound', '.panellaw royalty']);
+}, ['panelauctiongrow', 'sunsetclaimauction']);
 
 
 export const NOVEL_COMMANDS = C;
