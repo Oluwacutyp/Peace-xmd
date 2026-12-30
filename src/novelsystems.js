@@ -4332,6 +4332,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionCrannogPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionCrannogRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionCrannogMarks ??= 0;
+  // Wave 99: first-in-pair mottes over wave-97 crannog skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair mottes cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-97 crannog skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction motte compounding marks
+  // the wave-97 crannog skim pool (+10% growth atop each new
+  // skim). Motte-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog-suffixed names already
+  // count cites/marks on the older pools. (No motte-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'motte'/'mottes'/'sectmotte' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionMotteMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMottePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMottePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionMotteRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionMotteMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -8940,6 +8996,46 @@ export const resonanceCompoundAuctionCompoundAuctionCrannogMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CRANNOG_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionCrannogMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 99 shared helpers (composed into wave 1–98 paths too) ────
+// Compound-auction-compound-auction motte precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-97 crannog skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// motte compounding marks that crannog skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Motte-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionMotteMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -32036,5 +32132,121 @@ cmd('panelcrannog', 'Heir-war panel-compound-auction-compound-auction crannog pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CRANNOG', precedentCounter: 'panelCompoundAuctionCompoundAuctionCrannogPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CRANNOG_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctioncrannoglaw', 'sunsetcompoundauctioncompoundauctioncrannogmark']);
+
+
+// ── Wave 99: buyback mottes, dissent mottes, lock
+// mottes, forfeit mottes, reprieve mottes, royalty
+// mottes, reunion mottes, resonance mottes, sunset
+// mottes.
+// Compound-auction-compound-auction motte precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction motte precedents + forgery compounding,
+// dissent motte precedents + claim compounding, lock motte
+// precedents + ultimate compounding, forfeit motte precedents
+// + endowment compounding, reprieve motte precedents +
+// release compounding, royalty motte precedents + graduation
+// compounding, reunion motte precedents + dividend
+// compounding, resonance motte precedents + yield
+// compounding, sunset motte precedents + panel compounding.
+// All composed into wave 1–98 state: the motte cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-97 crannog skim pool by 15%), partner compounding marks
+// that crannog skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 97
+// crannog skim pools. Motte-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog law/mark aliases already
+// route to the older commands. No motte-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'motte'/'mottes'/'sectmotte' stay free.
+
+cmd('buybackmotte', 'Provenance buyback-compound-auction-compound-auction motte precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackmotte', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionmottelaw', 'forgerycompoundauctioncompoundauctionmottemark']);
+
+cmd('dissentmotte', 'Precedent dissent-compound-auction-compound-auction motte precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentmotte', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'claimCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionmottelaw', 'claimcompoundauctioncompoundauctionmottemark']);
+
+cmd('lockmotte', 'Raid lock-compound-auction-compound-auction motte precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockmotte', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'lockCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionmottelaw', 'ultimatecompoundauctioncompoundauctionmottemark']);
+
+cmd('forfeitmotte', 'Regent forfeit-compound-auction-compound-auction motte precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitmotte', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionmottelaw', 'endowmentcompoundauctioncompoundauctionmottemark']);
+
+cmd('reprievemotte', 'Stable league reprieve-compound-auction-compound-auction motte precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievemotte', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionmottelaw', 'releasecompoundauctioncompoundauctionmottemark']);
+
+cmd('royaltymotte', 'Patent royalty-compound-auction-compound-auction motte precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltymotte', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionmottelaw', 'graduationcompoundauctioncompoundauctionmottemark']);
+
+cmd('reunionmotte', 'Pet syndicate reunion-compound-auction-compound-auction motte precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionmotte', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionmottelaw', 'dividendcompoundauctioncompoundauctionmottemark']);
+
+cmd('resonancemotte', 'Hunter guild hall resonance-compound-auction-compound-auction motte precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancemotte', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionmottelaw', 'yieldcompoundauctioncompoundauctionmottemark']);
+
+cmd('sunsetmotte', 'Heir-war sunset-compound-auction-compound-auction motte precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetmotte', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', compoundCounter: 'panelCompoundAuctionCompoundAuctionMotteMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionMotteRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MOTTE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionMottePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MOTTE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionmottelaw', 'panelcompoundauctioncompoundauctionmottemark']);
 
 export const NOVEL_COMMANDS = C;
