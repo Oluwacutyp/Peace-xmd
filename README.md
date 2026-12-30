@@ -5,12 +5,12 @@
 [![Release](https://img.shields.io/github/v/release/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)](https://github.com/Oluwacutyp/Peace-xmd/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat-square)](package.json)
-[![Commands](https://img.shields.io/badge/commands-1095-7c3aed?style=flat-square)](#)
+[![Commands](https://img.shields.io/badge/commands-1104-7c3aed?style=flat-square)](#)
 [![Baileys](https://img.shields.io/badge/baileys-7.3.1-blue?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
 
 > ⭐ Star the repo if Peace-xmd earns it — forks welcome, issues open.
 
-Full XMD WhatsApp bot — Devon's systems standalone. **1095 commands**,
+Full XMD WhatsApp bot — Devon's systems standalone. **1104 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 

@@ -2821,6 +2821,61 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  // Wave 72: partner trilithons over wave-70 cairn skim pools
+  // (forgery/buyback, claim/dissent, ultimate/lock,
+  // endowment/forfeit, release/reprieve, graduation/royalty,
+  // dividend/reunion, yield/resonance, panel/sunset).
+  // Partner trilithons cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-70 cairn skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction trilithon compounding
+  // marks the wave-70 cairn skim pool (+10% growth atop each
+  // new skim). Trilithon-suffixed counters complement wave 71's:
+  // the plain precedent/mark/royalty names and the ledger/
+  // charter/writ/decree/edict/mandate/ordinance/statute/canon/
+  // codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+  // dolmen/cromlech/cairn-suffixed names already count
+  // cites/marks on the older pools. (Plain 'tablet' already
+  // routes to .enlighten and is never a family name, and plain
+  // 'trilithon'/'trilithons'/'secttrilithon' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTrilithonPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTrilithonPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionTrilithonRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTrilithonMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -6335,6 +6390,47 @@ export const yieldCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 72 shared helpers (composed into wave 1–71 paths too) ────
+// Compound-auction-compound-auction trilithon precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-70 cairn skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction trilithon compounding marks that cairn skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Trilithon-suffixed names complement wave
+// 71's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/writ/decree/edict/mandate/ordinance/
+// statute/canon/codex/tome/scroll/stele/obelisk/monolith/
+// pylon/menhir/dolmen/cromlech/cairn-suffixed names already
+// serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionTrilithonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -26305,5 +26401,121 @@ cmd('sunsettrilithon', 'Heir-war sunset-compound-auction-compound-auction trilit
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionTrilithonPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctiontrilithonlaw', 'panelcompoundauctioncompoundauctiontrilithonmark']);
+
+// ── Wave 72: forgery trilithons, claim trilithons, ultimate
+// trilithons, endowment trilithons, release trilithons,
+// graduation trilithons, dividend trilithons, yield trilithons,
+// panel trilithons.
+// Compound-auction-compound-auction trilithon precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction trilithon precedents + buyback compounding,
+// claim trilithon precedents + dissent compounding, ultimate
+// trilithon precedents + lock compounding, endowment trilithon
+// precedents + forfeit compounding, release trilithon
+// precedents + reprieve compounding, graduation trilithon
+// precedents + royalty compounding, dividend trilithon
+// precedents + reunion compounding, yield trilithon precedents
+// + resonance compounding, panel trilithon precedents + sunset
+// compounding.
+// All composed into wave 1–71 state: the trilithon cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-70 cairn skim pool by 15%), first-in-pair compounding
+// marks that cairn skim pool (+10% growth atop each new skim),
+// and the royalty claim collects skim + citations and writes
+// fresh law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 70
+// cairn skim pools. Trilithon-suffixed law/mark aliases and
+// counters complement wave 71's: the plain compound-auction-
+// compound-auction law/mark aliases and the ledger/charter/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/
+// tome/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/
+// cromlech/cairn law/mark aliases already route to the older
+// commands. Plain 'tablet' already routes to .enlighten and is
+// never a family name; plain
+// 'trilithon'/'trilithons'/'secttrilithon' stay free.
+
+cmd('forgerytrilithon', 'Provenance forgery-compound-auction-compound-auction trilithon precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerytrilithon', icon: '👑🏺🗿💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'buybackCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctiontrilithonlaw', 'buybackcompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('claimtrilithon', 'Precedent claim-compound-auction-compound-auction trilithon precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimtrilithon', icon: '👑⚖️⛓️📈💎🗿🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'dissentCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'claimCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctiontrilithonlaw', 'dissentcompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('ultimatetrilithon', 'Raid ultimate-compound-auction-compound-auction trilithon precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatetrilithon', icon: '🏷️🌕🔒💥🔨🗿', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'lockCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctiontrilithonlaw', 'lockcompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('endowmenttrilithon', 'Regent endowment-compound-auction-compound-auction trilithon precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmenttrilithon', icon: '🏛️👑⚖️🔨🗿💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctiontrilithonlaw', 'forfeitcompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('releasetrilithon', 'Stable league release-compound-auction-compound-auction trilithon precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasetrilithon', icon: '🐎⬆️🕊️🔨💎🗿', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'releaseCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctiontrilithonlaw', 'reprievecompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('graduationtrilithon', 'Lineage graduation-compound-auction-compound-auction trilithon precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationtrilithon', icon: '💉🎓🗿🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'graduationCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctiontrilithonlaw', 'royaltycompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('dividendtrilithon', 'Pet syndicate dividend-compound-auction-compound-auction trilithon precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendtrilithon', icon: '🐾🤝🪑🔨💎🗿', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'reunionCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'dividendCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctiontrilithonlaw', 'reunioncompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('yieldtrilithon', 'Hunter guild hall yield-compound-auction-compound-auction trilithon precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldtrilithon', icon: '🎯🏛️👑🎼🔔🗿🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'yieldCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctiontrilithonlaw', 'resonancecompoundauctioncompoundauctiontrilithonmark']);
+
+cmd('paneltrilithon', 'Heir-war panel-compound-auction-compound-auction trilithon precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'paneltrilithon', icon: '🕊️🔏🗿💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionTrilithonMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionTrilithonRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TRILITHON', precedentCounter: 'panelCompoundAuctionCompoundAuctionTrilithonPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_TRILITHON_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctiontrilithonlaw', 'sunsetcompoundauctioncompoundauctiontrilithonmark']);
 
 export const NOVEL_COMMANDS = C;
