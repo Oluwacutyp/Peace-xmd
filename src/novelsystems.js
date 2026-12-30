@@ -291,6 +291,32 @@ export function ensureNovel(u) {
   n.reunionYieldCompounds ??= 0; n.royaltyAuctionDividends ??= 0;
   n.resonanceCompoundClaims ??= 0; n.yieldRoyaltyCompounds ??= 0;
   n.sunsetCompoundClaims ??= 0; n.panelRoyaltyAuctions ??= 0;
+  // wave 20: buyback-royalty compounding/forgery-claim auctions,
+  // claim-auction royalties/dissent-claim precedents, ultimate-
+  // royalty compounding/lock-claim precedents, endowment-royalty
+  // compounding/forfeit-claim precedents, release-claim precedents/
+  // reprieve-royalty compounding, graduation-course precedents/
+  // royalty-claim auctions, auction-dividend compounding/reunion-
+  // claim precedents, yield-claim compounding/resonance-royalty
+  // auctions, panel-auction royalties/sunset-claim precedents.
+  n.buybackRoyaltyCompounds ??= 0; n.forgeryClaimAuctions ??= 0;
+  n.claimAuctionRoyalties ??= 0; n.dissentClaimPrecedents ??= 0;
+  n.dissentClaimPrecedentCited ??= false;
+  n.ultimateRoyaltyCompounds ??= 0; n.lockClaimPrecedents ??= 0;
+  n.lockClaimPrecedentCited ??= false;
+  n.endowmentRoyaltyCompounds ??= 0; n.forfeitClaimPrecedents ??= 0;
+  n.forfeitClaimPrecedentCited ??= false;
+  n.releaseClaimPrecedents ??= 0;
+  n.releaseClaimPrecedentCited ??= false;
+  n.reprieveRoyaltyCompounds ??= 0;
+  n.graduationCoursePrecedents ??= 0;
+  n.graduationCoursePrecedentCited ??= false;
+  n.royaltyClaimAuctions ??= 0;
+  n.auctionDividendCompounds ??= 0; n.reunionClaimPrecedents ??= 0;
+  n.reunionClaimPrecedentCited ??= false;
+  n.yieldClaimCompounds ??= 0; n.resonanceRoyaltyAuctions ??= 0;
+  n.panelAuctionRoyalties ??= 0; n.sunsetClaimPrecedents ??= 0;
+  n.sunsetClaimPrecedentCited ??= false;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -346,6 +372,11 @@ const world = ctx => {
   w.forgeryClaimPrecedents ??= []; w.buybackRoyaltyPools ??= [];
   w.reinvestmentUltimatePrecedents ??= [];
   w.royaltyClaimPrecedents ??= []; w.sunsetClaimPrecedents ??= [];
+  w.dissentClaimPrecedents ??= []; w.claimAuctionRoyaltyPools ??= [];
+  w.lockClaimPrecedents ??= []; w.forfeitClaimPrecedents ??= [];
+  w.releaseClaimPrecedents ??= [];
+  w.graduationCoursePrecedents ??= [];
+  w.reunionClaimPrecedents ??= []; w.panelAuctionRoyaltyPools ??= [];
   return w;
 };
 const spendEnergy = (j, n) => { if (j.energy < n) return false; j.energy -= n; return true; };
@@ -1546,8 +1577,9 @@ export const PANEL_CLAIM_PRECEDENT_ROYALTY = 5;
 // the standing endowment from the treasury, daily.
 export const reinvestmentUltimateDamage = (raw, links) =>
   Math.round((raw || 0) * (1 + Math.min(0.25, Math.max(0, links || 0) * 0.05)));
-export const endowmentYieldFor = endowment =>
-  Math.floor(Math.max(0, endowment || 0) * 0.05);
+export const endowmentYieldFor = (endowment, compound = false) =>
+  Math.floor(Math.max(0, endowment || 0) * 0.05
+    * (compound ? 1.1 : 1));
 // School graduations deepen resistance (variantResistance above).
 export const SCHOOL_GRADUATION_RESISTANCE = 0.02;
 // Reunion-reinvestment dividends pay 10% of reinvested weight from
@@ -1594,6 +1626,137 @@ export const reunionYieldFor = (reinvested, compound = false) =>
 export const royaltyAuctionDividend = bid => feeAuctionRoyalty(bid);
 export const resonanceCompoundClaimFor = stake =>
   Math.floor(Math.max(0, stake || 0) * 0.1);
+
+// ── Wave 20 shared helpers (composed into wave 1–19 paths too) ─────
+// Claim precedents (dissent/lock/forfeit/release/graduation-course/
+// reunion/sunset) pay their holder a citation royalty; a cited
+// precedent deepens the next claim/course/yield it governs.
+// Claim/panel-auction royalties are the 5% skim an auction close
+// leaves its opener. Reprieve-royalty compounding lifts a compound
+// pool's win return to +25% (early settle +15%). Yield-claim
+// compounding adds 10% to a yield-compound claim, folded to stake.
+export const DISSENT_CLAIM_PRECEDENT_ROYALTY = 5;
+export const LOCK_CLAIM_PRECEDENT_ROYALTY = 5;
+export const FORFEIT_CLAIM_PRECEDENT_ROYALTY = 5;
+export const RELEASE_CLAIM_PRECEDENT_ROYALTY = 5;
+export const GRADUATION_COURSE_PRECEDENT_ROYALTY = 5;
+export const REUNION_CLAIM_PRECEDENT_ROYALTY = 5;
+export const SUNSET_CLAIM_PRECEDENT_ROYALTY = 5;
+export const claimAuctionRoyalty = bid => buybackAuctionRoyalty(bid);
+export const panelAuctionRoyalty = bid => buybackAuctionRoyalty(bid);
+export const reprieveRoyaltyReturnFor = (amount, bondPool) =>
+  bondPool?.royaltyCompound
+    ? Math.round(Math.max(0, amount || 0) * 1.25)
+    : reprievePoolReturnFor(amount, bondPool?.dividend,
+        bondPool?.compound);
+export const reprieveRoyaltyClaimFor = amount =>
+  Math.round(Math.max(0, amount || 0) * 1.15);
+export const yieldClaimCompoundFor = amount =>
+  Math.floor(Math.max(0, amount || 0) * 1.1);
+export const auctionDividendShareFor = (pool, members, compound = false) =>
+  Math.floor(Math.max(0, pool || 0) / Math.max(1, members || 1))
+    + (compound
+      ? Math.floor(Math.floor(Math.max(0, pool || 0)
+          / Math.max(1, members || 1)) * 0.1) : 0);
+// Shared pool auction: the pool owner opens, bids escrow whole and
+// refund outbid bidders, the winner takes the pool, opener nets 95%.
+const poolAuction = (ctx, w, o) => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
+  const action = (ctx.args[1] || '').toLowerCase();
+  const law = o.list.find(x => x.royaltyAuction)
+    || o.list.find(x => (x.royaltyPool || 0) > 0
+        && (x[o.ownerKey] === ctx.from
+          || x[o.ownerNameKey] === ctx.u.name));
+  if (!law || !['open', 'bid', 'close'].includes(action))
+    return R(`Usage: .${o.cmdName} auction open|bid|close [stones] — the ${o.ownerLabel} auctions their ${o.label.toLowerCase()} pool; the winner takes the pool, the opener nets 95% of the bid.`);
+  if (action === 'open') {
+    if (law[o.ownerKey] !== ctx.from
+        && law[o.ownerNameKey] !== ctx.u.name)
+      return R(`${o.icon} Only the ${o.ownerLabel} (${law[o.ownerNameKey]}) auctions this ${o.label.toLowerCase()} pool.`);
+    if (!(law.royaltyPool > 0))
+      return R(`${o.icon} The ${o.label.toLowerCase()} pool stands empty. Citations fill it.`);
+    if (law.royaltyAuction)
+      return R(`${o.icon} A ${o.label.toLowerCase()} auction already stands (${law.royaltyAuction.openerName}). Bid: .${o.cmdName} auction bid <stones>`);
+    law.royaltyAuction = { opener: ctx.from, openerName: ctx.u.name,
+      pool: law.royaltyPool, bid: 0, bidder: null, bidderName: null,
+      at: Date.now() };
+    n[o.counter]++; n.fame += 2;
+    return R(`${o.icon}✨ *${o.label} AUCTION OPEN — ${ctx.u.name} auctions a ${law.royaltyPool}-stone ${o.label.toLowerCase()} pool*. Bids escrow whole: .${o.cmdName} auction bid <stones> · opener closes: .${o.cmdName} auction close. The winner takes the pool; the opener nets 95% of the bid.`,
+      [`.${o.cmdName} auction bid ` + law.royaltyPool]);
+  }
+  const auction = law.royaltyAuction;
+  if (!auction)
+    return R(`${o.icon} No ${o.label.toLowerCase()} auction stands. The ${o.ownerLabel} opens one: .${o.cmdName} auction open`);
+  if (action === 'bid') {
+    const amount = parseInt(ctx.args[2]);
+    if (!amount || amount < 1)
+      return R(`Usage: .${o.cmdName} auction bid <stones> — pool ${auction.pool}`);
+    if (auction.opener === ctx.from)
+      return R(`${o.icon} No bidding on your own ${o.label.toLowerCase()} auction.`);
+    if (auction.bid && amount <= auction.bid)
+      return R(`${o.icon} A ${o.label.toLowerCase()} bid must beat the standing ${auction.bid} stones.`);
+    const credit = auction.bidder === ctx.from ? auction.bid : 0;
+    if (j.stones < amount - credit)
+      return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+    if (auction.bidder && auction.bidder !== ctx.from) {
+      const prev = ctx.peace.db.users[auction.bidder];
+      if (prev) ensureJ(prev).stones += auction.bid;
+    }
+    j.stones -= amount - credit;
+    auction.bid = amount; auction.bidder = ctx.from;
+    auction.bidderName = ctx.u.name; n.fame += 2;
+    return R(`${o.icon} *${o.label} BID — ${ctx.u.name} bids ${amount} stones* for the ${auction.pool}-stone ${o.label.toLowerCase()} pool. ${auction.openerName} closes: .${o.cmdName} auction close`,
+      [`.${o.cmdName} auction close`]);
+  }
+  if (auction.opener !== ctx.from)
+    return R(`${o.icon} Only the opener (${auction.openerName}) closes the ${o.label.toLowerCase()} auction.`);
+  if (!auction.bidder) {
+    law.royaltyAuction = null;
+    return R(`${o.icon} The ${o.label.toLowerCase()} auction closes unbid — the pool stays for the ${o.ownerLabel}.`);
+  }
+  const winner = ctx.peace.db.users[auction.bidder];
+  if (!winner) return R(`${o.icon} The high bidder has left the jianghu.`);
+  const net = royaltyPoolAuctionNet(auction.bid);
+  const poolPaid = law.royaltyPool || 0;
+  law.royaltyPool = 0; law.royaltyAuction = null;
+  j.stones += net;
+  ensureJ(winner).stones += poolPaid;
+  const wn = ensureNovel(winner);
+  wn[o.counter]++; n.fame += 3; wn.fame += 3;
+  w.chronicle2.unshift(`${o.icon} ${auction.bidderName} won a ${o.label.toLowerCase()} auction`);
+  return R(`${o.icon}✨ *${o.label} AUCTION CLOSED — ${auction.bidderName} takes the ${poolPaid}-stone ${o.label.toLowerCase()} pool at ${auction.bid} stones* (${ctx.u.name} nets ${net} at 95%), fame +3 both. Law, auctioned, still pays.`,
+    [`.${o.cmdName}`]);
+};
+// Shared claim-precedent citation: pays the latest holder, flags
+// the citer's next governed claim to deepen.
+const citeClaimPrecedent = (ctx, o) => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
+  if (!o.list.length) return R(o.emptyMsg);
+  if (!o.standing) return R(o.standingMsg);
+  if (j.stones < o.royalty)
+    return R(`Citing ${o.label.toLowerCase()} precedent pays a ${o.royalty}-stone royalty to its holder (you hold ${j.stones}).`);
+  j.stones -= o.royalty;
+  const latest = o.list.at(-1);
+  latest.royaltyPool = (latest.royaltyPool || 0) + o.royalty;
+  n[o.flag] = true; n[o.counter]++; n.fame += 2;
+  return R(`${o.icon}✨ *${o.label} PRECEDENT CITED — ${ctx.u.name} cites ${o.list.length} ${o.label.toLowerCase()} claim${o.list.length === 1 ? '' : 's'}* (latest ${latest[o.holderNameKey]}). ${o.effect}, fame +2.`,
+    o.buttons || []);
+};
+// Shared royalty-pool claim across one or more precedent lists.
+const claimRoyaltyPools = (ctx, w, o) => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
+  const mine = o.pools.flatMap(({ list, ownerKey, ownerNameKey }) =>
+    list.filter(x => (x.royaltyPool || 0) > 0
+      && (x[ownerKey] === ctx.from
+        || x[ownerNameKey] === ctx.u.name)));
+  const total = mine.reduce((sum, x) => sum + x.royaltyPool, 0);
+  if (!total) return R(o.emptyMsg);
+  for (const x of mine) x.royaltyPool = 0;
+  j.stones += total; n[o.counter] += total; n.fame += 2;
+  w.chronicle2.unshift(`${o.icon} ${ctx.u.name} claimed ${o.label.toLowerCase()} royalties`);
+  return R(`${o.icon}✨ *${o.label} ROYALTIES — ${ctx.u.name} collects ${total} stones* from ${mine.length} pool${mine.length === 1 ? '' : 's'} (${o.note}), fame +2.`,
+    o.buttons || []);
+};
 
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
@@ -11319,11 +11482,12 @@ cmd('reprieve', 'Stable league relegation reprieves + dowry interest compounding
         if (!bu) continue;
         ensureJ(bu).stones += row.id === winner.id
           // Wave 17 reprieve-pool dividends (.reprievedividend).
-          ? reprievePoolReturnFor(amount, bondPool.dividend, bondPool.compound)
+          // Wave 20 reprieve-royalty compounding (.releaselaw).
+          ? reprieveRoyaltyReturnFor(amount, bondPool)
           : Math.floor(amount / 2);
       }
       if (row.id === winner.id)
-        poolNote = ` Reprieve-bond pool ${bondPool.total} returns +${bondPool.compound ? 20 : bondPool.dividend ? 15 : 10}% to its backers (.reprievepool).`;
+        poolNote = ` Reprieve-bond pool ${bondPool.total} returns +${bondPool.royaltyCompound ? 25 : bondPool.compound ? 20 : bondPool.dividend ? 15 : 10}% to its backers (.reprievepool).`;
       else bondForfeits += bondPool.total
         - Object.values(bondPool.contributors)
           .reduce((sum, amount) => sum + Math.floor(amount / 2), 0);
@@ -13198,7 +13362,14 @@ cmd('resonancedividend', 'Hunter guild hall resonance dividends + yield-compound
     const precedentBonus = n.yieldClaimPrecedentCited
       ? yieldClaimPrecedentBonus(yieldBonus) : 0;
     n.yieldClaimPrecedentCited = false;
-    const yieldTotal = yieldBonus + precedentBonus;
+    // Wave 20 yield-claim compounding (.yieldlaw): a marked
+    // claim pays a further 10%, folded into stake.
+    const compoundGrowth = pool.yieldClaimCompoundBy?.[ctx.from]
+      ? yieldClaimCompoundFor(yieldBonus + precedentBonus)
+        - (yieldBonus + precedentBonus) : 0;
+    const yieldTotal = yieldBonus + precedentBonus + compoundGrowth;
+    if (compoundGrowth) pool.contributors[ctx.from] = stake
+      + compoundGrowth;
     w.yieldClaimPrecedents ??= [];
     w.yieldClaimPrecedents.push({ holder: ctx.from,
       holderName: ctx.u.name, amount: yieldTotal, at: Date.now() });
@@ -13378,7 +13549,16 @@ cmd('forgeryclaim', 'Provenance forgery-compound claims + buyback auctions', ctx
     // Wave 19 buyback-auction royalties (.forgerylaw): the 5%
     // skim pools for the original seller as a royalty.
     w.buybackRoyaltyPools ??= [];
-    w.buybackRoyaltyPools.push({ seller: sale.seller,
+    // Wave 20 buyback-royalty compounding (.buybackcompound): a
+    // compound-marked skim pool grows 10% atop the new skim.
+    const compoundSkim = w.buybackRoyaltyPools.find(x =>
+      x.royaltyCompound && (x.seller === sale.seller
+        || x.sellerName === sale.sellerName));
+    if (compoundSkim)
+      compoundSkim.royaltyPool = (compoundSkim.royaltyPool || 0)
+        + buybackAuctionRoyalty(soldPrice)
+        + royaltyCompoundGrowth(compoundSkim.royaltyPool || 0);
+    else w.buybackRoyaltyPools.push({ seller: sale.seller,
       sellerName: sale.sellerName, lot: soldLot,
       royaltyPool: buybackAuctionRoyalty(soldPrice), at: Date.now() });
     w.counterBidAuctionSales = w.counterBidAuctionSales.filter(x => x !== sale);
@@ -13409,7 +13589,14 @@ cmd('dissentclaim', 'Precedent dissent-compound claims + claim-precedent royalti
     const pool = mine.reduce((sum, x) => sum + x.royaltyPool, 0);
     if (!pool)
       return R('Usage: .dissentclaim claim — claim a compound-marked dissent pool with its 10% compound bonus. Compound one: .dissentcompound compound');
-    const bonus = compoundClaimPayoutBonus(pool);
+    // Wave 20 dissent-claim precedents (.claimbid): a cited
+    // precedent raises the bonus to 15%; the claim writes law.
+    const bonus = compoundClaimBonusFor(pool,
+      n.dissentClaimPrecedentCited);
+    n.dissentClaimPrecedentCited = false;
+    w.dissentClaimPrecedents ??= [];
+    w.dissentClaimPrecedents.push({ holder: ctx.from,
+      holderName: ctx.u.name, pool, bonus, at: Date.now() });
     for (const x of mine) x.royaltyPool = 0;
     j.stones += pool + bonus;
     n.dissentCompoundClaims++; n.dissentRoyalties += pool + bonus; n.fame += 2;
@@ -13452,10 +13639,20 @@ cmd('lockroyalty', 'Raid lock-precedent royalties + reinvestment ultimates', ctx
     const total = mine.reduce((sum, x) => sum + x.royaltyPool, 0);
     if (!total)
       return R(`🏷️🌕🔒💥📜💎 No lock-precedent royalties wait in your name. Citations of your lock-break law pay ${LOCK_PRECEDENT_ROYALTY} stones each into its pool: .lockprecedent cite`);
+    // Wave 20 lock-claim precedents (.ultimatelaw): a cited
+    // precedent adds 15%; the claim writes law.
+    const citedBonus = n.lockClaimPrecedentCited
+      ? compoundClaimBonusFor(total, true) : 0;
+    n.lockClaimPrecedentCited = false;
+    w.lockClaimPrecedents ??= [];
+    w.lockClaimPrecedents.push({ holder: ctx.from,
+      holderName: ctx.u.name, pool: total, bonus: citedBonus,
+      at: Date.now() });
     for (const x of mine) x.royaltyPool = 0;
-    j.stones += total; n.lockPrecedentRoyalties += total; n.fame += 2;
+    j.stones += total + citedBonus;
+    n.lockPrecedentRoyalties += total + citedBonus; n.fame += 2;
     w.chronicle2.unshift(`🏷️🌕🔒💥📜💎 ${ctx.u.name} claimed lock-precedent royalties`);
-    return R(`🏷️🌕🔒💥📜💎✨ *LOCK-PRECEDENT ROYALTIES — ${ctx.u.name} collects ${total} stones* from ${mine.length} cited lock-break precedent${mine.length === 1 ? '' : 's'} (${LOCK_PRECEDENT_ROYALTY} a citation — .lockprecedent cite composes the royalty), fame +2. Broken seals keep paying their breaker.`,
+    return R(`🏷️🌕🔒💥📜💎✨ *LOCK-PRECEDENT ROYALTIES — ${ctx.u.name} collects ${total + citedBonus} stones*${citedBonus ? ` (${total} pool + ${citedBonus} cited lock-claim precedent bonus)` : ''} from ${mine.length} cited lock-break precedent${mine.length === 1 ? '' : 's'} (${LOCK_PRECEDENT_ROYALTY} a citation — .lockprecedent cite composes the royalty), fame +2. Broken seals keep paying their breaker.`,
       ['.lockprecedent cite', '.lockbreak break']);
   }
   if (sub === 'ultimate' || sub === 'prime' || sub === 'fold') {
@@ -13514,12 +13711,20 @@ cmd('forfeitcompound', 'Regent forfeit-royalty compounding + stipend endowment y
     const today = new Date().toDateString();
     if (n.endowmentYieldAt === today)
       return R('🏛️👑🔔💎🏦📈 Today\'s endowment yield already paid. The fund yields again tomorrow.');
-    const payout = endowmentYieldFor(endowment);
+    // Wave 20 endowment-royalty compounding (.endowmentlaw): a
+    // marked share yields +10% and the growth folds into it.
+    const yieldCompound = !!town.endowmentRoyaltyCompoundBy?.[ctx.from];
+    const payout = endowmentYieldFor(endowment, yieldCompound);
     if (treasury.balance < payout)
       return R(`🏛️👑🔔💎🏦📈 The treasury (${fmt(treasury.balance)}) cannot cover a ${payout}-stone endowment yield. Town income refills it.`);
     treasury.balance -= payout;
     treasury.ledger.unshift(`🔔📈 Endowment yield ${payout} to ${ctx.u.name}`);
     j.stones += payout;
+    if (yieldCompound) {
+      const growth = payout - endowmentYieldFor(endowment);
+      town.endowmentBy[ctx.from] = endowedByMe + growth;
+      town.stipendEndowment = endowment + growth;
+    }
     n.endowmentYieldAt = today;
     n.endowmentYields += payout; n.citizen.pts += 2; n.citizen.lifetime += 2; n.fame += 2;
     return R(`🏛️👑🔔💎🏦📈✨ *ENDOWMENT YIELD — ${REGIONS[region].name}'s ${endowment}-stone stipend endowment yields ${ctx.u.name} ${payout} stones* (5% of the standing fund, paid from the treasury — your ${endowedByMe} endowed stays at work behind the whistleblower stipend, .forfeitappeal stipend composes it), citizen pts +2, fame +2. Truth-telling, endowed, now yielding.`,
@@ -13564,10 +13769,20 @@ cmd('reprievecompound', 'Stable league reprieve-dividend compounding + dowry-rel
     const total = mine.reduce((sum, x) => sum + x.royaltyPool, 0);
     if (!total)
       return R(`🧎💍💰📜💎 No release-precedent royalties wait for your house. Citations of your dowry-release law pay ${RELEASE_PRECEDENT_ROYALTY} stones each into its pool: .reprievedividend precedent cite`);
+    // Wave 20 release-claim precedents (.releaselaw): a cited
+    // precedent adds 15%; the claim writes law.
+    const citedBonus = n.releaseClaimPrecedentCited
+      ? compoundClaimBonusFor(total, true) : 0;
+    n.releaseClaimPrecedentCited = false;
+    w.releaseClaimPrecedents ??= [];
+    w.releaseClaimPrecedents.push({ holder: ctx.from,
+      holderName: ctx.u.name, pool: total, bonus: citedBonus,
+      at: Date.now() });
     for (const x of mine) x.royaltyPool = 0;
-    j.stones += total; n.releasePrecedentRoyalties += total; n.fame += 2;
+    j.stones += total + citedBonus;
+    n.releasePrecedentRoyalties += total + citedBonus; n.fame += 2;
     w.chronicle2.unshift(`🧎💍💰📜💎 ${ctx.u.name} claimed release-precedent royalties`);
-    return R(`🧎💍💰📜💎✨ *RELEASE-PRECEDENT ROYALTIES — ${ctx.u.name} collects ${total} stones* from ${mine.length} cited dowry-release precedent${mine.length === 1 ? '' : 's'} (${RELEASE_PRECEDENT_ROYALTY} a citation — .reprievedividend precedent cite composes the royalty), fame +2. Released dowries keep paying their houses.`,
+    return R(`🧎💍💰📜💎✨ *RELEASE-PRECEDENT ROYALTIES — ${ctx.u.name} collects ${total + citedBonus} stones*${citedBonus ? ` (${total} pool + ${citedBonus} cited release-claim precedent bonus)` : ''} from ${mine.length} cited dowry-release precedent${mine.length === 1 ? '' : 's'} (${RELEASE_PRECEDENT_ROYALTY} a citation — .reprievedividend precedent cite composes the royalty), fame +2. Released dowries keep paying their houses.`,
       ['.reprievedividend precedent cite', '.leagueplayoff dowry release']);
   }
   return R(`🐎⬆️🕊️💎🤝📈📈🧎💍📜💎 *REPRIEVE COMPOUNDING / RELEASE ROYALTIES* — pools compounded by you ${n.reprieveDividendCompounds} · release precedents on record ${(w.dowryReleasePrecedents || []).length} · royalties collected ${n.releasePrecedentRoyalties} stones\n` +
@@ -13653,10 +13868,21 @@ cmd('reunionyield', 'Pet syndicate reunion-reinvestment dividends + royalty auct
     // Wave 19 reunion-yield compounding (.reunioncompound): a
     // marked yield pays +10% and folds into reinvested weight.
     const yieldCompound = !!lot.reunionYieldCompoundBy?.[ctx.from];
-    const payout = reunionYieldFor(reinvested, yieldCompound);
+    // Wave 20 reunion-claim precedents (.dividendcompound): a
+    // cited precedent adds 10% to the yield claim.
+    const citedBonus = n.reunionClaimPrecedentCited
+      ? Math.floor(reunionYieldFor(reinvested, yieldCompound) * 0.1)
+      : 0;
+    const payout = reunionYieldFor(reinvested, yieldCompound)
+      + citedBonus;
     if (payout < 1 || (lot.dividendPool || 0) < payout)
       return R(`🐾🤝↩️💎📈 The dividend pool (${lot.dividendPool || 0} stones) cannot cover a ${payout}-stone yield on your ${reinvested} reinvested weight. Hires fill it: .gen10syndicate hire ${lot.id}`);
     lot.dividendPool -= payout;
+    n.reunionClaimPrecedentCited = false;
+    w.reunionClaimPrecedents ??= [];
+    w.reunionClaimPrecedents.push({ holder: ctx.from,
+      holderName: ctx.u.name, lot: lot.id, amount: payout,
+      at: Date.now() });
     if (yieldCompound) {
       lot.reinvested ??= {};
       lot.reinvested[ctx.from] = reinvested + payout;
@@ -14011,6 +14237,13 @@ cmd('dissentbid', 'Precedent dissent-claim compounding + claim-royalty auctions'
     law.royaltyPool = 0; law.royaltyAuction = null;
     j.stones += net;
     ensureJ(winner).stones += poolPaid;
+    // Wave 20 claim-auction royalties (.claimbid): the 5% skim
+    // pools for the opener as a royalty.
+    w.claimAuctionRoyaltyPools ??= [];
+    w.claimAuctionRoyaltyPools.push({ holder: auction.opener,
+      holderName: auction.openerName,
+      royaltyPool: claimAuctionRoyalty(auction.bid),
+      at: Date.now() });
     const wn = ensureNovel(winner);
     wn.claimRoyaltyAuctions++; n.fame += 3; wn.fame += 3;
     w.chronicle2.unshift(`👑⚖️⛓️📈💎🔨 ${auction.bidderName} won a claim-royalty auction`);
@@ -14054,7 +14287,10 @@ cmd('lockcompound', 'Raid lock-royalty compounding + reinvestment-ultimate prece
     j.stones -= REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY;
     const latest = w.reinvestmentUltimatePrecedents.at(-1);
     latest.royaltyPool = (latest.royaltyPool || 0)
-      + REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY;
+      + REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY
+      // Wave 20 ultimate-royalty compounding (.ultimatelaw).
+      + (latest.royaltyCompound
+          ? royaltyCompoundGrowth(latest.royaltyPool || 0) : 0);
     raid.reinvestmentUltimatePrecedentCited = true;
     n.reinvestmentUltimatePrecedents++; n.fame += 2;
     return R(`🏷️🌟⛓️↩️🌟📜✨ *REINVESTMENT-ULTIMATE PRECEDENT CITED — ${ctx.u.name} cites ${w.reinvestmentUltimatePrecedents.length} reinvestment ultimate${w.reinvestmentUltimatePrecedents.length === 1 ? '' : 's'}* (latest ${latest.holderName}, ${latest.links} links). Priming now folds one link deeper (.lockroyalty ultimate composes the citation), fame +2.`,
@@ -14091,7 +14327,14 @@ cmd('forfeitclaim', 'Regent forfeit-compound claims + stipend endowment auctions
     const pool = mine.reduce((sum, x) => sum + x.royaltyPool, 0);
     if (!pool)
       return R('Usage: .forfeitclaim claim — claim a compound-marked forfeit pool with its 10% compound bonus. Compound one: .forfeitcompound compound');
-    const bonus = compoundClaimPayoutBonus(pool);
+    // Wave 20 forfeit-claim precedents (.endowmentlaw): a cited
+    // precedent raises the bonus to 15%; the claim writes law.
+    const bonus = compoundClaimBonusFor(pool,
+      n.forfeitClaimPrecedentCited);
+    n.forfeitClaimPrecedentCited = false;
+    w.forfeitClaimPrecedents ??= [];
+    w.forfeitClaimPrecedents.push({ holder: ctx.from,
+      holderName: ctx.u.name, pool, bonus, at: Date.now() });
     for (const x of mine) x.royaltyPool = 0;
     j.stones += pool + bonus;
     n.forfeitCompoundClaims++; n.forfeitRoyalties += pool + bonus; n.fame += 2;
@@ -14181,7 +14424,9 @@ cmd('reprieveclaim', 'Stable league reprieve-compound claims + dowry-release roy
     if (!bondPool || !bondPool.compound || !bondPool.contributors[ctx.from])
       return R('Usage: .reprieveclaim claim [@rider] — a backer settles their compound share early at +10%, surrendering the +20% race return. Compound one: .reprievecompound compound');
     const amount = bondPool.contributors[ctx.from];
-    const payout = reprieveCompoundClaimFor(amount);
+    const payout = bondPool.royaltyCompound
+      ? reprieveRoyaltyClaimFor(amount)
+      : reprieveCompoundClaimFor(amount);
     delete bondPool.contributors[ctx.from];
     bondPool.total -= amount;
     if (bondPool.total <= 0) {
@@ -14267,11 +14512,21 @@ cmd('royaltyclaimlaw', 'Patent royalty-claim precedents + lineage school graduat
       return R(`A graduation course burns ${GRADUATION_COURSE_HERBS} herbs (you hold ${j.mats.herbs}).`);
     if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to study (have ${j.energy}).`);
     j.mats.herbs -= GRADUATION_COURSE_HERBS;
-    n.vaccine.graduationCourse[strain] = level + 1;
+    // Wave 20 graduation-course precedents (.graduationlaw): a
+    // cited precedent grants a further course level; studying
+    // writes law for the next graduate.
+    const newLevel = Math.min(GRADUATION_COURSE_MAX,
+      level + 1 + (n.graduationCoursePrecedentCited ? 1 : 0));
+    n.graduationCoursePrecedentCited = false;
+    n.vaccine.graduationCourse[strain] = newLevel;
+    w.graduationCoursePrecedents ??= [];
+    w.graduationCoursePrecedents.push({ holder: ctx.from,
+      holderName: ctx.u.name, strain, level: newLevel,
+      at: Date.now() });
     n.impurity = Math.min(150, n.impurity + 2);
     n.graduationCourses++; n.fame += 2;
     const cleansed = noteCleansing(n);
-    return R(`💉🧬🏫🎓📚✨ *GRADUATION COURSE — ${ctx.u.name} completes ${variant[1]} graduation course level ${level + 1}/${GRADUATION_COURSE_MAX}* (herbs -${GRADUATION_COURSE_HERBS}, impurity +2). Resistance against ${variant[1]}-coated weapons now ${Math.round(poisonResistanceFor(n, strain) * 100)}% total (+1% a course level — .poisoncraft strike composes it), fame +2.${cleansed}`,
+    return R(`💉🧬🏫🎓📚✨ *GRADUATION COURSE — ${ctx.u.name} completes ${variant[1]} graduation course level ${newLevel}/${GRADUATION_COURSE_MAX}* (herbs -${GRADUATION_COURSE_HERBS}, impurity +2). Resistance against ${variant[1]}-coated weapons now ${Math.round(poisonResistanceFor(n, strain) * 100)}% total (+1% a course level — .poisoncraft strike composes it), fame +2.${cleansed}`,
       ['.royaltyclaim graduate ' + strain, '.poisoncraft']);
   }
   return R(`☠️📜⚖️💎📈📜💉🏫🎓📚 *ROYALTY LAW / GRADUATION COURSES* — claim precedents on record ${(w.royaltyClaimPrecedents || []).length} · cited by you ${n.royaltyClaimPrecedents} · graduation courses studied ${n.graduationCourses}\n` +
@@ -14313,10 +14568,16 @@ cmd('reunioncompound', 'Pet syndicate reunion-yield compounding + royalty-auctio
       / Math.max(1, members.length));
     if (share < 1)
       return R(`🐾🤝🪑🔨💎💎 The royalty-auction dividend pool (${lot.royaltyAuctionDividendPool}) is too thin to split. Royalty auctions fill it: .reunionyield auction open ${lot.id}`);
+    // Wave 20 auction-dividend compounding (.dividendcompound):
+    // a marked seat's dividend share pays a further 10%.
+    const compoundSeats = members.filter(id =>
+      lot.auctionDividendCompoundBy?.[id]);
+    const extraPaid = Math.floor(share * 0.1);
     lot.royaltyAuctionDividendPool -= share * members.length;
     for (const id of members) {
       const member = ctx.peace.db.users[id];
-      if (member) ensureJ(member).stones += share;
+      if (member) ensureJ(member).stones += share
+        + (compoundSeats.includes(id) ? extraPaid : 0);
     }
     n.royaltyAuctionDividends += share; n.fame += 2;
     w.chronicle2.unshift(`🐾🤝🪑🔨💎💎 Syndicate #${lot.id} paid royalty-auction dividends`);
@@ -14388,7 +14649,11 @@ cmd('sunsetclaim', 'Heir-war sunset-compound claims + panel-royalty auctions', c
     const pool = mine.reduce((sum, x) => sum + x.royaltyPool, 0);
     if (!pool)
       return R('Usage: .sunsetclaim claim — claim a compound-marked sunset pool with its 10% compound bonus. Compound one: .sunsetcompound compound');
-    const bonus = compoundClaimPayoutBonus(pool);
+    // Wave 20 sunset-claim precedents (.panellaw): a cited
+    // precedent raises the bonus to 15%.
+    const bonus = compoundClaimBonusFor(pool,
+      n.sunsetClaimPrecedentCited);
+    n.sunsetClaimPrecedentCited = false;
     for (const x of mine) x.royaltyPool = 0;
     w.sunsetClaimPrecedents ??= [];
     w.sunsetClaimPrecedents.push({ holder: ctx.from,
@@ -14458,6 +14723,13 @@ cmd('sunsetclaim', 'Heir-war sunset-compound claims + panel-royalty auctions', c
     law.royaltyPool = 0; law.royaltyAuction = null;
     j.stones += net;
     ensureJ(winner).stones += poolPaid;
+    // Wave 20 panel-auction royalties (.panellaw): the 5% skim
+    // pools for the opener as a royalty.
+    w.panelAuctionRoyaltyPools ??= [];
+    w.panelAuctionRoyaltyPools.push({ holder: auction.opener,
+      holderName: auction.openerName,
+      royaltyPool: panelAuctionRoyalty(auction.bid),
+      at: Date.now() });
     const wn = ensureNovel(winner);
     wn.panelRoyaltyAuctions++; n.fame += 3; wn.fame += 3;
     w.chronicle2.unshift(`🕊️🔏📜💎📈💎🔨 ${auction.bidderName} won a panel-royalty auction`);
@@ -14468,5 +14740,357 @@ cmd('sunsetclaim', 'Heir-war sunset-compound claims + panel-royalty auctions', c
     `Claim a compound sunset pool (+10% bonus): .sunsetclaim claim · auction a panel-royalty pool: .sunsetclaim auction open|bid|close [stones]`,
     ['.sunsetclaim claim', '.sunsetcompound compound']);
 }, ['sunsetclaimpool', 'panelroyaltyauction']);
+
+
+// ── Wave 20: buyback compounding, claim bids, ultimate law, ─────
+// endowment law, release law, graduation law, dividend
+// compounding, yield law, panel law.
+// Buyback-royalty compounding + forgery-claim auctions, claim-
+// auction royalties + dissent-claim precedents, ultimate-royalty
+// compounding + lock-claim precedents, endowment-royalty
+// compounding + forfeit-claim precedents, release-claim precedents
+// + reprieve-royalty compounding, graduation-course precedents +
+// royalty-claim auctions, auction-dividend compounding + reunion-
+// claim precedents, yield-claim compounding + resonance-royalty
+// auctions, panel-auction royalties + sunset-claim precedents.
+// All composed into wave 1–19 state. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+
+// ── Buyback-royalty compounding + forgery-claim auctions ─────────────────
+cmd('buybackcompound', 'Provenance buyback-royalty compounding + forgery-claim auctions', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.buybackRoyaltyPools ??= []; w.forgeryClaimPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow') {
+    const mine = w.buybackRoyaltyPools.find(x =>
+      x.seller === ctx.from || x.sellerName === ctx.u.name);
+    if (!mine)
+      return R('👑🏺🔨↩️💎📈 Buyback-royalty compounding marks your own buyback skim pool. A buyback auction writes one: .forgeryclaim auction close <lot>');
+    if (mine.royaltyCompound)
+      return R(`👑🏺🔨↩️💎📈 Your buyback skim pool (${mine.royaltyPool || 0} stones) already compounds — each new skim grows it 10% atop the 5% (.forgeryclaim auction close composes the growth). Claim: .forgerylaw royalty`);
+    mine.royaltyCompound = true;
+    n.buybackRoyaltyCompounds++; n.fame += 2;
+    return R(`👑🏺🔨↩️💎📈✨ *BUYBACK-ROYALTY COMPOUNDING — ${ctx.u.name}'s buyback skim pool (${mine.royaltyPool || 0} stones) now compounds*: every buyback-auction skim pays 5% plus 10% growth on the standing pool (.forgeryclaim auction close composes it), fame +2. Claim: .forgerylaw royalty · auction forgery-claim law: .buybackcompound auction open`,
+      ['.forgerylaw royalty', '.buybackcompound auction open']);
+  }
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.forgeryClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'FORGERY-CLAIM',
+      cmdName: 'buybackcompound', counter: 'forgeryClaimAuctions',
+      icon: '👑🏺📜💎📈🔨' });
+  return R(`👑🏺🔨↩️💎📈📜🔨 *BUYBACK COMPOUNDING / FORGERY-CLAIM AUCTIONS* — skim pools compounded by you ${n.buybackRoyaltyCompounds} · auctions ${n.forgeryClaimAuctions} · forgery-claim precedents on record ${w.forgeryClaimPrecedents.length}\n` +
+    `Compound your buyback skim pool: .buybackcompound compound · auction a forgery-claim pool: .buybackcompound auction open|bid|close [stones]`,
+    ['.buybackcompound compound', '.forgerylaw royalty']);
+}, ['buybackgrow', 'forgeryclaimauction']);
+
+// ── Claim-auction royalties + dissent-claim precedents ───────────────────
+cmd('claimbid', 'Precedent claim-auction royalties + dissent-claim precedents', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.claimAuctionRoyaltyPools ??= []; w.dissentClaimPrecedents ??= [];
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.dissentClaimPrecedents,
+      royalty: DISSENT_CLAIM_PRECEDENT_ROYALTY, label: 'DISSENT-CLAIM',
+      holderNameKey: 'holderName', flag: 'dissentClaimPrecedentCited',
+      counter: 'dissentClaimPrecedents', icon: '👑⚖️📜💎📈📜',
+      emptyMsg: '👑⚖️📜💎📈📜 No dissent-claim precedent stands to cite. A dissent-compound claim writes one: .dissentclaim claim',
+      standing: w.dissentAppealPrecedents.some(x => x.royaltyCompound
+        && (x.royaltyPool || 0) > 0
+        && (x.dissenter === ctx.from || x.dissenterName === ctx.u.name)),
+      standingMsg: '👑⚖️📜💎📈📜 Precedent citation deepens a standing compound dissent claim. Compound a dissent pool first: .dissentcompound compound',
+      effect: 'Your next dissent-compound claim bonus rises to 15% (.dissentclaim claim composes the citation)',
+      buttons: ['.dissentclaim claim', '.claimbid royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'CLAIM-AUCTION',
+      counter: 'claimAuctionRoyalties', icon: '👑⚖️⛓️📈💎🔨💎',
+      pools: [
+        { list: w.claimAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.dissentClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: `👑⚖️⛓️📈💎🔨💎 No claim-auction or dissent-claim royalties wait in your name. Claim-royalty auctions skim 5% for the opener (.dissentbid auction close); citations pay ${DISSENT_CLAIM_PRECEDENT_ROYALTY} each (.claimbid precedent cite).`,
+      note: '5% claim-auction skim + dissent-claim citations',
+      buttons: ['.claimbid precedent cite', '.dissentclaim claim'] });
+  return R(`👑⚖️⛓️📈💎🔨💎📜 *CLAIM-AUCTION ROYALTIES / DISSENT-CLAIM PRECEDENTS* — royalties collected ${n.claimAuctionRoyalties} stones · dissent-claim precedents on record ${w.dissentClaimPrecedents.length} · cited by you ${n.dissentClaimPrecedents}\n` +
+    `Cite dissent-claim precedent (bonus 15%): .claimbid precedent cite · claim claim-auction/dissent-claim royalties: .claimbid royalty`,
+    ['.claimbid precedent cite', '.dissentclaim claim']);
+}, ['claimauctionroyalty', 'dissentclaimlaw']);
+
+// ── Ultimate-royalty compounding + lock-claim precedents ─────────────────
+cmd('ultimatelaw', 'Raid ultimate-royalty compounding + lock-claim precedents', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.reinvestmentUltimatePrecedents ??= []; w.lockClaimPrecedents ??= [];
+  w.lockBreakPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow') {
+    const mine = w.reinvestmentUltimatePrecedents.find(x =>
+      x.holder === ctx.from || x.holderName === ctx.u.name);
+    if (!mine)
+      return R('🏷️🌟⛓️↩️🌟📜💎📈 Ultimate-royalty compounding marks your own reinvestment-ultimate law. Unleash one first: .lockroyalty ultimate → .raiddraft ultimate');
+    if (mine.royaltyCompound)
+      return R(`🏷️🌟⛓️↩️🌟📜💎📈 Your ultimate pool (${mine.royaltyPool || 0} stones) already compounds — each citation grows it 10% atop the royalty (.lockcompound precedent cite composes the growth). Claim: .lockcompound royalty`);
+    mine.royaltyCompound = true;
+    n.ultimateRoyaltyCompounds++; n.fame += 2;
+    return R(`🏷️🌟⛓️↩️🌟📜💎📈✨ *ULTIMATE-ROYALTY COMPOUNDING — ${ctx.u.name}'s ultimate pool (${mine.royaltyPool || 0} stones) now compounds*: every citation pays the ${REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY}-stone royalty plus 10% growth on the standing pool (.lockcompound precedent cite composes it), fame +2. Claim: .lockcompound royalty`,
+      ['.lockcompound precedent cite', '.lockcompound royalty']);
+  }
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.lockClaimPrecedents,
+      royalty: LOCK_CLAIM_PRECEDENT_ROYALTY, label: 'LOCK-CLAIM',
+      holderNameKey: 'holderName', flag: 'lockClaimPrecedentCited',
+      counter: 'lockClaimPrecedents', icon: '🏷️🌕🔒💥📜💎📜',
+      emptyMsg: '🏷️🌕🔒💥📜💎📜 No lock-claim precedent stands to cite. A lock-royalty claim writes one: .lockroyalty royalty',
+      standing: w.lockBreakPrecedents.some(x => x.royaltyCompound
+        && (x.royaltyPool || 0) > 0
+        && (x.breaker === ctx.from || x.breakerName === ctx.u.name)),
+      standingMsg: '🏷️🌕🔒💥📜💎📜 Precedent citation deepens a standing compound lock claim. Compound a lock pool first: .lockcompound compound',
+      effect: 'Your next lock-royalty claim pays a further 15% (.lockroyalty royalty composes the citation)',
+      buttons: ['.lockroyalty royalty', '.ultimatelaw royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'LOCK-CLAIM',
+      counter: 'lockPrecedentRoyalties', icon: '🏷️🌕🔒💥📜💎📜💎',
+      pools: [{ list: w.lockClaimPrecedents, ownerKey: 'holder',
+        ownerNameKey: 'holderName' }],
+      emptyMsg: `🏷️🌕🔒💥📜💎📜💎 No lock-claim royalties wait in your name. Citations pay ${LOCK_CLAIM_PRECEDENT_ROYALTY} each: .ultimatelaw precedent cite`,
+      note: `${LOCK_CLAIM_PRECEDENT_ROYALTY} a citation`,
+      buttons: ['.ultimatelaw precedent cite', '.lockroyalty royalty'] });
+  return R(`🏷️🌟📜💎📈🔒📜 *ULTIMATE COMPOUNDING / LOCK-CLAIM PRECEDENTS* — ultimate pools compounded by you ${n.ultimateRoyaltyCompounds} · lock-claim precedents on record ${w.lockClaimPrecedents.length} · cited by you ${n.lockClaimPrecedents}\n` +
+    `Compound your ultimate pool: .ultimatelaw compound · cite lock-claim precedent (+15% claim): .ultimatelaw precedent cite · claim its royalties: .ultimatelaw royalty`,
+    ['.ultimatelaw compound', '.lockcompound royalty']);
+}, ['ultimategrow', 'lockclaimlaw']);
+
+// ── Endowment-royalty compounding + forfeit-claim precedents ─────────────
+cmd('endowmentlaw', 'Regent endowment-royalty compounding + forfeit-claim precedents', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  const region = j.region;
+  const town = (w.mayors[region] ??= { mayor: null, mayorName: null, termAt: 0, election: null, salaryAt: 0 });
+  w.forfeitClaimPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow') {
+    const share = town.endowmentBy?.[ctx.from] || 0;
+    if (!share)
+      return R('🏛️👑🔔💎🏦📈📈 Endowment-royalty compounding marks your own endowed share. Endow first: .forfeitroyalty endow <stones>');
+    town.endowmentRoyaltyCompoundBy ??= {};
+    if (town.endowmentRoyaltyCompoundBy[ctx.from])
+      return R(`🏛️👑🔔💎🏦📈📈 Your endowed share (${share} stones) already compounds its royalty — each yield pays +10% and the growth folds into your share (.forfeitcompound yield composes it).`);
+    town.endowmentRoyaltyCompoundBy[ctx.from] = true;
+    n.endowmentRoyaltyCompounds++; n.fame += 2;
+    return R(`🏛️👑🔔💎🏦📈📈✨ *ENDOWMENT-ROYALTY COMPOUNDING — ${ctx.u.name}'s ${share}-stone endowed share of ${REGIONS[region].name}'s stipend fund now compounds its royalty*: each daily yield pays 5% +10% and the growth folds into your share and the fund (.forfeitcompound yield composes the compounding), fame +2.`,
+      ['.forfeitcompound yield', '.forfeitclaim auction open']);
+  }
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.forfeitClaimPrecedents,
+      royalty: FORFEIT_CLAIM_PRECEDENT_ROYALTY, label: 'FORFEIT-CLAIM',
+      holderNameKey: 'holderName', flag: 'forfeitClaimPrecedentCited',
+      counter: 'forfeitClaimPrecedents', icon: '🏛️👑⚖️📜💎📈📜',
+      emptyMsg: '🏛️👑⚖️📜💎📈📜 No forfeit-claim precedent stands to cite. A forfeit-compound claim writes one: .forfeitclaim claim',
+      standing: w.forfeitAppealPrecedents.some(x => x.royaltyCompound
+        && (x.royaltyPool || 0) > 0
+        && (x.regent === ctx.from || x.regentName === ctx.u.name)),
+      standingMsg: '🏛️👑⚖️📜💎📈📜 Precedent citation deepens a standing compound forfeit claim. Compound a forfeit pool first: .forfeitcompound compound',
+      effect: 'Your next forfeit-compound claim bonus rises to 15% (.forfeitclaim claim composes the citation)',
+      buttons: ['.forfeitclaim claim', '.endowmentlaw royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'FORFEIT-CLAIM',
+      counter: 'forfeitRoyalties', icon: '🏛️👑⚖️📜💎📈📜💎',
+      pools: [{ list: w.forfeitClaimPrecedents, ownerKey: 'holder',
+        ownerNameKey: 'holderName' }],
+      emptyMsg: `🏛️👑⚖️📜💎📈📜💎 No forfeit-claim royalties wait in your name. Citations pay ${FORFEIT_CLAIM_PRECEDENT_ROYALTY} each: .endowmentlaw precedent cite`,
+      note: `${FORFEIT_CLAIM_PRECEDENT_ROYALTY} a citation`,
+      buttons: ['.endowmentlaw precedent cite', '.forfeitclaim claim'] });
+  return R(`🏛️👑🔔🏦📈📈⚖️📜 *ENDOWMENT COMPOUNDING / FORFEIT-CLAIM PRECEDENTS — ${REGIONS[region].name}* · shares compounded by you ${n.endowmentRoyaltyCompounds} · your share ${town.endowmentBy?.[ctx.from] || 0} · forfeit-claim precedents on record ${w.forfeitClaimPrecedents.length}\n` +
+    `Compound your endowed share: .endowmentlaw compound · cite forfeit-claim precedent (bonus 15%): .endowmentlaw precedent cite · claim its royalties: .endowmentlaw royalty`,
+    ['.endowmentlaw compound', '.forfeitcompound yield']);
+}, ['endowmentgrow', 'forfeitclaimlaw']);
+
+// ── Release-claim precedents + reprieve-royalty compounding ──────────────
+cmd('releaselaw', 'Stable league release-claim precedents + reprieve-royalty compounding', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.releaseClaimPrecedents ??= []; w.dowryReleasePrecedents ??= [];
+  w.reprieveBondPools ??= {};
+  if (sub === 'compound' || sub === 'grow') {
+    const riderId = ctx.mentions[0];
+    const bondPool = riderId ? w.reprieveBondPools[riderId]
+      : Object.values(w.reprieveBondPools)
+          .find(bp => bp.contributors[ctx.from]);
+    if (!bondPool || !bondPool.contributors[ctx.from])
+      return R('Usage: .releaselaw compound [@rider] — a backer compounds the royalty on their compound pool (+25% win, +15% early settle). Pool and compound first: .reprievepool pool @rider <stones> → .reprievecompound compound');
+    if (!bondPool.compound)
+      return R(`🐎⬆️🕊️💎🤝📈💎📈 Royalty compounding stands on a compound pool behind ${bondPool.riderName}. Compound it first: .reprievecompound compound`);
+    if (bondPool.royaltyCompound)
+      return R(`🐎⬆️🕊️💎🤝📈💎📈 The pool behind ${bondPool.riderName} (${bondPool.total} stones) already compounds its royalty — a win returns +25%, early settle +15% (.reprieve race / .reprieveclaim claim compose it).`);
+    bondPool.royaltyCompound = true;
+    n.reprieveRoyaltyCompounds++; n.fame += 2;
+    return R(`🐎⬆️🕊️💎🤝📈💎📈✨ *REPRIEVE-ROYALTY COMPOUNDING — the ${bondPool.total}-stone pool behind ${bondPool.riderName} now compounds its royalty*: a reprieve win returns every backer +25% instead of +20% (your ${bondPool.contributors[ctx.from]} → ${reprieveRoyaltyReturnFor(bondPool.contributors[ctx.from], bondPool)} — .reprieve race composes it; early settle pays +15%: .reprieveclaim claim), fame +2.`,
+      ['.reprieve race', '.reprieveclaim claim']);
+  }
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.releaseClaimPrecedents,
+      royalty: RELEASE_CLAIM_PRECEDENT_ROYALTY, label: 'RELEASE-CLAIM',
+      holderNameKey: 'holderName', flag: 'releaseClaimPrecedentCited',
+      counter: 'releaseClaimPrecedents', icon: '🧎💍💰📜💎📜',
+      emptyMsg: '🧎💍💰📜💎📜 No release-claim precedent stands to cite. A release-royalty claim writes one: .reprievecompound royalty',
+      standing: w.dowryReleasePrecedents.some(x => x.royaltyCompound
+        && (x.royaltyPool || 0) > 0
+        && (x.to === ctx.from || x.from === ctx.from
+          || x.toName === ctx.u.name || x.fromName === ctx.u.name)),
+      standingMsg: '🧎💍💰📜💎📜 Precedent citation deepens a standing compound release claim. Compound a release pool first: .reprieveclaim compound',
+      effect: 'Your next release-royalty claim pays a further 15% (.reprievecompound royalty composes the citation)',
+      buttons: ['.reprievecompound royalty', '.releaselaw royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'RELEASE-CLAIM',
+      counter: 'releasePrecedentRoyalties', icon: '🧎💍💰📜💎📜💎',
+      pools: [{ list: w.releaseClaimPrecedents, ownerKey: 'holder',
+        ownerNameKey: 'holderName' }],
+      emptyMsg: `🧎💍💰📜💎📜💎 No release-claim royalties wait in your name. Citations pay ${RELEASE_CLAIM_PRECEDENT_ROYALTY} each: .releaselaw precedent cite`,
+      note: `${RELEASE_CLAIM_PRECEDENT_ROYALTY} a citation`,
+      buttons: ['.releaselaw precedent cite', '.reprievecompound royalty'] });
+  return R(`🧎💍📜💎📜🐎💎📈 *RELEASE-CLAIM PRECEDENTS / REPRIEVE-ROYALTY COMPOUNDING* — release-claim precedents on record ${w.releaseClaimPrecedents.length} · cited by you ${n.releaseClaimPrecedents} · royalty pools compounded by you ${n.reprieveRoyaltyCompounds}\n` +
+    `Cite release-claim precedent (+15% claim): .releaselaw precedent cite · claim its royalties: .releaselaw royalty · compound a pool royalty (+25% win): .releaselaw compound [@rider]`,
+    ['.releaselaw precedent cite', '.reprievecompound royalty']);
+}, ['releaseclaimlaw', 'reprieveroyaltygrow']);
+
+// ── Graduation-course precedents + royalty-claim auctions ────────────────
+cmd('graduationlaw', 'Lineage graduation-course precedents + royalty-claim auctions', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.graduationCoursePrecedents ??= []; w.royaltyClaimPrecedents ??= [];
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.graduationCoursePrecedents,
+      royalty: GRADUATION_COURSE_PRECEDENT_ROYALTY,
+      label: 'GRADUATION-COURSE', holderNameKey: 'holderName',
+      flag: 'graduationCoursePrecedentCited',
+      counter: 'graduationCoursePrecedents', icon: '💉🧬🏫🎓📚📜',
+      emptyMsg: '💉🧬🏫🎓📚📜 No graduation-course precedent stands to cite. Studying a graduation course writes one: .royaltyclaimlaw course <strain>',
+      standing: Object.values(n.vaccine.schoolGraduate || {}).some(Boolean),
+      standingMsg: '💉🧬🏫🎓📚📜 Precedent citation deepens a graduate\'s next course. Graduate first: .royaltyclaim graduate <strain>',
+      effect: 'Your next graduation course grants a further level (.royaltyclaimlaw course composes the citation)',
+      buttons: ['.royaltyclaimlaw course venom', '.graduationlaw royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'GRADUATION-COURSE',
+      counter: 'royaltyRoyalties', icon: '💉🧬🏫🎓📚📜💎',
+      pools: [{ list: w.graduationCoursePrecedents, ownerKey: 'holder',
+        ownerNameKey: 'holderName' }],
+      emptyMsg: `💉🧬🏫🎓📚📜💎 No graduation-course royalties wait in your name. Citations pay ${GRADUATION_COURSE_PRECEDENT_ROYALTY} each: .graduationlaw precedent cite`,
+      note: `${GRADUATION_COURSE_PRECEDENT_ROYALTY} a citation`,
+      buttons: ['.graduationlaw precedent cite', '.royaltyclaimlaw course venom'] });
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.royaltyClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'ROYALTY-CLAIM',
+      cmdName: 'graduationlaw', counter: 'royaltyClaimAuctions',
+      icon: '☠️📜⚖️💎📈🔨' });
+  return R(`💉🏫🎓📚📜☠️📜🔨 *GRADUATION-COURSE PRECEDENTS / ROYALTY-CLAIM AUCTIONS* — course precedents on record ${w.graduationCoursePrecedents.length} · cited by you ${n.graduationCoursePrecedents} · auctions ${n.royaltyClaimAuctions}\n` +
+    `Cite graduation-course precedent (+1 course level): .graduationlaw precedent cite · claim its royalties: .graduationlaw royalty · auction a royalty-claim pool: .graduationlaw auction open|bid|close [stones]`,
+    ['.graduationlaw precedent cite', '.royaltyclaimlaw course venom']);
+}, ['graduationprecedent', 'royaltyclaimauction']);
+
+// ── Auction-dividend compounding + reunion-claim precedents ──────────────
+cmd('dividendcompound', 'Pet syndicate auction-dividend compounding + reunion-claim precedents', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.reunionClaimPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow') {
+    const lot = w.studSyndicates.find(x => x.id === parseInt(ctx.args[1]))
+      || w.studSyndicates.find(x => x.members[ctx.from]);
+    if (!lot)
+      return R('Usage: .dividendcompound compound <syndicateLot#> — mark your auction-dividend share compounding (+10%). Hold a seat first: .gen10syndicate join <lot>');
+    if (!lot.members[ctx.from])
+      return R(`🐾🤝🪑🔨💎💎📈 You hold no seat in syndicate #${lot.id}. Buy in: .gen10syndicate join ${lot.id}`);
+    lot.auctionDividendCompoundBy ??= {};
+    if (lot.auctionDividendCompoundBy[ctx.from])
+      return R(`🐾🤝🪑🔨💎💎📈 Your auction dividend in syndicate #${lot.id} already compounds (pool ${lot.royaltyAuctionDividendPool || 0} — each split pays your share +10%: .reunioncompound dividend ${lot.id}).`);
+    lot.auctionDividendCompoundBy[ctx.from] = true;
+    n.auctionDividendCompounds++; n.fame += 2;
+    return R(`🐾🤝🪑🔨💎💎📈✨ *AUCTION-DIVIDEND COMPOUNDING — ${ctx.u.name}'s auction-dividend share in syndicate #${lot.id} (${lot.stud.name}) now compounds*: each dividend split pays your share a further 10% atop the split (.reunioncompound dividend ${lot.id} composes the compounding), fame +2.`,
+      ['.reunioncompound dividend ' + lot.id, '.gen10syndicate hire ' + lot.id]);
+  }
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.reunionClaimPrecedents,
+      royalty: REUNION_CLAIM_PRECEDENT_ROYALTY, label: 'REUNION-CLAIM',
+      holderNameKey: 'holderName', flag: 'reunionClaimPrecedentCited',
+      counter: 'reunionClaimPrecedents', icon: '🐾🤝↩️💎📈📜',
+      emptyMsg: '🐾🤝↩️💎📈📜 No reunion-claim precedent stands to cite. A reunion-yield dividend claim writes one: .reunionyield dividend <lot>',
+      standing: w.studSyndicates.some(l => l.members[ctx.from]
+        && (l.reinvested?.[ctx.from] || 0) > 0),
+      standingMsg: '🐾🤝↩️💎📈📜 Precedent citation deepens a standing reinvested reunion weight. Fold a reunion share first: .reunionreinvest reinvest <lot>',
+      effect: 'Your next reunion-yield dividend pays a further 10% (.reunionyield dividend composes the citation)',
+      buttons: ['.reunionyield dividend', '.dividendcompound royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'REUNION-CLAIM',
+      counter: 'royaltyAuctionDividends', icon: '🐾🤝↩️💎📈📜💎',
+      pools: [{ list: w.reunionClaimPrecedents, ownerKey: 'holder',
+        ownerNameKey: 'holderName' }],
+      emptyMsg: `🐾🤝↩️💎📈📜💎 No reunion-claim royalties wait in your name. Citations pay ${REUNION_CLAIM_PRECEDENT_ROYALTY} each: .dividendcompound precedent cite`,
+      note: `${REUNION_CLAIM_PRECEDENT_ROYALTY} a citation`,
+      buttons: ['.dividendcompound precedent cite', '.reunionyield dividend'] });
+  const lots = w.studSyndicates.filter(l => l.members[ctx.from]);
+  return R(`🐾🤝🪑🔨💎💎📈↩️📜 *AUCTION-DIVIDEND COMPOUNDING / REUNION-CLAIM PRECEDENTS* — shares compounded by you ${n.auctionDividendCompounds} · reunion-claim precedents on record ${w.reunionClaimPrecedents.length} · cited by you ${n.reunionClaimPrecedents}\n` +
+    (lots.length
+      ? lots.map(l => `#${l.id} ${l.stud.name} · auction dividend pool ${l.royaltyAuctionDividendPool || 0}${l.auctionDividendCompoundBy?.[ctx.from] ? ' 📈 dividend compounding' : ''}`).join('\n') + '\n'
+      : 'You hold no syndicate seat. Pool blood: .gen10syndicate\n') +
+    `Compound your auction dividend: .dividendcompound compound <lot> · cite reunion-claim precedent (+10% yield): .dividendcompound precedent cite · claim its royalties: .dividendcompound royalty`,
+    ['.dividendcompound compound', '.reunioncompound dividend']);
+}, ['auctiondividendgrow', 'reunionclaimlaw']);
+
+// ── Yield-claim compounding + resonance-royalty auctions ─────────────────
+cmd('yieldlaw', 'Hunter guild hall yield-claim compounding + resonance-royalty auctions', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  const hall = w.hunterHall;
+  hall.upgrades ??= {};
+  const pool = w.underwritingPool;
+  w.yieldClaimPrecedents ??= [];
+  if (sub === 'compound' || sub === 'grow') {
+    if (!n.hunterGuild) return R('🎯🛡️💎📈💎📈 Yield-claim compounding is guild work. Join: .hunterguild join');
+    const stake = pool.contributors?.[ctx.from] || 0;
+    if (!stake || !pool.yieldCompoundBy?.[ctx.from])
+      return R('🎯🛡️💎📈💎📈 Yield-claim compounding stands on a compound-marked yield. Compound it first: .resonancetier compound');
+    pool.yieldClaimCompoundBy ??= {};
+    if (pool.yieldClaimCompoundBy[ctx.from])
+      return R(`🎯🛡️💎📈💎📈 Your yield claim already compounds (stake ${stake} — each claim pays +10% and folds the growth into stake: .resonancedividend claim).`);
+    pool.yieldClaimCompoundBy[ctx.from] = true;
+    n.yieldClaimCompounds++; n.hunterPts += 2; w.hunterGuild.pts += 2;
+    return R(`🎯🛡️💎📈💎📈✨ *YIELD-CLAIM COMPOUNDING — ${ctx.u.name}'s yield claim now compounds* on the ${stake}-stone stake: each yield-compound claim pays a further 10% and folds the growth into stake (.resonancedividend claim composes the compounding). Standing +2.`,
+      ['.resonancedividend claim', '.resonancecompound precedent cite']);
+  }
+  if (sub === 'auction' || sub === 'bid')
+    return poolAuction(ctx, w, { list: w.yieldClaimPrecedents,
+      ownerKey: 'holder', ownerNameKey: 'holderName',
+      ownerLabel: 'holder', label: 'RESONANCE-ROYALTY',
+      cmdName: 'yieldlaw', counter: 'resonanceRoyaltyAuctions',
+      icon: '🎯🏛️👑🎼🔔💎🔨' });
+  const ratio = poolSolvencyRatio(pool, w.bounties);
+  return R(`🎯🛡️💎📈💎📈🔔💎🔨 *YIELD-CLAIM COMPOUNDING / RESONANCE-ROYALTY AUCTIONS* — hall Lv${hall.level}/5 · pool ${pool.balance} stones · solvency ${ratio} (${poolSolvencyGrade(ratio)}) · your stake ${pool.contributors?.[ctx.from] || 0}${pool.yieldClaimCompoundBy?.[ctx.from] ? ' 📈 yield claim compounding' : ''} · claims compounded ${n.yieldClaimCompounds} · auctions ${n.resonanceRoyaltyAuctions}\n` +
+    `Compound your yield claim (+10%, folds into stake): .yieldlaw compound · auction a resonance-royalty pool: .yieldlaw auction open|bid|close [stones]`,
+    ['.yieldlaw compound', '.resonancedividend claim']);
+}, ['yieldclaimcompound', 'resonanceroyaltyauction']);
+
+// ── Panel-auction royalties + sunset-claim precedents ────────────────────
+cmd('panellaw', 'Heir-war panel-auction royalties + sunset-claim precedents', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  w.panelAuctionRoyaltyPools ??= []; w.sunsetClaimPrecedents ??= [];
+  if (sub === 'precedent' || sub === 'cite')
+    return citeClaimPrecedent(ctx, { list: w.sunsetClaimPrecedents,
+      royalty: SUNSET_CLAIM_PRECEDENT_ROYALTY, label: 'SUNSET-CLAIM',
+      holderNameKey: 'holderName', flag: 'sunsetClaimPrecedentCited',
+      counter: 'sunsetClaimPrecedents', icon: '👑🌑🕊️🌇📜💎📈📜',
+      emptyMsg: '👑🌑🕊️🌇📜💎📈📜 No sunset-claim precedent stands to cite. A sunset-compound claim writes one: .sunsetclaim claim',
+      standing: w.sunsetAppealPrecedents.some(x => x.royaltyCompound
+        && (x.royaltyPool || 0) > 0
+        && (x.trueBy === ctx.from || x.rivalBy === ctx.from
+          || x.trueName === ctx.u.name || x.rivalName === ctx.u.name)),
+      standingMsg: '👑🌑🕊️🌇📜💎📈📜 Precedent citation deepens a standing compound sunset claim. Compound a sunset pool first: .sunsetcompound compound',
+      effect: 'Your next sunset-compound claim bonus rises to 15% (.sunsetclaim claim composes the citation)',
+      buttons: ['.sunsetclaim claim', '.panellaw royalty'] });
+  if (sub === 'royalty' || sub === 'claim')
+    return claimRoyaltyPools(ctx, w, { label: 'PANEL-AUCTION',
+      counter: 'panelAuctionRoyalties', icon: '🕊️🔏📜💎📈💎🔨💎',
+      pools: [
+        { list: w.panelAuctionRoyaltyPools, ownerKey: 'holder',
+          ownerNameKey: 'holderName' },
+        { list: w.sunsetClaimPrecedents, ownerKey: 'holder',
+          ownerNameKey: 'holderName' }],
+      emptyMsg: `🕊️🔏📜💎📈💎🔨💎 No panel-auction or sunset-claim royalties wait in your name. Panel-royalty auctions skim 5% for the opener (.sunsetclaim auction close); citations pay ${SUNSET_CLAIM_PRECEDENT_ROYALTY} each (.panellaw precedent cite).`,
+      note: '5% panel-auction skim + sunset-claim citations',
+      buttons: ['.panellaw precedent cite', '.sunsetclaim claim'] });
+  return R(`🕊️🔏💎🔨💎🌇📜 *PANEL-AUCTION ROYALTIES / SUNSET-CLAIM PRECEDENTS* — royalties collected ${n.panelAuctionRoyalties} stones · sunset-claim precedents on record ${w.sunsetClaimPrecedents.length} · cited by you ${n.sunsetClaimPrecedents}\n` +
+    `Cite sunset-claim precedent (bonus 15%): .panellaw precedent cite · claim panel-auction/sunset-claim royalties: .panellaw royalty`,
+    ['.panellaw precedent cite', '.sunsetclaim claim']);
+}, ['panelauctionroyalty', 'sunsetclaimlaw']);
 
 export const NOVEL_COMMANDS = C;
