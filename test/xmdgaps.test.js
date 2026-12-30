@@ -8,8 +8,8 @@ const mk = fetchImpl => new Peace({ owner: '234800@s.whatsapp.net', rng: () => 0
 const say = (p, text, extra = {}) =>
   p.handle({ from: A, name: 'Ada', chat: G, text, isGroup: true, isAdmin: true, botAdmin: true, ...extra });
 
-test('registry 940 commands, no alias collisions', () => {
-  assert.equal(ALL_COMMANDS.length, 940);
+test('registry 949 commands, no alias collisions', () => {
+  assert.equal(ALL_COMMANDS.length, 949);
   const names = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(names).size, names.length);
 });
