@@ -7799,6 +7799,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionCounterslopePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionCounterslopeRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionCounterslopeMarks ??= 0;
+  // Wave 161: first-in-pair banquettes over wave-159 counterslope skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair banquettes cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-159 counterslope skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction banquette compounding marks
+  // the wave-159 counterslope skim pool (+10% growth atop each new
+  // skim). Banquette-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette-suffixed names already
+  // count cites/marks on the older pools. (No banquette-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'banquette'/'banquettes'/'sectbanquette' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBanquettePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -14917,6 +14973,46 @@ export const resonanceCompoundAuctionCompoundAuctionCounterslopeMarkGrowth = poo
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_COUNTERSLOPE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionCounterslopeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 161 shared helpers (composed into wave 1–160 paths too) ────
+// Compound-auction-compound-auction banquette precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-159 counterslope skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// banquette compounding marks that counterslope skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Banquette-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -45182,3 +45278,117 @@ cmd('panelcounterslope', 'Heir-war panel-compound-auction-compound-auction count
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_COUNTERSLOPE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctioncounterslopelaw', 'sunsetcompoundauctioncompoundauctioncounterslopemark']);
 
+// ── Wave 161: buyback banquettes, dissent banquettes, lock
+// banquettes, forfeit banquettes, reprieve banquettes, royalty
+// banquettes, reunion banquettes, resonance banquettes, sunset
+// banquettes.
+// Compound-auction-compound-auction banquette precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction banquette precedents + forgery compounding,
+// dissent banquette precedents + claim compounding, lock banquette
+// precedents + ultimate compounding, forfeit banquette precedents
+// + endowment compounding, reprieve banquette precedents +
+// release compounding, royalty banquette precedents + graduation
+// compounding, reunion banquette precedents + dividend
+// compounding, resonance banquette precedents + yield
+// compounding, sunset banquette precedents + panel compounding.
+// All composed into wave 1–160 state: the banquette cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-159 counterslope skim pool by 15%), partner compounding marks
+// that counterslope skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-159
+// counterslope skim pools. Banquette-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette law/mark aliases already
+// route to the older commands. No banquette-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'banquette'/'banquettes'/'sectbanquette' stay free.
+
+cmd('buybackbanquette', 'Provenance buyback-compound-auction-compound-auction banquette precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackbanquette', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionbanquettelaw', 'forgerycompoundauctioncompoundauctionbanquettemark']);
+
+cmd('dissentbanquette', 'Precedent dissent-compound-auction-compound-auction banquette precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentbanquette', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'claimCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionbanquettelaw', 'claimcompoundauctioncompoundauctionbanquettemark']);
+
+cmd('lockbanquette', 'Raid lock-compound-auction-compound-auction banquette precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockbanquette', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'lockCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionbanquettelaw', 'ultimatecompoundauctioncompoundauctionbanquettemark']);
+
+cmd('forfeitbanquette', 'Regent forfeit-compound-auction-compound-auction banquette precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitbanquette', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionbanquettelaw', 'endowmentcompoundauctioncompoundauctionbanquettemark']);
+
+cmd('reprievebanquette', 'Stable league reprieve-compound-auction-compound-auction banquette precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievebanquette', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionbanquettelaw', 'releasecompoundauctioncompoundauctionbanquettemark']);
+
+cmd('royaltybanquette', 'Patent royalty-compound-auction-compound-auction banquette precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltybanquette', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionbanquettelaw', 'graduationcompoundauctioncompoundauctionbanquettemark']);
+
+cmd('reunionbanquette', 'Pet syndicate reunion-compound-auction-compound-auction banquette precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionbanquette', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionbanquettelaw', 'dividendcompoundauctioncompoundauctionbanquettemark']);
+
+cmd('resonancebanquette', 'Hunter guild hall resonance-compound-auction-compound-auction banquette precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancebanquette', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionbanquettelaw', 'yieldcompoundauctioncompoundauctionbanquettemark']);
+
+cmd('sunsetbanquette', 'Heir-war sunset-compound-auction-compound-auction banquette precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetbanquette', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', compoundCounter: 'panelCompoundAuctionCompoundAuctionBanquetteMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionBanquetteRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionBanquettePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionbanquettelaw', 'panelcompoundauctioncompoundauctionbanquettemark']);
