@@ -6443,6 +6443,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionCrownworkPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionCrownworkRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionCrownworkMarks ??= 0;
+  // Wave 137: first-in-pair tenailles over wave-135 crownwork skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair tenailles cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-135 crownwork skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction tenaille compounding marks
+  // the wave-135 crownwork skim pool (+10% growth atop each new
+  // skim). Tenaille-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille-suffixed names already
+  // count cites/marks on the older pools. (No tenaille-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'tenaille'/'tenailles'/'secttenaille' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTenaillePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTenaillePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionTenailleRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTenailleMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -12589,6 +12645,46 @@ export const resonanceCompoundAuctionCompoundAuctionCrownworkMarkGrowth = pool =
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CROWNWORK_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionCrownworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 137 shared helpers (composed into wave 1–136 paths too) ────
+// Compound-auction-compound-auction tenaille precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-135 crownwork skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// tenaille compounding marks that crownwork skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Tenaille-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionTenailleMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -40075,4 +40171,119 @@ cmd('panelcrownwork', 'Heir-war panel-compound-auction-compound-auction crownwor
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CROWNWORK', precedentCounter: 'panelCompoundAuctionCompoundAuctionCrownworkPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CROWNWORK_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctioncrownworklaw', 'sunsetcompoundauctioncompoundauctioncrownworkmark']);
+
+// ── Wave 137: buyback tenailles, dissent tenailles, lock
+// tenailles, forfeit tenailles, reprieve tenailles, royalty
+// tenailles, reunion tenailles, resonance tenailles, sunset
+// tenailles.
+// Compound-auction-compound-auction tenaille precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction tenaille precedents + forgery compounding,
+// dissent tenaille precedents + claim compounding, lock tenaille
+// precedents + ultimate compounding, forfeit tenaille precedents
+// + endowment compounding, reprieve tenaille precedents +
+// release compounding, royalty tenaille precedents + graduation
+// compounding, reunion tenaille precedents + dividend
+// compounding, resonance tenaille precedents + yield
+// compounding, sunset tenaille precedents + panel compounding.
+// All composed into wave 1–136 state: the tenaille cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-135 crownwork skim pool by 15%), partner compounding marks
+// that crownwork skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-135
+// crownwork skim pools. Tenaille-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille law/mark aliases already
+// route to the older commands. No tenaille-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'tenaille'/'tenailles'/'secttenaille' stay free.
+
+cmd('buybacktenaille', 'Provenance buyback-compound-auction-compound-auction tenaille precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybacktenaille', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctiontenaillelaw', 'forgerycompoundauctioncompoundauctiontenaillemark']);
+
+cmd('dissenttenaille', 'Precedent dissent-compound-auction-compound-auction tenaille precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissenttenaille', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'claimCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctiontenaillelaw', 'claimcompoundauctioncompoundauctiontenaillemark']);
+
+cmd('locktenaille', 'Raid lock-compound-auction-compound-auction tenaille precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'locktenaille', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'lockCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctiontenaillelaw', 'ultimatecompoundauctioncompoundauctiontenaillemark']);
+
+cmd('forfeittenaille', 'Regent forfeit-compound-auction-compound-auction tenaille precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeittenaille', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctiontenaillelaw', 'endowmentcompoundauctioncompoundauctiontenaillemark']);
+
+cmd('reprievetenaille', 'Stable league reprieve-compound-auction-compound-auction tenaille precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievetenaille', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctiontenaillelaw', 'releasecompoundauctioncompoundauctiontenaillemark']);
+
+cmd('royaltytenaille', 'Patent royalty-compound-auction-compound-auction tenaille precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltytenaille', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctiontenaillelaw', 'graduationcompoundauctioncompoundauctiontenaillemark']);
+
+cmd('reuniontenaille', 'Pet syndicate reunion-compound-auction-compound-auction tenaille precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reuniontenaille', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctiontenaillelaw', 'dividendcompoundauctioncompoundauctiontenaillemark']);
+
+cmd('resonancetenaille', 'Hunter guild hall resonance-compound-auction-compound-auction tenaille precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancetenaille', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctiontenaillelaw', 'yieldcompoundauctioncompoundauctiontenaillemark']);
+
+cmd('sunsettenaille', 'Heir-war sunset-compound-auction-compound-auction tenaille precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsettenaille', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', compoundCounter: 'panelCompoundAuctionCompoundAuctionTenailleMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionTenailleRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TENAILLE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionTenaillePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TENAILLE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctiontenaillelaw', 'panelcompoundauctioncompoundauctiontenaillemark']);
 
