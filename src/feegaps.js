@@ -119,8 +119,9 @@ cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
 }, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
 cmd('gcsettings', 'group', 'Group protection settings', ctx => {
   const g = gset(ctx);
-  const rows = ['antilink', 'antibadword', 'antitag', 'antistatusmention', 'antidelete',
-    'antiedit', 'antipromote', 'antidemote', 'antiviewonce', 'welcome', 'goodbye']
+  const rows = ['antilink', 'deletelinks', 'antilinkkick', 'antibadword', 'antitag',
+    'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
+    'antiviewonce', 'autosticker', 'welcome', 'goodbye']
     .map(k => `${g[k] ? '🟢' : '⚪'} ${k}`);
   return R(`🛡️ *Group settings*\n${rows.join('\n')}\n⚪ antiforeign: ${g.antiforeign ? '+' + g.antiforeign : 'off'}` +
     `\n⚠️ warn limit: ${g.warnLimit || 3} · world: ${g.worldMode || 'blend'}`);
@@ -172,8 +173,8 @@ cmd('gcpresence', 'owner', 'Typing/recording presence in groups before replies',
 }, { ownerOnly: true, usage: '.gcpresence typing|recording|off' });
 cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   const s = settings(ctx);
-  const rows = [...AUTO.map(([n]) => n), 'anticall']
-    .map(k => `${s[k] ? '🟢' : '⚪'} ${k}`);
+  const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver']
+    .map(k => `${(k === 'autoreply' ? s[k] !== false : s[k]) ? '🟢' : '⚪'} ${k}`);
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
     `\n💟 autoreact: ${s.autoreact || 'off'} · gcpresence: ${s.gcpresence || 'off'}` +
     `\nMode: ${s.mode} · Prefix: ${s.prefix} · Sudo: ${(ctx.peace.db.sudo || []).length}`);

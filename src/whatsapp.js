@@ -428,6 +428,21 @@ async function runAction(action, msg, chat, replyText = '') {
         { text: `🧹 Session cleared: ${removed} file(s) removed, login kept.` },
         { quoted: msg });
       break; }
+    case 'stickerAlt': {
+      const q = quotedOf(msg) || msg;
+      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const vf = action.variant === 'full'
+        ? 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512'
+        : "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba," +
+          "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(pow(X-256,2)+pow(Y-256,2),65025),255,0)'";
+      const out = await ffmpegPipe(['-i', 'pipe:0', '-vf', vf,
+        '-frames:v', '1', '-f', 'webp', 'pipe:1'], buf);
+      await sock.sendMessage(chat, { sticker: out }, { quoted: msg });
+      break; }
+    case 'textSticker': {
+      const png = await peace.maker(action.text, action.style || 'attp');
+      await sock.sendMessage(chat, { sticker: await toSticker(png) }, { quoted: msg });
+      break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
@@ -554,6 +569,18 @@ async function start() {
             await sock.sendMessage('status@broadcast',
               { react: { text: '❤️', key: msg.key } },
               { statusJidList: [msg.key.participant] }).catch(() => {});
+          if (st.statussaver && peace.owner && msg.key.participant &&
+              (msg.message?.imageMessage || msg.message?.videoMessage ||
+               msg.message?.audioMessage)) {
+            const kind = msg.message.imageMessage ? 'image'
+              : msg.message.videoMessage ? 'video' : 'audio';
+            const buf = await downloadMediaMessage(msg, 'buffer', {}).catch(() => null);
+            if (buf) await sock.sendMessage(peace.owner, { [kind]: buf,
+              caption: `💾 Status from @${msg.key.participant.split('@')[0]}` +
+                `${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption
+                  ? `: ${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption}` : ''}`,
+              mentions: [msg.key.participant] }).catch(() => {});
+          }
           const r = parseStatusReaction(msg);
           if (r) {
             recordStatusReaction(peace.db, r);
@@ -595,6 +622,7 @@ async function start() {
           || msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
         const inner = msg.message?.viewOnceMessageV2?.message || msg.message?.viewOnceMessage?.message;
         const msgKind = inner ? 'viewonce' : msg.message?.stickerMessage ? 'sticker'
+          : msg.message?.imageMessage ? 'image'
           : msg.message?.botInvokeMessage ? 'bot' : '';
         const statusMention = !!msg.message?.groupStatusMentionMessage;
         if (!body && !msgKind && !statusMention) continue;

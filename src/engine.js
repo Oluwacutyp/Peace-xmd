@@ -133,6 +133,18 @@ export class Peace {
     const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
     if (!m) {
       const g = this.db.groups[chat];
+      if (isGroup && g?.antilinkkick && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw)) {
+        const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1;
+        const limit = g.warnLimit || 3; this.save();
+        if (warns[from] >= limit) { warns[from] = 0; this.save();
+          return { text: `🚫 @${from.split('@')[0]} link-posting — kicked at ${limit} warnings.`,
+            buttons: [], mentions: [from],
+            actions: [{ type: 'deleteCurrent' }, { type: 'participants', op: 'remove', targets: [from] }] }; }
+        return { text: `🚫 @${from.split('@')[0]} links are not allowed here. Warning ${warns[from]}/${limit}.`,
+          buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
+      }
+      if (isGroup && g?.deletelinks && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw))
+        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
       if (isGroup && g?.antilink && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw))
         return { text: `🚫 @${from.split('@')[0]} links are not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
@@ -175,7 +187,10 @@ export class Peace {
       }
       const filt = this.db.filters || {};
       const fmap = { ...(isGroup ? filt.group : filt.dm), ...(filt.chat?.[chat] || {}) };
-      const fhit = Object.entries(fmap).find(([kw]) =>
+      if (msgKind === 'image' && (isGroup ? g?.autosticker : this.db.settings.autosticker))
+        return { text: '', buttons: [], mentions: [], action: { type: 'sticker' } };
+      const fhit = this.db.settings.autoreply === false ? null
+        : Object.entries(fmap).find(([kw]) =>
         new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(raw));
       if (fhit && !isOwnerEarly) return { text: fhit[1], buttons: [], mentions: [] };
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);

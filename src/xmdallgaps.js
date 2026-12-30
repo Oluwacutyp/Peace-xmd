@@ -65,7 +65,7 @@ cmd('update', 'owner', 'Check for a newer Peace-xmd release', guarded(async ctx 
 }), { ownerOnly: true });
 const ENV_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
   'autostatus', 'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents',
-  'multiprefix', 'autobio', 'autoreact', 'gcpresence'];
+  'multiprefix', 'autobio', 'autoreact', 'gcpresence', 'autoreply', 'autosticker', 'statussaver'];
 cmd('env', 'owner', 'Bot variables (whitelisted settings, never secrets)', ctx => {
   const k = (ctx.args[0] || '').toLowerCase();
   if (k && !ENV_KEYS.includes(k)) return R(`Variables: ${ENV_KEYS.join(', ')}`);
