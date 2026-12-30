@@ -225,6 +225,9 @@ cmd('toimg', 'makers', 'Sticker → image (reply to sticker)', ctx =>
   R('', { action: { type: 'toimg' } }));
 cmd('viewonce', 'makers', 'Reveal view-once (reply to it)', ctx =>
   R('', { action: { type: 'viewonce' } }), { aliases: ['vv', 'rvo'] });
+cmd('voalbum', 'makers', 'View-once album: reply to last image/video, collects last 2-10 from that sender', ctx =>
+  R('', { action: { type: 'voalbum', count: ctx.arg } }),
+  { aliases: ['viewoncealbum', 'voa'], usage: '.voalbum [2-10]' });
 const makerCmd = style => guarded(async ctx => {
   if (!ctx.arg) return R(`Usage: .${style} <text>`);
   const buf = await ctx.peace.maker(ctx.arg, style);

@@ -7,6 +7,8 @@
 import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   fetchLatestBaileysVersion, downloadMediaMessage,
   generateWAMessageFromContent, prepareWAMessageMedia, proto } from '@whiskeysockets/baileys';
+import { AlbumStore, clampAlbumCount, collectAlbum, sendVoAlbum }
+  from './voalbum.js';
 import { buildBizCard, cardTarget } from './vcard.js';
 import { buildAdminBadge } from './adminbadge.js';
 import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
@@ -43,6 +45,7 @@ const rememberWaMsg = msg => {
   waMsgStore.set(msg.key.id, msg.message);
   while (waMsgStore.size > 1500) waMsgStore.delete(waMsgStore.keys().next().value);
 };
+const albumStore = new AlbumStore(300); // recent media for .voalbum
 const cacheMsg = (chat, id, from, text) => {
   if (!text) return;
   msgCache.set(`${chat}:${id}`, { from, text });
@@ -208,6 +211,32 @@ async function runAction(action, msg, chat, replyText = '') {
         const kind = inner?.imageMessage ? 'image' : inner?.videoMessage ? 'video' : 'image';
         await sock.sendMessage(chat, { [kind]: buf, caption: '👁️ View-once revealed' }, { quoted: msg });
       }
+      break; }
+    case 'voalbum': {
+      const q = quotedOf(msg);
+      const want = clampAlbumCount(action.count);
+      const dlCtx = typeof sock.updateMediaMessage === 'function'
+        ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
+      const { items, failed, quotedMedia } = await collectAlbum({
+        quoted: q, store: albumStore, chat, want,
+        download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx) });
+      if (!quotedMedia) {
+        await sock.sendMessage(chat, { text:
+          '❄️ Send 2-10 images/videos, then reply to the last one with .voalbum\nOptional: .voalbum 3 = only last 3' },
+          { quoted: msg });
+        break;
+      }
+      if (items.length < 2) {
+        await sock.sendMessage(chat, { text:
+          `❄️ Only ${items.length} media found${failed ? ` (${failed} download failed)` : ''}. Send the images/videos first in this chat, then reply to the last one with .voalbum` },
+          { quoted: msg });
+        break;
+      }
+      await sendVoAlbum({ sock, chat, items,
+        prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent });
+      if (failed) await sock.sendMessage(chat, { text:
+        `⚠️ Album sent with ${items.length}; ${failed} download(s) failed.` },
+        { quoted: msg });
       break; }
     case 'bizcard': {
       // Owner card (PEACE_OWNER) else the bot's own number; pills are DM-only.
@@ -702,6 +731,10 @@ async function start() {
       rememberWaMsg(msg);
       try {
         const chat = msg.key.remoteJid;
+        if (chat && chat !== 'status@broadcast')
+          albumStore.record({ id: msg.key.id, chat,
+            participant: msg.key.participant, fromMe: !!msg.key.fromMe,
+            message: msg.message });
         const st = peace.db.settings || {};
         if (chat === 'status@broadcast' && !msg.key.fromMe) {
           if (st.autostatus || st.autoview || st.autolike)
