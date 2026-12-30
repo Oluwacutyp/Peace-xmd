@@ -44,7 +44,9 @@ test('registry: menu derived, every category present, count real', async () => {
   for (const c of ['economy','games','fun','anime','reactions','downloaders','makers','search','tools','group','owner'])
     assert.ok(CATEGORIES.includes(c), c);
   const p = makePeace();
-  const m = await say(p, '.menu');
+  // Plain .menu is the galaxy art card + caption; .menu all is the
+  // full registry text this test enumerates.
+  const m = await say(p, '.menu all');
   for (const c of ALL_COMMANDS) assert.ok(m.text.includes(`.${c.name}`), `menu missing ${c.name}`);
   assert.match((await say(p, '.menu games')).text, /ttt/);
   assert.equal(menu('nope').text.includes('PEACE-XMD'), true);
