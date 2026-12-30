@@ -1,0 +1,99 @@
+// .menu the XMD way, beaten: clean full-bleed galaxy art (no text baked
+// into the image — info lives in the caption), rotating variant per day so
+// the menu never goes stale, live fields in the caption (user, real registry
+// count, prefix, uptime, mode). Static art ships in assets/menu/;
+// PEACE_MENU_IMAGE=off forces text, PEACE_MENU_VIDEO=on swaps in the
+// looping zoom video, PEACE_MENU_VARIANT=portrait|ridge|planet pins the art.
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ALL_COMMANDS, CATEGORIES, menu as registryMenu } from './registry.js';
+import { HOUSE } from './house.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+export const MENU_VARIANTS = ['portrait', 'ridge', 'planet'];
+const ART = Object.fromEntries(MENU_VARIANTS.map(v => [v, `assets/menu/galaxy-${v}.jpg`]));
+const VIDEO = 'assets/menu/menu-loop.mp4';
+
+export function variantForDay(now = new Date()) {
+  const pinned = process.env.PEACE_MENU_VARIANT;
+  if (MENU_VARIANTS.includes(pinned)) return pinned;
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return MENU_VARIANTS[((day % MENU_VARIANTS.length) + MENU_VARIANTS.length) % MENU_VARIANTS.length];
+}
+
+const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
+  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷',
+  jianghu: '🍃', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌' };
+
+export const fmtUptime = s => {
+  s = Math.max(0, Math.floor(s || 0));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+};
+
+export function menuCaption({ prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = {}) {
+  const cats = CATEGORIES.map(c =>
+    `${ICON[c] || '•'} ${c} (${ALL_COMMANDS.filter(x => x.category === c).length})`);
+  const rows = [];
+  for (let i = 0; i < cats.length; i += 2) rows.push(cats.slice(i, i + 2).join('   '));
+  return [
+    '🥷 *PEACE-XMD* ✦ peacethefirst',
+    `👤 ${name || 'traveller'} · ⚡ ${ALL_COMMANDS.length} commands`,
+    `⌨️ prefix ${prefix} · ⏱️ up ${fmtUptime(uptimeSec)} · ${mode} mode`,
+    '',
+    ...rows,
+    '',
+    `▶ ${prefix}menu <category> · ${prefix}menu all`,
+    `◆ Telegram ${HOUSE.links.telegram}`,
+    ...(HOUSE.links.whatsapp ? [`◆ WhatsApp ${HOUSE.links.whatsapp}`] : []),
+    HOUSE.signature,
+  ].join('\n');
+}
+
+const cache = new Map();
+const asset = rel => {
+  const abs = join(ROOT, rel);
+  if (!cache.has(abs)) cache.set(abs, existsSync(abs) ? readFileSync(abs) : null);
+  return cache.get(abs);
+};
+
+// Main menu: art + caption. Category / "all": full registry text (the
+// caption cap can't carry 1,800 names; categories are the shop doors).
+export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 0,
+  mode = 'public', now = new Date() } = {}) {
+  const cat = String(category).trim().toLowerCase();
+  if (cat === 'all') return registryMenu('', prefix);
+  if (cat && CATEGORIES.includes(cat)) return registryMenu(cat, prefix);
+  const text = menuCaption({ prefix, name, uptimeSec, mode });
+  const buttons = [`${prefix}menu jianghu`, `${prefix}menu economy`, `${prefix}house`, `${prefix}channel`];
+  if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons };
+  if (process.env.PEACE_MENU_VIDEO === 'on') {
+    const buf = asset(VIDEO);
+    if (buf) return { text, buttons, media: { type: 'video', buffer: buf, caption: text,
+      mimetype: 'video/mp4', gifPlayback: true } };
+  }
+  const variant = variantForDay(now);
+  const buf = asset(ART[variant]);
+  if (!buf) return { text, buttons }; // art missing: honest text menu
+  return { text, buttons, variant,
+    media: { type: 'image', buffer: buf, caption: text, mimetype: 'image/jpeg' } };
+}
+
+// Adapter payload for a media reply — one place so gifPlayback, contextInfo
+// (other cards) and the caption footer can never drift apart.
+export function mediaPayload(reply, footer = '') {
+  const m = reply.media;
+  if (!m) return null;
+  if (m.type === 'audio') return { audio: m.buffer || { url: m.url },
+    mimetype: 'audio/mpeg', ptt: !!m.ptt,
+    ...(m.contextInfo ? { contextInfo: m.contextInfo } : {}) };
+  return { [m.type]: m.buffer || { url: m.url },
+    caption: (m.caption || '') + footer,
+    mentions: reply.mentions || [],
+    ...(m.gifPlayback ? { gifPlayback: true } : {}),
+    ...(m.contextInfo ? { contextInfo: m.contextInfo } : {}),
+    ...(m.type === 'document' ? { mimetype: m.mimetype || 'application/octet-stream',
+      fileName: m.fileName || 'file' } : {}) };
+}

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { aiChat } from './feegaps.js';
-import { menu } from './registry.js';
+import { menuReply } from './menucard.js';
 import { makeDownloader } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
@@ -214,7 +214,12 @@ export class Peace {
     if (this.db.settings.mode === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
     if (isGroup && this.db.groups[chat]?.onlyadmin && !isAdmin && !isOwner) return null;
-    if (cmd === 'menu' || cmd === 'help') { const out = menu(arg, prefix); this.save(); return out; }
+    if (cmd === 'menu' || cmd === 'help') {
+      const out = menuReply({ category: arg, prefix, name: u.name,
+        uptimeSec: (Date.now() - (this.startedAt || Date.now())) / 1000,
+        mode: this.db.settings.mode || 'public' });
+      this.save(); return out;
+    }
     const entry = findCommand(cmd);
     if (entry) {
       if (entry.ownerOnly && !isOwner) return R('Owner only.');

@@ -20,6 +20,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
+import { mediaPayload } from './menucard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus } from './pairing.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
@@ -77,7 +78,16 @@ const ffmpegPipe = (args, input) => new Promise((resolve, reject) => {
 const toSticker = buf => ffmpegPipe(['-i', 'pipe:0', '-vf',
   'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
   '-f', 'webp', 'pipe:1'], buf);
-const toPng = buf => ffmpegPipe(['-i', 'pipe:0', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], buf);
+// SVG needs a seekable input: piping it into ffmpeg's svg_pipe demuxer
+// yields no stream, so scene/slot cards silently fell back to text.
+const toPng = async buf => {
+  const tmp = path.join(os.tmpdir(), `peace-svg-${process.pid}-${Date.now()}.svg`);
+  await fs.promises.writeFile(tmp, buf);
+  try {
+    return await ffmpegPipe(['-i', tmp, '-frames:v', '1', '-f', 'image2pipe',
+      '-vcodec', 'png', 'pipe:1'], Buffer.alloc(0));
+  } finally { fs.promises.unlink(tmp).catch(() => {}); }
+};
 
 function quotedOf(msg) {
   const ctx = msg.message?.extendedTextMessage?.contextInfo;
@@ -455,12 +465,7 @@ async function sendReply(reply, msg, chat) {
       try { m.buffer = await toPng(m.buffer); m.mimetype = 'image/png'; }
       catch { reply.media = null; } // ffmpeg without svg: caption text still sends below
     }
-    const payload = !reply.media ? null : m.type === 'audio'
-      ? { audio: m.buffer || { url: m.url }, mimetype: 'audio/mpeg', ptt: !!m.ptt }
-      : { [m.type]: m.buffer || { url: m.url }, caption: (m.caption || '') + footer,
-          mentions: reply.mentions || [],
-          ...(m.type === 'document' ? { mimetype: m.mimetype || 'application/octet-stream',
-            fileName: m.fileName || 'file' } : {}) };
+    const payload = !reply.media ? null : mediaPayload(reply, footer);
     if (payload) await sock.sendMessage(chat, payload, { quoted: msg });
     else if (reply.text) await sock.sendMessage(chat,
       { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg });
