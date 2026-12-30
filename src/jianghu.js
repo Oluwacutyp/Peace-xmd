@@ -958,7 +958,7 @@ cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
     const tj=ensureJ(t); tj.knightOf=ctx.u.name; tj.rep+=2; j.rep+=1;
     return R(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}. Rep +2/+1.`,['.family']); }
   return R(`🏯 *FAMILY* — yours: ${j.family||'none'}${j.knightOf?` · knight of ${j.knightOf}`:''}\n.family found <name> (₦1m) · .family join <name> · .family knight @user`,['.family found Peace',' .jianghu'.trim()]);
-}, ['knight','house']);
+}, ['knight']);
 cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
   const forms={ alpha:['🐺 True Alpha',()=>j.system==='werewolf'||j.path==='werewolf',1.8],

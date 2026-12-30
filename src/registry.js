@@ -36,6 +36,6 @@ export function menu(category = '', prefix = '.') {
     lines.push(`${ICON[c] || '•'} *${c.toUpperCase()}* (${names.length})`);
     lines.push(names.join('  '), '');
   }
-  lines.push(`Details: ${prefix}menu <category>`);
+  lines.push(`Details: ${prefix}menu <category>`, `◆ Telegram https://t.me/mjhmtgrg · ${prefix}house · ${prefix}channel`, '✦ Think Creativity · Think Peace ✦');
   return { text: lines.join('\n'), buttons: CATEGORIES.slice(0, 4).map(c => `${prefix}menu ${c}`) };
 }
