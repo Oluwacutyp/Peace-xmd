@@ -7121,6 +7121,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionEmbrasurePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionEmbrasureRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionEmbrasureMarks ??= 0;
+  // Wave 149: first-in-pair merlons over wave-147 embrasure skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair merlons cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-147 embrasure skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction merlon compounding marks
+  // the wave-147 embrasure skim pool (+10% growth atop each new
+  // skim). Merlon-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon-suffixed names already
+  // count cites/marks on the older pools. (No merlon-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'merlon'/'merlons'/'sectmerlon' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMerlonPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMerlonPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionMerlonRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionMerlonMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -13753,6 +13809,46 @@ export const resonanceCompoundAuctionCompoundAuctionEmbrasureMarkGrowth = pool =
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_EMBRASURE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionEmbrasureMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 149 shared helpers (composed into wave 1–148 paths too) ────
+// Compound-auction-compound-auction merlon precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-147 embrasure skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// merlon compounding marks that embrasure skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Merlon-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionMerlonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -42633,3 +42729,118 @@ cmd('panelembrasure', 'Heir-war panel-compound-auction-compound-auction embrasur
   ['panelcompoundauctioncompoundauctionembrasurelaw', 'sunsetcompoundauctioncompoundauctionembrasuremark']);
 
 
+
+// ── Wave 149: buyback merlons, dissent merlons, lock
+// merlons, forfeit merlons, reprieve merlons, royalty
+// merlons, reunion merlons, resonance merlons, sunset
+// merlons.
+// Compound-auction-compound-auction merlon precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction merlon precedents + forgery compounding,
+// dissent merlon precedents + claim compounding, lock merlon
+// precedents + ultimate compounding, forfeit merlon precedents
+// + endowment compounding, reprieve merlon precedents +
+// release compounding, royalty merlon precedents + graduation
+// compounding, reunion merlon precedents + dividend
+// compounding, resonance merlon precedents + yield
+// compounding, sunset merlon precedents + panel compounding.
+// All composed into wave 1–148 state: the merlon cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-147 embrasure skim pool by 15%), partner compounding marks
+// that embrasure skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-147
+// embrasure skim pools. Merlon-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon law/mark aliases already
+// route to the older commands. No merlon-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'merlon'/'merlons'/'sectmerlon' stay free.
+
+cmd('buybackmerlon', 'Provenance buyback-compound-auction-compound-auction merlon precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackmerlon', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'buybackCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionmerlonlaw', 'forgerycompoundauctioncompoundauctionmerlonmark']);
+
+cmd('dissentmerlon', 'Precedent dissent-compound-auction-compound-auction merlon precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentmerlon', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'claimCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'dissentCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionmerlonlaw', 'claimcompoundauctioncompoundauctionmerlonmark']);
+
+cmd('lockmerlon', 'Raid lock-compound-auction-compound-auction merlon precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockmerlon', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'lockCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionmerlonlaw', 'ultimatecompoundauctioncompoundauctionmerlonmark']);
+
+cmd('forfeitmerlon', 'Regent forfeit-compound-auction-compound-auction merlon precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitmerlon', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionmerlonlaw', 'endowmentcompoundauctioncompoundauctionmerlonmark']);
+
+cmd('reprievemerlon', 'Stable league reprieve-compound-auction-compound-auction merlon precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievemerlon', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'releaseCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionmerlonlaw', 'releasecompoundauctioncompoundauctionmerlonmark']);
+
+cmd('royaltymerlon', 'Patent royalty-compound-auction-compound-auction merlon precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltymerlon', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'graduationCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionmerlonlaw', 'graduationcompoundauctioncompoundauctionmerlonmark']);
+
+cmd('reunionmerlon', 'Pet syndicate reunion-compound-auction-compound-auction merlon precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionmerlon', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'dividendCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'reunionCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionmerlonlaw', 'dividendcompoundauctioncompoundauctionmerlonmark']);
+
+cmd('resonancemerlon', 'Hunter guild hall resonance-compound-auction-compound-auction merlon precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancemerlon', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'yieldCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionmerlonlaw', 'yieldcompoundauctioncompoundauctionmerlonmark']);
+
+cmd('sunsetmerlon', 'Heir-war sunset-compound-auction-compound-auction merlon precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetmerlon', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', compoundCounter: 'panelCompoundAuctionCompoundAuctionMerlonMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionMerlonRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MERLON', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionMerlonPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MERLON_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionmerlonlaw', 'panelcompoundauctioncompoundauctionmerlonmark']);
