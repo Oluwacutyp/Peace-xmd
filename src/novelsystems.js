@@ -6273,6 +6273,63 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  // Wave 134: partner hornworks over wave-132 barbette skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner hornworks cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-132 barbette skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction hornwork compounding marks
+  // the wave-132 barbette skim pool (+10% growth atop each new
+  // skim). Hornwork-suffixed counters complement wave 133's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork-suffixed names already
+  // count cites/marks on the older pools. (Hornwork-family
+  // names complement wave 133's first-in-pair half; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'hornwork'/'hornworks'/'secthornwork' stay
+  // free.)
+  n.forgeryCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionHornworkPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionHornworkPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionHornworkRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionHornworkMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -12297,6 +12354,47 @@ export const yieldCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 134 shared helpers (composed into wave 1–133 paths too) ────
+// Compound-auction-compound-auction hornwork precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-132 barbette skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction hornwork compounding marks that barbette skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Hornwork-suffixed names complement wave
+// 133's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionHornworkMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -39439,3 +39537,117 @@ cmd('sunsethornwork', 'Heir-war sunset-compound-auction-compound-auction hornwor
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionhornworklaw', 'panelcompoundauctioncompoundauctionhornworkmark']);
 
+// ── Wave 134: forgery hornworks, claim hornworks, ultimate
+// hornworks, endowment hornworks, release hornworks, graduation
+// hornworks, dividend hornworks, yield hornworks, panel hornworks.
+// Compound-auction-compound-auction hornwork precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction hornwork precedents + buyback compounding,
+// claim hornwork precedents + dissent compounding, ultimate
+// hornwork precedents + lock compounding, endowment hornwork
+// precedents + forfeit compounding, release hornwork precedents
+// + reprieve compounding, graduation hornwork precedents +
+// royalty compounding, dividend hornwork precedents + reunion
+// compounding, yield hornwork precedents + resonance
+// compounding, panel hornwork precedents + sunset compounding.
+// All composed into wave 1–133 state: the hornwork cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-132 barbette skim pool by 15%), first-in-pair compounding
+// marks that hornwork skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave-132 barbette skim pools. Hornwork-suffixed law/mark aliases
+// and counters complement wave 133's first-in-pair half: the
+// plain compound-auction-compound-auction law/mark aliases and
+// the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork law/mark aliases already
+// route to the older commands. Hornwork-family names complement
+// wave 133's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'hornwork'/'hornworks'/'secthornwork' stay free.
+
+cmd('forgeryhornwork', 'Provenance forgery-compound-auction-compound-auction hornwork precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryhornwork', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'buybackCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionhornworklaw', 'buybackcompoundauctioncompoundauctionhornworkmark']);
+
+cmd('claimhornwork', 'Precedent claim-compound-auction-compound-auction hornwork precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimhornwork', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'dissentCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'claimCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionhornworklaw', 'dissentcompoundauctioncompoundauctionhornworkmark']);
+
+cmd('ultimatehornwork', 'Raid ultimate-compound-auction-compound-auction hornwork precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatehornwork', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'lockCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionhornworklaw', 'lockcompoundauctioncompoundauctionhornworkmark']);
+
+cmd('endowmenthornwork', 'Regent endowment-compound-auction-compound-auction hornwork precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmenthornwork', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionhornworklaw', 'forfeitcompoundauctioncompoundauctionhornworkmark']);
+
+cmd('releasehornwork', 'Stable league release-compound-auction-compound-auction hornwork precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasehornwork', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'releaseCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionhornworklaw', 'reprievecompoundauctioncompoundauctionhornworkmark']);
+
+cmd('graduationhornwork', 'Lineage graduation-compound-auction-compound-auction hornwork precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationhornwork', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'graduationCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionhornworklaw', 'royaltycompoundauctioncompoundauctionhornworkmark']);
+
+cmd('dividendhornwork', 'Pet syndicate dividend-compound-auction-compound-auction hornwork precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendhornwork', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'reunionCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'dividendCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionhornworklaw', 'reunioncompoundauctioncompoundauctionhornworkmark']);
+
+cmd('yieldhornwork', 'Hunter guild hall yield-compound-auction-compound-auction hornwork precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldhornwork', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'yieldCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionhornworklaw', 'resonancecompoundauctioncompoundauctionhornworkmark']);
+
+cmd('panelhornwork', 'Heir-war panel-compound-auction-compound-auction hornwork precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelhornwork', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionHornworkMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionHornworkRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-HORNWORK', precedentCounter: 'panelCompoundAuctionCompoundAuctionHornworkPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HORNWORK_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionhornworklaw', 'sunsetcompoundauctioncompoundauctionhornworkmark']);
