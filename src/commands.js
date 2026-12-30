@@ -8,6 +8,7 @@ import { parseStatusReactCommand } from './statusreact.js';
 import { JIANGHU_COMMANDS } from './jianghu.js';
 import { LIVING_COMMANDS } from './livingworld.js';
 import { WORK_COMMANDS } from './workloops.js';
+import { NOVEL_COMMANDS } from './novelsystems.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
@@ -505,7 +506,7 @@ cmd('stats', 'owner', 'Bot statistics', ctx => R(
 cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

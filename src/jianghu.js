@@ -186,7 +186,7 @@ cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ct
     `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}\n\n` +
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
-    `⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
+    `🏯 .sectexam · .missionhall · .enlighten · .meritvault · .soulhunt · .hunger/.moon · .ladders\n⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
 }, ['wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u);
@@ -221,6 +221,9 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
   if (!promo && !trialReady)
     return R(`⚖️ *Promotion quest first.* The body does not cross Stage ${j.stage} → ${j.stage >= 9 ? 'next realm' : 'Stage ' + (j.stage + 1)} on qi alone. .trial start — difficulty scales with your level.\nMeanwhile overflow qi banks and tempers your body (+${Math.round(tempering(j)*100)}% body power): keep playing, keep growing, fight above your level.`,
       ['.trial start', '.cultivate', '.contracts']);
+  if (major && j.realm >= 1 && (j.novel?.enlightenment || 0) < 40)
+    return R(`🪷 *Enlightenment gate.* A full qi bar does not cross a realm — comprehension is ${(j.novel?.enlightenment || 0)}%/40%. Sit with the tablet: .enlighten`, ['.enlighten', '.cultivate']);
+  if (major && j.novel) j.novel.enlightenment = 0;
   j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
   const pillUsed = j.pills > 0;
   const chance = Math.max(0.05, Math.min(0.95, breakthroughChance(ctx.u, major) + breakthroughBonus(j))); // body only; gear = 0; foundation/strain/demon count
@@ -332,9 +335,14 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
       j.stones += stones; ctx.u.wallet += cash; gainQi(ctx.u, r.danger * 8); j.duels++; j.cores += r.danger;
       return R(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory*. +${stones} stones, +${r.danger} monster cores, +${fmt(cash)}, +${r.danger * 8} qi.`, ['.explore', '.cultivate']);
     }
-    const lost = Math.min(ctx.u.wallet, r.danger * 15000); ctx.u.wallet -= lost;
-    j.deaths++; const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; j.energy = Math.max(0, j.energy - 20);
-    return R(`💀 *DEATH PENALTY* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). Respawn in Qinghe: -${fmt(lost)}, -${qiLost} qi, -20 energy. Deaths: ${j.deaths}. Train: .skills · forge: .forge`, ['.skills', '.forge']);
+    j.deaths++;
+    const roll = ctx.peace.rng(); // death odds: 70% nothing, 20% qi, 8% stage, 2% cripple+cure quest
+    let fate = 'You wake in Qinghe with nothing lost but pride.';
+    if (roll >= 0.98) { (j.novel ??= {}).crippled = true; fate = '⚠️ Constitution crippled — cure quest: .deathodds cure (10 herbs + 50 stones).'; }
+    else if (roll >= 0.90) { if (j.stage > 1) j.stage--; fate = `Stage loss — now ${realmName(j)}.`; }
+    else if (roll >= 0.70) { const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; fate = `Qi scattered -${qiLost}.`; }
+    j.energy = Math.max(0, j.energy - 20);
+    return R(`💀 *DEATH* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). ${fate} Deaths: ${j.deaths}. Odds: .deathodds · train: .skills`, ['.deathodds', '.skills']);
   }
   const lootMult = j.sect === 'wanderer' ? 1.2 : 1;
   const amt = Math.max(1, Math.round(r.danger * (1 + ctx.peace.rng() * 3) * lootMult));
@@ -644,7 +652,7 @@ cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
   const cost = 15 + (item.refine || 0) * 10;
   if (j.cores < cost) return R(`Refining needs ${cost} monster cores (have ${j.cores}). Hunt: .explore`);
   j.cores -= cost;
-  const ok = ctx.peace.rng() < Math.max(0.35, 0.9 - (item.refine || 0) * 0.08);
+  const ok = ctx.peace.rng() < Math.max(0.05, 0.9 * Math.pow(0.5, item.refine || 0)); // refining gamble: success roughly halves each level
   if (!ok) return R(`💥 Refining failed — ${item.name} cracks but holds. Cores lost. Refine +${item.refine || 0}.`, ['.refine ' + kind]);
   item.refine = (item.refine || 0) + 1; item.power = Math.round(item.power * 1.18);
   return R(`🔥 *${item.name} +${item.refine}* refined with monster cores. Power +${item.power}. Total ${jPower(ctx.u)}.`, ['.refine ' + kind, '.duel']);
@@ -689,7 +697,7 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
     const trialReady = j.trial?.gate === 'system' && j.trial.level === j.sysLevel && trialDone(j);
     if (!promo && !trialReady)
       return R(`⚖️ *Promotion quest first.* Lv${j.sysLevel} → Lv${j.sysLevel + 1} is gated. .trial start. Banked XP (${j.bankedSysXp}) keeps tempering your body (+${Math.round(tempering(j)*100)}%) meanwhile.`, ['.trial start']);
-    j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
+  j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
     j.sysLevel++; j.statPoints += 3; j.sysXp = 0;
     const released = Math.min(j.bankedSysXp || 0, j.sysLevel * 100);
     j.sysXp = released; j.bankedSysXp -= released;
@@ -745,6 +753,8 @@ cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', c
   const j = ensureJ(ctx.u);
   if (!j.system) return R('Choose a system first: .system');
   if (j.blood < 30) return R(`Need 30 ${SYSTEMS[j.system].resource} (have ${j.blood}). Refill: .dailyquest claim, .cores absorb, .cook`);
+  if (j.novel && j.novel.hunger < 20) return R(`🐺 Too hungry to transform (hunger ${j.novel.hunger}/100). Eat first: .hunger eat`);
+  if (j.novel) j.novel.hunger = Math.max(0, j.novel.hunger - 20);
   j.blood -= 30; j.transformUntil = Date.now() + 30 * 60000;
   const form = SYSTEMS[j.system].skills[3];
   return R(`${SYSTEMS[j.system].icon}🔥 *${form}!* Power ×1.5 for 30 minutes — now ${jPower(ctx.u)}. Hunt while it lasts: .contracts .duel`, ['.contracts', '.explore']);
