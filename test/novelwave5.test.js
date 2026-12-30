@@ -24,12 +24,12 @@ const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
 };
 const openGate = async (p, j) => { j.realm = 10; await say(p, '.ascension claim'); };
 
-test('registry carries wave 5, 976 commands, no alias collisions', () => {
+test('registry carries wave 5, 985 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['nativewar', 'raidrole', 'decree', 'scarmutation',
     'poisoncraft', 'petmythic', 'betrayal', 'rivalheir'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 976);
+  assert.equal(ALL_COMMANDS.length, 985);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
