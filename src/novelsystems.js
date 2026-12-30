@@ -2545,6 +2545,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionDolmenPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionDolmenRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionDolmenMarks ??= 0;
+  // Wave 67: first-in-pair cromlechs over wave-65 dolmen skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair cromlechs cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-65 dolmen skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction cromlech compounding marks
+  // the wave-65 dolmen skim pool (+10% growth atop each new
+  // skim). Cromlech-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen-suffixed names already
+  // count cites/marks on the older pools. (No cromlech-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'cromlech'/'cromlechs'/'sectcromlech' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionCromlechPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionCromlechPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionCromlechRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionCromlechMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -5857,6 +5913,46 @@ export const resonanceCompoundAuctionCompoundAuctionDolmenMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DOLMEN_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionDolmenMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 67 shared helpers (composed into wave 1–66 paths too) ────
+// Compound-auction-compound-auction cromlech precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-65 dolmen skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// cromlech compounding marks that dolmen skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Cromlech-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionCromlechMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -25255,5 +25351,120 @@ cmd('paneldolmen', 'Heir-war panel-compound-auction-compound-auction dolmen prec
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DOLMEN', precedentCounter: 'panelCompoundAuctionCompoundAuctionDolmenPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DOLMEN_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctiondolmenlaw', 'sunsetcompoundauctioncompoundauctiondolmenmark']);
+
+// ── Wave 67: buyback cromlechs, dissent cromlechs, lock
+// cromlechs, forfeit cromlechs, reprieve cromlechs, royalty
+// cromlechs, reunion cromlechs, resonance cromlechs, sunset
+// cromlechs.
+// Compound-auction-compound-auction cromlech precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction cromlech precedents + forgery compounding,
+// dissent cromlech precedents + claim compounding, lock cromlech
+// precedents + ultimate compounding, forfeit cromlech precedents
+// + endowment compounding, reprieve cromlech precedents +
+// release compounding, royalty cromlech precedents + graduation
+// compounding, reunion cromlech precedents + dividend
+// compounding, resonance cromlech precedents + yield
+// compounding, sunset cromlech precedents + panel compounding.
+// All composed into wave 1–66 state: the cromlech cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-65 dolmen skim pool by 15%), partner compounding marks
+// that dolmen skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 65
+// dolmen skim pools. Cromlech-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen law/mark aliases already
+// route to the older commands. No cromlech-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'cromlech'/'cromlechs'/'sectcromlech' stay free.
+
+cmd('buybackcromlech', 'Provenance buyback-compound-auction-compound-auction cromlech precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackcromlech', icon: '👑🏺⭕🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'buybackCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctioncromlechlaw', 'forgerycompoundauctioncompoundauctioncromlechmark']);
+
+cmd('dissentcromlech', 'Precedent dissent-compound-auction-compound-auction cromlech precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentcromlech', icon: '👑⚖️⭕🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'claimCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'dissentCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctioncromlechlaw', 'claimcompoundauctioncompoundauctioncromlechmark']);
+
+cmd('lockcromlech', 'Raid lock-compound-auction-compound-auction cromlech precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockcromlech', icon: '🏷️🌕🔒⭕🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'lockCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctioncromlechlaw', 'ultimatecompoundauctioncompoundauctioncromlechmark']);
+
+cmd('forfeitcromlech', 'Regent forfeit-compound-auction-compound-auction cromlech precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitcromlech', icon: '🏛️👑⚖️🔨⭕💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctioncromlechlaw', 'endowmentcompoundauctioncompoundauctioncromlechmark']);
+
+cmd('reprievecromlech', 'Stable league reprieve-compound-auction-compound-auction cromlech precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievecromlech', icon: '🐎⬆️🕊️⭕🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'releaseCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctioncromlechlaw', 'releasecompoundauctioncompoundauctioncromlechmark']);
+
+cmd('royaltycromlech', 'Patent royalty-compound-auction-compound-auction cromlech precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltycromlech', icon: '☠️⭕⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'graduationCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctioncromlechlaw', 'graduationcompoundauctioncompoundauctioncromlechmark']);
+
+cmd('reunioncromlech', 'Pet syndicate reunion-compound-auction-compound-auction cromlech precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunioncromlech', icon: '🐾🤝↩️⭕🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'dividendCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'reunionCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctioncromlechlaw', 'dividendcompoundauctioncompoundauctioncromlechmark']);
+
+cmd('resonancecromlech', 'Hunter guild hall resonance-compound-auction-compound-auction cromlech precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancecromlech', icon: '🎯🏛️👑🎼🔔⭕', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'yieldCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctioncromlechlaw', 'yieldcompoundauctioncompoundauctioncromlechmark']);
+
+cmd('sunsetcromlech', 'Heir-war sunset-compound-auction-compound-auction cromlech precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetcromlech', icon: '👑🌑🕊️🌇⭕🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', compoundCounter: 'panelCompoundAuctionCompoundAuctionCromlechMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionCromlechRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CROMLECH', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionCromlechPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_CROMLECH_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctioncromlechlaw', 'panelcompoundauctioncompoundauctioncromlechmark']);
 
 export const NOVEL_COMMANDS = C;
