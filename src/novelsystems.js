@@ -1982,6 +1982,67 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  // wave 57: compound-auction-compound-auction obelisk
+  // precedents / compounding swapped back per pair
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair obelisks cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-55 stele skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction obelisk compounding marks
+  // the wave-55 stele skim pool (+10% growth atop each new
+  // skim). Obelisk-suffixed counters: the plain precedent/mark/
+  // royalty names already count wave-31 ledger cites/marks,
+  // wave-33 charter royalties, wave-35 writ cites/marks,
+  // wave-37 decree cites/marks, wave-39/40 edict cites/marks,
+  // wave-41/42 mandate cites/marks, wave-43/44 ordinance
+  // cites/marks, wave-45/46 statute cites/marks, wave-47/48
+  // canon cites/marks, wave-49/50 codex cites/marks, wave-51/52
+  // tome cites/marks, wave-53/54 scroll cites/marks and
+  // wave-55/56 stele cites/marks on the older pools. (No
+  // obelisk-family name existed in the registry before this
+  // wave; plain 'tablet' already routes to .enlighten and is
+  // never a family name, and plain
+  // 'obelisk'/'obelisks'/'sectobelisk' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionObeliskPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionObeliskPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionObeliskRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionObeliskMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -4883,6 +4944,50 @@ export const resonanceCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 57 shared helpers (composed into wave 1–56 paths too) ────
+// Compound-auction-compound-auction obelisk precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-55 stele skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// obelisk compounding marks that stele skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Obelisk-suffixed names: the plain precedent
+// royalty constants and mark growth helpers already serve
+// wave-31 ledger cites/marks, wave-35 writ cites/marks,
+// wave-37 decree cites/marks, wave-39/40 edict cites/marks,
+// wave-41/42 mandate cites/marks, wave-43/44 ordinance
+// cites/marks, wave-45/46 statute cites/marks, wave-47/48
+// canon cites/marks, wave-49/50 codex cites/marks,
+// wave-51/52 tome cites/marks, wave-53/54 scroll cites/marks
+// and wave-55/56 stele cites/marks.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionObeliskMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -23107,5 +23212,131 @@ cmd('panelstele', 'Heir-war panel-compound-auction-compound-auction stele preced
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'panelCompoundAuctionCompoundAuctionStelePrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionstelelaw', 'sunsetcompoundauctioncompoundauctionstelemark']);
+
+
+// ── Wave 57: buyback obelisks, dissent obelisks, lock
+// obelisks, forfeit obelisks, reprieve obelisks, royalty
+// obelisks, reunion obelisks, resonance obelisks, sunset
+// obelisks.
+// Compound-auction-compound-auction obelisk precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction obelisk precedents + forgery compounding,
+// dissent obelisk precedents + claim compounding, lock obelisk
+// precedents + ultimate compounding, forfeit obelisk
+// precedents + endowment compounding, reprieve obelisk
+// precedents + release compounding, royalty obelisk precedents
+// + graduation compounding, reunion obelisk precedents +
+// dividend compounding, resonance obelisk precedents + yield
+// compounding, sunset obelisk precedents + panel compounding.
+// All composed into wave 1–56 state: the obelisk cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-55 stele skim pool by 15%), partner compounding marks
+// that stele skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 55
+// stele skim pools. Obelisk-suffixed mark/law aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases already route to the wave-31 ledger
+// commands, the charter-mark aliases to wave-33 charters, the
+// writ-mark/writ-law aliases to wave-35 writs, the
+// decree-mark/decree-law aliases to wave-37 decrees, the
+// edict-mark/edict-law aliases to wave-39/40 edicts, the
+// mandate-mark/mandate-law aliases to wave-41/42 mandates, the
+// ordinance-mark/ordinance-law aliases to wave-43/44
+// ordinances, the statute-mark/statute-law aliases to
+// wave-45/46 statutes, the canon-mark/canon-law aliases to
+// wave-47/48 canons, the codex-mark/codex-law aliases to
+// wave-49/50 codexes, the tome-mark/tome-law aliases to
+// wave-51/52 tomes, the scroll-mark/scroll-law aliases to
+// wave-53/54 scrolls and the stele-mark/stele-law aliases to
+// wave-55/56 steles. No obelisk-family name existed in the
+// registry before this wave (plain 'tablet' already routes to
+// .enlighten and is never a family name); plain
+// 'obelisk'/'obelisks'/'sectobelisk' stay free.
+
+cmd('buybackobelisk', 'Provenance buyback-compound-auction-compound-auction obelisk precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackobelisk', icon: '👑🏺🗿🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'buybackCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionobelisklaw', 'forgerycompoundauctioncompoundauctionobeliskmark']);
+
+cmd('dissentobelisk', 'Precedent dissent-compound-auction-compound-auction obelisk precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentobelisk', icon: '👑⚖️🗿🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'claimCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'dissentCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionobelisklaw', 'claimcompoundauctioncompoundauctionobeliskmark']);
+
+cmd('lockobelisk', 'Raid lock-compound-auction-compound-auction obelisk precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockobelisk', icon: '🏷️🌕🔒🗿🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'lockCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionobelisklaw', 'ultimatecompoundauctioncompoundauctionobeliskmark']);
+
+cmd('forfeitobelisk', 'Regent forfeit-compound-auction-compound-auction obelisk precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitobelisk', icon: '🏛️👑⚖️🔨🗿💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionobelisklaw', 'endowmentcompoundauctioncompoundauctionobeliskmark']);
+
+cmd('reprieveobelisk', 'Stable league reprieve-compound-auction-compound-auction obelisk precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveobelisk', icon: '🐎⬆️🕊️🗿🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'releaseCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionobelisklaw', 'releasecompoundauctioncompoundauctionobeliskmark']);
+
+cmd('royaltyobelisk', 'Patent royalty-compound-auction-compound-auction obelisk precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyobelisk', icon: '☠️🗿⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'graduationCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionobelisklaw', 'graduationcompoundauctioncompoundauctionobeliskmark']);
+
+cmd('reunionobelisk', 'Pet syndicate reunion-compound-auction-compound-auction obelisk precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionobelisk', icon: '🐾🤝↩️🗿🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'dividendCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'reunionCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionobelisklaw', 'dividendcompoundauctioncompoundauctionobeliskmark']);
+
+cmd('resonanceobelisk', 'Hunter guild hall resonance-compound-auction-compound-auction obelisk precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceobelisk', icon: '🎯🏛️👑🎼🔔🗿', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'yieldCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionobelisklaw', 'yieldcompoundauctioncompoundauctionobeliskmark']);
+
+cmd('sunsetobelisk', 'Heir-war sunset-compound-auction-compound-auction obelisk precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetobelisk', icon: '👑🌑🕊️🌇🗿🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', compoundCounter: 'panelCompoundAuctionCompoundAuctionObeliskMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionObeliskRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-OBELISK', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionObeliskPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_OBELISK_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionobelisklaw', 'panelcompoundauctioncompoundauctionobeliskmark']);
 
 export const NOVEL_COMMANDS = C;
