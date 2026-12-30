@@ -36,13 +36,13 @@ const law = (holder = 'x@s.whatsapp.net', holderName = 'Holder') =>
   [{ holder, holderName, pool: 100, bonus: 0, royaltyPool: 100,
     at: Date.now() }];
 
-test('registry carries wave 22, 1542 commands, no alias collisions', () => {
+test('registry carries wave 22, 1551 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['buybackbid', 'claimlaw', 'ultimatebid',
     'endowmentbid', 'releasebid', 'graduationbid',
     'dividendbid', 'yieldbid', 'panelbid'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 1542);
+  assert.equal(ALL_COMMANDS.length, 1551);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

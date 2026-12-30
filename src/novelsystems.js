@@ -5386,6 +5386,60 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  // Wave 118: partner turrets over wave-116 crenellation skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner turrets cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-116 crenellation skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction turret compounding marks
+  // the wave-116 crenellation skim pool (+10% growth atop each new
+  // skim). Turret-suffixed counters complement wave 117's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/mandate/ordinance/
+  // statute/canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/turret-suffixed names already
+  // count cites/marks on the older pools. (Plain 'tablet'
+  // already routes to .enlighten and is never a family name,
+  // and plain 'turret'/'turrets'/'sectturret' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTurretMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTurretPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTurretPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionTurretRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTurretMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -10762,6 +10816,47 @@ export const yieldCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 118 shared helpers (composed into wave 1–117 paths too) ────
+// Compound-auction-compound-auction turret precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-116 crenellation skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction turret compounding marks that crenellation skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Turret-suffixed names complement wave
+// 117's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/writ/decree/edict/mandate/ordinance/
+// statute/canon/codex/tome/scroll/stele/obelisk/monolith/
+// pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/turret-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionTurretMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -36056,5 +36151,122 @@ cmd('sunsetturret', 'Heir-war sunset-compound-auction-compound-auction turret pr
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionTurretPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionturretlaw', 'panelcompoundauctioncompoundauctionturretmark']);
+
+
+// ── Wave 118: forgery turrets, claim turrets, ultimate
+// turrets, endowment turrets, release turrets,
+// graduation turrets, dividend turrets, yield turrets,
+// panel turrets.
+// Compound-auction-compound-auction turret precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction turret precedents + buyback compounding,
+// claim turret precedents + dissent compounding, ultimate
+// turret precedents + lock compounding, endowment turret
+// precedents + forfeit compounding, release turret precedents
+// + reprieve compounding, graduation turret precedents +
+// royalty compounding, dividend turret precedents + reunion
+// compounding, yield turret precedents + resonance
+// compounding, panel turret precedents + sunset compounding.
+// All composed into wave 1–117 state: the turret cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-116 crenellation skim pool by 15%), first-in-pair compounding
+// marks that crenellation skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave 116 crenellation skim pools. Turret-suffixed law/mark aliases
+// and counters complement wave 117's: the plain
+// compound-auction-compound-auction law/mark aliases and the
+// ledger/charter/writ/decree/edict/mandate/ordinance/statute/
+// canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+// dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/turret law/mark aliases already
+// route to the older commands. Turret-family names complement
+// wave 117's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'turret'/'turrets'/'sectturret' stay free.
+
+cmd('forgeryturret', 'Provenance forgery-compound-auction-compound-auction turret precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryturret', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'buybackCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionturretlaw', 'buybackcompoundauctioncompoundauctionturretmark']);
+
+cmd('claimturret', 'Precedent claim-compound-auction-compound-auction turret precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimturret', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'dissentCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'claimCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionturretlaw', 'dissentcompoundauctioncompoundauctionturretmark']);
+
+cmd('ultimateturret', 'Raid ultimate-compound-auction-compound-auction turret precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimateturret', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'lockCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionturretlaw', 'lockcompoundauctioncompoundauctionturretmark']);
+
+cmd('endowmentturret', 'Regent endowment-compound-auction-compound-auction turret precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentturret', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionturretlaw', 'forfeitcompoundauctioncompoundauctionturretmark']);
+
+cmd('releaseturret', 'Stable league release-compound-auction-compound-auction turret precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releaseturret', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'releaseCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionturretlaw', 'reprievecompoundauctioncompoundauctionturretmark']);
+
+cmd('graduationturret', 'Lineage graduation-compound-auction-compound-auction turret precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationturret', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'graduationCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionturretlaw', 'royaltycompoundauctioncompoundauctionturretmark']);
+
+cmd('dividendturret', 'Pet syndicate dividend-compound-auction-compound-auction turret precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendturret', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'reunionCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'dividendCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionturretlaw', 'reunioncompoundauctioncompoundauctionturretmark']);
+
+cmd('yieldturret', 'Hunter guild hall yield-compound-auction-compound-auction turret precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldturret', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'yieldCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionturretlaw', 'resonancecompoundauctioncompoundauctionturretmark']);
+
+cmd('panelturret', 'Heir-war panel-compound-auction-compound-auction turret precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelturret', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionTurretMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionTurretRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TURRET', precedentCounter: 'panelCompoundAuctionCompoundAuctionTurretPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_TURRET_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionturretlaw', 'sunsetcompoundauctioncompoundauctionturretmark']);
 
 export const NOVEL_COMMANDS = C;
