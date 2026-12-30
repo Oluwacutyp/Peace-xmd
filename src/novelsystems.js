@@ -7912,6 +7912,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionBanquettePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionBanquetteRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionBanquetteMarks ??= 0;
+  // Wave 163: first-in-pair terrepleins over wave-161 banquette skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair terrepleins cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-161 banquette skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction terreplein compounding marks
+  // the wave-161 banquette skim pool (+10% growth atop each new
+  // skim). Terreplein-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein-suffixed names already
+  // count cites/marks on the older pools. (No terreplein-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'terreplein'/'terrepleins'/'sectterreplein' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTerrepleinPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTerrepleinPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionTerrepleinRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTerrepleinMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -15111,6 +15167,46 @@ export const resonanceCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionBanquetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 163 shared helpers (composed into wave 1–162 paths too) ────
+// Compound-auction-compound-auction terreplein precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-161 banquette skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// terreplein compounding marks that banquette skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Terreplein-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionTerrepleinMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -45605,3 +45701,119 @@ cmd('panelbanquette', 'Heir-war panel-compound-auction-compound-auction banquett
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BANQUETTE', precedentCounter: 'panelCompoundAuctionCompoundAuctionBanquettePrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_BANQUETTE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionbanquettelaw', 'sunsetcompoundauctioncompoundauctionbanquettemark']);
+
+// ── Wave 163: buyback terrepleins, dissent terrepleins, lock
+// terrepleins, forfeit terrepleins, reprieve terrepleins, royalty
+// terrepleins, reunion terrepleins, resonance terrepleins, sunset
+// terrepleins.
+// Compound-auction-compound-auction terreplein precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction terreplein precedents + forgery compounding,
+// dissent terreplein precedents + claim compounding, lock terreplein
+// precedents + ultimate compounding, forfeit terreplein precedents
+// + endowment compounding, reprieve terreplein precedents +
+// release compounding, royalty terreplein precedents + graduation
+// compounding, reunion terreplein precedents + dividend
+// compounding, resonance terreplein precedents + yield
+// compounding, sunset terreplein precedents + panel compounding.
+// All composed into wave 1–162 state: the terreplein cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-161 banquette skim pool by 15%), partner compounding marks
+// that banquette skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-161
+// banquette skim pools. Terreplein-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein law/mark aliases already
+// route to the older commands. No terreplein-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'terreplein'/'terrepleins'/'sectterreplein' stay free.
+
+cmd('buybackterreplein', 'Provenance buyback-compound-auction-compound-auction terreplein precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackterreplein', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'buybackCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionterrepleinlaw', 'forgerycompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('dissentterreplein', 'Precedent dissent-compound-auction-compound-auction terreplein precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentterreplein', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'claimCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'dissentCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionterrepleinlaw', 'claimcompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('lockterreplein', 'Raid lock-compound-auction-compound-auction terreplein precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockterreplein', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'lockCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionterrepleinlaw', 'ultimatecompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('forfeitterreplein', 'Regent forfeit-compound-auction-compound-auction terreplein precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitterreplein', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionterrepleinlaw', 'endowmentcompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('reprieveterreplein', 'Stable league reprieve-compound-auction-compound-auction terreplein precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveterreplein', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'releaseCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionterrepleinlaw', 'releasecompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('royaltyterreplein', 'Patent royalty-compound-auction-compound-auction terreplein precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyterreplein', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'graduationCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionterrepleinlaw', 'graduationcompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('reunionterreplein', 'Pet syndicate reunion-compound-auction-compound-auction terreplein precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionterreplein', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'dividendCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'reunionCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionterrepleinlaw', 'dividendcompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('resonanceterreplein', 'Hunter guild hall resonance-compound-auction-compound-auction terreplein precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceterreplein', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'yieldCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionterrepleinlaw', 'yieldcompoundauctioncompoundauctionterrepleinmark']);
+
+cmd('sunsetterreplein', 'Heir-war sunset-compound-auction-compound-auction terreplein precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetterreplein', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', compoundCounter: 'panelCompoundAuctionCompoundAuctionTerrepleinMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionTerrepleinRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TERREPLEIN', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionTerrepleinPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TERREPLEIN_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionterrepleinlaw', 'panelcompoundauctioncompoundauctionterrepleinmark']);
+
