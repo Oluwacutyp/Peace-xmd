@@ -37,12 +37,12 @@ const electMayor = async (p, a, b) => {
   await say(p, '.mayor close');
 };
 
-test('registry carries wave 11, 358 commands, no alias collisions', () => {
+test('registry carries wave 11, 367 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['regaliarelic', 'precedentchain', 'curseveto', 'regentrecall',
     'leaguedivision', 'patentcompulsory', 'petgen10', 'halltier', 'treatysunset'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 358);
+  assert.equal(ALL_COMMANDS.length, 367);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
@@ -316,7 +316,7 @@ test('gen10 origin-void fusion, dividend reinvestment weights hire splits', asyn
 });
 
 test('hall tier 2 doubles infirmary, pool reinsurance backstops cover', async () => {
-  assert.equal(HALL_UPGRADE_MAX_TIER, 2);
+  assert.equal(HALL_UPGRADE_MAX_TIER, 3); // wave 12 capstones
   assert.equal(hallTierCost('infirmary', 1), 1500);
   assert.equal(reinsurancePremium(200), 20);
   const p = mk(); const a = rich(p); a.j.stones = 5000;
