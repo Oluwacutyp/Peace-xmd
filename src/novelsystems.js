@@ -3212,6 +3212,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionTumulusPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionTumulusRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionTumulusMarks ??= 0;
+  // Wave 79: first-in-pair megaliths over wave-77 tumulus skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair megaliths cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-77 tumulus skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction megalith compounding marks
+  // the wave-77 tumulus skim pool (+10% growth atop each new
+  // skim). Megalith-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus-suffixed names already
+  // count cites/marks on the older pools. (No megalith-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'megalith'/'megaliths'/'sectmegalith' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMegalithPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -7010,6 +7066,46 @@ export const resonanceCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionTumulusMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 79 shared helpers (composed into wave 1–78 paths too) ────
+// Compound-auction-compound-auction megalith precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-77 tumulus skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// megalith compounding marks that tumulus skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Megalith-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -27792,5 +27888,120 @@ cmd('paneltumulus', 'Heir-war panel-compound-auction-compound-auction tumulus pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TUMULUS', precedentCounter: 'panelCompoundAuctionCompoundAuctionTumulusPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_TUMULUS_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctiontumuluslaw', 'sunsetcompoundauctioncompoundauctiontumulusmark']);
+
+// ── Wave 79: buyback megaliths, dissent megaliths, lock
+// megaliths, forfeit megaliths, reprieve megaliths, royalty
+// megaliths, reunion megaliths, resonance megaliths, sunset
+// megaliths.
+// Compound-auction-compound-auction megalith precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction megalith precedents + forgery compounding,
+// dissent megalith precedents + claim compounding, lock megalith
+// precedents + ultimate compounding, forfeit megalith precedents
+// + endowment compounding, reprieve megalith precedents +
+// release compounding, royalty megalith precedents + graduation
+// compounding, reunion megalith precedents + dividend
+// compounding, resonance megalith precedents + yield
+// compounding, sunset megalith precedents + panel compounding.
+// All composed into wave 1–78 state: the megalith cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-77 tumulus skim pool by 15%), partner compounding marks
+// that tumulus skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 77
+// tumulus skim pools. Megalith-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus law/mark aliases already
+// route to the older commands. No megalith-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'megalith'/'megaliths'/'sectmegalith' stay free.
+
+cmd('buybackmegalith', 'Provenance buyback-compound-auction-compound-auction megalith precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackmegalith', icon: '👑🏺🗿🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'buybackCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionmegalithlaw', 'forgerycompoundauctioncompoundauctionmegalithmark']);
+
+cmd('dissentmegalith', 'Precedent dissent-compound-auction-compound-auction megalith precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentmegalith', icon: '👑⚖️🗿🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'claimCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'dissentCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionmegalithlaw', 'claimcompoundauctioncompoundauctionmegalithmark']);
+
+cmd('lockmegalith', 'Raid lock-compound-auction-compound-auction megalith precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockmegalith', icon: '🏷️🌕🔒🗿🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'lockCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionmegalithlaw', 'ultimatecompoundauctioncompoundauctionmegalithmark']);
+
+cmd('forfeitmegalith', 'Regent forfeit-compound-auction-compound-auction megalith precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitmegalith', icon: '🏛️👑⚖️🔨🗿💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionmegalithlaw', 'endowmentcompoundauctioncompoundauctionmegalithmark']);
+
+cmd('reprievemegalith', 'Stable league reprieve-compound-auction-compound-auction megalith precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievemegalith', icon: '🐎⬆️🕊️🗿🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'releaseCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionmegalithlaw', 'releasecompoundauctioncompoundauctionmegalithmark']);
+
+cmd('royaltymegalith', 'Patent royalty-compound-auction-compound-auction megalith precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltymegalith', icon: '☠️🗿⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'graduationCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionmegalithlaw', 'graduationcompoundauctioncompoundauctionmegalithmark']);
+
+cmd('reunionmegalith', 'Pet syndicate reunion-compound-auction-compound-auction megalith precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionmegalith', icon: '🐾🤝↩️🗿🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'dividendCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'reunionCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionmegalithlaw', 'dividendcompoundauctioncompoundauctionmegalithmark']);
+
+cmd('resonancemegalith', 'Hunter guild hall resonance-compound-auction-compound-auction megalith precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancemegalith', icon: '🎯🏛️👑🎼🔔🗿', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'yieldCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionmegalithlaw', 'yieldcompoundauctioncompoundauctionmegalithmark']);
+
+cmd('sunsetmegalith', 'Heir-war sunset-compound-auction-compound-auction megalith precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetmegalith', icon: '👑🌑🕊️🌇🗿🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', compoundCounter: 'panelCompoundAuctionCompoundAuctionMegalithMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionMegalithRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionMegalithPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionmegalithlaw', 'panelcompoundauctioncompoundauctionmegalithmark']);
 
 export const NOVEL_COMMANDS = C;
