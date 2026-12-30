@@ -81,13 +81,13 @@ const pairFlow = async ({ cmd, source, sourceList, seed,
   assert.equal(holder.j.stones, hRoyalty + 116 + 105); // skim + law pool + citation
 };
 
-test('registry carries wave 23, 1940 commands, no alias collisions', () => {
+test('registry carries wave 23, 1949 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerymark', 'dissentcite', 'lockmark',
     'forfeitmark', 'reprievemark', 'royaltymark',
     'reunionmark', 'resonancecite', 'sunsetmark'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 1940);
+  assert.equal(ALL_COMMANDS.length, 1949);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
