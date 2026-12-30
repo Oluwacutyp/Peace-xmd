@@ -12,7 +12,7 @@ test('ahmed gaps: 43 commands, unique in full registry, islamic lane present', (
   assert.equal(AHMED_COMMANDS.length, 43);
   const names = COMMANDS.map(c => c.name);
   assert.equal(new Set(names).size, names.length, 'duplicate command name in registry');
-  for (const n of ['ayat','hadith','jadwalsholat','asmaulhusna','doa','kisahnabi','gemini','imagine','gitclone','capcut','aimusic','kickall','antifake','alwaysonline']) assert.ok(byName[n], n);
+  for (const n of ['ayat','hadith','jadwalsholat','asmaulhusna','doa','kisahnabi','gemini2','imagine2','gitclone2','capcut','aimusic','kickall','antifake','alwaysonline']) assert.ok(byName[n], n);
   for (const c of AHMED_COMMANDS) { assert.ok(c.category && c.desc && c.usage, c.name); }
   assert.equal(byName.alwaysonline.ownerOnly, true);
   assert.equal(byName.kickall.adminOnly, true);
@@ -27,8 +27,8 @@ test('pure tools work offline', async () => {
   assert.match((await byName.doa.run(ctx('parents'))).text, /Rabbir hamhuma/);
   assert.match((await byName.musicstyles.run(ctx())).text, /afrobeats/);
   assert.match((await byName.age.run(ctx('2000-01-01'))).text, /years old/);
-  assert.match((await byName.gitclone.run(ctx('https://github.com/a/b'))).media.url, /codeload\.github\.com\/a\/b/);
-  assert.match((await byName.gfilter.run(ctx('234'))).text, /2 member/);
+  assert.match((await byName.gitclone2.run(ctx('https://github.com/a/b'))).media.url, /codeload\.github\.com\/a\/b/);
+  assert.match((await byName.gfilter.run(ctx('234'))).text, /\*2\* member/);
 });
 
 test('group/owner toggles and kickall guard', async () => {
@@ -47,7 +47,7 @@ test('group/owner toggles and kickall guard', async () => {
 
 test('network commands fail gracefully offline', async () => {
   for (const n of ['ayat','hadith','jadwalsholat','asmaulhusna','whois','shortlink']) {
-    const r = await byName[n].run(ctx('test'));
+    const r = await byName[n].run(ctx(n === 'shortlink' ? 'https://example.com' : 'test'));
     assert.match(r.text, /failed/, n);
   }
 });

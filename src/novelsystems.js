@@ -1924,6 +1924,64 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  // wave 56: compound-auction-compound-auction stele precedents /
+  // compounding swapped per pair (forgery/buyback, claim/dissent,
+  // ultimate/lock, endowment/forfeit, release/reprieve,
+  // graduation/royalty, dividend/reunion, yield/resonance,
+  // panel/sunset). Partner steles cite the compound-auction-
+  // compound-auction law standing in the precedent pool the
+  // wave-34 charter auctions; citing pays the holder 5 and
+  // deepens the next claim on the wave-54 scroll skim pool 15%,
+  // and that claim writes fresh law back into the pool.
+  // First-in-pair compound-auction-compound-auction stele
+  // compounding marks the wave-54 scroll skim pool (+10% growth
+  // atop each new skim). Stele-suffixed counters: the plain
+  // precedent/mark/royalty names already count wave-31/32 ledger
+  // cites/marks, wave-33/34 charter royalties, wave-35/36 writ
+  // cites/marks, wave-37/38 decree cites/marks, wave-39/40 edict
+  // cites/marks, wave-41/42 mandate cites/marks, wave-43/44
+  // ordinance cites/marks, wave-45/46 statute cites/marks,
+  // wave-47/48 canon cites/marks, wave-49/50 codex cites/marks,
+  // wave-51/52 tome cites/marks, wave-53/54 scroll cites/marks
+  // and wave-55 stele cites/marks on the older pools. Plain
+  // 'stele'/'steles'/'sectstele' stay free; plain 'tablet'
+  // already routes to .enlighten and is never a family name.
+  n.forgeryCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionSteleMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionStelePrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionStelePrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionSteleRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionSteleMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -4781,6 +4839,50 @@ export const yieldCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 56 shared helpers (composed into wave 1–55 paths too) ────
+// Compound-auction-compound-auction stele precedents stand in
+// the precedent pool the wave-34 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-54 scroll skim pool, which writes fresh law back
+// into that pool. First-in-pair compound-auction-compound-
+// auction stele compounding marks that scroll skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Stele-suffixed names: the plain
+// precedent royalty constants and mark growth helpers already
+// serve wave-31/32 ledger cites/marks, wave-35/36 writ
+// cites/marks, wave-37/38 decree cites/marks, wave-39/40 edict
+// cites/marks, wave-41/42 mandate cites/marks, wave-43/44
+// ordinance cites/marks, wave-45/46 statute cites/marks,
+// wave-47/48 canon cites/marks, wave-49/50 codex cites/marks,
+// wave-51/52 tome cites/marks, wave-53/54 scroll cites/marks
+// and wave-55 stele cites/marks.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionSteleMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -22882,5 +22984,128 @@ cmd('sunsetstele', 'Heir-war sunset-compound-auction-compound-auction stele prec
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionStelePrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionstelelaw', 'panelcompoundauctioncompoundauctionstelemark']);
+
+// ── Wave 56: forgery steles, claim steles, ultimate steles,
+// endowment steles, release steles, graduation steles,
+// dividend steles, yield steles, panel steles.
+// Compound-auction-compound-auction stele precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction stele precedents + buyback compounding,
+// claim stele precedents + dissent compounding, ultimate
+// stele precedents + lock compounding, endowment stele
+// precedents + forfeit compounding, release stele precedents
+// + reprieve compounding, graduation stele precedents +
+// royalty compounding, dividend stele precedents + reunion
+// compounding, yield stele precedents + resonance
+// compounding, panel stele precedents + sunset compounding.
+// All composed into wave 1–55 state: the stele cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-54 scroll skim pool by 15%), first-in-pair compounding
+// marks that scroll skim pool (+10% growth atop each new skim),
+// and the royalty claim collects skim + citations and writes
+// fresh law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 54
+// scroll skim pools. Stele-suffixed mark/law aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases already route to the wave-31/32 ledger
+// commands, the charter-mark aliases to wave-33/34 charters,
+// the writ-mark/writ-law aliases to wave-35/36 writs, the
+// decree-mark/decree-law aliases to wave-37/38 decrees, the
+// edict-mark/edict-law aliases to wave-39/40 edicts, the
+// mandate-mark/mandate-law aliases to wave-41/42 mandates, the
+// ordinance-mark/ordinance-law aliases to wave-43/44
+// ordinances, the statute-mark/statute-law aliases to
+// wave-45/46 statutes, the canon-mark/canon-law aliases to
+// wave-47/48 canons, the codex-mark/codex-law aliases to
+// wave-49/50 codexes, the tome-mark/tome-law aliases to
+// wave-51/52 tomes, the scroll-mark/scroll-law aliases to
+// wave-53/54 scrolls and the first-in-pair stele-law / partner
+// stele-mark aliases to wave-55 steles. Plain
+// 'stele'/'steles'/'sectstele' stay free; plain 'tablet'
+// already routes to .enlighten and is never a family name.
+
+cmd('forgerystele', 'Provenance forgery-compound-auction-compound-auction stele precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerystele', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'buybackCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionstelelaw', 'buybackcompoundauctioncompoundauctionstelemark']);
+
+cmd('claimstele', 'Precedent claim-compound-auction-compound-auction stele precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimstele', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'dissentCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'claimCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionstelelaw', 'dissentcompoundauctioncompoundauctionstelemark']);
+
+cmd('ultimatestele', 'Raid ultimate-compound-auction-compound-auction stele precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatestele', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'lockCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionstelelaw', 'lockcompoundauctioncompoundauctionstelemark']);
+
+cmd('endowmentstele', 'Regent endowment-compound-auction-compound-auction stele precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentstele', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionstelelaw', 'forfeitcompoundauctioncompoundauctionstelemark']);
+
+cmd('releasestele', 'Stable league release-compound-auction-compound-auction stele precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasestele', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'releaseCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionstelelaw', 'reprievecompoundauctioncompoundauctionstelemark']);
+
+cmd('graduationstele', 'Lineage graduation-compound-auction-compound-auction stele precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationstele', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'graduationCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionstelelaw', 'royaltycompoundauctioncompoundauctionstelemark']);
+
+cmd('dividendstele', 'Pet syndicate dividend-compound-auction-compound-auction stele precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendstele', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'reunionCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'dividendCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionstelelaw', 'reunioncompoundauctioncompoundauctionstelemark']);
+
+cmd('yieldstele', 'Hunter guild hall yield-compound-auction-compound-auction stele precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldstele', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'yieldCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionstelelaw', 'resonancecompoundauctioncompoundauctionstelemark']);
+
+cmd('panelstele', 'Heir-war panel-compound-auction-compound-auction stele precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelstele', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionSteleMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionSteleRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-STELE', precedentCounter: 'panelCompoundAuctionCompoundAuctionStelePrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_STELE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionstelelaw', 'sunsetcompoundauctioncompoundauctionstelemark']);
 
 export const NOVEL_COMMANDS = C;
