@@ -153,6 +153,15 @@ export function jPower(u) { // combat power: body + gear + servants
   if (sect && (sect.stat === 'atk' || sect.stat === 'def')) p *= sect.mult;
   return Math.round(p);
 }
+// Stat caps by evolution (novel law): the vessel limits the stat, not points.
+// Each evolution widens the vessel; realm adds a little. Gear never raises it.
+export const statCapFor = j => [25, 50, 80, 120][Math.min(3, j.evolution || 0)] + (j.realm || 0) * 5;
+// Weak opponents give no EXP after breakthrough: prey two+ realms below you
+// teaches the body nothing (loot/cash still drop — only EXP/qi dries up).
+export function expYield(j, foeTier, base) {
+  if ((j.realm || 0) >= 1 && foeTier <= j.realm - 2) return 0;
+  return base;
+}
 export function breakthroughChance(u, major) {
   const j = ensureJ(u);
   // Body only: will/vitality/luck, dao-heart skill, pill, talent, tempering.
@@ -162,6 +171,7 @@ export function breakthroughChance(u, major) {
     + Math.min(0.04, (j.stats.luck - 5) * 0.002)
     + ((j.talent?.mult || 1) - 1) * 0.1 + tempering(j) * 0.15 - j.realm * 0.02;
   if (j.pills > 0) chance += 0.15;
+  chance += Math.min(0.25, j.novel?.pillBonus || 0); // graded pill (tier×purity, .pillforge use)
   // Soulbound celestial / evolution gear is part of the body, capped small.
   if (j.soulbound && (j.soulbound.grade === 'celestial' || j.evolution > 0)) chance += 0.05;
   return Math.max(0.05, Math.min(0.92, chance));
@@ -228,6 +238,7 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
   const pillUsed = j.pills > 0;
   const chance = Math.max(0.05, Math.min(0.95, breakthroughChance(ctx.u, major) + breakthroughBonus(j))); // body only; gear = 0; foundation/strain/demon count
   if (pillUsed) j.pills--;
+  if (j.novel) j.novel.pillBonus = 0; // graded pill burns on the attempt, win or lose
   if (ctx.peace.rng() < chance) {
     if (major) { j.realm++; j.stage = 1; j.shadowPts += 2; j.crystals += j.realm; } else j.stage++;
     j.qi = 0;
@@ -332,8 +343,9 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     const foe = Math.round((30 + r.danger * 45) * (0.7 + ctx.peace.rng() * 0.8));
     const mine = jPower(ctx.u) * (0.75 + ctx.peace.rng() * 0.6);
     if (mine > foe) { const stones = r.danger * 6, cash = r.danger * 25000;
-      j.stones += stones; ctx.u.wallet += cash; gainQi(ctx.u, r.danger * 8); j.duels++; j.cores += r.danger;
-      return R(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory*. +${stones} stones, +${r.danger} monster cores, +${fmt(cash)}, +${r.danger * 8} qi.`, ['.explore', '.cultivate']);
+      const qiGain = expYield(j, r.danger - 1, r.danger * 8); // weak prey: no EXP after breakthrough
+      j.stones += stones; ctx.u.wallet += cash; gainQi(ctx.u, qiGain); j.duels++; j.cores += r.danger;
+      return R(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory*. +${stones} stones, +${r.danger} monster cores, +${fmt(cash)}${qiGain ? `, +${qiGain} qi` : ', +0 qi (weak prey teaches nothing — hunt at your realm: .huntlaw)'}.`, ['.explore', '.cultivate']);
     }
     j.deaths++;
     const roll = ctx.peace.rng(); // death odds: 70% nothing, 20% qi, 8% stage, 2% cripple+cure quest
@@ -367,10 +379,11 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
   quest(ctx.u, 'contract');
   if (mine > foe) {
     const pay = Math.round(c.pay * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
-    ctx.u.wallet += pay; j.rep += c.rep; gainQi(ctx.u, c.danger * 12); j.duels++;
+    const qiGain = expYield(j, c.danger - 1, c.danger * 12); // weak prey: no EXP after breakthrough
+    ctx.u.wallet += pay; j.rep += c.rep; gainQi(ctx.u, qiGain); j.duels++;
     if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
     ctx.peace.gain(ctx.u, 100);
-    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)} · +${c.danger * 12} qi · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
+    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)} · +${qiGain} qi${qiGain ? '' : ' (weak prey — no EXP, .huntlaw)'} · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
       ['.contracts', '.cultivate', '.forge']);
   }
   const lost = Math.min(ctx.u.wallet, 40000); ctx.u.wallet -= lost;
@@ -727,6 +740,7 @@ cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
     const stat = (ctx.args[1] || '').toLowerCase();
     if (!(stat in j.stats)) return R('Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil');
     if (j.statPoints <= 0) return R('No stat points. Level up: .dailyquest .cores absorb');
+    if (j.stats[stat] >= statCapFor(j)) return R(`🧬 ${stat.toUpperCase()} is capped at ${statCapFor(j)} by your evolution vessel — points cannot pour past it. Evolve to widen the cap: .evolve · .statcap`);
     j.statPoints--; j.stats[stat]++;
     return R(`📊 ${stat.toUpperCase()} → ${j.stats[stat]}. Points left ${j.statPoints}. Power ${jPower(ctx.u)}.`, ['.sysstats']);
   }
