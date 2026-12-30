@@ -35,13 +35,13 @@ const auctionPool = async (p, opener, cmd, bid = 100) => {
   return sayAs(p, opener[0], opener[1], `.${cmd} auction close`);
 };
 
-test('registry carries wave 21, 1614 commands, no alias collisions', () => {
+test('registry carries wave 21, 1623 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerybid', 'dissentauction', 'lockbid',
     'forfeitbid', 'reprievelaw', 'royaltybid',
     'reunionbid', 'resonancelaw', 'sunsetbid'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 1614);
+  assert.equal(ALL_COMMANDS.length, 1623);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
