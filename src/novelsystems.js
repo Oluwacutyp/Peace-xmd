@@ -92,6 +92,21 @@ export function ensureNovel(u) {
   n.originBeasts ??= 0; n.hunterGuild ??= false; n.hunterPts ??= 0;
   n.insurancePayouts ??= 0; n.fraudInvestigations ??= 0;
   n.heirWars ??= 0; n.memoryForgeries ??= 0;
+  // wave 8: coronation regalia/sect-heir decrees/arbitration appeals,
+  // draft ban-phase ultimates/curse-breaking rites, budget tax
+  // brackets/crisis regencies, mount racing/servant households, patent
+  // infringement suits/poison vaccines, gen7 source beasts/origin stud
+  // syndicates, hunter guild ranks/bounty insurance bonds, heir-war
+  // treaties/memory authentication guilds.
+  n.regalia ??= []; n.sectDecreesIssued ??= 0; n.appeals ??= 0;
+  n.curseRites ??= 0; n.regencies ??= 0;
+  n.mountRaces ??= 0; n.mountRaceWins ??= 0;
+  n.household ??= null; n.householdTrains ??= 0;
+  n.patentSuits ??= 0; n.patentSuitWins ??= 0; n.licensedPatents ??= [];
+  n.vaccine ??= { level: 0, at: 0 };
+  n.sourceBeasts ??= 0; n.syndicateShares ??= 0;
+  n.hunterRankTier ??= 0; n.bountyBonds ??= 0;
+  n.treaties ??= 0; n.authGuild ??= false; n.authentications ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -117,6 +132,9 @@ const world = ctx => {
   w.tourneys ??= {}; w.budgets ??= {}; w.successionCrises ??= {};
   w.patents ??= {}; w.poisonDuels ??= {}; w.pedigreeAuctions ??= [];
   w.hunterGuild ??= { pts: 0, contractsDone: 0 }; w.heirWar ??= null;
+  w.sectDecrees ??= {}; w.arbitrationRulings ??= {}; w.appeals ??= {};
+  w.taxSchedules ??= {}; w.mountRaces ??= {}; w.patentSuits ??= {};
+  w.studSyndicates ??= []; w.heirTreaty ??= null; w.treatyProposals ??= {};
   return w;
 };
 const spendEnergy = (j, n) => { if (j.energy < n) return false; j.energy -= n; return true; };
@@ -206,9 +224,11 @@ export const antidoteResistanceFactor = uses =>
 export const poisonResistanceFor = n => {
   const uses = Object.values(n.antidoteResistance || {}).reduce((a, b) => a + b, 0);
   const trait = cleansingTraitFor(n.cleansing?.uses || 0);
-  // Wave 6 immunity quests deepen the same resistance (.antiduel).
-  return Math.min(0.75, uses * 0.05 + (trait ? trait[2] * 0.5 : 0)
-    + Math.min(0.24, (n.immunity?.level || 0) * 0.08));
+  // Wave 6 immunity quests deepen the same resistance (.antiduel);
+  // wave 8 poison vaccines deepen it further (.patentsuit vaccine).
+  return Math.min(0.85, uses * 0.05 + (trait ? trait[2] * 0.5 : 0)
+    + Math.min(0.24, (n.immunity?.level || 0) * 0.08)
+    + Math.min(0.18, (n.vaccine?.level || 0) * 0.06));
 };
 export const poisonPotencyFor = (j, n) =>
   30 + j.realm * 8 + (n.cleansing?.uses || 0) * 2;
@@ -265,7 +285,8 @@ export const memoryGuard = (j, n) =>
 // Native-sect heir duels grade body + native rank/merit, never gear;
 // sealed-lot escrow disputes bond 10% and are ruled by the same power.
 export const heirDuelPower = (u, n) =>
-  bodyPower(u) + n.immortalSect.rank * 80 + Math.floor(n.immortalSect.merit / 2);
+  bodyPower(u) + n.immortalSect.rank * 80 + Math.floor(n.immortalSect.merit / 2)
+  + regaliaPower(n); // wave 8 coronation regalia (.sectregalia)
 export const escrowBond = amount => Math.max(25, Math.ceil(amount * 0.1));
 // Raid hard-mode affixes: each affix fattens pool/HP and bites a
 // different role; synergies are what a composed party answers with.
@@ -387,8 +408,9 @@ export const pedigreeAuctionFloor = o => Math.ceil(pedigreeValue(o) / 4);
 // payout, guild standing); insurance fraud is evidence, not vibes:
 // repeat payouts under a live policy prove the scheme.
 export const hunterRankFor = pts =>
-  pts >= 50 ? 'Guildmaster Hunter' : pts >= 30 ? 'Master Hunter'
-    : pts >= 10 ? 'Licensed Hunter' : 'Guild Hunter';
+  pts >= 120 ? 'Legendary Hunter' : pts >= 80 ? 'Grandmaster Hunter'
+    : pts >= 50 ? 'Guildmaster Hunter' : pts >= 30 ? 'Master Hunter'
+      : pts >= 10 ? 'Licensed Hunter' : 'Guild Hunter';
 export const fraudEvidence = n =>
   (n.insurancePayouts || 0) * 2 + (n.heartInsurance && n.insurancePayouts ? 2 : 0);
 export const FRAUD_THRESHOLD = 4;
@@ -399,6 +421,106 @@ export const forgeryQuality = (u, n) => {
   const a = attributes(u);
   return Math.round(a.int + a.wil + n.enlightenment / 2 + n.pastLife.fragments * 3);
 };
+
+// ── Wave 8 shared helpers (composed into wave 1–7 paths too) ───────────
+// Coronation regalia: a crowned Sect Heir forges the pieces of office;
+// each piece is heir power in a duel/tournament (heirDuelPower composes
+// regaliaPower), never gear. Sect-heir decrees govern the native sect
+// for three days (stipend/tribute compose them). Arbitration appeals
+// re-open a panel ruling before three fresh neutrals.
+export const REGALIA = {
+  crown: ['👑', 'Heir Crown', 200, 60],
+  robe: ['🥋', 'Heir Robe', 150, 40],
+  seal: ['🪪', 'Heir Seal', 150, 40],
+  scepter: ['🪄', 'Heir Scepter', 250, 80],
+};
+export const regaliaPower = n =>
+  (n.regalia || []).reduce((sum, id) => sum + (REGALIA[id]?.[3] || 0), 0);
+export const SECT_DECREES = {
+  tribute: ['🧾', 'Tribute Decree', 'Native tribute merit +25% for the sect'],
+  martial: ['⚔️', 'Martial Decree', 'Heir-duel merit +50% for the sect'],
+  stipend: ['💎', 'Stipend Decree', 'Native stipend stones +25% for the sect'],
+};
+export const sectDecreeActive = (w, sectId) => {
+  const d = sectId ? w.sectDecrees?.[sectId] : null;
+  return d && d.until > Date.now() ? d : null;
+};
+export const APPEAL_PANEL = 3;
+export const appealBond = bond => Math.max(50, bond * 2);
+// Draft ban-phase ultimates: during the affix draft the party bans one
+// synergy ultimate kind; the ultimate that remains is what charge buys
+// (.raiddraft ultimate composes the ban). Curse-breaking rites: two
+// distinct party members each burn crystals to break a sealed curse —
+// its bite stops (.guildraid strike), the pool it fattened stays.
+export const RAID_ULTIMATES = {
+  trinitynova: ['🌟', 'Trinity Nova', 'trinity'],
+  spearheadpierce: ['🗡️', 'Spearhead Piercing', 'spearhead'],
+  bulwarkslam: ['🛡️', 'Bulwark Slam', 'bulwark'],
+};
+export const CURSE_RITE_MEMBERS = 2;
+export const CURSE_RITE_CRYSTALS = 2;
+// Budget tax brackets: a tax decree's levy is progressive by citizen
+// tier unless the mayor sets a flat schedule (.mayortax); the Citizen
+// bracket is the old flat 5%. Crisis regencies: a mayor-appointed
+// regent governs budgets/decrees while a succession crisis stands.
+export const TAX_BRACKETS = [0, 0.03, 0.05, 0.08, 0.12]; // by citizen tier
+export const taxRateFor = (tier, schedule) =>
+  schedule === 'flat' ? TREASURY_TAX_CUT : (TAX_BRACKETS[tier] ?? TREASURY_TAX_CUT);
+export const bracketTax = (stipend, tier, schedule) =>
+  Math.round(stipend * taxRateFor(tier, schedule));
+export const regentGoverns = (w, region, town, from) =>
+  town.regent === from && (!!w.successionCrises?.[region] || !town.mayor
+    || Date.now() - town.termAt >= 7 * DAY);
+// Mount racing grades the mount + rider agility, never gear; servant
+// households train the whole house at once (servant list composes).
+export const mountRaceSpeed = (o, j) =>
+  Math.round(o.power / 10 + (j.stats?.agi || 0) + (o.mutation?.level || 0) * 15
+    + lineageDepth(o) * 10);
+export const householdPower = j =>
+  j.servants.reduce((sum, s) => sum + s.power, 0);
+// Patent infringement: unlicensed brews under a standing patent are
+// evidence (.antidote brew records them); damages scale with brews.
+// Poison vaccines deepen the same resistance poison weapons meet
+// (poisonResistanceFor composes vaccine level).
+export const patentSuitDamages = brews => brews * 25 + 50;
+export const vaccineResistance = n => Math.min(0.18, (n.vaccine?.level || 0) * 0.06);
+// Gen7 source beasts: two gen6 origin beasts return to the source of
+// sources. Origin stud syndicates pool a gen6/7 stud: shareholders
+// split every hire fee (.petsource).
+export const GEN7_FORMS = [
+  'Source Dragon Before Names', 'River That Birthed Rivers',
+  'Phoenix of the Unlit Dawn', 'Qilin Standing on the First Mountain',
+  'Leviathan Under the World', 'Kirin Who Wrote the Dao',
+];
+export const gen7Form = (a, b) => {
+  const key = [a, b].sort().join('+');
+  let h = 0; for (const ch of key) h = (h * 43 + ch.charCodeAt(0)) >>> 0;
+  return GEN7_FORMS[h % GEN7_FORMS.length];
+};
+export const sourceFusionPower = (a, b) => Math.round((a + b) * 0.94) + 1400;
+export const sourceStudPower = (a, b) => Math.round((a + b) * 0.65) + 500;
+export const syndicateShare = (price, members) =>
+  Math.floor(Math.round(price * 0.9) / Math.max(1, members));
+// Hunter guild ranks: standing promotes through trials; a promoted
+// rank keeps more of a contracted bounty (.vendettaboard claim
+// composes hunterPayoutRate). Bounty insurance bonds: a contracted
+// hunter bonds stones on the hunt — success returns bond + 10%,
+// failure forfeits half to the marked head.
+export const HUNTER_RANKS = [
+  [0, 'Guild Hunter'], [10, 'Licensed Hunter'], [30, 'Master Hunter'],
+  [50, 'Guildmaster Hunter'], [80, 'Grandmaster Hunter'], [120, 'Legendary Hunter'],
+];
+export const hunterRankTierFor = pts =>
+  HUNTER_RANKS.reduce((acc, r, i) => (pts >= r[0] ? i : acc), 0);
+export const hunterPayoutRate = tier => Math.min(0.98, 0.95 + tier * 0.01);
+export const bountyBondBonus = bond => Math.round(bond * 0.1);
+// Heir-war treaties pause the succession war between camps (declare
+// composes it); memory authentication guilds stamp fragments true —
+// authenticated lots pay fuller legacy (.heirfaction memory buy).
+export const TREATY_DAYS = 3;
+export const AUTH_FEE = 20; // stones, seller pays the authenticator
+export const authenticationScore = (j, n) =>
+  memoryGuard(j, n) + n.enlightenment;
 
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
@@ -1038,13 +1160,16 @@ cmd('settlement', 'Settlement citizen tiers: serve, rise, draw citizen stipend',
     const stones = tier * 5; j.stones += stones;
     // Wave 6: a tax decree's levy also feeds the decree treasury
     // (.mayorlaw treasury) — the town coffers grow with every claim.
+    // Wave 8: the levy is bracketed by citizen tier (.mayortax) unless
+    // the mayor set a flat schedule; Citizen bracket = the old 5%.
     let treasuryNote = '';
     if (decree?.id === 'tax') {
-      const cut = Math.round(stipend * TREASURY_TAX_CUT);
+      const schedule = w.taxSchedules?.[j.region];
+      const cut = bracketTax(stipend, tier, schedule);
       const t = (w.treasuries[j.region] ??= { balance: 0, ledger: [] });
       t.balance += cut;
       t.ledger.unshift(`🧾 Tax levy ${fmt(cut)} from ${ctx.u.name}'s stipend`);
-      treasuryNote = ` Decree treasury +${fmt(cut)} (balance ${fmt(t.balance)} — .mayorlaw treasury).`;
+      treasuryNote = ` Decree treasury +${fmt(cut)} (${Math.round(taxRateFor(tier, schedule) * 100)}% ${CITIZEN_TIERS[tier][0]} bracket — .mayortax; balance ${fmt(t.balance)} — .mayorlaw treasury).`;
     }
     return R(`🏘️💰 Citizen stipend (${CITIZEN_TIERS[tier][0]} of ${region}${market ? `, market Lv${market} +${market * 10}%` : ''}${mayor ? `, mayor ${w.mayors[j.region].mayorName} +10%` : ''}${decreeBonus ? `, ${DECREES[decree.id][1]} +${decreeBonus * 100}%` : ''}): +${fmt(stipend)}${stones ? ` · +${stones} stones` : ''}. The settlement feeds those who feed it.${treasuryNote}`, ['.settlement serve']);
   }
@@ -2281,7 +2406,10 @@ cmd('immortalsect', 'Higher-world native sects beyond the gate + immortal-market
     const held = kind === 'stones' ? j.stones : n.beastCrystals;
     if (held < qty) return R(`You hold ${held} ${kind}.`);
     if (kind === 'stones') j.stones -= qty; else n.beastCrystals -= qty;
-    const merit = qty * (kind === 'crystals' ? 4 : 1);
+    // Wave 8 sect-heir tribute decree (.sectregalia decree tribute).
+    const tributeDecree = sectDecreeActive(w, n.immortalSect.id)?.id === 'tribute';
+    const merit = Math.round(qty * (kind === 'crystals' ? 4 : 1)
+      * (tributeDecree ? 1.25 : 1));
     n.immortalSect.merit += merit;
     const rank = immortalRankFor(n.immortalSect.merit);
     let boon = '';
@@ -2299,10 +2427,12 @@ cmd('immortalsect', 'Higher-world native sects beyond the gate + immortal-market
       return R('Native stipend already drawn today. Tomorrow, disciple.');
     n.immortalSect.stipendAt = Date.now();
     const controlBonus = Object.values(w.nativeControl || {}).includes(n.immortalSect.id) ? 1.5 : 1; // holding any native ground (home or seized)
-    const stones = Math.round((40 + n.immortalSect.rank * 40) * controlBonus);
+    // Wave 8 sect-heir stipend decree (.sectregalia decree stipend).
+    const stipendDecree = sectDecreeActive(w, n.immortalSect.id)?.id === 'stipend' ? 1.25 : 1;
+    const stones = Math.round((40 + n.immortalSect.rank * 40) * controlBonus * stipendDecree);
     const crystals = 1 + n.immortalSect.rank;
     j.stones += stones; n.beastCrystals += crystals;
-    return R(`${sect.icon}💎 Native stipend (${IMMORTAL_RANKS[n.immortalSect.rank]} of the ${sect.name}): +${stones} stones · +${crystals} beast crystals${controlBonus > 1 ? ' (your sect controls native ground: stipend +50% — .nativewar)' : ''}. Immortals pay in what mortals hoard.`, ['.immortalsect market']);
+    return R(`${sect.icon}💎 Native stipend (${IMMORTAL_RANKS[n.immortalSect.rank]} of the ${sect.name}): +${stones} stones · +${crystals} beast crystals${controlBonus > 1 ? ' (your sect controls native ground: stipend +50% — .nativewar)' : ''}${stipendDecree > 1 ? ' (💎 Sect-Heir Stipend Decree +25% — .sectregalia)' : ''}. Immortals pay in what mortals hoard.`, ['.immortalsect market']);
   }
   // Immortal-market auction tier: stones-denominated, higher world only,
   // 10% increments, 10% fee burned to the gate. Mortal cash is refused.
@@ -2413,7 +2543,8 @@ cmd('guildraid', 'Guild S-rank raid party: S-tag leader, A+ party, boss grades b
     const synergies = raidSynergies(raid.roles).map(([id]) => id);
     // Wave 7 drafting/curses/ultimates (.raiddraft): synergy strikes
     // charge the party ultimate; curses bite in the affix block below.
-    const curse = raid.draft?.curse;
+    // Wave 8 curse-breaking rites (.raidbanphase rite) stop the bite.
+    const curse = raid.curseBroken ? null : raid.draft?.curse;
     if (synergies.length) {
       raid.ultCharge = (raid.ultCharge || 0) + synergies.length;
       if (raid.ultCharge >= ULTIMATE_CHARGE)
@@ -2722,6 +2853,12 @@ cmd('antidote', 'Pill-poison antidote recipes: brew, carry, use — cleansing ph
       const holder = ctx.peace.db.users[patent.owner];
       if (holder) ensureJ(holder).stones += royalty;
       patent.royalties = (patent.royalties || 0) + royalty;
+      // Wave 8 infringement suits (.patentsuit): unlicensed brews under
+      // a standing patent are the evidence; a license clears the brewer.
+      if (!(n.licensedPatents || []).includes(patent.name.toLowerCase())) {
+        patent.brews ??= {};
+        patent.brews[ctx.from] = (patent.brews[ctx.from] || 0) + 1;
+      }
     }
     const a = attributes(ctx.u);
     const quality = Math.max(30, Math.min(100, Math.round(
@@ -3220,8 +3357,8 @@ cmd('decree', 'Mayor decrees (festival/market/tax/wall-watch) + citizen recall',
   const live = decreeActive(w, region);
   if (sub === 'issue') {
     const id = (ctx.args[1] || '').toLowerCase(), d = DECREES[id];
-    if (town.mayor !== ctx.from)
-      return R(`🏛️ Only the mayor of ${REGIONS[region].name} issues decrees${town.mayor ? ` (${town.mayorName})` : ' — and there is none. Stand: .mayor run'}. Citizens recall: .decree recall`);
+    if (town.mayor !== ctx.from && !regentGoverns(w, region, town, ctx.from))
+      return R(`🏛️ Only the mayor of ${REGIONS[region].name} issues decrees${town.mayor ? ` (${town.mayorName})` : ' — and there is none. Stand: .mayor run'} — or the crisis regent (.mayortax regent). Citizens recall: .decree recall`);
     if (!d) return R('Usage: .decree issue <' + Object.keys(DECREES).join('|') + '>');
     if (live) return R(`🏛️ ${DECREES[live.id][1]} already governs ${REGIONS[region].name} until ${new Date(live.until).toDateString()}. Revoke first: .decree revoke`);
     if (n.citizen.pts < 20)
@@ -3741,7 +3878,9 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
     const winner = iWin ? ctx.u : challenger, loser = iWin ? challenger : ctx.u;
     const wn = ensureNovel(winner), ln = ensureNovel(loser);
     wn.heirDuels++; ln.heirDuels++; wn.heirDuelWins++;
-    wn.immortalSect.merit += 30; wn.fame += 6;
+    // Wave 8 sect-heir martial decree (.sectregalia decree martial).
+    const martial = sectDecreeActive(w, wn.immortalSect.id)?.id === 'martial';
+    wn.immortalSect.merit += martial ? 45 : 30; wn.fame += 6;
     ln.immortalSect.merit = Math.max(0, ln.immortalSect.merit - 10);
     ensureJ(winner).stones += duel.stake * 2;
     if (loser === ctx.u) j.injury = (j.injury || 0) + 1;
@@ -4304,22 +4443,38 @@ cmd('vendettaboard', 'Vendetta bounty boards + tree-heart insurance', ctx => {
     const theirs = Math.round((bodyPower(target) + petServantPower(tj)) * (0.9 + ctx.peace.rng() * 0.2));
     if (mine <= theirs) {
       j.injury = (j.injury || 0) + 1;
-      return R(`🌑💀 *BOUNTY HUNT FAILED — ${bounty.targetName}* (${theirs}) throws your body (${mine}) off. Injury +1; the ${bounty.stones}-stone bounty still stands. Grow, or hunt a softer head: .vendettaboard`,
+      // Wave 8 bounty insurance bond (.hunterrank bond): a failed hunt
+      // forfeits half the bond to the marked head.
+      let bondNote = '';
+      if (bounty.bondHunter === ctx.from && bounty.bond) {
+        const forfeit = Math.ceil(bounty.bond / 2);
+        tj.stones += forfeit;
+        bondNote = ` Insurance bond: ${forfeit} of your ${bounty.bond}-stone bond forfeits to ${bounty.targetName}, the rest returns.`;
+        j.stones += bounty.bond - forfeit;
+        delete bounty.bond; delete bounty.bondHunter;
+      }
+      return R(`🌑💀 *BOUNTY HUNT FAILED — ${bounty.targetName}* (${theirs}) throws your body (${mine}) off. Injury +1; the ${bounty.stones}-stone bounty still stands.${bondNote} Grow, or hunt a softer head: .vendettaboard`,
         ['.vendettaboard', '.cultivate']);
     }
     w.bounties = w.bounties.filter(x => x !== bounty);
     // Wave 7 hunter guild contracts (.hunterguild): a contracted hunter
     // keeps 95% and banks guild standing; the board keeps the rest.
+    // Wave 8: promoted guild ranks keep more (.hunterrank promote),
+    // and a posted insurance bond returns with its bonus.
     const contracted = bounty.contractHunter === ctx.from;
-    const payout = Math.round(bounty.stones * (contracted ? 0.95 : 0.9));
-    j.stones += payout; n.bountiesClaimed++; n.fame += 6;
+    const payout = Math.round(bounty.stones
+      * (contracted ? hunterPayoutRate(n.hunterRankTier || 0) : 0.9));
+    let bondReturn = 0;
+    if (bounty.bondHunter === ctx.from && bounty.bond)
+      bondReturn = bounty.bond + bountyBondBonus(bounty.bond);
+    j.stones += payout + bondReturn; n.bountiesClaimed++; n.fame += 6;
     if (contracted) {
       n.hunterPts += 10; w.hunterGuild.pts += 10; w.hunterGuild.contractsDone++;
     }
     tj.injury = (tj.injury || 0) + 1;
     j.chaos = (j.chaos || 0) + 1;
     w.chronicle2.unshift(`🌑🎯 ${ctx.u.name} claimed the bounty on ${bounty.targetName}`);
-    return R(`🌑🎯🏆 *BOUNTY CLAIMED — ${bounty.targetName} falls* (your body ${mine} vs ${theirs}). Payout ${payout} stones (${contracted ? '5% guild fee, hunter standing +10' : '10% board fee'}), fame +6, chaos +1; they take injury +1. ${bounty.posterName}'s vendetta is paid in full.`,
+    return R(`🌑🎯🏆 *BOUNTY CLAIMED — ${bounty.targetName} falls* (your body ${mine} vs ${theirs}). Payout ${payout} stones (${contracted ? `${Math.round((1 - hunterPayoutRate(n.hunterRankTier || 0)) * 100)}% guild fee, hunter standing +10` : '10% board fee'})${bondReturn ? ` + insurance bond returned ${bondReturn} (bond + 10% bonus — .hunterrank)` : ''}, fame +6, chaos +1; they take injury +1. ${bounty.posterName}'s vendetta is paid in full.`,
       ['.vendettaboard', '.betrayal']);
   }
   if (sub === 'cancel') {
@@ -4447,9 +4602,12 @@ cmd('heirfaction', 'Rival-heir factions + past-life memory markets', ctx => {
         ensureNovel(seller).memorySales++;
       }
       n.pastLife.fragments++;
-      n.legacyPts += lot.forged ? 1 : 2;
+      // Wave 8 authentication guilds (.heirpact authenticate): a stamped
+      // fragment pays fuller legacy than an unexamined one.
+      const legacyGain = lot.forged ? 1 : lot.authenticated ? 3 : 2;
+      n.legacyPts += legacyGain;
       n.enlightenment = Math.min(100, n.enlightenment + (lot.forged ? 1 : 3));
-      return R(`🕊️🏛️ *MEMORY BOUGHT — ${lot.sellerName}'s fragment is yours* (fragments ${n.pastLife.fragments}), legacy +${lot.forged ? 1 : 2} (${n.legacyPts}), comprehension ${n.enlightenment}%. Paid ${lot.price} stones (seller nets ${Math.round(lot.price * 0.9)}). Theft is free and risky; the market is neither: .pastlife remember`,
+      return R(`🕊️🏛️ *MEMORY BOUGHT — ${lot.sellerName}'s fragment is yours* (fragments ${n.pastLife.fragments}), legacy +${legacyGain} (${n.legacyPts})${lot.authenticated ? ` (✅ authenticated by ${lot.authenticatedBy} — .heirpact)` : ''}, comprehension ${n.enlightenment}%. Paid ${lot.price} stones (seller nets ${Math.round(lot.price * 0.9)}). Theft is free and risky; the market is neither: .pastlife remember`,
         ['.pastlife remember', '.heirfaction memory']);
     }
     if (action === 'cancel') {
@@ -4612,6 +4770,14 @@ cmd('heirtourney', 'Heir-duel tournaments, sect-heir coronation + escrow arbitra
           ['.heirtourney panel seat ' + lotId]);
       const disputantWins = votes.filter(v => v === 'disputant').length > ARBITRATION_PANEL / 2;
       delete w.escrowCases[lotId];
+      // Wave 8 arbitration appeals (.sectregalia appeal): the ruling is
+      // recorded so the loser can appeal it before fresh neutrals.
+      w.arbitrationRulings[lotId] = { lot: lotId, disputant: c.disputant,
+        disputantName: c.disputantName, other: c.other, otherName: c.otherName,
+        bond: c.bond, winner: disputantWins ? c.disputant : c.other,
+        winnerName: disputantWins ? c.disputantName : c.otherName,
+        loser: disputantWins ? c.other : c.disputant,
+        loserName: disputantWins ? c.otherName : c.disputantName, at: Date.now() };
       const disputant = ctx.peace.db.users[c.disputant];
       const other = ctx.peace.db.users[c.other];
       const winner = disputantWins ? disputant : other;
@@ -4655,14 +4821,22 @@ cmd('raiddraft', 'Raid affix drafting, curses + synergy ultimates', ctx => {
       return R('🏷️🌟 Ultimates are synergy made weapon — compose roles first (vanguard+support+tactician): .raidrole');
     if ((raid.ultCharge || 0) < ULTIMATE_CHARGE)
       return R(`🏷️🌟 Synergy ultimate charging: ${raid.ultCharge || 0}/${ULTIMATE_CHARGE}. Every synergy strike charges it (.guildraid strike).`);
+    // Wave 8 ban-phase ultimates (.raidbanphase ban): a banned kind
+    // cannot answer the charge; the next live synergy ultimate does.
+    const banned = raid.bannedUltimates || [];
+    const liveSynergies = synergies.map(([id]) => id)
+      .filter(id => !Object.entries(RAID_ULTIMATES)
+        .some(([ultId, [, , syn]]) => syn === id && banned.includes(ultId)));
+    if (!liveSynergies.length)
+      return R(`🏷️🌟🚫 Every synergy ultimate your party composes is banned (${banned.join(', ')} — .raidbanphase). Compose a different synergy (.raidrole) or strike plain: .guildraid strike`);
     if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
     const party = Object.keys(raid.party).length;
     const raw = ultimateDamage(party, raid.ultCharge);
     const damage = Math.min(raw, Math.max(0, raid.hp - 1)); // the heart blow stays a strike's
     raid.hp -= damage; raid.party[ctx.from] += damage;
     raid.ultCharge = 0; n.raidUltimates++;
-    const kind = synergies.map(([id]) => id).includes('trinity') ? 'Trinity Nova'
-      : synergies.map(([id]) => id).includes('spearhead') ? 'Spearhead Piercing' : 'Bulwark Slam';
+    const kind = liveSynergies.includes('trinity') ? 'Trinity Nova'
+      : liveSynergies.includes('spearhead') ? 'Spearhead Piercing' : 'Bulwark Slam';
     w.chronicle2.unshift(`🏷️🌟 ${ctx.u.name} unleashed ${kind} in the S-rank raid`);
     return R(`🏷️🌟💥 *SYNERGY ULTIMATE — ${kind}!* ${ctx.u.name} spends the party's charge: *${damage} damage* (boss ${raid.hp}/${raid.maxHp} HP${raid.hp === 1 ? ' — reeling at 1 HP, the heart blow is a strike away: .guildraid strike' : ''}). Ultimates unleashed by you: ${n.raidUltimates}. Charge it again with synergy strikes.`,
       ['.guildraid strike', '.raiddraft']);
@@ -4755,8 +4929,8 @@ cmd('mayorbudget', 'Treasury budgets, audits + mayor succession crises', ctx => 
   if (sub === 'set' || sub === 'allocate') {
     const id = (ctx.args[1] || '').toLowerCase(), b = BUILDINGS[id];
     const amount = parseInt(ctx.args[2]) || 0;
-    if (town.mayor !== ctx.from)
-      return R(`🏛️ Only the mayor sets treasury budgets${town.mayor ? ` (${town.mayorName})` : ''}. Citizens audit: .mayorbudget audit`);
+    if (town.mayor !== ctx.from && !regentGoverns(w, region, town, ctx.from))
+      return R(`🏛️ Only the mayor sets treasury budgets${town.mayor ? ` (${town.mayorName})` : ''} — or the crisis regent while a succession crisis stands (.mayortax regent). Citizens audit: .mayorbudget audit`);
     if (!b || amount < 1000)
       return R('Usage: .mayorbudget set <' + Object.keys(BUILDINGS).join('|') + '> <cash≥1000> — reserves treasury cash into that building\'s envelope');
     if (treasury.balance < amount)
@@ -4769,8 +4943,8 @@ cmd('mayorbudget', 'Treasury budgets, audits + mayor succession crises', ctx => 
   }
   if (sub === 'spend') {
     const id = (ctx.args[1] || '').toLowerCase(), b = BUILDINGS[id];
-    if (town.mayor !== ctx.from)
-      return R(`🏛️ Only the mayor spends budget envelopes${town.mayor ? ` (${town.mayorName})` : ''}.`);
+    if (town.mayor !== ctx.from && !regentGoverns(w, region, town, ctx.from))
+      return R(`🏛️ Only the mayor spends budget envelopes${town.mayor ? ` (${town.mayorName})` : ''} — or the crisis regent (.mayortax regent).`);
     if (!b) return R('Usage: .mayorbudget spend <' + Object.keys(BUILDINGS).join('|') + '>');
     const level = w.buildings[region]?.[id] || 0;
     if (!level) return R(`${b[0]} No ${b[1]} stands in ${REGIONS[region].name}. Build: .settlementbuild build ${id}`);
@@ -5023,6 +5197,8 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
     const holder = ctx.peace.db.users[patent.owner];
     if (holder) ensureJ(holder).stones += 45;
     patent.royalties += 45;
+    if (!n.licensedPatents.includes(name.toLowerCase()))
+      n.licensedPatents.push(name.toLowerCase()); // wave 8: licensed brews are not infringement
     n.antidotes.push({ id: 'meridian', quality: 80 });
     return R(`☠️📜💊 *LICENSED — ${patent.name}* (${patent.ownerName}'s formula): paid 50 stones (holder nets 45), you carry a Meridian-Cleansing Antidote at 80% quality. Use it: .antidote use`,
       ['.antidote use', '.poisonpatent']);
@@ -5213,6 +5389,9 @@ cmd('heirwar', 'Heir-faction wars + past-life memory forgeries', ctx => {
   if (sub === 'declare' || sub === 'open') {
     if (!n.heirFaction)
       return R('👑🌑 Faction wars are succession-camp business. Join: .heirfaction join true|rival');
+    // Wave 8 heir-war treaties (.heirpact treaty): peace bars declaring.
+    if (w.heirTreaty && w.heirTreaty.until > Date.now())
+      return R(`👑🌑🕊️ A heir-war treaty holds until ${new Date(w.heirTreaty.until).toDateString()} (${w.heirTreaty.trueName} × ${w.heirTreaty.rivalName}) — no camp declares war under a signed peace. Break it is not a verb here; out-contribute them: .heirfaction contribute <legacy>`);
     if (w.heirWar)
       return R(`👑🌑⚔️ A heir-faction war already rages (true ${w.heirWar.true} vs rival ${w.heirWar.rival}, first to ${HEIR_WAR_TARGET}). Strike: .heirwar strike`);
     w.heirWar = { true: 0, rival: 0, strikes: {}, openedBy: ctx.from, at: Date.now() };
@@ -5249,5 +5428,655 @@ cmd('heirwar', 'Heir-faction wars + past-life memory forgeries', ctx => {
     `\nDeclare: .heirwar declare · strike: .heirwar strike (20 energy)\nForge a memory fragment onto the market (5 herbs, quality = mind): .heirwar forge <stones> — strong guards expose it (.heirfaction memory buy)`,
     ['.heirwar declare', '.heirfaction', '.heirfaction memory']);
 }, ['heirfactionwar', 'memoryforgery']);
+
+
+// ── Wave 8: regalia, ban-phase, tax brackets, racing, suits, source ────
+// Coronation regalia/sect-heir decrees/arbitration appeals, draft
+// ban-phase ultimates/curse-breaking rites, budget tax brackets/crisis
+// regencies, mount racing/servant households, patent infringement
+// suits/poison vaccines, gen7 source beasts/origin stud syndicates,
+// hunter guild ranks/bounty insurance bonds, heir-war treaties/memory
+// authentication guilds. All composed into wave 1–7 state: regalia is
+// heir power, decrees move stipend/tribute/duels, appeals re-open panel
+// rulings, bans pick the ultimate, rites stop curse bites, brackets
+// price the tax levy, regents govern crises, households train the
+// servant list, unlicensed brews are suit evidence, vaccines deepen
+// poison resistance, syndicates split stud fees, ranks/bonds settle in
+// bounty claim, treaties bar war declarations, stamps pay legacy.
+// VIP dormant, gear combat-only (races/duels/raids grade the body),
+// body levels.
+
+// ── Coronation regalia / sect-heir decrees / arbitration appeals ─────────
+cmd('sectregalia', 'Coronation regalia, sect-heir decrees + arbitration appeals', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'forge' || sub === 'claim') {
+    const id = (ctx.args[1] || '').toLowerCase(), piece = REGALIA[id];
+    if (!piece) return R('Usage: .sectregalia forge <' + Object.keys(REGALIA).join('|') + '> — crowned Sect Heirs only');
+    if (!n.crownedHeir || n.immortalSect.rank < 4)
+      return R('👑 Regalia is forged for a crowned Sect Heir. Win the tournament and take the crown: .heirtourney crown');
+    if (n.regalia.includes(id))
+      return R(`${piece[0]} The *${piece[1]}* already rests on you (regalia power ${regaliaPower(n)}). Forge the next piece: .sectregalia`);
+    if (j.stones < piece[2])
+      return R(`Forging the ${piece[1]} costs ${piece[2]} stones (you hold ${j.stones}).`);
+    j.stones -= piece[2]; n.regalia.push(id); n.fame += 6;
+    w.chronicle2.unshift(`👑 ${ctx.u.name} forged the ${piece[1]}`);
+    return R(`👑✨ *REGALIA FORGED — the ${piece[1]}* rests on Sect Heir ${ctx.u.name} of the ${IMMORTAL_SECTS[n.immortalSect.id].name}! Heir power +${piece[3]} (regalia ${regaliaPower(n)}, heir power ${heirDuelPower(ctx.u, n)} — duels and tournaments grade it, gear stays home), fame +6. Pieces ${n.regalia.length}/${Object.keys(REGALIA).length}. Decree for your sect: .sectregalia decree <${Object.keys(SECT_DECREES).join('|')}>`,
+      ['.sectregalia', '.heirduel']);
+  }
+  if (sub === 'decree' || sub === 'issue') {
+    const id = (ctx.args[1] || '').toLowerCase(), d = SECT_DECREES[id];
+    if (!n.crownedHeir || n.immortalSect.rank < 4)
+      return R('👑📜 Sect-heir decrees are issued by a crowned Sect Heir: .heirtourney crown');
+    if (!d) return R('Usage: .sectregalia decree <' + Object.keys(SECT_DECREES).join('|') + '>\n' +
+      Object.entries(SECT_DECREES).map(([k, [icon, label, desc]]) => `${icon} ${k} — ${label}: ${desc}`).join('\n'));
+    const live = sectDecreeActive(w, n.immortalSect.id);
+    if (live) return R(`👑📜 ${SECT_DECREES[live.id][1]} already governs the ${IMMORTAL_SECTS[n.immortalSect.id].name} until ${new Date(live.until).toDateString()} (issued by ${live.byName}). One decree, one heir.`);
+    if (n.immortalSect.merit < 30)
+      return R(`Issuing a sect decree spends 30 native merit (you hold ${n.immortalSect.merit}). Tribute: .immortalsect tribute stones 30`);
+    n.immortalSect.merit -= 30; n.sectDecreesIssued++;
+    w.sectDecrees[n.immortalSect.id] = { id, by: ctx.from, byName: ctx.u.name, until: Date.now() + 3 * DAY };
+    w.chronicle2.unshift(`👑📜 ${ctx.u.name} decreed ${d[1]} for the ${IMMORTAL_SECTS[n.immortalSect.id].name}`);
+    return R(`👑📜✨ *${d[0]} ${d[1].toUpperCase()} — the ${IMMORTAL_SECTS[n.immortalSect.id].name}, three days.* ${d[2]}. Spent 30 native merit (left ${n.immortalSect.merit}). Every disciple of the sect feels it in stipend, tribute and duels.`,
+      ['.sectregalia', '.immortalsect stipend']);
+  }
+  if (sub === 'appeal') {
+    const action = (ctx.args[1] || '').toLowerCase();
+    if (action === 'vote') {
+      const lotId = parseInt(ctx.args[2]), side = (ctx.args[3] || '').toLowerCase();
+      const appeal = w.appeals[lotId];
+      if (!appeal) return R('👑⚖️ No appeal stands on that lot. The ruling loser appeals: .sectregalia appeal <lot>');
+      if (appeal.appellant === ctx.from || appeal.winner === ctx.from)
+        return R('👑⚖️ Parties do not vote on their own appeal. Three fresh neutrals decide.');
+      if (!['appellant', 'uphold'].includes(side))
+        return R(`Usage: .sectregalia appeal vote ${lotId} appellant|uphold (${appeal.appellantName} appeals, ${appeal.winnerName} holds the ruling)`);
+      if (!n.immortalSect.id && citizenTier(n.citizen.lifetime) < 1)
+        return R('👑⚖️ Appeal jurors are native-sect heirs or Resident+ citizens, same as panelists.');
+      if (appeal.votes[ctx.from]) return R(`👑⚖️ Already voted on appeal #${lotId}.`);
+      appeal.votes[ctx.from] = side;
+      const votes = Object.values(appeal.votes);
+      if (votes.length < APPEAL_PANEL)
+        return R(`🗳️⚖️ Appeal vote recorded (${side}) on lot #${lotId}: ${votes.length}/${APPEAL_PANEL}. Fresh neutrals: .sectregalia appeal vote ${lotId} appellant|uphold`,
+          ['.sectregalia appeal vote ' + lotId + ' appellant']);
+      delete w.appeals[lotId]; delete w.arbitrationRulings[lotId];
+      const overturned = votes.filter(v => v === 'appellant').length > APPEAL_PANEL / 2;
+      const appellant = ctx.peace.db.users[appeal.appellant];
+      const winner = ctx.peace.db.users[appeal.winner];
+      if (overturned) {
+        const pay = winner ? Math.min(ensureJ(winner).stones, appeal.bond) : 0;
+        if (winner) ensureJ(winner).stones -= pay;
+        if (appellant) { ensureJ(appellant).stones += appeal.bond + pay; ensureNovel(appellant).fame += 4; }
+        w.chronicle2.unshift(`👑⚖️ Appeal overturned the lot #${lotId} ruling for ${appeal.appellantName}`);
+        return R(`👑⚖️🏆 *APPEAL OVERTURNED — ${appeal.appellantName} wins lot #${lotId} on appeal* (${votes.filter(v => v === 'appellant').length}/${APPEAL_PANEL} fresh neutrals). Appeal bond ${appeal.bond} returned + ${pay} compensation from ${appeal.winnerName}, fame +4. The first panel ruled; the second panel ruled last.`,
+          ['.sectregalia', '.heirtourney']);
+      }
+      if (winner) { ensureJ(winner).stones += appeal.bond; ensureNovel(winner).fame += 2; }
+      w.chronicle2.unshift(`👑⚖️ Appeal upheld the lot #${lotId} ruling for ${appeal.winnerName}`);
+      return R(`👑⚖️ *APPEAL UPHELD — the lot #${lotId} ruling for ${appeal.winnerName} stands* (${votes.filter(v => v === 'uphold').length}/${APPEAL_PANEL} uphold). ${appeal.appellantName}'s appeal bond ${appeal.bond} forfeits to ${appeal.winnerName}. Two panels, one answer.`,
+        ['.sectregalia', '.heirtourney']);
+    }
+    const lotId = parseInt(ctx.args[1]);
+    const ruling = w.arbitrationRulings[lotId];
+    if (!ruling)
+      return R('Usage: .sectregalia appeal <sealedLot#> — only a panel ruling (.heirtourney panel) can be appealed, by its loser');
+    if (ruling.loser !== ctx.from)
+      return R(`👑⚖️ Lot #${lotId} was ruled for ${ruling.winnerName}; only the loser (${ruling.loserName}) appeals it.`);
+    if (w.appeals[lotId]) return R(`👑⚖️ An appeal already stands on lot #${lotId}. Neutrals vote: .sectregalia appeal vote ${lotId} appellant|uphold`);
+    const bond = appealBond(ruling.bond);
+    if (j.stones < bond)
+      return R(`Appealing lot #${lotId} bonds ${bond} stones (twice the escrow bond; you hold ${j.stones}).`);
+    j.stones -= bond; n.appeals++;
+    w.appeals[lotId] = { lot: lotId, appellant: ctx.from, appellantName: ctx.u.name,
+      winner: ruling.winner, winnerName: ruling.winnerName, bond, votes: {}, at: Date.now() };
+    return R(`👑⚖️📜 *ARBITRATION APPEAL FILED — ${ctx.u.name} appeals the lot #${lotId} ruling* (panel ruled for ${ruling.winnerName}; appeal bond ${bond} escrowed). Three fresh neutrals decide: .sectregalia appeal vote ${lotId} appellant|uphold. Overturn returns the bond + equal compensation; uphold forfeits it.`,
+      ['.sectregalia appeal vote ' + lotId + ' appellant', '.heirtourney']);
+  }
+  const decree = n.immortalSect.id ? sectDecreeActive(w, n.immortalSect.id) : null;
+  const rulings = Object.values(w.arbitrationRulings);
+  return R(`👑 *CORONATION REGALIA / SECT-HEIR DECREES / APPEALS* — ${n.crownedHeir ? `Sect Heir of the ${IMMORTAL_SECTS[n.immortalSect.id].name}` : 'not crowned (.heirtourney crown)'} · regalia ${n.regalia.map(id => REGALIA[id][1]).join(' · ') || 'none'} (power ${regaliaPower(n)}, heir power ${n.immortalSect.id ? heirDuelPower(ctx.u, n) : '—'}) · decrees issued ${n.sectDecreesIssued} · appeals filed ${n.appeals}\n` +
+    Object.entries(REGALIA).map(([id, [icon, label, cost, power]]) =>
+      `${icon} ${id} — ${label} · ${cost} stones · heir power +${power}${n.regalia.includes(id) ? ' ✅ worn' : ''}`).join('\n') + '\n' +
+    (decree ? `📜 Sect decree live: ${SECT_DECREES[decree.id][1]} until ${new Date(decree.until).toDateString()} (by ${decree.byName})\n` : '') +
+    (rulings.length ? rulings.map(r => `⚖️ Lot #${r.lot} ruled for ${r.winnerName} over ${r.loserName} (bond ${r.bond}) — loser appeals: .sectregalia appeal ${r.lot}`).join('\n') + '\n' : '') +
+    `Forge (crowned heir): .sectregalia forge <piece> · decree (30 merit, 3 days): .sectregalia decree <${Object.keys(SECT_DECREES).join('|')}>\nAppeal a panel ruling (loser, 2× bond): .sectregalia appeal <lot> · neutrals: .sectregalia appeal vote <lot> appellant|uphold`,
+    ['.sectregalia forge crown', '.heirtourney crown', '.heirduel']);
+}, ['regalia', 'sectdecree', 'arbitrationappeal']);
+
+// ── Draft ban-phase ultimates + curse-breaking rites ─────────────────────
+cmd('raidbanphase', 'Raid draft ban-phase ultimates + curse-breaking rites', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  const raid = w.guildRaid;
+  if (sub === 'ban') {
+    if (!raid) return R('🏷️🚫 No raid open. S-tag leader: .guildraid open, then draft: .raiddraft open');
+    if (!raid.draft || raid.draft.sealed)
+      return R('🏷️🚫 Ultimate bans land in the draft ban phase — after .raiddraft open, before the curse seals. The general does not renegotiate a sealed draft.');
+    if (raid.party[ctx.from] === undefined) return R('🏷️🚫 Only party members ban ultimates. Join: .guildraid join');
+    const id = (ctx.args[1] || '').toLowerCase(), ult = RAID_ULTIMATES[id];
+    if (!ult) return R('Usage: .raidbanphase ban <' + Object.keys(RAID_ULTIMATES).join('|') + '>\n' +
+      Object.entries(RAID_ULTIMATES).map(([k, [icon, label, syn]]) => `${icon} ${k} — ${label} (${syn} synergy)`).join('\n'));
+    raid.bannedUltimates ??= [];
+    if (raid.bannedUltimates.includes(id))
+      return R(`🏷️🚫 ${ult[1]} is already banned this draft (${raid.bannedUltimates.join(', ')}).`);
+    if (raid.bannedUltimates.length >= 2)
+      return R('🏷️🚫 Two ultimates banned is the ban phase limit — one ultimate must remain possible.');
+    raid.bannedUltimates.push(id);
+    return R(`🏷️🚫 *ULTIMATE BANNED — ${ult[0]} ${ult[1]}* struck from the draft by ${ctx.u.name} (banned: ${raid.bannedUltimates.join(', ')}). Synergy charge will answer with the next live ultimate (.raiddraft ultimate composes the ban). Draft on: .raiddraft pick|ban <affix>`,
+      ['.raiddraft', '.raidbanphase']);
+  }
+  if (sub === 'rite' || sub === 'break') {
+    if (!raid) return R('🏷️🕯️ No raid open, no curse to break. .guildraid open');
+    if (!raid.draft?.curse) return R('🏷️🕯️ No curse is sealed on this raid. Draft one first: .raiddraft open → pick/ban/pick → curse');
+    if (raid.curseBroken) return R(`🏷️🕯️ The ${RAID_CURSES[raid.draft.curse][1]} is already broken — its bite is gone, the pool it fattened stays. Strike: .guildraid strike`);
+    if (raid.party[ctx.from] === undefined) return R('🏷️🕯️ Only party members perform the curse-breaking rite. Join: .guildraid join');
+    raid.curseRite ??= {};
+    if (raid.curseRite[ctx.from])
+      return R(`🏷️🕯️ Your rite already stands (${Object.keys(raid.curseRite).length}/${CURSE_RITE_MEMBERS}). Another party member must answer: .raidbanphase rite`);
+    if (n.beastCrystals < CURSE_RITE_CRYSTALS)
+      return R(`The curse-breaking rite burns ${CURSE_RITE_CRYSTALS} beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt`);
+    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the rite (have ${j.energy}).`);
+    n.beastCrystals -= CURSE_RITE_CRYSTALS;
+    raid.curseRite[ctx.from] = ctx.u.name; n.curseRites++;
+    const done = Object.keys(raid.curseRite).length;
+    if (done < CURSE_RITE_MEMBERS)
+      return R(`🏷️🕯️ *CURSE-BREAKING RITE BEGUN — ${ctx.u.name}* burns ${CURSE_RITE_CRYSTALS} crystals against the ${RAID_CURSES[raid.draft.curse][1]} (${done}/${CURSE_RITE_MEMBERS}). One more party member completes it: .raidbanphase rite`,
+        ['.raidbanphase rite', '.guildraid strike']);
+    raid.curseBroken = true;
+    for (const id of Object.keys(raid.curseRite)) {
+      const pu = ctx.peace.db.users[id];
+      if (pu) ensureNovel(pu).fame += 4;
+    }
+    w.chronicle2.unshift(`🏷️🕯️ The ${RAID_CURSES[raid.draft.curse][1]} was broken by rite`);
+    return R(`🏷️🕯️✨ *CURSE BROKEN — the ${RAID_CURSES[raid.draft.curse][1]} shatters!* ${Object.values(raid.curseRite).join(' and ')} burned the rite whole: the curse's bite stops on every strike (.guildraid strike), the pool it fattened (${fmt(raid.pool)}) stays, rite performers fame +4. Drafted affixes still stand — break the boss next.`,
+      ['.guildraid strike', '.raiddraft ultimate']);
+  }
+  return R(`🏷️🚫🕯️ *BAN-PHASE ULTIMATES / CURSE-BREAKING RITES* — your rites ${n.curseRites} · ultimates ${n.raidUltimates}\n` +
+    Object.entries(RAID_ULTIMATES).map(([id, [icon, label, syn]]) =>
+      `${icon} ${id} — ${label} (${syn} synergy)${raid?.bannedUltimates?.includes(id) ? ' 🚫 BANNED' : ''}`).join('\n') + '\n' +
+    (raid
+      ? `Raid: boss ${raid.hp}/${raid.maxHp} HP · draft ${raid.draft ? `stage ${raid.draft.stage}, curse ${raid.draft.curse || 'unsealed'}${raid.curseBroken ? ' 🕯️ BROKEN' : ''}` : 'not open (.raiddraft open)'} · banned ultimates ${(raid.bannedUltimates || []).join(', ') || 'none'} · rite ${Object.keys(raid.curseRite || {}).length}/${CURSE_RITE_MEMBERS}\n`
+      : 'No raid open (.guildraid open).\n') +
+    `Ban an ultimate in the draft ban phase (party, max 2): .raidbanphase ban <id>\nBreak a sealed curse (${CURSE_RITE_MEMBERS} party members × ${CURSE_RITE_CRYSTALS} crystals): .raidbanphase rite`,
+    ['.raidbanphase ban trinitynova', '.raiddraft', '.guildraid']);
+}, ['banphase', 'cursebreak']);
+
+// ── Budget tax brackets + crisis regencies ───────────────────────────────
+cmd('mayortax', 'Treasury tax brackets + mayor crisis regencies', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  const region = j.region;
+  const town = (w.mayors[region] ??= { mayor: null, mayorName: null, termAt: 0, election: null, salaryAt: 0 });
+  const treasury = (w.treasuries[region] ??= { balance: 0, ledger: [] });
+  const schedule = w.taxSchedules[region] || 'progressive';
+  if (sub === 'set' || sub === 'schedule') {
+    const id = (ctx.args[1] || '').toLowerCase();
+    if (town.mayor !== ctx.from && !regentGoverns(w, region, town, ctx.from))
+      return R(`🏛️🧾 Only the mayor${town.mayor ? ` (${town.mayorName})` : ''} — or the crisis regent — sets the tax schedule. Citizens read the brackets: .mayortax`);
+    if (!['progressive', 'flat'].includes(id))
+      return R('Usage: .mayortax set progressive|flat — progressive brackets by citizen tier, flat is 5% for everyone');
+    w.taxSchedules[region] = id;
+    treasury.ledger.unshift(`🧾 Tax schedule set to ${id} by ${ctx.u.name}`);
+    return R(`🏛️🧾 *TAX SCHEDULE SET — ${id} in ${REGIONS[region].name}.* ${id === 'flat'
+      ? 'Every stipend claim under a tax decree levies 5% to the treasury.'
+      : `Brackets by citizen tier: ${CITIZEN_TIERS.map(([label], i) => `${label} ${Math.round(TAX_BRACKETS[i] * 100)}%`).join(' · ')}.`} Issue the tax decree to collect: .decree issue tax · claims compose it: .settlement claim`,
+      ['.decree issue tax', '.mayortax']);
+  }
+  if (sub === 'regent' || sub === 'appoint') {
+    const action = sub === 'regent' ? (ctx.args[1] || '').toLowerCase() : 'appoint';
+    if (action === 'appoint') {
+      if (town.mayor !== ctx.from)
+        return R(`🏛️👑 Only the mayor appoints a crisis regent${town.mayor ? ` (${town.mayorName})` : ' — and there is none'}. The regent governs budgets/decrees while a succession crisis stands.`);
+      const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
+      if (!target) return R('Usage: .mayortax regent appoint @resident — they govern if your term ends in crisis');
+      if (ctx.mentions[0] === ctx.from) return R('🏛️👑 A mayor is not their own regent. Name a resident you trust with the treasury.');
+      const tn = ensureNovel(target);
+      if (citizenTier(tn.citizen.lifetime) < 1)
+        return R(`🏛️👑 ${target.name} is a Visitor — regents are Resident+ citizens. They settle first: .settlement serve`);
+      town.regent = ctx.mentions[0]; town.regentName = target.name;
+      tn.regencies++;
+      w.chronicle2.unshift(`🏛️👑 ${target.name} appointed crisis regent of ${REGIONS[region].name}`);
+      return R(`🏛️👑✨ *CRISIS REGENT APPOINTED — ${target.name} stands regent of ${REGIONS[region].name}* (named by Mayor ${ctx.u.name}). While a succession crisis stands or the term lies expired, the regent sets/spends budgets (.mayorbudget) and issues decrees (.decree issue) — the town never waits leaderless. The seat itself still resolves by claim/support: .mayorbudget crisis`,
+        ['.mayorbudget', '.mayortax']);
+    }
+    if (action === 'resign') {
+      if (town.regent !== ctx.from) return R('🏛️👑 You are not the regent here.');
+      town.regent = null; town.regentName = null;
+      return R(`🏛️👑 ${ctx.u.name} lays down the regency of ${REGIONS[region].name}. The mayor names another: .mayortax regent appoint @resident`);
+    }
+    return R(`🏛️👑 *CRISIS REGENCY — ${REGIONS[region].name}* · mayor ${town.mayor ? `*${town.mayorName}*` : 'none'} · regent ${town.regent ? `*${town.regentName}*${regentGoverns(w, region, town, town.regent) ? ' (GOVERNING — crisis/expired term)' : ' (standing by)'}` : 'none appointed'} · your regencies ${n.regencies}\nMayor appoints: .mayortax regent appoint @resident · regent resigns: .mayortax regent resign\nA governing regent sets/spends budgets (.mayorbudget set|spend) and issues decrees (.decree issue) until succession resolves (.mayorbudget resolve).`,
+      ['.mayorbudget crisis', '.mayortax']);
+  }
+  const tier = citizenTier(n.citizen.lifetime);
+  const crisis = w.successionCrises[region];
+  return R(`🏛️🧾👑 *TAX BRACKETS / CRISIS REGENCY — ${REGIONS[region].name}* · schedule *${schedule}* · mayor ${town.mayor ? `*${town.mayorName}*` : 'none'} · regent ${town.regent ? `*${town.regentName}*` : 'none'} · treasury ${fmt(treasury.balance)}\n` +
+    CITIZEN_TIERS.map(([label, need, pay], i) =>
+      `${i === tier ? '👉' : '▫️'} ${label} (${need}+ pts) — levy ${Math.round(taxRateFor(i, schedule) * 100)}% of a ${fmt(pay)} stipend = ${fmt(bracketTax(pay, i, schedule))} to the treasury under a tax decree`).join('\n') + '\n' +
+    (crisis ? `👑⚡ Succession crisis standing — ${town.regent ? `Regent ${town.regentName} governs budgets/decrees meanwhile` : 'no regent appointed; the town waits'}. Claim/support/resolve: .mayorbudget claim\n` : '') +
+    `Mayor/regent sets schedule: .mayortax set progressive|flat · appoint regent: .mayortax regent appoint @resident\nCollect: .decree issue tax, then every .settlement claim levies its bracket into the treasury.`,
+    ['.mayortax set progressive', '.decree issue tax', '.mayorbudget']);
+}, ['taxbracket', 'regency']);
+
+// ── Mount racing + servant households ────────────────────────────────────
+cmd('mountrace', 'Mount racing + servant households', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  const myMount = () => n.offspring.filter(o => o.mount)
+    .sort((a, b) => mountRaceSpeed(b, j) - mountRaceSpeed(a, j))[0];
+  if (sub === 'challenge') {
+    const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
+    if (!target) return R('Usage: .mountrace challenge @user [stakeStones] — mount vs mount, speed grades the beast + rider');
+    if (ctx.mentions[0] === ctx.from) return R('🐎 Racing your own mount proves the saddle, not the speed.');
+    const mount = myMount();
+    if (!mount) return R('🐎 No mount in your stable. A mutated beast takes saddle form: .mutlineage mount');
+    const tn = ensureNovel(target);
+    if (!tn.offspring.some(o => o.mount))
+      return R(`🐎 ${target.name} keeps no mount. They saddle a mutated beast first: .mutlineage mount`);
+    const stake = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
+    if (j.stones < stake) return R(`Stake escrows ${stake} stones (you hold ${j.stones}).`);
+    if (Object.values(w.mountRaces).some(r => r.challenger === ctx.from || r.target === ctx.from))
+      return R('🐎 A mount race already waits on you. Accept/decline: .mountrace accept <id>');
+    j.stones -= stake;
+    const id = w.seq++;
+    w.mountRaces[id] = { id, challenger: ctx.from, challengerName: ctx.u.name,
+      target: ctx.mentions[0], targetName: target.name, stake, at: Date.now() };
+    return R(`🐎🏁 *MOUNT RACE CHALLENGED — ${ctx.u.name}* on ${mount.name} (speed ${mountRaceSpeed(mount, j)}) calls *${target.name}* out${stake ? ` for ${stake} escrowed stones` : ''}. Mount power, mutation and rider agility decide — gear stays in the stable.\n${target.name} answers: .mountrace accept ${id} or .mountrace decline ${id}`,
+      ['.mountrace accept ' + id, '.mountrace']);
+  }
+  if (sub === 'accept' || sub === 'decline') {
+    const race = w.mountRaces[parseInt(ctx.args[1])]
+      || Object.values(w.mountRaces).find(r => r.target === ctx.from);
+    if (!race || race.target !== ctx.from)
+      return R('🐎 No mount race waits on you. Challenge a rider: .mountrace challenge @user [stake]');
+    delete w.mountRaces[race.id];
+    const challenger = ctx.peace.db.users[race.challenger];
+    if (sub === 'decline') {
+      if (challenger) ensureJ(challenger).stones += race.stake;
+      return R(`🐎 ${ctx.u.name} declines the mount race — stake refunded to ${race.challengerName}. The stable keeps its secrets.`);
+    }
+    const mount = myMount();
+    if (!mount) return R('🐎 Your mount is gone. Saddle another: .mutlineage mount');
+    if (j.stones < race.stake) return R(`Matching the stake needs ${race.stake} stones (you hold ${j.stones}).`);
+    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy to race (have ${j.energy}).`);
+    j.stones -= race.stake;
+    const cj = ensureJ(challenger), cn = ensureNovel(challenger);
+    const theirMount = cn.offspring.filter(o => o.mount)
+      .sort((a, b) => mountRaceSpeed(b, cj) - mountRaceSpeed(a, cj))[0];
+    const mine = Math.round(mountRaceSpeed(mount, j) * (0.9 + ctx.peace.rng() * 0.2));
+    const theirs = Math.round(mountRaceSpeed(theirMount, cj) * (0.9 + ctx.peace.rng() * 0.2));
+    const iWin = mine > theirs;
+    const winner = iWin ? ctx.u : challenger, loser = iWin ? challenger : ctx.u;
+    const wn = ensureNovel(winner), ln = ensureNovel(loser);
+    const winMount = iWin ? mount : theirMount;
+    wn.mountRaces++; ln.mountRaces++; wn.mountRaceWins++;
+    wn.fame += 6; winMount.power += 20;
+    syncOffspring(ensureJ(winner), wn);
+    ensureJ(winner).stones += race.stake * 2;
+    w.chronicle2.unshift(`🐎 ${winner.name}'s ${winMount.name} won the mount race`);
+    return R(`🐎🏁🏆 *MOUNT RACE ${iWin ? 'WON' : 'LOST'} — ${winner.name}'s ${winMount.name} takes the course* (speed ${iWin ? mine : theirs} vs ${iWin ? theirs : mine}). Winner fame +6, mount power +20 → ${winMount.power}${race.stake ? `, takes ${race.stake * 2} escrowed stones` : ''}. The stable talks about this one.`,
+      ['.mountrace', '.mutlineage']);
+  }
+  if (sub === 'household' || sub === 'found' || sub === 'train') {
+    const action = sub === 'household' ? (ctx.args[1] || '').toLowerCase() : sub;
+    if (action === 'found') {
+      const name = ctx.args.slice(sub === 'household' ? 2 : 1).join(' ') || `${ctx.u.name} Household`;
+      if (n.household) return R(`🧎🏠 *${n.household.name}* already stands (Lv${n.household.level}, house power ${householdPower(j)}). Train it: .mountrace household train`);
+      const servantForms = n.offspring.filter(o => o.servantForm).length;
+      if (!servantForms || j.servants.length < 2)
+        return R(`🧎🏠 A servant household needs a servant-form beast (.mutlineage servant) and 2+ servants total (servant-forms ${servantForms}, servants ${j.servants.length}). Hire: .servant hire`);
+      if (n.beastCrystals < 6)
+        return R(`Founding a household burns 6 beast crystals (have ${n.beastCrystals}).`);
+      n.beastCrystals -= 6;
+      n.household = { name, level: 1, at: Date.now() };
+      n.fame += 6;
+      return R(`🧎🏠✨ *SERVANT HOUSEHOLD FOUNDED — ${name}* (Lv1, ${j.servants.length} servants, house power ${householdPower(j)}), fame +6. The house trains as one: .mountrace household train — every servant-form beast and servant grows together.`,
+        ['.mountrace household train', '.servant']);
+    }
+    if (action === 'train') {
+      if (!n.household) return R('🧎🏠 No household founded. Found one: .mountrace household found <name>');
+      if (n.beastCrystals < 3)
+        return R(`Household training burns 3 beast crystals (have ${n.beastCrystals}).`);
+      if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy to drill the house (have ${j.energy}).`);
+      n.beastCrystals -= 3;
+      n.household.level++; n.householdTrains++;
+      for (const o of n.offspring) if (o.servantForm) o.power += 30;
+      syncOffspring(j, n);
+      for (const s of j.servants) if (!s.offspring) { s.power += 15; s.level = (s.level || 1) + 1; }
+      n.fame += 3;
+      return R(`🧎🏠💪 *HOUSEHOLD TRAINED — ${n.household.name} Lv${n.household.level}* (house power ${householdPower(j)}). Servant-form beasts +30 power, other servants +15 and a level, fame +3. The whole house fights in every party (.guildraid strike, .vendettaboard claim compose servant power).`,
+        ['.mountrace household', '.servant']);
+    }
+    return R(`🧎🏠 *SERVANT HOUSEHOLD* — ${n.household ? `*${n.household.name}* Lv${n.household.level} · trainings ${n.householdTrains}` : 'not founded'} · servants ${j.servants.length} · house power ${householdPower(j)}\n` +
+      (j.servants.length ? j.servants.map(s => `🧎 ${s.name} · power ${s.power}${s.level ? ` · Lv${s.level}` : ''}`).join('\n') + '\n' : '') +
+      `Found (servant-form + 2 servants, 6 crystals): .mountrace household found <name> · train the house (3 crystals): .mountrace household train`,
+      ['.mountrace household found', '.servant']);
+  }
+  const mount = myMount();
+  const races = Object.values(w.mountRaces);
+  return R(`🐎🏁🧎 *MOUNT RACING / SERVANT HOUSEHOLDS* — races ${n.mountRaces} (won ${n.mountRaceWins}) · household ${n.household ? `${n.household.name} Lv${n.household.level}` : 'none'} · house power ${householdPower(j)}\n` +
+    (mount ? `Your fastest mount: ${mount.name} (${mount.form}, power ${mount.power}, speed ${mountRaceSpeed(mount, j)})\n` : 'No mount saddled: .mutlineage mount\n') +
+    (races.length ? races.map(r => `🐎 #${r.id} ${r.challengerName} → ${r.targetName}${r.stake ? ` · ${r.stake} stones` : ''}`).join('\n') + '\n' : '') +
+    `Challenge: .mountrace challenge @user [stake] · accept: .mountrace accept <id>\nHousehold: .mountrace household found <name> · train: .mountrace household train`,
+    ['.mountrace challenge', '.mountrace household', '.mutlineage']);
+}, ['mountracing', 'servanthousehold']);
+
+// ── Patent infringement suits + poison resistance vaccines ───────────────
+cmd('patentsuit', 'Patent infringement suits + poison resistance vaccines', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'sue' || sub === 'file') {
+    const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
+    const name = ctx.args.filter(a => !a.startsWith('@')).slice(1).join(' ').trim();
+    const patent = name ? w.patents[name.toLowerCase()]
+      : Object.values(w.patents).find(pt => pt.owner === ctx.from);
+    if (!target || !patent)
+      return R('Usage: .patentsuit sue @user <patent name> — your patent, their unlicensed brews (.antidote brew records them)');
+    if (patent.owner !== ctx.from)
+      return R(`☠️📜 *${patent.name}* is ${patent.ownerName}'s patent — only the holder sues over it.`);
+    if (ctx.mentions[0] === ctx.from) return R('☠️📜 Suing yourself over your own formula is just accounting.');
+    if (Object.values(w.patentSuits).some(s => s.plaintiff === ctx.from || s.defendant === ctx.from))
+      return R('☠️📜 A patent suit already waits on you. Answer it: .patentsuit answer <id>');
+    if (j.stones < 50) return R(`Filing an infringement suit bonds 50 stones (you hold ${j.stones}).`);
+    j.stones -= 50; n.patentSuits++;
+    const brews = patent.brews?.[ctx.mentions[0]] || 0;
+    const id = w.seq++;
+    w.patentSuits[id] = { id, plaintiff: ctx.from, plaintiffName: ctx.u.name,
+      defendant: ctx.mentions[0], defendantName: target.name,
+      patent: patent.name, brews, bond: 50, at: Date.now() };
+    return R(`☠️📜⚖️ *PATENT INFRINGEMENT SUIT FILED — ${ctx.u.name} sues ${target.name}* over *${patent.name}* (evidence: ${brews} unlicensed brew${brews === 1 ? '' : 's'} under the patent; damages ${patentSuitDamages(brews)} stones if proven). Filing bond 50 escrowed.\n${target.name} answers: .patentsuit answer ${id} — the court grades the brew record, not the rhetoric. License instead next time: .poisonpatent license ${patent.name}`,
+      ['.patentsuit answer ' + id, '.poisonpatent']);
+  }
+  if (sub === 'answer') {
+    const suit = w.patentSuits[parseInt(ctx.args[1])]
+      || Object.values(w.patentSuits).find(s => s.defendant === ctx.from);
+    if (!suit || suit.defendant !== ctx.from)
+      return R('☠️📜 No patent suit waits on you. Holders file: .patentsuit sue @user <patent>');
+    delete w.patentSuits[suit.id];
+    const plaintiff = ctx.peace.db.users[suit.plaintiff];
+    const patent = w.patents[suit.patent.toLowerCase()];
+    const brews = patent?.brews?.[ctx.from] || 0;
+    if (!brews) {
+      // No evidence: dismissed, bond compensates the defendant.
+      j.stones += suit.bond; n.fame += 3;
+      return R(`☠️📜⚖️ *SUIT DISMISSED — no unlicensed brews of ${suit.patent} stand against ${ctx.u.name}.* ${suit.plaintiffName}'s filing bond ${suit.bond} stones compensates you, fame +3. Evidence first, lawsuits second.`,
+        ['.patentsuit', '.poisonpatent']);
+    }
+    const damages = Math.min(j.stones, patentSuitDamages(brews));
+    j.stones -= damages;
+    n.fame = Math.max(0, n.fame - 5);
+    if (patent) { patent.brews[ctx.from] = 0; patent.royalties = (patent.royalties || 0) + damages; }
+    if (plaintiff) {
+      ensureJ(plaintiff).stones += suit.bond + damages;
+      const pn = ensureNovel(plaintiff);
+      pn.patentSuitWins++; pn.fame += 5;
+    }
+    w.chronicle2.unshift(`☠️📜 ${suit.plaintiffName} won the ${suit.patent} infringement suit`);
+    return R(`☠️📜⚖️🏆 *INFRINGEMENT PROVEN — ${suit.defendantName} brewed ${brews} unlicensed dose${brews === 1 ? '' : 's'} under ${suit.patent}.* Damages ${damages} stones to ${suit.plaintiffName} (bond returned), defendant fame -5, brew record cleared. License the formula or brew your own: .poisonpatent license ${suit.patent}`,
+      ['.poisonpatent license ' + suit.patent, '.patentsuit vaccine']);
+  }
+  if (sub === 'vaccine' || sub === 'vaccinate') {
+    if (n.vaccine.level >= 3)
+      return R(`💉 Poison vaccine complete (Lv3, resistance +${Math.round(vaccineResistance(n) * 100)}% — total poison resistance ${Math.round(poisonResistanceFor(n) * 100)}%). Poison weapons break on you: .poisoncraft`);
+    if (!n.antidotes.length)
+      return R('💉 A vaccine dose is brewed from a carried antidote. Brew one: .antidote brew cleardew, then .patentsuit vaccine');
+    if (j.mats.herbs < 6)
+      return R(`Vaccination burns 6 herbs with the antidote dose (have ${j.mats.herbs}).`);
+    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    n.antidotes.shift(); j.mats.herbs -= 6;
+    n.vaccine.level++; n.vaccine.at = Date.now();
+    n.impurity = Math.min(150, n.impurity + 5); // the dose itself is a small poison
+    const cleansed = noteCleansing(n);
+    return R(`💉✨ *POISON VACCINE Lv${n.vaccine.level}* — a measured dose teaches the meridians (impurity +5 → ${n.impurity}). Poison resistance now ${Math.round(poisonResistanceFor(n) * 100)}% (vaccine +${Math.round(vaccineResistance(n) * 100)}% composed into every poison strike and duel against you). ${n.vaccine.level < 3 ? 'Next dose: carry another antidote and vaccinate again.' : 'The course is complete.'}${cleansed}`,
+      ['.patentsuit', '.poisoncraft', '.antidote brew cleardew']);
+  }
+  const suits = Object.values(w.patentSuits);
+  const mine = Object.values(w.patents).filter(pt => pt.owner === ctx.from);
+  return R(`☠️📜💉 *PATENT SUITS / POISON VACCINES* — suits filed ${n.patentSuits} (won ${n.patentSuitWins}) · vaccine Lv${n.vaccine.level}/3 · poison resistance ${Math.round(poisonResistanceFor(n) * 100)}% · antidotes carried ${n.antidotes.length}\n` +
+    (mine.length ? mine.map(pt => `📜 ${pt.name} — royalties ${pt.royalties || 0} · unlicensed brews on record: ${Object.entries(pt.brews || {}).filter(([, c]) => c > 0).map(([id, c]) => `${ctx.peace.db.users[id]?.name || id} ×${c}`).join(' · ') || 'none'}`).join('\n') + '\n' : 'No patents of yours stand: .poisonpatent patent <name>\n') +
+    (suits.length ? suits.map(s => `⚖️ #${s.id} ${s.plaintiffName} → ${s.defendantName} over ${s.patent}`).join('\n') + '\n' : '') +
+    `Sue an unlicensed brewer (50 bond): .patentsuit sue @user <patent> · answer: .patentsuit answer <id>\nVaccinate (carried antidote + 6 herbs, Lv3 max): .patentsuit vaccine`,
+    ['.patentsuit vaccine', '.poisonpatent']);
+}, ['infringement', 'vaccine']);
+
+// ── Pet gen7 source beasts + origin stud syndicates ──────────────────────
+cmd('petsource', 'Pet seventh-generation source beasts + origin stud syndicates', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'fuse') {
+    const ready = n.offspring.filter(o => o.gen === 6);
+    if (ready.length < 2)
+      return R(`🐾🌌 Source fusion needs TWO sixth-generation origin offspring — you have ${ready.length}. Fuse gen5 primordials first: .petorigin fuse <name> · or hire a syndicate stud: .petsource syndicate`);
+    if (n.beastCrystals < 60)
+      return R(`Source fusion burns 60 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+    const [a, b] = ready.slice(-2);
+    const name = ctx.args.slice(1).join(' ') || 'Source';
+    n.beastCrystals -= 60;
+    n.offspring = n.offspring.filter(o => o !== a && o !== b);
+    const form = gen7Form(a.lineage, b.lineage);
+    const source = { name, form, gen: 7, lineage: `${a.lineage}+${b.lineage}`,
+      parents: [a.name, b.name], power: sourceFusionPower(a.power, b.power),
+      xp: 0, evolutions: 1, branch2: 'source',
+      ...(a.mutation || b.mutation
+        ? { mutation: (a.mutation?.level || 0) >= (b.mutation?.level || 0) ? a.mutation : b.mutation }
+        : {}) };
+    n.offspring.push(source); syncOffspring(j, n);
+    n.sourceBeasts++;
+    const got = capStat(j, 'wil', 5);
+    n.fame += 25;
+    return R(`🐾🌌👑 *SEVENTH-GENERATION SOURCE BEAST — ${name}, the ${form}!* ${a.name} and ${b.name} return past the origin to the source of sources: power ${source.power}, pedigree value ${pedigreeValue(source)}, fighting beside you. Your WIL +${got} (bond, capped), fame +25.\nPool it at stud: .petsource syndicate list <stones> — shareholders split every hire.`,
+      ['.petsource syndicate', '.petorigin auction']);
+  }
+  if (sub === 'syndicate' || sub === 'list' || sub === 'join' || sub === 'hire' || sub === 'close') {
+    const action = sub === 'syndicate' ? (ctx.args[1] || '').toLowerCase() : sub;
+    const argAt = sub === 'syndicate' ? 2 : 1;
+    if (action === 'list') {
+      const price = parseInt(ctx.args[argAt]) || 0;
+      const o = n.offspring.filter(x => x.gen >= 6).at(-1);
+      if (!o) return R('🐾 Only gen6 origin / gen7 source blood stands in a stud syndicate. Fuse: .petorigin fuse <name>');
+      const floor = pedigreeStudFloor(o);
+      if (price < floor)
+        return R(`🐾 Pedigree prices this blood: ${o.name} is worth ${pedigreeValue(o)}, syndicate hire floor ${floor} stones (you asked ${price}).`);
+      if (w.studSyndicates.some(l => l.owner === ctx.from && l.stud.name === o.name))
+        return R(`🐾 ${o.name} already stands in a syndicate. Close: .petsource syndicate close <lot>`);
+      const lot = { id: w.seq++, owner: ctx.from, ownerName: ctx.u.name, price,
+        members: { [ctx.from]: ctx.u.name }, hires: 0,
+        stud: { name: o.name, form: o.form, gen: o.gen, lineage: o.lineage,
+          power: o.power, parents: o.parents, mutation: o.mutation || null,
+          pedigree: pedigreeValue(o) },
+        at: Date.now() };
+      w.studSyndicates.push(lot);
+      return R(`🐾🌌🤝 *ORIGIN STUD SYNDICATE lot #${lot.id} — ${o.name}* (${o.form}, gen ${o.gen}, power ${o.power}, pedigree ${lot.stud.pedigree}) stands at stud for ${price} stones a hire. Shareholders buy in (200 stones) and split every hire fee: .petsource syndicate join ${lot.id} · buyers mate a gen5: .petsource syndicate hire ${lot.id}`,
+        ['.petsource syndicate']);
+    }
+    if (action === 'join') {
+      const lot = w.studSyndicates.find(x => x.id === parseInt(ctx.args[argAt]));
+      if (!lot) return R('Usage: .petsource syndicate join <lot> — syndicates: .petsource syndicate');
+      if (lot.members[ctx.from]) return R(`🐾🤝 Already a shareholder in syndicate #${lot.id} (${Object.keys(lot.members).length} members, ${lot.hires} hires).`);
+      if (j.stones < 200) return R(`A syndicate share costs 200 stones (you hold ${j.stones}).`);
+      j.stones -= 200;
+      const owner = ctx.peace.db.users[lot.owner];
+      if (owner) ensureJ(owner).stones += 200;
+      lot.members[ctx.from] = ctx.u.name; n.syndicateShares++;
+      return R(`🐾🤝 *SYNDICATE SHARE BOUGHT — ${ctx.u.name} joins syndicate #${lot.id}* (${lot.stud.name}, ${Object.keys(lot.members).length} shareholders). Paid 200 stones to ${lot.ownerName}; every hire fee now splits ${syndicateShare(lot.price, Object.keys(lot.members).length)} stones to you. Buyers: .petsource syndicate hire ${lot.id}`,
+        ['.petsource syndicate']);
+    }
+    if (action === 'hire') {
+      const lot = w.studSyndicates.find(x => x.id === parseInt(ctx.args[argAt]));
+      if (!lot) return R('Usage: .petsource syndicate hire <lot> — syndicates: .petsource syndicate');
+      if (lot.members[ctx.from]) return R('🐾🤝 Shareholders do not hire their own syndicate stud. Mate your own bloodlines: .petorigin fuse <name>');
+      const mate = n.offspring.filter(o => o.gen === 5).at(-1);
+      if (!mate)
+        return R('🐾 Syndicate breeding needs your own gen5 primordial to mate. Fuse gen4 mythics: .petprimordial fuse <name>');
+      if (j.stones < lot.price)
+        return R(`Syndicate hire #${lot.id} costs ${lot.price} stones (pedigree ${lot.stud.pedigree}; you hold ${j.stones}).`);
+      j.stones -= lot.price; lot.hires++;
+      const members = Object.keys(lot.members);
+      const share = syndicateShare(lot.price, members.length);
+      for (const id of members) {
+        const mu = ctx.peace.db.users[id];
+        if (mu) ensureJ(mu).stones += share;
+      }
+      const child = { name: `${mate.name}×${lot.stud.name}`,
+        form: gen6Form(mate.lineage, lot.stud.lineage), gen: 6,
+        lineage: `${mate.lineage}+${lot.stud.lineage}`,
+        parents: [mate.name, lot.stud.name],
+        power: sourceStudPower(mate.power, lot.stud.power),
+        xp: 0, evolutions: 0, branch2: 'origin',
+        ...(mate.mutation || lot.stud.mutation
+          ? { mutation: mate.mutation || lot.stud.mutation } : {}) };
+      n.offspring.push(child); syncOffspring(j, n);
+      n.originBeasts++; n.fame += 10;
+      return R(`🐾🌌🤝👑 *SYNDICATE STUD BREEDING — a sixth-generation origin beast is born: ${child.name}, the ${child.form}!* Power ${child.power} (stud-bred: parents survive), pedigree ${pedigreeValue(child)}. Paid ${lot.price} stones split ${share} each to ${members.length} shareholders (hire #${lot.hires}), fame +10.`,
+        ['.petsource fuse Source', '.petorigin']);
+    }
+    if (action === 'close') {
+      const lot = w.studSyndicates.find(x => x.id === parseInt(ctx.args[argAt]));
+      if (!lot || lot.owner !== ctx.from) return R('Only the syndicate owner closes a lot.');
+      w.studSyndicates = w.studSyndicates.filter(x => x !== lot);
+      return R(`🐾🤝 Syndicate lot #${lot.id} closed after ${lot.hires} hires — ${lot.stud.name} rests at the source. Shareholders keep what they earned.`);
+    }
+    return R(`🐾🌌🤝 *ORIGIN STUD SYNDICATES* — gen6/7 blood, pedigree-priced, shareholders split hires · you hold ${j.stones} stones · your shares ${n.syndicateShares}\n` +
+      (w.studSyndicates.length
+        ? w.studSyndicates.map(l => `#${l.id} ${l.stud.name} — ${l.stud.form} · gen ${l.stud.gen} · power ${l.stud.power} · pedigree ${l.stud.pedigree} · ${l.price} stones/hire · ${Object.keys(l.members).length} shareholders · ${l.hires} hires · owner ${l.ownerName}`).join('\n')
+        : 'No syndicates standing. Origin blood pools first and rents the dawn together.') +
+      `\nList yours (floor = pedigree/5): .petsource syndicate list <stones> · buy a share (200): .petsource syndicate join <lot> · hire (your gen5 mates): .petsource syndicate hire <lot>`,
+      ['.petsource syndicate list 2000', '.petorigin auction']);
+  }
+  const gen6 = n.offspring.filter(o => o.gen === 6).length;
+  return R(`🐾🌌👑 *SOURCE BEASTS / STUD SYNDICATES* — beast crystals ${n.beastCrystals} · gen6 origin ${gen6} (fusion needs 2 + 60 crystals) · source beasts bred ${n.sourceBeasts}\n` +
+    (n.offspring.length
+      ? n.offspring.map((o, i) => `${i + 1}. ${o.name} — ${o.form} · gen ${o.gen} · power ${o.power} · pedigree ${pedigreeValue(o)}`).join('\n')
+      : 'No offspring. The line starts at .petbreed breed <name>.') +
+    `\nFuse source: .petsource fuse <name> · stud syndicates: .petsource syndicate`,
+    ['.petsource fuse Source', '.petsource syndicate', '.petorigin']);
+}, ['sourcebeast', 'sourcestud']);
+
+// ── Hunter guild ranks + bounty insurance bonds ──────────────────────────
+cmd('hunterrank', 'Bounty hunter guild ranks + bounty insurance bonds', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'promote' || sub === 'trial') {
+    if (!n.hunterGuild) return R('🎯 Guild ranks are for guild hunters. Join: .hunterguild join');
+    const earned = hunterRankTierFor(n.hunterPts);
+    if (n.hunterRankTier >= earned)
+      return R(`🎯🏅 *${HUNTER_RANKS[n.hunterRankTier][1]}* (standing ${n.hunterPts}) — next rank ${HUNTER_RANKS[n.hunterRankTier + 1] ? `${HUNTER_RANKS[n.hunterRankTier + 1][1]} at ${HUNTER_RANKS[n.hunterRankTier + 1][0]} standing` : 'is the summit'}. Contracted bounties pay you ${Math.round(hunterPayoutRate(n.hunterRankTier) * 100)}%. Earn standing: .hunterguild contract <#>`);
+    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy for the promotion trial (have ${j.energy}).`);
+    n.hunterRankTier++;
+    n.fame += 8;
+    w.chronicle2.unshift(`🎯🏅 ${ctx.u.name} promoted to ${HUNTER_RANKS[n.hunterRankTier][1]}`);
+    return R(`🎯🏅✨ *GUILD PROMOTION — ${ctx.u.name}, ${HUNTER_RANKS[n.hunterRankTier][1]}!* Standing ${n.hunterPts} proven at trial, fame +8. Contracted bounties now pay you ${Math.round(hunterPayoutRate(n.hunterRankTier) * 100)}% (.vendettaboard claim composes the rank). ${HUNTER_RANKS[n.hunterRankTier + 1] ? `Next: ${HUNTER_RANKS[n.hunterRankTier + 1][1]} at ${HUNTER_RANKS[n.hunterRankTier + 1][0]} standing.` : 'The guild has no higher chair.'}`,
+      ['.hunterrank', '.hunterguild']);
+  }
+  if (sub === 'bond') {
+    if (!n.hunterGuild) return R('🎯 Insurance bonds are guild work. Join: .hunterguild join');
+    const bounty = w.bounties.find(x => x.id === parseInt(ctx.args[1]));
+    const amount = parseInt(ctx.args[2]) || 0;
+    if (!bounty || amount < 50)
+      return R('Usage: .hunterrank bond <bounty#> <stones≥50> — bond your contracted hunt: success returns bond + 10%, failure forfeits half to the head');
+    if (bounty.contractHunter !== ctx.from)
+      return R(`🎯 Bond only your own guild contract. Contract bounty #${bounty.id} first: .hunterguild contract ${bounty.id}`);
+    if (bounty.bond) return R(`🎯 Bounty #${bounty.id} already carries your ${bounty.bond}-stone bond. Claim it: .vendettaboard claim ${bounty.id}`);
+    if (j.stones < amount) return R(`Bond escrows ${amount} stones (you hold ${j.stones}).`);
+    j.stones -= amount;
+    bounty.bond = amount; bounty.bondHunter = ctx.from; n.bountyBonds++;
+    return R(`🎯🛡️ *BOUNTY INSURANCE BOND POSTED — ${amount} stones on bounty #${bounty.id}* (${bounty.stones} on ${bounty.targetName}). Claim it (.vendettaboard claim ${bounty.id}) and the bond returns + ${bountyBondBonus(amount)} bonus; fail the hunt and half forfeits to ${bounty.targetName}. Confidence, escrowed.`,
+      ['.vendettaboard claim ' + bounty.id, '.hunterrank']);
+  }
+  const earned = hunterRankTierFor(n.hunterPts);
+  return R(`🎯🏅🛡️ *HUNTER GUILD RANKS / INSURANCE BONDS* — ${n.hunterGuild ? `${HUNTER_RANKS[n.hunterRankTier][1]} (promoted tier ${n.hunterRankTier}, standing ${n.hunterPts}, contracted payout ${Math.round(hunterPayoutRate(n.hunterRankTier) * 100)}%)` : 'not a member (.hunterguild join)'} · bonds posted ${n.bountyBonds}\n` +
+    HUNTER_RANKS.map(([need, label], i) =>
+      `${i === n.hunterRankTier && n.hunterGuild ? '👉' : i <= earned ? '✅' : '▫️'} ${label} — ${need} standing · contracted payout ${Math.round(hunterPayoutRate(i) * 100)}%`).join('\n') + '\n' +
+    (w.bounties.length
+      ? w.bounties.map(b => `#${b.id} ${b.stones} stones on *${b.targetName}*${b.contractHunter ? ` · contracted to ${b.contractHunterName}` : ''}${b.bond ? ` · 🛡️ bond ${b.bond}` : ''}`).join('\n') + '\n'
+      : 'No bounties standing. Post one: .vendettaboard post @user <stones>\n') +
+    `Promotion trial (standing earned): .hunterrank promote · bond a contracted hunt: .hunterrank bond <bounty#> <stones>`,
+    ['.hunterrank promote', '.hunterguild']);
+}, ['hunterranks', 'bountybond']);
+
+// ── Heir-war treaties + memory authentication guilds ─────────────────────
+cmd('heirpact', 'Heir-war treaties + memory authentication guilds', ctx => {
+  const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), w = world(ctx), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'treaty' || sub === 'propose' || sub === 'accept') {
+    const action = sub === 'treaty' ? (ctx.args[1] || '').toLowerCase() : sub;
+    if (!n.heirFaction)
+      return R('👑🌑 Treaties are succession-camp business. Join: .heirfaction join true|rival');
+    if (w.heirTreaty && w.heirTreaty.until > Date.now())
+      return R(`👑🌑🕊️ A heir-war treaty already holds until ${new Date(w.heirTreaty.until).toDateString()} (${w.heirTreaty.trueName} × ${w.heirTreaty.rivalName}). War declarations are barred (.heirwar declare); contribute instead: .heirfaction contribute <legacy>`);
+    if (action === 'propose') {
+      if (w.treatyProposals[n.heirFaction])
+        return R(`👑🌑🕊️ Your camp already proposed peace (${w.treatyProposals[n.heirFaction].name}). The other camp accepts: .heirpact treaty accept`);
+      w.treatyProposals[n.heirFaction] = { by: ctx.from, name: ctx.u.name, at: Date.now() };
+      const other = n.heirFaction === 'true' ? 'rival' : 'true';
+      return R(`👑🌑🕊️ *HEIR-WAR TREATY PROPOSED — ${ctx.u.name} of the ${HEIR_FACTIONS[n.heirFaction][1]} offers ${TREATY_DAYS} days of peace.* The ${HEIR_FACTIONS[other][1]} accepts: .heirpact treaty accept. Peace pays both camps standing; war pays one camp legacy. Choose like heirs.`,
+        ['.heirpact treaty accept', '.heirfaction']);
+    }
+    if (action === 'accept') {
+      const other = n.heirFaction === 'true' ? 'rival' : 'true';
+      const proposal = w.treatyProposals[other];
+      if (!proposal)
+        return R(`👑🌑🕊️ The ${HEIR_FACTIONS[other][1]} has proposed no treaty. Propose your own: .heirpact treaty propose`);
+      delete w.treatyProposals.true; delete w.treatyProposals.rival;
+      w.heirTreaty = { until: Date.now() + TREATY_DAYS * DAY,
+        trueName: n.heirFaction === 'true' ? ctx.u.name : proposal.name,
+        rivalName: n.heirFaction === 'rival' ? ctx.u.name : proposal.name };
+      w.heirWar = null; // a signed peace ends a raging war
+      w.heirFactions.true.pts += 10; w.heirFactions.rival.pts += 10;
+      n.treaties++; n.fame += 6; n.legacyPts += 2;
+      const proposer = ctx.peace.db.users[proposal.by];
+      if (proposer) { const pn = ensureNovel(proposer); pn.treaties++; pn.fame += 6; pn.legacyPts += 2; }
+      w.chronicle2.unshift(`👑🌑🕊️ Heir-war treaty signed: ${w.heirTreaty.trueName} × ${w.heirTreaty.rivalName}`);
+      return R(`👑🌑🕊️✨ *HEIR-WAR TREATY SIGNED — ${w.heirTreaty.trueName} × ${w.heirTreaty.rivalName}, ${TREATY_DAYS} days of peace!* Any raging war ends, declarations are barred, both camps bank +10 standing, signatories legacy +2 and fame +6. Succession by contribution now: .heirfaction contribute <legacy>`,
+        ['.heirfaction contribute 5', '.heirpact']);
+    }
+    return R('Usage: .heirpact treaty propose · .heirpact treaty accept (other camp)');
+  }
+  if (sub === 'auth' || sub === 'guild' || sub === 'join' || sub === 'authenticate') {
+    const action = (sub === 'auth' || sub === 'guild')
+      ? (ctx.args[1] || '').toLowerCase() : sub;
+    const argAt = (sub === 'auth' || sub === 'guild') ? 2 : 1;
+    if (action === 'join') {
+      if (n.authGuild)
+        return R(`🕊️🔏 Already of the Memory Authentication Guild (score ${authenticationScore(j, n)}, stamps ${n.authentications}). Authenticate a lot: .heirpact authenticate <lot>`);
+      if (n.pastLife.fragments < 1 && memoryGuard(j, n) < 30)
+        return R(`🕊️🔏 The Authentication Guild takes proven memory: carry a past-life fragment (.pastlife remember) or a memory guard of 30+ (yours ${memoryGuard(j, n)}).`);
+      n.authGuild = true; n.fame += 3;
+      return R(`🕊️🔏✨ *Joined the Memory Authentication Guild* — authentication score ${authenticationScore(j, n)}, fame +3. Stamp market fragments true (seller pays ${AUTH_FEE} stones; stamped lots pay fuller legacy): .heirpact authenticate <lot> · forgeries break on your score.`,
+        ['.heirpact', '.heirfaction memory']);
+    }
+    if (action === 'authenticate' || action === 'stamp') {
+      if (!n.authGuild) return R('🕊️🔏 Authentication is guild work. Join: .heirpact join');
+      const lot = w.memoryLots.find(x => x.id === parseInt(ctx.args[argAt]));
+      if (!lot) return R('Usage: .heirpact authenticate <memoryLot#> — market: .heirfaction memory');
+      if (lot.seller === ctx.from) return R('🕊️🔏 Nobody stamps their own fragment. Another authenticator must read it.');
+      if (lot.authenticated) return R(`🕊️🔏 Lot #${lot.id} already carries ${lot.authenticatedBy}'s stamp. Buyers pay fuller legacy for it: .heirfaction memory buy ${lot.id}`);
+      if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy to read a past life (have ${j.energy}).`);
+      const score = authenticationScore(j, n);
+      if (lot.forged && score > lot.quality) {
+        w.memoryLots = w.memoryLots.filter(x => x !== lot);
+        const forger = ctx.peace.db.users[lot.seller];
+        if (forger) ensureNovel(forger).fame = Math.max(0, ensureNovel(forger).fame - 10);
+        n.fame += 5; n.authentications++;
+        w.chronicle2.unshift(`🕊️🔏 ${ctx.u.name} exposed a forged memory lot`);
+        return R(`🕊️🔏🔍 *FORGERY EXPOSED AT AUTHENTICATION — lot #${lot.id} was ${lot.sellerName}'s fake* (your score ${score} vs forgery quality ${lot.quality}). Lot destroyed before any buyer paid, their fame -10, yours +5. The guild stamp means something because it refuses.`,
+          ['.heirpact', '.heirfaction memory']);
+      }
+      lot.authenticated = true; lot.authenticatedBy = ctx.u.name;
+      n.authentications++;
+      const seller = ctx.peace.db.users[lot.seller];
+      let fee = 0;
+      if (seller) {
+        fee = Math.min(ensureJ(seller).stones, AUTH_FEE);
+        ensureJ(seller).stones -= fee; j.stones += fee;
+      }
+      n.fame += 2;
+      return R(`🕊️🔏✅ *MEMORY AUTHENTICATED — lot #${lot.id}* (${lot.sellerName}'s generation-${lot.gen} fragment) carries your guild stamp (score ${score}). Seller paid ${fee} stones fee, your fame +2; buyers now draw legacy +3 from it (.heirfaction memory buy ${lot.id}).`,
+        ['.heirfaction memory', '.heirpact']);
+    }
+    return R(`🕊️🔏 *MEMORY AUTHENTICATION GUILD* — ${n.authGuild ? `member · score ${authenticationScore(j, n)} · stamps ${n.authentications}` : 'not a member (.heirpact join)'} · your fragments ${n.pastLife.fragments}\n` +
+      (w.memoryLots.length
+        ? w.memoryLots.map(l => `#${l.id} generation-${l.gen} fragment · ${l.price} stones · seller ${l.sellerName}${l.authenticated ? ` · ✅ stamped by ${l.authenticatedBy}` : ' · unstamped'}`).join('\n')
+        : 'No memory lots standing. The reborn hold their pasts tight.') +
+      `\nJoin (fragment or guard 30+): .heirpact join · stamp a lot (seller pays ${AUTH_FEE}): .heirpact authenticate <lot>`,
+      ['.heirpact join', '.heirfaction memory']);
+  }
+  const treaty = w.heirTreaty && w.heirTreaty.until > Date.now() ? w.heirTreaty : null;
+  return R(`👑🌑🕊️🔏 *HEIR-WAR TREATIES / MEMORY AUTHENTICATION* — camp ${n.heirFaction ? HEIR_FACTIONS[n.heirFaction][1] : 'none (.heirfaction join true|rival)'} · treaties signed ${n.treaties} · auth guild ${n.authGuild ? `member (score ${authenticationScore(j, n)}, stamps ${n.authentications})` : 'not joined'}\n` +
+    (treaty ? `🕊️ Treaty live until ${new Date(treaty.until).toDateString()} (${treaty.trueName} × ${treaty.rivalName}) — war declarations barred\n`
+      : w.heirWar ? `⚔️ War raging (true ${w.heirWar.true} vs rival ${w.heirWar.rival}) — a treaty ends it\n` : 'No treaty, no war. Either camp may propose peace.\n') +
+    `Propose peace: .heirpact treaty propose · other camp accepts: .heirpact treaty accept\nAuthentication guild: .heirpact join · stamp a fragment: .heirpact authenticate <lot>`,
+    ['.heirpact treaty propose', '.heirpact join', '.heirfaction memory']);
+}, ['heirtreaty', 'memoryguild']);
 
 export const NOVEL_COMMANDS = C;
