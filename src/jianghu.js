@@ -186,7 +186,7 @@ cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ct
     `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}\n\n` +
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
-    `🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
+    `⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
 }, ['wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u);
@@ -427,6 +427,9 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
     if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
     if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
     j.profXp += 20; quest(ctx.u, 'profession');
+    j.work ??= { mastery:{}, board:null, commissions:null, activeShift:null, activeCommission:null, log:[], earned:0 };
+    const wm = (j.work.mastery[j.profession] ??= { xp:0, rank:0, shifts:0, earned:0, best:'-', streak:0 });
+    wm.xp += 20; wm.shifts++;
     const lv = 1 + Math.floor(j.profXp / 100);
     let out = '';
     if (j.profession === 'merchant') { const c = 60000 * lv; ctx.u.wallet += c; out = `Caravan profits +${fmt(c)}`; }
@@ -441,7 +444,7 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
     else if (j.profession === 'miner') { j.mats.ore+=3; if(ctx.peace.rng()<0.4){j.crystals++; out='Mined +3 ore, +1 crystal';} else out='Mined +3 ore'; }
     else if (j.profession === 'herbalist') { j.mats.herbs+=3; if(ctx.peace.rng()<0.3){j.cells++; out='Gathered +3 herbs, +1 mutant cell';} else out='Gathered +3 herbs'; }
     else { j.mats.herbs += 2; out = 'Gathered for the furnace. +2 herbs'; }
-    return R(`🧭 *${j.profession}* Lv${lv}: ${out}.`, ['.profession work', '.jianghu']);
+    return R(`🧭 *${j.profession}* Lv${lv}: ${out}.\n⚒️ Real loop: .jobs shifts with choices/events, .learn exams, .mastery ledger.`, ['.jobs', '.mastery', '.profession work']);
   }
   return R('🧭 *PROFESSIONS* — .profession <id>, then .profession work\n' +
     Object.entries(PROFS).map(([id, d]) => `${id} — ${d}`).join('\n') + `\nYours: ${j.profession || 'none'}`, ['.profession merchant', '.profession work']);
@@ -1170,18 +1173,7 @@ function jobTable(rows) { // Forbes-style table, WhatsApp-monospace safe
     `│ ${String(i + 1).padEnd(2)} │ ${String(r[0]).slice(0, 16).padEnd(16)} │ ${String(r[1]).slice(0, 10).padEnd(10)} │ ${String(r[2]).padStart(5)} │`).join('\n');
   return head + '\n' + body + '\n└────┴──────────────────┴────────────┴───────┘\n```';
 }
-cmd('jobs', 'jianghu', 'Cultivation jobs board: take a job, work shifts, master it', ctx => {
-  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  if (JOBS[sub]) {
-    j.job = sub;
-    const job = JOBS[sub], xp = j.jobs[sub] || 0;
-    return R(`${sceneCard(job.scene, job.icon + ' ' + job.name)}\n${job.desc}\nRank: *${JOB_RANKS[jobRank(xp)]}* · mastery ${xp} xp · shift ⚡${job.energy} · base pay ${fmt(job.pay)}\nWork a shift: .shift`, ['.shift', '.jobs', '.worktable']);
-  }
-  return R(`🧭 *CULTIVATION JOBS* — the working life of the Jianghu\n` +
-    Object.entries(JOBS).map(([id, job]) => `${job.icon} .jobs ${id} — ${job.name} · ${JOB_RANKS[jobRank(j.jobs[id] || 0)]} · ${fmt(job.pay)}/shift`).join('\n') +
-    `\nYours: ${j.job ? JOBS[j.job].icon + ' ' + JOBS[j.job].name : 'none — pick one'} · shifts worked ${j.shifts}\n.shift — work · .scene <place> — look around · .worktable — mastery table`,
-    ['.jobs smith', '.jobs minehand', '.shift']);
-}, ['jobboard2', 'work2']);
+// .jobs board+stations merged in workloops.js (one handler, both systems)
 cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.job || !JOBS[j.job]) return R('No job yet. Board: .jobs — blacksmith, minehand, herb gatherer and nine more.');
@@ -1235,7 +1227,7 @@ cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group worke
     (mine.length ? jobTable(mine) : 'No shifts yet — .jobs, pick a trade, .shift.') +
     `\nGroup workers by best mastery:\n` + (workers.length ? jobTable(workers) : 'Nobody has worked a shift yet. Be first: .jobs smith'),
     ['.jobs', '.shift', '.jianghu']);
-}, ['mastery', 'jobtable']);
+}, ['jobtable']);
 
 
 registerConstitution(cmd, R, ensureJ, fmt, qiNeed);

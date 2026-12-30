@@ -158,7 +158,9 @@ cmd('territory', 'Sect territory wars over regions', ctx => {
 cmd('supply', 'Profession supply chains feed the market', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
   const chains = { blacksmith:['ore','weapons'], alchemist:['herbs','pills'], merchant:['stones','trade'],
-    healer:['herbs','medicine'], scholar:['stones','manuals'], assassin:['cores','contracts'] };
+    healer:['herbs','medicine'], scholar:['stones','manuals'], assassin:['cores','contracts'],
+    arraymaster:['stones','arrays'], beastmaster:['cores','beast goods'], talisman:['stones','talismans'],
+    chef:['herbs','spirit feasts'], miner:['ore','ingots'], herbalist:['herbs','medicine herbs'] };
   if (!j.profession) return R('Pick a profession first: .profession — each feeds a supply chain into the living market.');
   const [good, product] = chains[j.profession];
   if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
