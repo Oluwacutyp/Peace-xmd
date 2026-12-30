@@ -742,6 +742,45 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionAuctions ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  // wave 34: compound-auction-compound-auction royalties /
+  // compounding swapped back per pair (forgery/buyback,
+  // claim/dissent, ultimate/lock, endowment/forfeit,
+  // release/reprieve, graduation/royalty, dividend/reunion,
+  // yield/resonance, panel/sunset). Partner auctions its
+  // wave-32 ledger compound-auction-compound-auction precedent
+  // pool whole, opener nets 95%, 5% skim pools for the opener;
+  // first-in-pair compound-auction-compound-auction compounding
+  // marks that skim pool (+10% growth atop each new skim).
+  // Charter-suffixed mark counters: the plain first-in-pair
+  // mark names already count wave-32 ledger marks on the older
+  // skim pool.
+  n.forgeryCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.claimCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionCharterMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionAuctions ??= 0;
+  n.panelCompoundAuctionCompoundAuctionRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionCharterMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -912,6 +951,15 @@ const world = ctx => {
   w.reunionCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
   w.resonanceCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
   w.sunsetCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.forgeryCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.claimCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.ultimateCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.endowmentCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.releaseCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.graduationCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.dividendCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.yieldCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
+  w.panelCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
   return w;
 };
 const spendEnergy = (j, n) => { if (j.energy < n) return false; j.energy -= n; return true; };
@@ -2691,6 +2739,53 @@ export const yieldCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
 export const sunsetCompoundAuctionCompoundAuctionRoyalty = bid =>
   buybackAuctionRoyalty(bid);
 export const panelCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 34 shared helpers (composed into wave 1–33 paths too) ────
+// Compound-auction-compound-auction royalties / compounding
+// swapped back per pair: the partner wave-32 ledger precedent
+// pool (compound-auction-compound-auction law written by wave 32 royalty
+// claims) is itself auctioned whole — winner takes the pool,
+// opener nets 95%, the 5% skim pools for the opener
+// (foldSkimPool) and is claimed whole as royalties. First-in-pair
+// compound-auction-compound-auction compounding marks that skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool. Charter-suffixed growth names: the plain first-in-pair
+// mark growth helpers already serve wave-32 ledger marks.
+export const forgeryCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const buybackCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const claimCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const dissentCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ultimateCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const lockCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const endowmentCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const forfeitCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const releaseCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const reprieveCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const graduationCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const royaltyCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const dividendCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const reunionCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const yieldCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const resonanceCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const panelCompoundAuctionCompoundAuctionRoyalty = bid =>
+  buybackAuctionRoyalty(bid);
+export const sunsetCompoundAuctionCompoundAuctionCharterMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -18211,5 +18306,148 @@ cmd('sunsetcharter', 'Heir-war sunset-compound-auction-compound-auction royaltie
   poolPhrase: 'compound-auction-compound-auction precedent pool',
   royaltySource: 'Compound-auction-compound-auction auctions' }),
   ['sunsetcompoundauctioncompoundauction', 'panelcompoundauctioncompoundauctionchartermark']);
+
+
+// ── Wave 34: forgery charters, claim charters, ultimate charters,
+// endowment charters, release charters, graduation charters,
+// dividend charters, yield charters, panel charters.
+// Compound-auction-compound-auction royalties / compounding
+// swapped back per pair: forgery-compound-auction-compound-auction royalties +
+// buyback compounding, claim-compound-auction-compound-auction royalties +
+// dissent compounding, ultimate-compound-auction-compound-auction royalties +
+// lock compounding, endowment-compound-auction-compound-auction royalties
+// + forfeit compounding, release-compound-auction-compound-auction
+// royalties + reprieve compounding, graduation-compound-auction-compound-auction
+// royalties + royalty compounding, dividend-compound-auction-compound-auction
+// royalties + reunion compounding, yield-compound-auction-compound-auction
+// royalties + resonance compounding, panel-compound-auction-compound-auction
+// royalties + sunset compounding. All composed into wave 1–33
+// state: the wave-32 ledger compound-auction-compound-auction precedent
+// pool auctions whole (winner takes it, opener nets 95%, 5% skim
+// pools for the opener), first-in-pair compounding marks the skim pool
+// (+10% growth atop each new skim), and the royalty claim
+// collects the skim whole. VIP dormant, gear combat-only (races/
+// raids/duels grade the body), body levels. Reuses the wave 25
+// compoundAuctionCmd body over wave 32 ledger precedent pools.
+// Charter-suffixed first-in-pair mark aliases/counters: the plain
+// first-in-pair compound-auction-compound-auction mark aliases already route to
+// the wave-32 ledger commands.
+
+cmd('forgerycharter', 'Provenance forgery-compound-auction-compound-auction royalties + buyback compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'forgerycharter', icon: '👑🏺📜💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'forgeryCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'buybackCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['forgerycompoundauctioncompoundauction', 'buybackcompoundauctioncompoundauctionchartermark']);
+
+cmd('claimcharter', 'Precedent claim-compound-auction-compound-auction royalties + dissent compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'claimcharter', icon: '👑⚖️⛓️📈💎🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'claimCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'dissentCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['claimcompoundauctioncompoundauction', 'dissentcompoundauctioncompoundauctionchartermark']);
+
+cmd('ultimatecharter', 'Raid ultimate-compound-auction-compound-auction royalties + lock compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'ultimatecharter', icon: '🏷️🌕🔒💥🔨📜', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'ultimateCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'lockCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['ultimatecompoundauctioncompoundauction', 'lockcompoundauctioncompoundauctionchartermark']);
+
+cmd('endowmentcharter', 'Regent endowment-compound-auction-compound-auction royalties + forfeit compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'endowmentcharter', icon: '🏛️👑⚖️🔨📜💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'endowmentCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['endowmentcompoundauctioncompoundauction', 'forfeitcompoundauctioncompoundauctionchartermark']);
+
+cmd('releasecharter', 'Stable league release-compound-auction-compound-auction royalties + reprieve compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'releasecharter', icon: '🐎⬆️🕊️🔨💎📜', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'releaseCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['releasecompoundauctioncompoundauction', 'reprievecompoundauctioncompoundauctionchartermark']);
+
+cmd('graduationcharter', 'Lineage graduation-compound-auction-compound-auction royalties + royalty compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'graduationcharter', icon: '💉🎓📜🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'graduationCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['graduationcompoundauctioncompoundauction', 'royaltycompoundauctioncompoundauctionchartermark']);
+
+cmd('dividendcharter', 'Pet syndicate dividend-compound-auction-compound-auction royalties + reunion compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'dividendcharter', icon: '🐾🤝🪑🔨💎📜', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'dividendCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'reunionCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['dividendcompoundauctioncompoundauction', 'reunioncompoundauctioncompoundauctionchartermark']);
+
+cmd('yieldcharter', 'Hunter guild hall yield-compound-auction-compound-auction royalties + resonance compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'yieldcharter', icon: '🎯🏛️👑🎼🔔🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'yieldCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['yieldcompoundauctioncompoundauction', 'resonancecompoundauctioncompoundauctionchartermark']);
+
+cmd('panelcharter', 'Heir-war panel-compound-auction-compound-auction royalties + sunset compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
+  cmdName: 'panelcharter', icon: '🕊️🔏📜💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION ROYALTIES / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER COMPOUNDING',
+  precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents', auctionLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  auctionCounter: 'panelCompoundAuctionCompoundAuctionAuctions',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CHARTER', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionCharterMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionRoyalties',
+  ownerLabel: 'compound-auction-compound-auction precedent holder',
+  recordLabel: 'compound-auction-compound-auction precedents',
+  poolPhrase: 'compound-auction-compound-auction precedent pool',
+  royaltySource: 'Compound-auction-compound-auction auctions' }),
+  ['panelcompoundauctioncompoundauction', 'sunsetcompoundauctioncompoundauctionchartermark']);
 
 export const NOVEL_COMMANDS = C;
