@@ -1,7 +1,7 @@
 // Owner business vcard with WhatsApp business-interaction pills.
 // Shape credited to Silent Tech's shared snippet; implementation original.
 //
-// Verified against @whiskeysockets/baileys 7.3.0 (pinned in package.json):
+// Verified against @whiskeysockets/baileys 7.3.1 (pinned in package.json):
 // proto.ContextInfo carries businessInteractionPills natively (field 78,
 // tag f204), PillType enum 1..12 as below, EntryPoint 2 =
 // CONTACT_CARD_SHARING. Encode/decode round-trip proven in tests, so no
