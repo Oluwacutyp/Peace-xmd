@@ -3324,6 +3324,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionMegalithPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionMegalithRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionMegalithMarks ??= 0;
+  // Wave 81: first-in-pair orthostats over wave-79 megalith skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair orthostats cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-79 megalith skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction orthostat compounding marks
+  // the wave-79 megalith skim pool (+10% growth atop each new
+  // skim). Orthostat-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith-suffixed names already
+  // count cites/marks on the older pools. (No orthostat-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'orthostat'/'orthostats'/'sectorthostat' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionOrthostatPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionOrthostatPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionOrthostatRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionOrthostatMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -7203,6 +7259,46 @@ export const resonanceCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionMegalithMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 81 shared helpers (composed into wave 1–80 paths too) ────
+// Compound-auction-compound-auction orthostat precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-79 megalith skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// orthostat compounding marks that megalith skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Orthostat-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionOrthostatMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -28217,5 +28313,120 @@ cmd('panelmegalith', 'Heir-war panel-compound-auction-compound-auction megalith 
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MEGALITH', precedentCounter: 'panelCompoundAuctionCompoundAuctionMegalithPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_MEGALITH_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionmegalithlaw', 'sunsetcompoundauctioncompoundauctionmegalithmark']);
+
+// ── Wave 81: buyback orthostats, dissent orthostats, lock
+// orthostats, forfeit orthostats, reprieve orthostats, royalty
+// orthostats, reunion orthostats, resonance orthostats, sunset
+// orthostats.
+// Compound-auction-compound-auction orthostat precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction orthostat precedents + forgery compounding,
+// dissent orthostat precedents + claim compounding, lock orthostat
+// precedents + ultimate compounding, forfeit orthostat precedents
+// + endowment compounding, reprieve orthostat precedents +
+// release compounding, royalty orthostat precedents + graduation
+// compounding, reunion orthostat precedents + dividend
+// compounding, resonance orthostat precedents + yield
+// compounding, sunset orthostat precedents + panel compounding.
+// All composed into wave 1–80 state: the orthostat cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-79 megalith skim pool by 15%), partner compounding marks
+// that megalith skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 79
+// megalith skim pools. Orthostat-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith law/mark aliases already
+// route to the older commands. No orthostat-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'orthostat'/'orthostats'/'sectorthostat' stay free.
+
+cmd('buybackorthostat', 'Provenance buyback-compound-auction-compound-auction orthostat precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackorthostat', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'buybackCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionorthostatlaw', 'forgerycompoundauctioncompoundauctionorthostatmark']);
+
+cmd('dissentorthostat', 'Precedent dissent-compound-auction-compound-auction orthostat precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentorthostat', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'claimCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'dissentCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionorthostatlaw', 'claimcompoundauctioncompoundauctionorthostatmark']);
+
+cmd('lockorthostat', 'Raid lock-compound-auction-compound-auction orthostat precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockorthostat', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'lockCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionorthostatlaw', 'ultimatecompoundauctioncompoundauctionorthostatmark']);
+
+cmd('forfeitorthostat', 'Regent forfeit-compound-auction-compound-auction orthostat precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitorthostat', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionorthostatlaw', 'endowmentcompoundauctioncompoundauctionorthostatmark']);
+
+cmd('reprieveorthostat', 'Stable league reprieve-compound-auction-compound-auction orthostat precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveorthostat', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'releaseCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionorthostatlaw', 'releasecompoundauctioncompoundauctionorthostatmark']);
+
+cmd('royaltyorthostat', 'Patent royalty-compound-auction-compound-auction orthostat precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyorthostat', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'graduationCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionorthostatlaw', 'graduationcompoundauctioncompoundauctionorthostatmark']);
+
+cmd('reunionorthostat', 'Pet syndicate reunion-compound-auction-compound-auction orthostat precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionorthostat', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'dividendCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'reunionCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionorthostatlaw', 'dividendcompoundauctioncompoundauctionorthostatmark']);
+
+cmd('resonanceorthostat', 'Hunter guild hall resonance-compound-auction-compound-auction orthostat precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceorthostat', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'yieldCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionorthostatlaw', 'yieldcompoundauctioncompoundauctionorthostatmark']);
+
+cmd('sunsetorthostat', 'Heir-war sunset-compound-auction-compound-auction orthostat precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetorthostat', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', compoundCounter: 'panelCompoundAuctionCompoundAuctionOrthostatMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionOrthostatRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ORTHOSTAT', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionOrthostatPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ORTHOSTAT_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionorthostatlaw', 'panelcompoundauctioncompoundauctionorthostatmark']);
 
 export const NOVEL_COMMANDS = C;
