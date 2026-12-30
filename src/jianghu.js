@@ -98,12 +98,12 @@ export function ensureJ(u) {
     energy:100, energyAt:Date.now(), vip:0, passXp:0, passClaimed:0, quests:{}, ach:{}, duels:0,
     cores:0, servants:[], aura:0, world:'real', deaths:0, hidden:{}, food:0,
     system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5,luck:5,per:5,cha:5,wil:5}, injury:0, activeQuest:null, board:null, questLog:[], questStreak:0, questsDone:0, questsFailed:0,
-    bankedQi:0, bankedSysXp:0, promotion:null, blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
+    jobs:{}, job:null, shifts:0, bankedQi:0, bankedSysXp:0, promotion:null, blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
   const j = u.jianghu;
   j.cores ??= 0; j.servants ??= []; j.aura ??= 0; j.world ??= 'real'; j.deaths ??= 0;
   j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
   j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;
-  j.bankedQi ??= 0; j.bankedSysXp ??= 0; j.promotion ??= null; j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
+  j.jobs ??= {}; j.job ??= null; j.shifts ??= 0; j.bankedQi ??= 0; j.bankedSysXp ??= 0; j.promotion ??= null; j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
   ensureConstitution(j);
   const regen = Math.floor((Date.now() - (j.energyAt || Date.now())) / (9 * 60000)); // 1 energy / 9min
   if (regen > 0) { j.energy = Math.min(100, j.energy + regen); j.energyAt = Date.now(); }
@@ -1122,6 +1122,120 @@ cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
     (j.questLog.map(e=>`${e.outcome==='failure'?'💀':e.outcome==='critical'?'🌟':'✅'} [${e.rank}] ${e.title} (${e.chance}%)`).join('\n') || 'No quests yet — .quests'), ['.quests']);
   return R(`📜 Active: ${j.activeQuest?`[${j.activeQuest.rank}] ${j.activeQuest.title} — .quest attempt`:'none'}\nBoard: .quests · log: .quest log · attributes: .attrs`, ['.quests','.quest log']);
 }, ['mission']);
+
+
+// ── Cultivation jobs, work loops, Unicode scenes, work table ────────────
+// Text game, visual soul: every station renders a Unicode scene card in the
+// reply (mine face, forge fire, meditation pool), and mastery is shown as a
+// Forbes-style table. Jobs are the cultivation world's working life —
+// apprentice shifts that feed the same mats/stones/qi economy as forging,
+// alchemy and quests, with mastery ranks and a promotion exam per rank.
+export const SCENES = {
+  mine: ['⛏️        🪨  ✨','   ╱▔▔▔╲  💎','  │ ⛏️🧍 │ ⛏️','  │▓▓▓▓▓▓│','   ╲____╱  🛒'],
+  forge: ['      🔥  ✨','   ╔══════╗','   ║ 🔥🔥 ║ ⚒️','   ║ 🧍🔨 ║','   ╚══╦═══╝  🗡️'],
+  cultivate: ['      ☯️','   🪷  🧘  🪷','  〜〜〜〜〜〜','   🌊 qi 🌊','  🕯️      🕯️'],
+  herbs: ['  🌿  🪷  🌿',' 🌿 🧺🧍 🌿','  🌿  🌸  🌿',' 〜〜〜〜〜〜'],
+  array: ['   ✦─✦─✦','  ╱ ☯️  ╲',' ✦  🧍📜  ✦','  ╲  ✦  ╱','   ✦─✦─✦'],
+  beast: ['   🐺  ✨','  🐾 🧍 🍖','   🌲🌲🌲','  〜〜〜〜〜'],
+  caravan: ['  🐎—🛒—🐎','   🧍🗡️  📦','  〜〜〜〜〜','   🌄    🏯'],
+  kitchen: ['   🍲  ♨️','  🔥 🧍🥄','  🥬 🍖 🍚','   ══════'],
+  talisman: ['  📜✨ 📜✨','   🧍🖌️','  🟨 🟨 🟨','   🕯️  🕯️'],
+  farm: ['  🌾 🌾 🌾',' 🌾 🧍🌱 🌾','  〜〜〜〜〜','   ☀️    💧'],
+  courier: ['  🏯    🏯','   🧍💨📦','  〜〜〜〜〜','   🌉  🌊'],
+  auction: ['   🏛️ 🔨','  💎 🧍 📜','  👥 👥 👥','   ══════'],
+};
+export const sceneCard = (id, title) =>
+  '```\n╔══════════════╗\n' + (SCENES[id] || SCENES.cultivate).map(l => '║ ' + l).join('\n') +
+  '\n╚══════════════╝\n```' + (title ? `\n*${title}*` : '');
+export const JOBS = {
+  minehand:   { name:'Spirit Minehand', icon:'⛏️', scene:'mine', prof:'miner', attrs:['str','vit'], energy:15, pay:40000, yield:{ore:3}, desc:'Swing the pick where spirit veins glow. Ore feeds the forge.' },
+  smith:      { name:'Forge Apprentice', icon:'⚒️', scene:'forge', prof:'blacksmith', attrs:['str','wil'], energy:15, pay:55000, yield:{ore:1,stones:3}, desc:'Hammer other men\'s steel until your own arm is the anvil.' },
+  herbpicker: { name:'Herb Gatherer', icon:'🌿', scene:'herbs', prof:'herbalist', attrs:['per','agi'], energy:12, pay:35000, yield:{herbs:4}, desc:'Dawn dew, cliff flowers, sect gardens. Herbs feed alchemy.' },
+  pilltender: { name:'Pill Furnace Tender', icon:'🧪', scene:'forge', prof:'alchemist', attrs:['int','wil'], energy:15, pay:60000, yield:{herbs:1,qi:25}, desc:'Mind the furnace fire. One blink, one explosion, one lesson.' },
+  arrayscribe:{ name:'Array Scribe', icon:'📜', scene:'array', prof:'arraymaster', attrs:['int','per'], energy:12, pay:50000, yield:{stones:6}, desc:'Draw formation lines that drink qi and pay rent in stones.' },
+  beastkeeper:{ name:'Beast Keeper', icon:'🐺', scene:'beast', prof:'beastmaster', attrs:['cha','vit'], energy:15, pay:45000, yield:{cores:2}, desc:'Feed spirit beasts. Earn their trust, harvest their cores.' },
+  guard:      { name:'Caravan Guard', icon:'🛡️', scene:'caravan', prof:null, attrs:['str','per'], energy:18, pay:80000, yield:{qi:20}, desc:'Walk the trade roads. Bandits are just overtime.' },
+  cook:       { name:'Sect Kitchen Hand', icon:'🍲', scene:'kitchen', prof:'chef', attrs:['vit','cha'], energy:12, pay:38000, yield:{food:1,energy:15}, desc:'Spirit beast stew for three hundred disciples. Respect.' },
+  talisman:   { name:'Talisman Printer', icon:'🟨', scene:'talisman', prof:'talisman', attrs:['int','agi'], energy:12, pay:52000, yield:{stones:4}, desc:'Brush, cinnabar, yellow paper. Every stroke a small spell.' },
+  farmer:     { name:'Spirit Farmer', icon:'🌾', scene:'farm', prof:null, attrs:['vit','wil'], energy:14, pay:36000, yield:{herbs:2,qi:15}, desc:'Spirit rice under a spirit sun. Slow money, deep roots.' },
+  courier:    { name:'Sect Courier', icon:'🐎', scene:'courier', prof:null, attrs:['agi','per'], energy:14, pay:48000, yield:{stones:3,qi:10}, desc:'Sealed letters, rooftop routes, no questions asked.' },
+  auctionhand:{ name:'Auction Runner', icon:'🏛️', scene:'auction', prof:'merchant', attrs:['cha','luck'], energy:12, pay:65000, yield:{stones:5}, desc:'Carry treasures past masked elders. Tips in spirit stones.' },
+};
+export const JOB_RANKS = ['Apprentice','Journeyman','Craftsman','Master','Grandmaster'];
+export const jobRank = xp => Math.min(JOB_RANKS.length - 1, Math.floor(Math.sqrt((xp || 0) / 100)));
+const jobXpNeed = rank => (rank + 1) * (rank + 1) * 100;
+function jobTable(rows) { // Forbes-style table, WhatsApp-monospace safe
+  const head = '```\n┌────┬──────────────────┬────────────┬───────┐\n│ #  │ NAME             │ RANK       │ SHIFT │\n├────┼──────────────────┼────────────┼───────┤';
+  const body = rows.map((r, i) =>
+    `│ ${String(i + 1).padEnd(2)} │ ${String(r[0]).slice(0, 16).padEnd(16)} │ ${String(r[1]).slice(0, 10).padEnd(10)} │ ${String(r[2]).padStart(5)} │`).join('\n');
+  return head + '\n' + body + '\n└────┴──────────────────┴────────────┴───────┘\n```';
+}
+cmd('jobs', 'jianghu', 'Cultivation jobs board: take a job, work shifts, master it', ctx => {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (JOBS[sub]) {
+    j.job = sub;
+    const job = JOBS[sub], xp = j.jobs[sub] || 0;
+    return R(`${sceneCard(job.scene, job.icon + ' ' + job.name)}\n${job.desc}\nRank: *${JOB_RANKS[jobRank(xp)]}* · mastery ${xp} xp · shift ⚡${job.energy} · base pay ${fmt(job.pay)}\nWork a shift: .shift`, ['.shift', '.jobs', '.worktable']);
+  }
+  return R(`🧭 *CULTIVATION JOBS* — the working life of the Jianghu\n` +
+    Object.entries(JOBS).map(([id, job]) => `${job.icon} .jobs ${id} — ${job.name} · ${JOB_RANKS[jobRank(j.jobs[id] || 0)]} · ${fmt(job.pay)}/shift`).join('\n') +
+    `\nYours: ${j.job ? JOBS[j.job].icon + ' ' + JOBS[j.job].name : 'none — pick one'} · shifts worked ${j.shifts}\n.shift — work · .scene <place> — look around · .worktable — mastery table`,
+    ['.jobs smith', '.jobs minehand', '.shift']);
+}, ['jobboard2', 'work2']);
+cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
+  const j = ensureJ(ctx.u);
+  if (!j.job || !JOBS[j.job]) return R('No job yet. Board: .jobs — blacksmith, minehand, herb gatherer and nine more.');
+  const job = JOBS[j.job];
+  if (!spendEnergy(j, job.energy)) return R(`⚡ Need ${job.energy} energy for a shift (have ${j.energy}). Rest, .cook, or .vrmmo login.`);
+  const a = attributes(ctx.u);
+  const rankBefore = jobRank(j.jobs[j.job] || 0);
+  const attrEdge = job.attrs.reduce((s, k) => s + a[k], 0) / job.attrs.length;
+  const profBonus = job.prof && j.profession === job.prof ? 1.3 : 1;
+  const mult = (1 + rankBefore * 0.35) * profBonus * (0.85 + attrEdge / 120) * (0.85 + ctx.peace.rng() * 0.5);
+  const pay = Math.round(job.pay * mult);
+  ctx.u.wallet += pay; j.shifts++;
+  const gains = [`+${fmt(pay)}`];
+  for (const [k, v] of Object.entries(job.yield)) {
+    const amt = Math.max(1, Math.round(v * (1 + rankBefore * 0.5)));
+    if (k === 'ore') j.mats.ore += amt;
+    else if (k === 'herbs') j.mats.herbs += amt;
+    else if (k === 'stones') j.stones += amt;
+    else if (k === 'cores') j.cores += amt;
+    else if (k === 'qi') gainQi(ctx.u, amt);
+    else if (k === 'food') j.food += amt;
+    else if (k === 'energy') j.energy = Math.min(100, j.energy + amt);
+    gains.push(`+${amt} ${k}`);
+  }
+  const xpGain = Math.round(14 * profBonus + attrEdge / 4);
+  j.jobs[j.job] = (j.jobs[j.job] || 0) + xpGain;
+  quest(ctx.u, 'profession'); quest(ctx.u, 'forge');
+  const rankAfter = jobRank(j.jobs[j.job]);
+  const promoted = rankAfter > rankBefore;
+  const next = rankAfter < JOB_RANKS.length - 1 ? ` · next rank at ${jobXpNeed(rankAfter)} xp` : ' · peak rank';
+  return R(`${sceneCard(job.scene)}\n${job.icon} *Shift done — ${job.name}* (${JOB_RANKS[rankAfter]})\n${gains.join(' · ')} · mastery +${xpGain} xp (${j.jobs[j.job]}${next})${profBonus > 1 ? '\n🧭 Profession synergy ×1.3 — your trade and your job are one road.' : ''}${promoted ? `\n🏆 *PROMOTION EXAM PASSED — ${JOB_RANKS[rankAfter]} ${job.name}!* Pay and yields rise with rank.` : ''}`,
+    ['.shift', '.worktable', '.jobs']);
+}, ['workshift']);
+cmd('scene', 'jianghu', 'Unicode scene cards: mine, forge, cultivate, herbs…', ctx => {
+  const id = (ctx.args[0] || '').toLowerCase();
+  const names = { mine:'Spirit Mine', forge:'Thunder Forge', cultivate:'Meditation Pool', herbs:'Herb Garden', array:'Array Hall', beast:'Beast Pens', caravan:'Trade Road', kitchen:'Sect Kitchen', talisman:'Talisman Workshop', farm:'Spirit Fields', courier:'Courier Route', auction:'Auction House' };
+  if (!SCENES[id]) return R('🎨 *SCENES* — .scene <' + Object.keys(SCENES).join('|') + '>\nEvery job and station in the Jianghu has a face. Look: .scene forge', ['.scene forge', '.scene mine', '.scene cultivate']);
+  return R(`${sceneCard(id, names[id])}\nWork here: .jobs · cultivate: .cultivate · forge: .forge`, ['.jobs', '.shift']);
+}, ['look', 'view']);
+cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group workers', ctx => {
+  const j = ensureJ(ctx.u);
+  const mine = Object.entries(JOBS).filter(([id]) => (j.jobs[id] || 0) > 0)
+    .sort((x, y) => (j.jobs[y[0]] || 0) - (j.jobs[x[0]] || 0))
+    .map(([id, job]) => [job.name, JOB_RANKS[jobRank(j.jobs[id])], j.jobs[id]]);
+  const workers = Object.values(ctx.peace.db.users || {})
+    .map(u => ({ name: u.name || 'cultivator', shifts: u.jianghu?.shifts || 0,
+      best: Math.max(0, ...Object.values(u.jianghu?.jobs || {})) }))
+    .filter(w => w.shifts > 0).sort((x, y) => y.best - x.best).slice(0, 10)
+    .map(w => [w.name, JOB_RANKS[jobRank(w.best)], w.shifts]);
+  return R(`🏆 *WORK TABLE — mastery of the Jianghu*\nYour trades (${j.shifts} shifts):\n` +
+    (mine.length ? jobTable(mine) : 'No shifts yet — .jobs, pick a trade, .shift.') +
+    `\nGroup workers by best mastery:\n` + (workers.length ? jobTable(workers) : 'Nobody has worked a shift yet. Be first: .jobs smith'),
+    ['.jobs', '.shift', '.jianghu']);
+}, ['mastery', 'jobtable']);
 
 
 registerConstitution(cmd, R, ensureJ, fmt, qiNeed);
