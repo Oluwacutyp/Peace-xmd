@@ -5056,6 +5056,60 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  // Wave 112: partner portcullises over wave-110 machicolation skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner portcullises cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-110 machicolation skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction portcullis compounding marks
+  // the wave-110 machicolation skim pool (+10% growth atop each new
+  // skim). Portcullis-suffixed counters complement wave 111's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/mandate/ordinance/
+  // statute/canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis-suffixed names already
+  // count cites/marks on the older pools. (Plain 'tablet'
+  // already routes to .enlighten and is never a family name,
+  // and plain 'portcullis'/'portcullises'/'sectportcullis' stay free.)
+  n.forgeryCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionPortcullisPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionPortcullisPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionPortcullisRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionPortcullisMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -10190,6 +10244,47 @@ export const yieldCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 112 shared helpers (composed into wave 1–111 paths too) ────
+// Compound-auction-compound-auction portcullis precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-110 machicolation skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction portcullis compounding marks that machicolation skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Portcullis-suffixed names complement wave
+// 111's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/writ/decree/edict/mandate/ordinance/
+// statute/canon/codex/tome/scroll/stele/obelisk/monolith/
+// pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionPortcullisMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -34786,6 +34881,123 @@ cmd('sunsetportcullis', 'Heir-war sunset-compound-auction-compound-auction portc
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionPortcullisPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionportcullislaw', 'panelcompoundauctioncompoundauctionportcullismark']);
+
+
+// ── Wave 112: forgery portcullises, claim portcullises, ultimate
+// portcullises, endowment portcullises, release portcullises,
+// graduation portcullises, dividend portcullises, yield portcullises,
+// panel portcullises.
+// Compound-auction-compound-auction portcullis precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction portcullis precedents + buyback compounding,
+// claim portcullis precedents + dissent compounding, ultimate
+// portcullis precedents + lock compounding, endowment portcullis
+// precedents + forfeit compounding, release portcullis precedents
+// + reprieve compounding, graduation portcullis precedents +
+// royalty compounding, dividend portcullis precedents + reunion
+// compounding, yield portcullis precedents + resonance
+// compounding, panel portcullis precedents + sunset compounding.
+// All composed into wave 1–111 state: the portcullis cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-110 machicolation skim pool by 15%), first-in-pair compounding
+// marks that machicolation skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave 110 machicolation skim pools. Portcullis-suffixed law/mark aliases
+// and counters complement wave 111's: the plain
+// compound-auction-compound-auction law/mark aliases and the
+// ledger/charter/writ/decree/edict/mandate/ordinance/statute/
+// canon/codex/tome/scroll/stele/obelisk/monolith/pylon/menhir/
+// dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis law/mark aliases already
+// route to the older commands. Portcullis-family names complement
+// wave 111's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'portcullis'/'portcullises'/'sectportcullis' stay free.
+
+cmd('forgeryportcullis', 'Provenance forgery-compound-auction-compound-auction portcullis precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryportcullis', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'buybackCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionportcullislaw', 'buybackcompoundauctioncompoundauctionportcullismark']);
+
+cmd('claimportcullis', 'Precedent claim-compound-auction-compound-auction portcullis precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimportcullis', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'dissentCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'claimCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionportcullislaw', 'dissentcompoundauctioncompoundauctionportcullismark']);
+
+cmd('ultimateportcullis', 'Raid ultimate-compound-auction-compound-auction portcullis precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimateportcullis', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'lockCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionportcullislaw', 'lockcompoundauctioncompoundauctionportcullismark']);
+
+cmd('endowmentportcullis', 'Regent endowment-compound-auction-compound-auction portcullis precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentportcullis', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionportcullislaw', 'forfeitcompoundauctioncompoundauctionportcullismark']);
+
+cmd('releaseportcullis', 'Stable league release-compound-auction-compound-auction portcullis precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releaseportcullis', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'releaseCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionportcullislaw', 'reprievecompoundauctioncompoundauctionportcullismark']);
+
+cmd('graduationportcullis', 'Lineage graduation-compound-auction-compound-auction portcullis precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationportcullis', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'graduationCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionportcullislaw', 'royaltycompoundauctioncompoundauctionportcullismark']);
+
+cmd('dividendportcullis', 'Pet syndicate dividend-compound-auction-compound-auction portcullis precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendportcullis', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'reunionCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'dividendCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionportcullislaw', 'reunioncompoundauctioncompoundauctionportcullismark']);
+
+cmd('yieldportcullis', 'Hunter guild hall yield-compound-auction-compound-auction portcullis precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldportcullis', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'yieldCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionportcullislaw', 'resonancecompoundauctioncompoundauctionportcullismark']);
+
+cmd('panelportcullis', 'Heir-war panel-compound-auction-compound-auction portcullis precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelportcullis', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionPortcullisMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionPortcullisRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PORTCULLIS', precedentCounter: 'panelCompoundAuctionCompoundAuctionPortcullisPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PORTCULLIS_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionportcullislaw', 'sunsetcompoundauctioncompoundauctionportcullismark']);
 
 
 export const NOVEL_COMMANDS = C;
