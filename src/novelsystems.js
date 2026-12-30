@@ -6106,6 +6106,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionCurtainPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionCurtainRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionCurtainMarks ??= 0;
+  // Wave 131: first-in-pair barbettes over wave-129 curtain skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair barbettes cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-129 curtain skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction barbette compounding marks
+  // the wave-129 curtain skim pool (+10% growth atop each new
+  // skim). Barbette-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette-suffixed names already
+  // count cites/marks on the older pools. (No barbette-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'barbette'/'barbettes'/'sectbarbette' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBarbettePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBarbettePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionBarbetteRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionBarbetteMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -12009,6 +12065,46 @@ export const resonanceCompoundAuctionCompoundAuctionCurtainMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CURTAIN_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionCurtainMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 131 shared helpers (composed into wave 1–130 paths too) ────
+// Compound-auction-compound-auction barbette precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-129 curtain skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// barbette compounding marks that curtain skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Barbette-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionBarbetteMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -38805,3 +38901,118 @@ cmd('panelcurtain', 'Heir-war panel-compound-auction-compound-auction curtain pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CURTAIN', precedentCounter: 'panelCompoundAuctionCompoundAuctionCurtainPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CURTAIN_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctioncurtainlaw', 'sunsetcompoundauctioncompoundauctioncurtainmark']);
+
+// ── Wave 131: buyback barbettes, dissent barbettes, lock
+// barbettes, forfeit barbettes, reprieve barbettes, royalty
+// barbettes, reunion barbettes, resonance barbettes, sunset
+// barbettes.
+// Compound-auction-compound-auction barbette precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction barbette precedents + forgery compounding,
+// dissent barbette precedents + claim compounding, lock barbette
+// precedents + ultimate compounding, forfeit barbette precedents
+// + endowment compounding, reprieve barbette precedents +
+// release compounding, royalty barbette precedents + graduation
+// compounding, reunion barbette precedents + dividend
+// compounding, resonance barbette precedents + yield
+// compounding, sunset barbette precedents + panel compounding.
+// All composed into wave 1–130 state: the barbette cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-129 curtain skim pool by 15%), partner compounding marks
+// that curtain skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-129
+// curtain skim pools. Barbette-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette law/mark aliases already
+// route to the older commands. No barbette-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'barbette'/'barbettes'/'sectbarbette' stay free.
+
+cmd('buybackbarbette', 'Provenance buyback-compound-auction-compound-auction barbette precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackbarbette', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionbarbettelaw', 'forgerycompoundauctioncompoundauctionbarbettemark']);
+
+cmd('dissentbarbette', 'Precedent dissent-compound-auction-compound-auction barbette precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentbarbette', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'claimCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionbarbettelaw', 'claimcompoundauctioncompoundauctionbarbettemark']);
+
+cmd('lockbarbette', 'Raid lock-compound-auction-compound-auction barbette precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockbarbette', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'lockCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionbarbettelaw', 'ultimatecompoundauctioncompoundauctionbarbettemark']);
+
+cmd('forfeitbarbette', 'Regent forfeit-compound-auction-compound-auction barbette precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitbarbette', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionbarbettelaw', 'endowmentcompoundauctioncompoundauctionbarbettemark']);
+
+cmd('reprievebarbette', 'Stable league reprieve-compound-auction-compound-auction barbette precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievebarbette', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionbarbettelaw', 'releasecompoundauctioncompoundauctionbarbettemark']);
+
+cmd('royaltybarbette', 'Patent royalty-compound-auction-compound-auction barbette precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltybarbette', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionbarbettelaw', 'graduationcompoundauctioncompoundauctionbarbettemark']);
+
+cmd('reunionbarbette', 'Pet syndicate reunion-compound-auction-compound-auction barbette precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionbarbette', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionbarbettelaw', 'dividendcompoundauctioncompoundauctionbarbettemark']);
+
+cmd('resonancebarbette', 'Hunter guild hall resonance-compound-auction-compound-auction barbette precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancebarbette', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionbarbettelaw', 'yieldcompoundauctioncompoundauctionbarbettemark']);
+
+cmd('sunsetbarbette', 'Heir-war sunset-compound-auction-compound-auction barbette precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetbarbette', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', compoundCounter: 'panelCompoundAuctionCompoundAuctionBarbetteMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionBarbetteRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BARBETTE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionBarbettePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BARBETTE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionbarbettelaw', 'panelcompoundauctioncompoundauctionbarbettemark']);

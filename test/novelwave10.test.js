@@ -35,12 +35,12 @@ const electMayor = async (p, a, b) => {
   await say(p, '.mayor close');
 };
 
-test('registry carries wave 10, 1659 commands, no alias collisions', () => {
+test('registry carries wave 10, 1668 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['heirinherit', 'cursefusion', 'regentaudit', 'stableleague',
     'patentterm', 'petvoid', 'hallpool', 'treatyratify'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 1659);
+  assert.equal(ALL_COMMANDS.length, 1668);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
