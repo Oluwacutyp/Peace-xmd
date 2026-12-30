@@ -7460,6 +7460,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionRedanPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionRedanRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionRedanMarks ??= 0;
+  // Wave 155: first-in-pair lunettes over wave-153 redan skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair lunettes cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-153 redan skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction lunette compounding marks
+  // the wave-153 redan skim pool (+10% growth atop each new
+  // skim). Lunette-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette-suffixed names already
+  // count cites/marks on the older pools. (No lunette-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'lunette'/'lunettes'/'sectlunette' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionLunettePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionLunettePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionLunetteRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionLunetteMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -14335,6 +14391,46 @@ export const resonanceCompoundAuctionCompoundAuctionRedanMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_REDAN_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionRedanMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 155 shared helpers (composed into wave 1–154 paths too) ────
+// Compound-auction-compound-auction lunette precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-153 redan skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// lunette compounding marks that redan skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Lunette-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionLunetteMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -43909,3 +44005,118 @@ cmd('panelredan', 'Heir-war panel-compound-auction-compound-auction redan preced
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-REDAN', precedentCounter: 'panelCompoundAuctionCompoundAuctionRedanPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_REDAN_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionredanlaw', 'sunsetcompoundauctioncompoundauctionredanmark']);
+
+// ── Wave 155: buyback lunettes, dissent lunettes, lock
+// lunettes, forfeit lunettes, reprieve lunettes, royalty
+// lunettes, reunion lunettes, resonance lunettes, sunset
+// lunettes.
+// Compound-auction-compound-auction lunette precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction lunette precedents + forgery compounding,
+// dissent lunette precedents + claim compounding, lock lunette
+// precedents + ultimate compounding, forfeit lunette precedents
+// + endowment compounding, reprieve lunette precedents +
+// release compounding, royalty lunette precedents + graduation
+// compounding, reunion lunette precedents + dividend
+// compounding, resonance lunette precedents + yield
+// compounding, sunset lunette precedents + panel compounding.
+// All composed into wave 1–154 state: the lunette cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-153 redan skim pool by 15%), partner compounding marks
+// that redan skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-153
+// redan skim pools. Lunette-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette law/mark aliases already
+// route to the older commands. No lunette-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'lunette'/'lunettes'/'sectlunette' stay free.
+
+cmd('buybacklunette', 'Provenance buyback-compound-auction-compound-auction lunette precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybacklunette', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionlunettelaw', 'forgerycompoundauctioncompoundauctionlunettemark']);
+
+cmd('dissentlunette', 'Precedent dissent-compound-auction-compound-auction lunette precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentlunette', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'claimCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionlunettelaw', 'claimcompoundauctioncompoundauctionlunettemark']);
+
+cmd('locklunette', 'Raid lock-compound-auction-compound-auction lunette precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'locklunette', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'lockCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionlunettelaw', 'ultimatecompoundauctioncompoundauctionlunettemark']);
+
+cmd('forfeitlunette', 'Regent forfeit-compound-auction-compound-auction lunette precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitlunette', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionlunettelaw', 'endowmentcompoundauctioncompoundauctionlunettemark']);
+
+cmd('reprievelunette', 'Stable league reprieve-compound-auction-compound-auction lunette precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievelunette', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionlunettelaw', 'releasecompoundauctioncompoundauctionlunettemark']);
+
+cmd('royaltylunette', 'Patent royalty-compound-auction-compound-auction lunette precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltylunette', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionlunettelaw', 'graduationcompoundauctioncompoundauctionlunettemark']);
+
+cmd('reunionlunette', 'Pet syndicate reunion-compound-auction-compound-auction lunette precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionlunette', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionlunettelaw', 'dividendcompoundauctioncompoundauctionlunettemark']);
+
+cmd('resonancelunette', 'Hunter guild hall resonance-compound-auction-compound-auction lunette precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancelunette', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionlunettelaw', 'yieldcompoundauctioncompoundauctionlunettemark']);
+
+cmd('sunsetlunette', 'Heir-war sunset-compound-auction-compound-auction lunette precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetlunette', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', compoundCounter: 'panelCompoundAuctionCompoundAuctionLunetteMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionLunetteRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-LUNETTE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionLunettePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_LUNETTE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionlunettelaw', 'panelcompoundauctioncompoundauctionlunettemark']);
