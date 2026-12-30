@@ -172,6 +172,7 @@ export function breakthroughChance(u, major) {
     + ((j.talent?.mult || 1) - 1) * 0.1 + tempering(j) * 0.15 - j.realm * 0.02;
   if (j.pills > 0) chance += 0.15;
   chance += Math.min(0.25, j.novel?.pillBonus || 0); // graded pill (tier×purity, .pillforge use)
+  chance -= Math.min(0.15, (j.novel?.impurity || 0) / 1000); // pill impurity/poison clouds the meridians (.pillpoison detox)
   // Soulbound celestial / evolution gear is part of the body, capped small.
   if (j.soulbound && (j.soulbound.grade === 'celestial' || j.evolution > 0)) chance += 0.05;
   return Math.max(0.05, Math.min(0.92, chance));
@@ -354,7 +355,7 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     else if (roll >= 0.90) { if (j.stage > 1) j.stage--; fate = `Stage loss — now ${realmName(j)}.`; }
     else if (roll >= 0.70) { const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; fate = `Qi scattered -${qiLost}.`; }
     j.energy = Math.max(0, j.energy - 20);
-    return R(`💀 *DEATH* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). ${fate} Deaths: ${j.deaths}. Odds: .deathodds · train: .skills`, ['.deathodds', '.skills']);
+    return R(`💀 *DEATH* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). ${fate} Deaths: ${j.deaths}. Odds: .deathodds · legacy heir: .reincarnate · train: .skills`, ['.reincarnate', '.deathodds', '.skills']);
   }
   const lootMult = j.sect === 'wanderer' ? 1.2 : 1;
   const amt = Math.max(1, Math.round(r.danger * (1 + ctx.peace.rng() * 3) * lootMult));
