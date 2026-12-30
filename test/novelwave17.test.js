@@ -31,13 +31,13 @@ const electMayor = async (p, a, b) => {
   await say(p, '.mayor close');
 };
 
-test('registry carries wave 17, 500 commands, no alias collisions', () => {
+test('registry carries wave 17, 509 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerycompound', 'dissentcompound', 'lockprecedent',
     'forfeitroyalty', 'reprievedividend', 'royaltycompound',
     'reunionreinvest', 'resonancedividend', 'sunsetroyalty'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 500);
+  assert.equal(ALL_COMMANDS.length, 509);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
@@ -125,7 +125,7 @@ test('dissent royalty compounds, compound-claim precedent deepens bonus', async 
   assert.match((await say(p, '.dissentcompound precedent cite')).text,
     /COMPOUND-CLAIM PRECEDENT CITED/);
   await say(p, '.dissentroyalty compoundclaim 9');
-  assert.equal(x.j.stones, xBefore + 225); // 110 + 115 cited bonus
+  assert.equal(x.j.stones, xBefore + 220); // 110 + 115 cited bonus - 5 claim-precedent royalty (wave 18)
   await sayAs(p, 'y@s.whatsapp.net', 'JurorTwo', '.dissentoverrule overrule 7');
   await sayAs(p, 'z@s.whatsapp.net', 'JurorThree', '.dissentoverrule overrule 7');
   await sayAs(p, 'x@s.whatsapp.net', 'Dissenter', '.dissentappeal appeal 7');
