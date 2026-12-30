@@ -2325,6 +2325,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionPylonPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionPylonRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionPylonMarks ??= 0;
+  // wave 63: compound-auction-compound-auction menhir
+  // precedents / compounding swapped back per pair
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair menhirs cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-61 pylon skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction menhir compounding marks
+  // the wave-61 pylon skim pool (+10% growth atop each new
+  // skim). Menhir-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon-suffixed names already count cites/marks
+  // on the older pools. (No menhir-family name existed in the
+  // registry before this wave; plain 'tablet' already routes to
+  // .enlighten and is never a family name, and plain
+  // 'menhir'/'menhirs'/'sectmenhir' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMenhirPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionMenhirPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionMenhirRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionMenhirMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -5476,6 +5532,46 @@ export const resonanceCompoundAuctionCompoundAuctionPylonMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PYLON_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionPylonMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 63 shared helpers (composed into wave 1–62 paths too) ────
+// Compound-auction-compound-auction menhir precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-61 pylon skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// menhir compounding marks that pylon skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Menhir-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon-suffixed names already serve
+// cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionMenhirMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -24419,5 +24515,119 @@ cmd('panelpylon', 'Heir-war panel-compound-auction-compound-auction pylon preced
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PYLON', precedentCounter: 'panelCompoundAuctionCompoundAuctionPylonPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PYLON_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionpylonlaw', 'sunsetcompoundauctioncompoundauctionpylonmark']);
+
+// ── Wave 63: buyback menhirs, dissent menhirs, lock menhirs,
+// forfeit menhirs, reprieve menhirs, royalty menhirs, reunion
+// menhirs, resonance menhirs, sunset menhirs.
+// Compound-auction-compound-auction menhir precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction menhir precedents + forgery compounding,
+// dissent menhir precedents + claim compounding, lock menhir
+// precedents + ultimate compounding, forfeit menhir precedents +
+// endowment compounding, reprieve menhir precedents + release
+// compounding, royalty menhir precedents + graduation
+// compounding, reunion menhir precedents + dividend compounding,
+// resonance menhir precedents + yield compounding, sunset menhir
+// precedents + panel compounding.
+// All composed into wave 1–62 state: the menhir cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-61 pylon skim pool by 15%), partner compounding marks
+// that pylon skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave 61
+// pylon skim pools. Menhir-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon law/mark aliases already route to the older
+// commands. No menhir-family name existed in the registry before
+// this wave (plain 'tablet' already routes to .enlighten and is
+// never a family name); plain 'menhir'/'menhirs'/'sectmenhir' stay
+// free.
+
+cmd('buybackmenhir', 'Provenance buyback-compound-auction-compound-auction menhir precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackmenhir', icon: '👑🏺🗿🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'buybackCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionmenhirlaw', 'forgerycompoundauctioncompoundauctionmenhirmark']);
+
+cmd('dissentmenhir', 'Precedent dissent-compound-auction-compound-auction menhir precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentmenhir', icon: '👑⚖️🗿🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'claimCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'dissentCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionmenhirlaw', 'claimcompoundauctioncompoundauctionmenhirmark']);
+
+cmd('lockmenhir', 'Raid lock-compound-auction-compound-auction menhir precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockmenhir', icon: '🏷️🌕🔒🗿🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'lockCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionmenhirlaw', 'ultimatecompoundauctioncompoundauctionmenhirmark']);
+
+cmd('forfeitmenhir', 'Regent forfeit-compound-auction-compound-auction menhir precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitmenhir', icon: '🏛️👑⚖️🔨🗿💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionmenhirlaw', 'endowmentcompoundauctioncompoundauctionmenhirmark']);
+
+cmd('reprievemenhir', 'Stable league reprieve-compound-auction-compound-auction menhir precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievemenhir', icon: '🐎⬆️🕊️🗿🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'releaseCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionmenhirlaw', 'releasecompoundauctioncompoundauctionmenhirmark']);
+
+cmd('royaltymenhir', 'Patent royalty-compound-auction-compound-auction menhir precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltymenhir', icon: '☠️🗿⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'graduationCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionmenhirlaw', 'graduationcompoundauctioncompoundauctionmenhirmark']);
+
+cmd('reunionmenhir', 'Pet syndicate reunion-compound-auction-compound-auction menhir precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionmenhir', icon: '🐾🤝↩️🗿🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'dividendCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'reunionCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionmenhirlaw', 'dividendcompoundauctioncompoundauctionmenhirmark']);
+
+cmd('resonancemenhir', 'Hunter guild hall resonance-compound-auction-compound-auction menhir precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancemenhir', icon: '🎯🏛️👑🎼🔔🗿', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'yieldCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionmenhirlaw', 'yieldcompoundauctioncompoundauctionmenhirmark']);
+
+cmd('sunsetmenhir', 'Heir-war sunset-compound-auction-compound-auction menhir precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetmenhir', icon: '👑🌑🕊️🌇🗿🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', compoundCounter: 'panelCompoundAuctionCompoundAuctionMenhirMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionMenhirRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-MENHIR', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionMenhirPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_MENHIR_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionmenhirlaw', 'panelcompoundauctioncompoundauctionmenhirmark']);
 
 export const NOVEL_COMMANDS = C;
