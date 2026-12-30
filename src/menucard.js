@@ -13,6 +13,9 @@ import { HOUSE } from './house.js';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const MENU_VARIANTS = ['portrait', 'ridge', 'planet'];
+// Owner pick 2026-12-30: B ridge + C planet rotate by default; portrait
+// stays pin-only via PEACE_MENU_VARIANT=portrait.
+export const MENU_ROTATION = ['ridge', 'planet'];
 const ART = Object.fromEntries(MENU_VARIANTS.map(v => [v, `assets/menu/galaxy-${v}.jpg`]));
 const VIDEO = 'assets/menu/menu-loop.mp4';
 
@@ -20,7 +23,7 @@ export function variantForDay(now = new Date()) {
   const pinned = process.env.PEACE_MENU_VARIANT;
   if (MENU_VARIANTS.includes(pinned)) return pinned;
   const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
-  return MENU_VARIANTS[((day % MENU_VARIANTS.length) + MENU_VARIANTS.length) % MENU_VARIANTS.length];
+  return MENU_ROTATION[((day % MENU_ROTATION.length) + MENU_ROTATION.length) % MENU_ROTATION.length];
 }
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',

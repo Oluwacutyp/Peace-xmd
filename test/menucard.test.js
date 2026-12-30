@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { menuReply, menuCaption, mediaPayload, variantForDay, MENU_VARIANTS } from '../src/menucard.js';
+import { menuReply, menuCaption, mediaPayload, variantForDay, MENU_VARIANTS, MENU_ROTATION } from '../src/menucard.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 
 test('menu: clean galaxy art + live caption, no forwarded tag', () => {
@@ -21,9 +21,11 @@ test('menu: clean galaxy art + live caption, no forwarded tag', () => {
 });
 
 test('menu art rotates by day, pin env wins', () => {
+  assert.deepEqual(MENU_ROTATION, ['ridge', 'planet'], 'owner pick B+C rotates');
   const days = [0, 1, 2, 3].map(d => variantForDay(new Date(Date.UTC(2026, 0, 1 + d))));
-  assert.equal(new Set(days.slice(0, 3)).size, 3, 'three variants across three days');
-  assert.equal(days[3], days[0], 'cycle repeats');
+  assert.ok(days.every(v => MENU_ROTATION.includes(v)), 'portrait never in default rotation');
+  assert.equal(new Set(days.slice(0, 2)).size, 2, 'ridge+planet across two days');
+  assert.equal(days[2], days[0], 'cycle repeats');
   process.env.PEACE_MENU_VARIANT = 'planet';
   try { assert.equal(variantForDay(new Date()), 'planet'); }
   finally { delete process.env.PEACE_MENU_VARIANT; }
