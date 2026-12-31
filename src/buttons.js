@@ -72,7 +72,7 @@ export function interactiveContent(text, buttons, mentions = []) {
 // Menu doors: labelled native buttons + reaction choices (first four).
 // One declaration shared by menucard + registry so they cannot drift.
 export const menuDoors = (prefix = '.') => [
-  { label: '🍃 Jianghu', id: `${prefix}menu jianghu` },
+  { label: '🌌 Galaxy', id: `${prefix}menu galaxy` },
   { label: '💰 Economy', id: `${prefix}menu economy` },
   { label: '🎮 Games', id: `${prefix}menu games` },
   { label: '🏠 House', id: `${prefix}house` },

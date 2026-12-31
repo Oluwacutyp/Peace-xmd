@@ -20,15 +20,16 @@ export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
 export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))];
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
-  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🍃', arcade: '🎰', ai: '🤖', coding: '💻' };
+  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻' };
 
 // Framed header shape mined from XLICON's menu (founder/owner/user/date/
 // time/prefix), but registry-derived: their hand-listed menu drifts and
 // misses half their plugins; this one cannot.
 export function menu(category = '', prefix = '.', user = '') {
-  const [cat, pageArg] = String(category).trim().toLowerCase().split(/\s+/);
+  let [cat, pageArg] = String(category).trim().toLowerCase().split(/\s+/);
+  if (cat === 'galaxy') cat = 'jianghu'; // surface name Galaxy, internal key unchanged
   if (cat && CATEGORIES.includes(cat)) {
-    // Paginate: Jianghu alone is 2,100+ rows / ~300KB — WhatsApp
+    // Paginate: Galaxy alone is 2,100+ rows / ~300KB — WhatsApp
     // truncates it behind Read more. 50 rows/page, tappable next/prev.
     const all = ALL_COMMANDS.filter(c => c.category === cat);
     const PER = 50, pages = Math.max(1, Math.ceil(all.length / PER));
@@ -36,10 +37,10 @@ export function menu(category = '', prefix = '.', user = '') {
     const rows = all.slice((page - 1) * PER, page * PER)
       .map(c => `│ ᪣ ${prefix}${c.name} — ${c.desc}`);
     const nav = [];
-    if (page < pages) nav.push({ label: `➡ Page ${page + 1}/${pages}`, id: `${prefix}menu ${cat} ${page + 1}` });
-    if (page > 1) nav.push({ label: `⬅ Page ${page - 1}`, id: `${prefix}menu ${cat} ${page - 1}` });
-    if (pages > 2) nav.push({ label: `⏭ Last (${pages})`, id: `${prefix}menu ${cat} ${pages}` });
-    return { text: `┌─ム ${ICON[cat] || '•'} *${cat.toUpperCase()}* (${all.length}) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
+    if (page < pages) nav.push({ label: `➡ Page ${page + 1}/${pages}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page + 1}` });
+    if (page > 1) nav.push({ label: `⬅ Page ${page - 1}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page - 1}` });
+    if (pages > 2) nav.push({ label: `⏭ Last (${pages})`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${pages}` });
+    return { text: `┌─ム ${ICON[cat] || '•'} *${cat === 'jianghu' ? 'GALAXY' : cat.toUpperCase()}* (${all.length}) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
       buttons: [...nav, { label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 4)],
       choices: [...nav.slice(0, 2).map(b => ({ label: b.label, cmd: b.id })), ...menuChoices(prefix)].slice(0, 4) };
   }
@@ -59,7 +60,7 @@ export function menu(category = '', prefix = '.', user = '') {
     '┌─ム ᴀᴠᴀɪʟᴀʙʟᴇ ᴄᴏᴍᴍᴀɴᴅs', '│'];
   for (const c of CATEGORIES) {
     const names = ALL_COMMANDS.filter(x => x.category === c).map(x => `${prefix}${x.name}`);
-    lines.push(`├─ム ${ICON[c] || '•'} *${c.toUpperCase()}* (${names.length})`);
+    lines.push(`├─ム ${ICON[c] || '•'} *${c === 'jianghu' ? 'GALAXY' : c.toUpperCase()}* (${names.length})`);
     lines.push(`│ ${names.join('  ')}`, '│');
   }
   lines.push('╰─────────◆────────╯', '',

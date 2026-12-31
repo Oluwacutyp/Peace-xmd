@@ -33,7 +33,7 @@ export const HOUSE = {
   products: [
     ['Devon', 'universal personal AI OS', 'https://github.com/Oluwacutyp/nomorals-2.0'],
     ['Devon Canary', 'personal agent · browser · proof', 'https://github.com/Oluwacutyp/devon-canary'],
-    ['Peace-xmd', 'WhatsApp economy · games · Jianghu', 'https://github.com/Oluwacutyp/Peace-xmd'],
+    ['Peace-xmd', 'WhatsApp economy · games · Galaxy', 'https://github.com/Oluwacutyp/Peace-xmd'],
     ['GoldenSwing', 'XAUUSD engine · measured', 'https://github.com/Oluwacutyp/goldenswing'],
     ['Devon Arena', 'playable arena', 'https://github.com/Oluwacutyp/Devon_arena'],
     ['JobForge', 'recruiter bot', 'https://github.com/Oluwacutyp/jobforge'],
@@ -61,9 +61,9 @@ export function linkLines() {
 }
 
 export const houseMenu = () => frame('PEACE-XMD · peacethefirst', [
-  '⛰ WhatsApp economy · games · Jianghu living world', '',
+  '⛰ WhatsApp economy · games · Galaxy living world', '',
   '▶ .menu       all commands (category shops)',
-  '▶ .jianghu    living world · realms · sects',
+  '▶ .galaxy    living world · realms · sects',
   '▶ .shop       category store · quantity · cap-fill',
   '▶ .profile    your card · gold identity',
   '▶ .channel    house links + channels',

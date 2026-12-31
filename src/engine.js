@@ -382,9 +382,9 @@ export class Peace {
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
       if (wmode === 'real' && entry.category === 'jianghu')
-        return R('🌆 This group is Real World mode — Jianghu locked. Admin: .worldmode blend|cultivation');
+        return R('🌆 This group is Real World mode — Galaxy locked. Admin: .worldmode blend|galaxy');
       if (wmode === 'cultivation' && ['rob','clash','heist'].includes(cmd))
-        return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
+        return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
       const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args, cmd,
         mentions, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin });
       return Promise.resolve(out).then(r => { this.save(); return r; });
@@ -392,7 +392,7 @@ export class Peace {
 
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
-      return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
+      return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
     switch (cmd) {
       case 'ping': {
         const up = Math.floor((Date.now() - this.startedAt) / 60000);
@@ -664,7 +664,7 @@ export class Peace {
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🍃 Jianghu realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.jianghu)` : ''}`);
+        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`);
       }
       default: {
         const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);

@@ -50,7 +50,7 @@ const MOVES={
  career:['.clockin','.paycheck','.careers','.activeworks'],
  clockin:['.paycheck','.careers','.activeworks','.club'],
  paycheck:['.deposit all','.club','.shop','.clockin'],
- realm:['.realm info','.myaccounts','.bring','.menu jianghu'],
+ realm:['.realm info','.myaccounts','.bring','.menu galaxy'],
  myaccounts:['.realm info','.bring','.importaccount','.menu'],
  importaccount:['.myaccounts','.realm info','.bring'],
  bring:['.myaccounts','.realm info','.importaccount'],
@@ -70,7 +70,7 @@ const MOVES={
  ping:['.menu','.house','.channel'],
  house:['.menu','.channel'],
  channel:['.house','.menu','.channel'],
- nextmove:['.today','.world','.raid','.menu jianghu'],
+ nextmove:['.today','.world','.raid','.menu galaxy'],
  today:['.nextmove','.world','.raid'],
  world:['.nextmove','.raid','.today'],
  raid:['.raid attack','.world','.nextmove'],
@@ -135,7 +135,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   if(m.trueOwnerOnly&&!isTrueOwner)return false;
   return true};
  // Semantic dedupe: exact id, label core (Page 2/44 == Page 2),
- // and pagination target (.menu 3 == .menu jianghu 3).
+ // and pagination target (.menu 3 == .menu galaxy 3).
  const keysOf=b=>{const id=(typeof b==='string'?b:b.id).toLowerCase();
   const label=(typeof b==='string'?lab(b):(b.label||'')).toLowerCase()
     .replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim()
@@ -161,7 +161,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   (reply.buttons||[]).forEach(add);
   (reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));
   (MOVES[name]||[]).forEach(add);
-  // Pagination, preserving the category arg (.menu jianghu 3).
+  // Pagination, preserving the category arg (.menu galaxy 3).
   const words=String(arg).trim().toLowerCase().split(/\s+/).filter(Boolean);
   const base='.'+name+(words[0]&&!/^\d+$/.test(words[0])?' '+words[0]:'');
   const page=text.match(/page\s+(\d+)\s*(?:\/|of)\s*(\d+)/i);

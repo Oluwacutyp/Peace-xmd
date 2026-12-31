@@ -37,7 +37,7 @@ export function isSelfChatKey(key, user) {
 }
 
 const FOOTER_RE = /Powered by peacethefirst|Think Creativity · Think Peace/;
-// Adapter text-fallback footer: "\n\n.menu jianghu  ·  .house  ·  .channel"
+// Adapter text-fallback footer: "\n\n.menu galaxy  ·  .house  ·  .channel"
 const BUTTON_FOOTER_RE = /\n\s*\.\w+(?:\s+\S+)?(?:\s+·\s+\.\w+(?:\s+\S+)?)+\s*$/;
 const DOT_CMD_RE = /^\.(\w+)(?:\s|$)/;
 

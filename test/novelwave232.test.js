@@ -100,7 +100,7 @@ test('registry carries wave 232, 2780 commands, no alias collisions', () => {
   assert.equal(ALL_COMMANDS.length, 2780);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 7465);
+  assert.equal(all.length, 7466);
 });
 
 

@@ -13,7 +13,7 @@ import { registerChoices, resolveReaction, REACTION_KEYS } from '../src/choices.
 test('menu declares labelled category buttons + reaction choices', () => {
   const r = menuReply({ name: 'Peace' });
   const ids = r.buttons.map(b => b.id);
-  for (const id of ['.menu jianghu', '.menu economy', '.menu games', '.house', '.channel'])
+  for (const id of ['.menu galaxy', '.menu economy', '.menu games', '.house', '.channel'])
     assert.ok(ids.includes(id), `button ${id}`);
   for (const b of r.buttons) {
     assert.ok(b.label && b.label !== b.id, `human label for ${b.id}`);
@@ -25,7 +25,7 @@ test('menu declares labelled category buttons + reaction choices', () => {
   const db = {};
   registerChoices(db, 'menu1', { chat: 'x@s.whatsapp.net', options: r.choices });
   assert.equal(resolveReaction(db, 'menu1', REACTION_KEYS[0], 'u@s.whatsapp.net'),
-    '.menu jianghu');
+    '.menu galaxy');
 });
 
 test('interactive payload: image header + quick_reply buttons (Baileys 7.3.1 shape)', () => {

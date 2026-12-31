@@ -284,7 +284,7 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     const here = scopeFor(db, ctx.chat, ctx.isGroup);
     return R('🌌 *Import an account here* — tap a realm:\n' + rows.map((r, i) =>
       `${i + 1}. *${realmName(db, r.scope, ctx.chat)}* — wallet ₦${r.wallet.toLocaleString()} · bank ₦${r.bank.toLocaleString()} · Lv ${r.level}` +
-      (r.realm !== null ? ` · Jianghu realm ${r.realm}` : '') +
+      (r.realm !== null ? ` · Galaxy realm ${r.realm}` : '') +
       `\n   ${trustWords(isTrustedScope(db, r.scope))}`).join('\n') +
       '\nTap below to preview the import (nothing moves until you confirm). Passport view: .myaccounts',
       { buttons: rows.map((r, i) => r.scope === here ? null

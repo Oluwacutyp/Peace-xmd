@@ -30,7 +30,7 @@ export function variantForDay(now = new Date()) {
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
   downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷',
-  jianghu: '🍃', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌' };
+  jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌' };
 
 export const fmtUptime = s => {
   s = Math.max(0, Math.floor(s || 0));
@@ -40,7 +40,7 @@ export const fmtUptime = s => {
 
 export function menuCaption({ prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = {}) {
   const cats = CATEGORIES.map(c =>
-    `${ICON[c] || '•'} ${smallCaps(c)} (${monoNum(ALL_COMMANDS.filter(x => x.category === c).length)})`);
+    `${ICON[c] || '•'} ${smallCaps(c === 'jianghu' ? 'galaxy' : c)} (${monoNum(ALL_COMMANDS.filter(x => x.category === c).length)})`);
   const rows = [];
   for (let i = 0; i < cats.length; i += 2) rows.push(cats.slice(i, i + 2).join('   '));
   return [
@@ -70,7 +70,7 @@ export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 
   mode = 'public', now = new Date() } = {}) {
   const cat = String(category).trim().toLowerCase();
   if (cat === 'all') return registryMenu('', prefix);
-  if (cat && CATEGORIES.includes(cat.split(/\s+/)[0])) return registryMenu(cat, prefix);
+  if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix);
   const text = menuCaption({ prefix, name, uptimeSec, mode });
   const buttons = menuDoors(prefix);
   const choices = menuChoices(prefix); // reaction fallback doors

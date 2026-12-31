@@ -1,4 +1,4 @@
-// Peace-xmd Jianghu — decision & body-constitution system.
+// Peace-xmd Galaxy — decision & body-constitution system.
 // Original mechanics, genre-standard shapes: physique/foundation quality,
 // meridian strain, heart demon, dao heart, karma, delayed consequences.
 // Decisions are not flavour: they stress or temper the body, move karma and
@@ -103,7 +103,7 @@ export const DILEMMAS = [
         out:'One stroke. The crowd exhales. Somewhere, a name is written in a revenge ledger.' },
       { label:'Cripple their cultivation, let them live', fx:{chaos:1,rep:-1}, temper:{karma:-3,daoHeart:-2}, strain:4,
         later:{after:5,title:'A ruined man talks',text:'He tells every tavern your techniques. Rivals study you now.',fx:{rep:-2}},
-        out:'Mercy with a knife in it. The Jianghu notices the shape of that.' } ] },
+        out:'Mercy with a knife in it. The Galaxy notices the shape of that.' } ] },
   { id:'core', title:'A monster core, still warm', text:'The core pulses with wild qi. Absorb it raw and leap — or refine it slowly and safely.',
     choices:[
       { label:'Absorb it raw, now', fx:{qi:150}, temper:{foundation:-4}, strain:12,
@@ -143,7 +143,7 @@ export const DILEMMAS = [
         out:'Hours of shaking hands. The hunger learns your name is not "prey".' },
       { label:'Take what you need, from whoever is near', fx:{chaos:3,bounty:50000}, temper:{karma:-9}, strain:4, blood:60,
         later:{after:3,title:'Hunters take interest',text:'A drained body, a witness, a description. Hunters love descriptions.',fx:{bounty:80000,strain:10}},
-        out:'Fed. Fast. The Jianghu starts pricing your head.' } ] },
+        out:'Fed. Fast. The Galaxy starts pricing your head.' } ] },
   { id:'pill', title:'Forbidden pill, offered free', text:'A smiling alchemist: "One pill, one realm. Side effects are for other people."',
     choices:[
       { label:'Swallow it', fx:{qi:250}, temper:{foundation:-8}, strain:16,
@@ -169,7 +169,7 @@ export const DILEMMAS = [
         out:'Bones complain. Dao heart sings. Heroes are just people who stayed.' },
       { label:'Retreat, live, return stronger', fx:{}, temper:{daoHeart:1}, strain:4,
         later:{after:4,title:'The beast grows bolder',text:'It raids the road now. Your retreat is in every traveller\'s story.',fx:{rep:-3}},
-        out:'Smart. Alive. The Jianghu respects smart — eventually, quietly.' } ] },
+        out:'Smart. Alive. The Galaxy respects smart — eventually, quietly.' } ] },
 ];
 
 export function rollDilemma(j, rng = Math.random) {

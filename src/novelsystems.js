@@ -1,6 +1,6 @@
 // Peace-xmd novel systems — mechanics mined from Cultivation Online,
 // My Vampire/Werewolf/Dragon System and Blood Warlock, composed into the
-// existing Jianghu (not bolted on): sect exams/contribution courts/mission
+// existing Galaxy (not bolted on): sect exams/contribution courts/mission
 // hall, enlightenment gate, core falloff, consignment auction, refining
 // gamble, fame/bond/titles, simultaneous ladders, hunger+moon upkeep,
 // merit skill vault, soul-essence anti-farm, elder non-intervention law,
@@ -19522,7 +19522,7 @@ const poolAuction = (ctx, w, o) => {
     return R(`${o.icon} The ${o.label.toLowerCase()} auction closes unbid — the pool stays for the ${o.ownerLabel}.`);
   }
   const winner = ctx.peace.db.users[auction.bidder];
-  if (!winner) return R(`${o.icon} The high bidder has left the jianghu.`);
+  if (!winner) return R(`${o.icon} The high bidder has left Galaxy.`);
   const net = royaltyPoolAuctionNet(auction.bid);
   const poolPaid = law.royaltyPool || 0;
   law.royaltyPool = 0; law.royaltyAuction = null;
@@ -19809,7 +19809,7 @@ cmd('auctionhouse', 'Player consignment auction: list, bid, close (15% fee)', ct
 }, ['consign']);
 
 // ── Fame / bond / titles: three separate currencies ──────────────────────
-const TITLES = [[10, 'Village Name'], [30, 'Jianghu Whisper'], [60, 'Sect Rising Star'], [120, 'Kaifeng Legend'], [250, 'Living Myth']];
+const TITLES = [[10, 'Village Name'], [30, 'Galaxy Whisper'], [60, 'Sect Rising Star'], [120, 'Kaifeng Legend'], [250, 'Living Myth']];
 cmd('fame', 'Fame, bond and titles — three separate progression currencies', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'title') {
@@ -19846,7 +19846,7 @@ cmd('ladders', 'Every ladder at once: realm, system, ability, sect, craft, fame'
     `⚒️ Craft rank ${craft} · 🌟 Fame ${n.fame} · ♟️ Chess ${n.chess}\n` +
     `⚔️ Public power rating: ${shown}${n.fakeRating !== null ? ' (masked — true ' + real + ')' : ''} · body ${bodyPower(ctx.u)}\n` +
     `Mask it: .fakerating <number|off> — let them underestimate you.`,
-    ['.fakerating 50', '.jianghu']);
+    ['.fakerating 50', '.galaxy']);
 }, ['ladder', 'rating']);
 cmd('fakerating', 'Mask your public power rating', ctx => {
   const n = ensureNovel(ctx.u), arg = (ctx.args[0] || '').toLowerCase();
@@ -19972,7 +19972,7 @@ cmd('elderlaw', 'Non-intervention: elders may not strike juniors — scheme via 
     if (ctx.u.wallet < 100000) return R('Proxy schemes cost ₦100,000 in intermediaries.');
     ctx.u.wallet -= 100000; j.chaos += 1;
     const tn = ensureNovel(t); tn.fame = Math.max(0, tn.fame - 2);
-    return R(`♟️ A junior of a junior spreads the rumour. ${t.name} fame -2, your chaos +1, your hands clean. The law is satisfied; the Jianghu is not fooled.`);
+    return R(`♟️ A junior of a junior spreads the rumour. ${t.name} fame -2, your chaos +1, your hands clean. The law is satisfied; the Galaxy is not fooled.`);
   }
   if (t) {
     const tj = ensureJ(t), gap = j.realm - tj.realm;
@@ -20157,7 +20157,7 @@ cmd('deathodds', 'Death penalty odds + cure quest for crippled constitution', ct
     j.mats.herbs -= 10; j.stones -= 50; n.crippled = false;
     return R('🪷 *Constitution cured.* Meridians re-knit. Death took its price and gave you back.');
   }
-  return R(`💀 *DEATH ODDS* — deaths so far ${j.deaths}${n.crippled ? ' · ⚠️ CRIPPLED constitution (.deathodds cure)' : ''}\n70% nothing · 20% qi scattered · 8% stage loss · 2% crippled (constitution damage + cure quest, never permanent ruin)\nThe novels are crueller. The Jianghu wants you back.`,
+  return R(`💀 *DEATH ODDS* — deaths so far ${j.deaths}${n.crippled ? ' · ⚠️ CRIPPLED constitution (.deathodds cure)' : ''}\n70% nothing · 20% qi scattered · 8% stage loss · 2% crippled (constitution damage + cure quest, never permanent ruin)\nThe novels are crueller. The Galaxy wants you back.`,
     ['.deathodds cure', '.explore']);
 });
 
@@ -30233,7 +30233,7 @@ cmd('forgeryroyalty', 'Provenance forgery-precedent royalties + counter-bid auct
     if (!lot.counterBid || !lot.counterBidder)
       return R(`👑🏺🔨↩️🔨 No counter-bid stands on lot #${lot.id} to auction. Counter-bids: .forgeryprecedent counterbid ${lot.id} <stones>`);
     const winner = ctx.peace.db.users[lot.counterBidder];
-    if (!winner) return R('👑🏺🔨↩️🔨 The counter-bidder has left the jianghu.');
+    if (!winner) return R('👑🏺🔨↩️🔨 The counter-bidder has left Galaxy.');
     if (lot.bidder && lot.bidder !== lot.counterBidder) {
       const prev = ctx.peace.db.users[lot.bidder];
       if (prev) ensureJ(prev).stones += lot.price;
@@ -30781,7 +30781,7 @@ cmd('forgerycompound', 'Provenance forgery-royalty compounding + counter-bid auc
     if (j.stones < price)
       return R(`The buyback pays ${price} stones (110% of ${sale.price}) to ${sale.winnerName} (you hold ${j.stones}).`);
     const winner = ctx.peace.db.users[sale.winner];
-    if (!winner) return R('👑🏺🔨↩️↩️ The auction winner has left the jianghu.');
+    if (!winner) return R('👑🏺🔨↩️↩️ The auction winner has left Galaxy.');
     const wn = ensureNovel(winner);
     if (!sale.pieces.every(id => wn.regalia.includes(id)))
       return R(`👑🏺🔨↩️↩️ ${sale.winnerName} no longer holds the whole set — the buyback cannot close.`);
@@ -31340,7 +31340,7 @@ cmd('forgeryclaim', 'Provenance forgery-compound claims + buyback auctions', ctx
       return R(`👑🏺🔨↩️🔨 The buyback auction on lot #${sale.lot} closes unbid — the set stays with ${ctx.u.name}. Direct buyback stands: .forgerycompound buyback ${sale.lot}`);
     }
     const buyer = ctx.peace.db.users[auction.bidder];
-    if (!buyer) return R('👑🏺🔨↩️🔨 The high bidder has left the jianghu.');
+    if (!buyer) return R('👑🏺🔨↩️🔨 The high bidder has left Galaxy.');
     const bn = ensureNovel(buyer);
     const net = setBuybackAuctionNet(auction.bid);
     j.stones += net;
@@ -31758,7 +31758,7 @@ cmd('reunionyield', 'Pet syndicate reunion-reinvestment dividends + royalty auct
       return R(`🐾🤝🪑🔨💎🔨 The royalty auction on syndicate #${lot.id} closes unbid — the pool stays for seat holders: .reunionreinvest royalty ${lot.id}`);
     }
     const winner = ctx.peace.db.users[auction.bidder];
-    if (!winner) return R('🐾🤝🪑🔨💎🔨 The high bidder has left the jianghu.');
+    if (!winner) return R('🐾🤝🪑🔨💎🔨 The high bidder has left Galaxy.');
     const members = Object.keys(lot.members);
     const share = royaltyAuctionShare(auction.bid, members.length);
     const remainder = auction.bid - share * members.length;
@@ -32057,7 +32057,7 @@ cmd('dissentbid', 'Precedent dissent-claim compounding + claim-royalty auctions'
       return R('👑⚖️⛓️📈💎🔨 The claim-royalty auction closes unbid — the pool stays for the appellant: .dissentclaim royalty');
     }
     const winner = ctx.peace.db.users[auction.bidder];
-    if (!winner) return R('👑⚖️⛓️📈💎🔨 The high bidder has left the jianghu.');
+    if (!winner) return R('👑⚖️⛓️📈💎🔨 The high bidder has left Galaxy.');
     const net = royaltyPoolAuctionNet(auction.bid);
     const poolPaid = law.royaltyPool || 0;
     law.royaltyPool = 0; law.royaltyAuction = null;
@@ -32231,7 +32231,7 @@ cmd('forfeitclaim', 'Regent forfeit-compound claims + stipend endowment auctions
       return R('🏛️👑🔔💎🏦🔨 The endowment auction closes unbid — the share stays endowed in your name: .forfeitcompound yield');
     }
     const winner = ctx.peace.db.users[auction.bidder];
-    if (!winner) return R('🏛️👑🔔💎🏦🔨 The high bidder has left the jianghu.');
+    if (!winner) return R('🏛️👑🔔💎🏦🔨 The high bidder has left Galaxy.');
     if ((town.endowmentBy?.[ctx.from] || 0) < auction.share)
       return R('🏛️👑🔔💎🏦🔨 Your endowed share no longer stands whole — the auction cannot close.');
     const net = endowmentAuctionNet(auction.bid);
@@ -32589,7 +32589,7 @@ cmd('sunsetclaim', 'Heir-war sunset-compound claims + panel-royalty auctions', c
       return R('🕊️🔏📜💎📈💎🔨 The panel-royalty auction closes unbid — the pool stays for the candidate: .sunsetcompound royalty');
     }
     const winner = ctx.peace.db.users[auction.bidder];
-    if (!winner) return R('🕊️🔏📜💎📈💎🔨 The high bidder has left the jianghu.');
+    if (!winner) return R('🕊️🔏📜💎📈💎🔨 The high bidder has left Galaxy.');
     const net = royaltyPoolAuctionNet(auction.bid);
     const poolPaid = law.royaltyPool || 0;
     law.royaltyPool = 0; law.royaltyAuction = null;

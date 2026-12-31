@@ -14,7 +14,7 @@ test('admin worldmode gates worlds',async()=>{const p=mk();
  assert.match((await say(p,'.jianghu')).text,/locked/);
  await say(p,'.worldmode cultivation',{isAdmin:true,botAdmin:true});
  assert.match((await say(p,'.clash @v',{mentions:['v@s.whatsapp.net']})).text,/locked/);
- assert.match((await say(p,'.jianghu')).text,/JIANGHU/);});
+ assert.match((await say(p,'.jianghu')).text,/GALAXY/);});
 test('awaken random talent, path choice, trial scales and gates',async()=>{const p=mk(()=>0.01);
  assert.match((await say(p,'.awaken')).text,/AWAKENING/);
  assert.match((await say(p,'.path choose vampire')).text,/Vampire/);

@@ -284,8 +284,8 @@ cmd('gm', 'AI GM: dynamic quest from live world state', ctx => {
 cmd('legacy', 'Reputation, titles, legacy heir', ctx => {
   const j = ensureJ(ctx.u), w = ensureWorld(ctx.peace);
   const titles = [];
-  if (j.rep >= 20) titles.push('Hero of the Jianghu');
-  if (j.chaos >= 10) titles.push('Demon of the Jianghu');
+  if (j.rep >= 20) titles.push('Hero of the Galaxy');
+  if (j.chaos >= 10) titles.push('Demon of the Galaxy');
   if (j.realm >= 3) titles.push('Golden Core Elder');
   if (j.servants.length >= 3) titles.push('House Founder');
   // VIP dormant: no title until launch
@@ -333,7 +333,7 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
         return R('🛡️ Untrusted-origin charsave cannot import into Arena.');
       if (data.nonce) db.charsaveNonces[data.nonce] = Date.now();
       ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(ctx.u.wallet, data.wallet || 0);
-      return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}. Welcome to this surface.`, ['.jianghu']);
+      return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}. Welcome to this surface.`, ['.galaxy']);
     } catch { return R('❌ Could not decode character code.'); }
   }
   return R('🎒 One character, every surface.\n.charsave export — get your portable code\n.charsave import <code> — load it here (WA/TG/Canary same save)', ['.charsave export']);

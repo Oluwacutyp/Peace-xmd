@@ -42,17 +42,17 @@ test('live bugs: no self button, no dup footer, pulse grammar, jianghu paginated
  assert.ok((m.text.match(/Think Creativity/g)||[]).length<=1,m.text.slice(-150));
  const pu=await H(p,'.pulse'); assert.ok(!/1 users/.test(pu.text),pu.text);
  assert.ok(ids(pu).length>=2&&!ids(pu).includes('.pulse'));
- const j=await H(p,'.menu jianghu');
+ const j=await H(p,'.menu galaxy');
  assert.ok(j.text.length<6000,'jianghu len '+j.text.length);
- assert.ok(ids(j).some(x=>x==='.menu jianghu 2'),ids(j).join());
- const j2=await H(p,'.menu jianghu 2');
- assert.ok(j2.text!==j.text&&ids(j2).some(x=>x==='.menu jianghu 3'));
+ assert.ok(ids(j).some(x=>x==='.menu galaxy 2'),ids(j).join());
+ const j2=await H(p,'.menu galaxy 2');
+ assert.ok(j2.text!==j.text&&ids(j2).some(x=>x==='.menu galaxy 3'));
  const ma=await H(p,'.myaccounts');
  assert.ok(ids(ma).length>=2&&!ids(ma).some(x=>x.includes('confirm')),ids(ma).join());
 });
 test('live button bugs: semantic pagination dedupe, DM context, refusal, cap6',async()=>{
  const p=mk();
- const j=await H(p,'.menu jianghu 2');
+ const j=await H(p,'.menu galaxy 2');
  const pageBtns=ids(j).filter(x=>/^\.menu( jianghu)? \d+$/.test(x));
  assert.equal(new Set(pageBtns.map(x=>x.split(' ').at(-1))).size,pageBtns.length,'dup page '+ids(j));
  assert.ok(!ids(j).includes('.menu 3')&&!ids(j).includes('.menu 1'),ids(j).join());

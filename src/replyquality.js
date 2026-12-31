@@ -108,8 +108,8 @@ function stateLine(category, state) {
   let s = `💰 Wallet ${fmt(state.wallet)} · Bank ${fmt(state.bank)} · Lv ${state.level || 1}`;
   if (category === 'jianghu')
     s += state.jianghu
-      ? ` · 🍃 Realm ${state.jianghu.realm} stage ${state.jianghu.stage} · rep ${state.jianghu.rep ?? 0}`
-      : ' · 🍃 No Jianghu character yet — .jianghu starts one';
+      ? ` · 🌌 Realm ${state.jianghu.realm} stage ${state.jianghu.stage} · rep ${state.jianghu.rep ?? 0}`
+      : ' · 🌌 No Galaxy character yet — .galaxy starts one';
   return s;
 }
 

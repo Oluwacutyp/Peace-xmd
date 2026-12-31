@@ -88,7 +88,7 @@ test('fame/title/bond, ladders fake rating, hunger+moon', async () => {
   const p = mk(); const u = p.user('u@s.whatsapp.net'); u.wallet = 1000000;
   p.user('v@s.whatsapp.net', 'Rival');
   const n = ensureNovel(u); n.fame = 35;
-  assert.match((await say(p, '.fame title')).text, /Jianghu Whisper/);
+  assert.match((await say(p, '.fame title')).text, /Galaxy Whisper/);
   for (let i = 0; i < 5; i++) await say(p, '.fame bond @v', { mentions: ['v@s.whatsapp.net'] });
   assert.match((await say(p, '.companion contract @v', { mentions: ['v@s.whatsapp.net'] })).text, /Companion contract sealed/);
   await say(p, '.fakerating 50');

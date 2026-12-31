@@ -64,7 +64,7 @@ cmd('myaccounts', 'group', 'Realm passport: every account you hold, trust + bala
   const here = scopeFor(db, ctx.chat, ctx.isGroup);
   return R('🪪 *Realm passport* — every account you hold:\n' + rows.map((r, i) =>
     `${i + 1}. *${realmName(db, r.scope, ctx.chat)}* — ₦${r.wallet.toLocaleString()} wallet · Lv ${r.level}` +
-    (r.realm !== null ? ` · Jianghu ${r.realm}` : '') +
+    (r.realm !== null ? ` · Galaxy ${r.realm}` : '') +
     `\n   ${trustWords(isTrustedScope(db, r.scope))}`).join('\n') +
     '\nEach realm is its own wallet/character. Tap a realm to bring that account here (preview first, nothing moves until confirm).',
     { buttons: rows.map((r, i) => r.scope === here ? null

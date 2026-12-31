@@ -461,7 +461,7 @@ cmd('craftsmen', 'Craftsmen table: ranked by mastery, rank, earnings', ctx => {
         title: `${rankOf(best)} ${CRAFTS[bestProf].name}`, shifts: ms.reduce((s, [, m]) => s + m.shifts, 0) }; })
     .filter(Boolean).sort((a, b) => b.xp - a.xp).slice(0, 10)
     .map((r, i) => [`${i + 1}`, r.name, r.title, r.xp, r.shifts, fmt(r.earned)]);
-  return R(`🏆 *CRAFTSMEN OF THE JIANGHU*\n` +
+  return R(`🏆 *CRAFTSMEN OF THE GALAXY*\n` +
     (rows.length ? table(['#', 'NAME', 'TITLE', 'XP', 'SHIFTS', 'EARNED'], rows) : 'No craftsmen yet — be first: .learn blacksmith') +
     `\nRank is exam-earned, never bought. Climb: .learn <craft> · .jobs · .mastery`,
     ['.jobs', '.mastery', '.crafts']);

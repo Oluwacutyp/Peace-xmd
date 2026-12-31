@@ -1,5 +1,5 @@
 // Peace-xmd Careers — real-world career ladder (the Real-mode answer to
-// Jianghu crafts). Originated past the benchmark floor: 48 careers across
+// Galaxy crafts). Originated past the benchmark floor: 48 careers across
 // 6 tiers (Nigerian + global), license fees as a real economy sink,
 // paycheck accrual with payslip (tax sink + pension forced-savings into
 // safe), performance grades, shift streaks, promotion exams, and a level

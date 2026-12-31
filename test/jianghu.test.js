@@ -10,7 +10,7 @@ const say = async (p, text, extra = {}) =>
 
 test('jianghu hub, story branching with effects', async () => {
   const p = mk();
-  assert.match((await say(p, '.jianghu')).text, /JIANGHU/);
+  assert.match((await say(p, '.jianghu')).text, /GALAXY/);
   assert.match((await say(p, '.story')).text, /Barefoot in Qinghe/);
   const r = await say(p, '.story 2');
   assert.match(r.text, /saved harvest/);

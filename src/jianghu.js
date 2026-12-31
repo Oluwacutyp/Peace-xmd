@@ -1,4 +1,4 @@
-// Peace-xmd Jianghu — living-world story game. Wuxia open-world shape
+// Peace-xmd Galaxy — living-world story game. Wuxia open-world shape
 // (sects, martial arts, inner ways, professions, reputation, bounty) fused
 // with cultivation-novel progression (realms, bottlenecks, tribulation,
 // spirit stones, sect contribution, foundation quality). Original world and
@@ -15,7 +15,7 @@ export const REALMS = ['Body Tempering','Qi Condensation','Foundation Establishm
   'Immortal Ascension','Earth Immortal','Heavenly Immortal','Golden Immortal','Immortal King',
   'Immortal Emperor','Dao Ancestor'];
 export const VIP_LIVE = false; // dormant until players love the world; no selling now
-export const WORLD_MODES = { real:'🌆 Real World (universal regions/countries, gang/crime/clash)', cultivation:'🍃 Cultivation World (Jianghu/sects/realms)', blend:'☯️ Blend (both worlds, balanced)' };
+export const WORLD_MODES = { real:'🌆 Real World (universal regions/countries, gang/crime/clash)', cultivation:'🌌 Galaxy (sects/realms/cultivation)', blend:'☯️ Blend (both worlds, balanced)' };
 export const groupMode = (peace, chat) => peace?.db?.groups?.[chat]?.worldMode || 'blend';
 export const SECTS = {
   azure:  { name:'Azure Sword Sect', icon:'🗡️', bonus:'sword +15% power', stat:'atk', mult:1.15, desc:'Orthodox sword path. Honour, discipline, duels at dawn.' },
@@ -68,7 +68,7 @@ export const STORY = [
     choices:[ {label:'Give it, ask questions', fx:{rep:2,stones:5}, next:'sectgate', out:'She respects honesty. "Come to the sect gate at dawn."'},
               {label:'Swallow it and run', fx:{chaos:2,qi:40}, next:'sectgate', out:'You run. It hurts. It works. Somewhere, a captain laughs.'} ] },
   { id:'granary', title:'Chapter 2 · Elder\'s Debt', text:'The elder opens a buried box: a manual, spirit stones, and a letter in your mother\'s hand.',
-    choices:[ {label:'Read the letter', fx:{qi:50,flag:'mother'}, next:'sectgate', out:'"When the pendant returns, the Jianghu will come for you. Be ready."'},
+    choices:[ {label:'Read the letter', fx:{qi:50,flag:'mother'}, next:'sectgate', out:'"When the pendant returns, the Galaxy will come for you. Be ready."'},
               { label:'Take stones, skip letter', fx:{stones:20}, next:'sectgate', out:'Stones now, feelings later. The elder sighs like a closing door.'} ] },
   { id:'watch', title:'Chapter 2 · Borrowed Form', text:'At night you practise the rider\'s form behind the mill. A wandering drunk corrects your stance with a chicken bone.',
     choices:[ {label:'Bow and beg teaching', fx:{qi:70,flag:'master'}, next:'sectgate', out:'"Fine. But you carry my wine. Forever." A master is a master.'},
@@ -86,7 +86,7 @@ export const STORY = [
   { id:'general', title:'Chapter 6 · The General\'s Price', text:'"Heir of the Jade Seal," the general rumbles. "Take the inheritance and the hunt that comes with it — or walk away mortal."',
     choices:[ {label:'Take the inheritance', fx:{qi:200,rep:5,flag:'heir'}, next:'end1', out:'Power floods your meridians. So do a hundred old enemies\' dreams.'},
               {label:'Walk away', fx:{rep:2,flag:'free'}, next:'end1', out:'You choose the road over the throne. The general laughs like thunder.'} ] },
-  { id:'end1', title:'Season 1 Finale · Winds Rising', text:'Word spreads: the pendant has returned. Sects sharpen swords. Season 2 opens when you reach Foundation Establishment — cultivate, contract, forge. The Jianghu is watching.',
+  { id:'end1', title:'Season 1 Finale · Winds Rising', text:'Word spreads: the pendant has returned. Sects sharpen swords. Season 2 opens when you reach Foundation Establishment — cultivate, contract, forge. The Galaxy is watching.',
     choices:[ {label:'Face the winds', fx:{qi:50}, next:'end1', out:'You step into the wind. It steps back.'} ] },
 ];
 const storyNode = id => STORY.find(s => s.id === id) || STORY[0];
@@ -190,16 +190,16 @@ const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
   C.push({ name, category, desc, run, usage: `.${name}`, aliases, ownerOnly:!!opts.ownerOnly, groupOnly:!!opts.groupOnly, adminOnly:!!opts.adminOnly });
 
 // ── Hub / character ──────────────────────────────────────────────────────
-cmd('jianghu', 'jianghu', 'Living world hub: story, sects, contracts, forge', ctx => {
+cmd('galaxy', 'jianghu', 'Galaxy hub: story, sects, contracts, forge', ctx => {
   const j = ensureJ(ctx.u);
-  return R(`🍃 *JIANGHU — the living world*\n${ctx.u.name} · ${realmName(j)} · Power ${jPower(ctx.u)}\n` +
+  return R(`🌌 *GALAXY — the living world*\n${ctx.u.name} · ${realmName(j)} · Power ${jPower(ctx.u)}\n` +
     `Qi ${j.qi}/${qiNeed(j)}${j.bankedQi ? ` · 🏦 banked ${j.bankedQi} (tempering +${Math.round(tempering(j)*100)}%)` : ''} · 🪨 ${j.stones} spirit stones · ⚡ ${j.energy} energy\n` +
     `Sect: ${j.sect ? SECTS[j.sect].icon + ' ' + SECTS[j.sect].name : 'none — .sect'} · Region: ${REGIONS[j.region].name}\n` +
     `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}\n\n` +
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
     `🏯 .sectexam · .missionhall · .enlighten · .meritvault · .soulhunt · .hunger/.moon · .ladders\n⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
-}, ['wuxia']);
+}, ['jianghu', 'wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u);
   const ach = ACH.filter(([, , f]) => f(j)).map(([, d]) => d);
@@ -283,7 +283,7 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
     const rank = j.contribution >= 1000 ? 'Elder' : j.contribution >= 500 ? 'Inner Disciple' : j.contribution >= 150 ? 'Outer Disciple' : 'Servant Disciple';
     return R(`${SECTS[j.sect].icon} *Sect errand:* ${job}\n+${contrib} contribution (rank: ${rank}) · +${stones} stones · +15 qi`, ['.sect errand', '.cultivate']);
   }
-  return R('🏯 *SECTS OF THE JIANGHU*\n' + Object.entries(SECTS).map(([id, s]) =>
+  return R('🏯 *SECTS OF THE GALAXY*\n' + Object.entries(SECTS).map(([id, s]) =>
     `${s.icon} *${s.name}* (.sect join ${id})\n   ${s.desc} Bonus: ${s.bonus}`).join('\n') +
     `\n\nYours: ${j.sect ? SECTS[j.sect].name + ` · contribution ${j.contribution}` : 'none'} · .sect errand · .sect leave`,
     ['.sect join azure', '.sect join shadow', '.sect errand']);
@@ -302,7 +302,7 @@ cmd('skills', 'jianghu', 'Martial arts, inner ways, mystic skills', ctx => {
   }
   const rows = Object.entries(SKILLS).map(([sid, s]) =>
     `${j.skills[sid] ? '✅' : '▫️'} ${sid} — ${s.name} [${s.kind}${s.weapon ? '/' + s.weapon : ''}] pow ${s.power}${j.skills[sid] ? ' Lv' + j.skills[sid] : ''} · ${s.cost ? fmt(s.cost) : 'free'}\n   ${s.desc}`);
-  return R(`📜 *MARTIAL LIBRARY* — learn/train: .skills learn <id>\n${rows.join('\n')}`, ['.skills learn voidstep', '.jianghu']);
+  return R(`📜 *MARTIAL LIBRARY* — learn/train: .skills learn <id>\n${rows.join('\n')}`, ['.skills learn voidstep', '.galaxy']);
 }, ['skill', 'martial']);
 
 // ── Story game ───────────────────────────────────────────────────────────
@@ -326,7 +326,7 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   if (fx.flag) j.flags[fx.flag] = true;
   j.story = choice.next; quest(ctx.u, 'story'); ctx.peace.gain(ctx.u, 60);
   const next = storyNode(j.story);
-  return R(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}\n➡️ Next: *${next.title}* — .story`, ['.story', '.cultivate', '.jianghu']);
+  return R(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}\n➡️ Next: *${next.title}* — .story`, ['.story', '.cultivate', '.galaxy']);
 }, ['chapter']);
 
 // ── Open world ───────────────────────────────────────────────────────────
@@ -504,7 +504,7 @@ cmd('pass', 'jianghu', 'Free season pass & quests (VIP dormant)', ctx => {
     let stones = 0, cash = 0;
     for (let lv = j.passClaimed + 1; lv <= level; lv++) { stones += lv * 5; cash += lv * 20000; } // VIP cosmetic/convenience only
     j.passClaimed = level; j.stones += stones; ctx.u.wallet += cash;
-    return R(`🎟️ Pass rewards claimed to Lv${level}: +${stones} stones, +${fmt(cash)}.`, ['.pass', '.jianghu']);
+    return R(`🎟️ Pass rewards claimed to Lv${level}: +${stones} stones, +${fmt(cash)}.`, ['.pass', '.galaxy']);
   }
   if (sub === 'vip' || sub === 'chest') return R('👑 VIP is dormant — not for sale. Play, love the world first; VIP comes later as status/convenience, never power. Free rewards: .pass claim');
   const q = Object.entries(j.quests).map(([k, v]) => `${k} ×${v}`).join(' · ') || 'none yet';
@@ -594,7 +594,7 @@ cmd('stand', 'arcade', 'Blackjack: stand', ctx => {
 cmd('vrmmo', 'jianghu', 'Dual world: login/logout VR cultivation world', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'login') { j.world = 'vr'; j.energy = Math.min(100, j.energy + 30);
-    return R('🕶️ *LOGIN — Cultivation World.* Body sleeps, soul cultivates. +30 energy. Real-world wealth and VR power feed each other: .auction .contracts .story', ['.jianghu', '.auction']); }
+    return R('🕶️ *LOGIN — Galaxy.* Body sleeps, soul cultivates. +30 energy. Real-world wealth and VR power feed each other: .auction .contracts .story', ['.galaxy', '.auction']); }
   if (sub === 'logout') { j.world = 'real';
     return R(`🕶️ Logout. Back in the real world — realm ${realmName(j)}, power ${jPower(ctx.u)} carried over. The line blurs every day.`, ['.vrmmo login']); }
   return R(`🕶️ *DUAL WORLD* — you are in the *${j.world === 'vr' ? 'VR cultivation world' : 'real world'}*.\n.vrmmo login · .vrmmo logout\nVR: sects, auctions, monster cores, hidden quests. Real: wealth leaderboard .forbes, VIP rooms .auction.`, ['.vrmmo login', '.auction']);
@@ -616,7 +616,7 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
     if (ctx.u.wallet < bid) return R(`Wallet ${fmt(ctx.u.wallet)} cannot cover ${fmt(bid)}.`);
     if (bid <= rival) return R(`🔨 Outbid! A masked elder bids ${fmt(rival)}.`);
     ctx.u.wallet -= bid; item.fx(j, ctx.u); quest(ctx.u, 'auction');
-    return R(`🔨 *SOLD* — ${item.name} for ${fmt(bid)}. Wealth rank check: .forbes`, ['.forbes', '.jianghu']);
+    return R(`🔨 *SOLD* — ${item.name} for ${fmt(bid)}. Wealth rank check: .forbes`, ['.forbes', '.galaxy']);
   }
   return R(`🏛️ *AUCTION HOUSE* — floor open to all (VIP room dormant)\n` +
     AUCTION.map(a => `${a.id} — ${a.name} · opens ${fmt(a.base)}`).join('\n') +
@@ -654,7 +654,7 @@ cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
     const names = ['Little Xue','Old Bao','A-Lan','Stone','Mei','Kofi','Zara'];
     const sv = { name: names[Math.floor(ctx.peace.rng() * names.length)], power: 40 + Math.floor(ctx.peace.rng() * 60), level: 1 };
     j.servants.push(sv);
-    return R(`🧎 *${sv.name}* signs the servant contract (power ${sv.power}). Servants add to your power and gather while you cultivate. Train: .servant train`, ['.servant train', '.jianghu']);
+    return R(`🧎 *${sv.name}* signs the servant contract (power ${sv.power}). Servants add to your power and gather while you cultivate. Train: .servant train`, ['.servant train', '.galaxy']);
   }
   if (sub === 'train') {
     if (!j.servants.length) return R('No servants. .servant hire');
@@ -686,7 +686,7 @@ cmd('hiddenquest', 'jianghu', 'Hidden quests discovered by play', ctx => {
   if (j.servants.length >= 2 && !j.hidden.house) { j.hidden.house = true; ctx.u.wallet += 200000; found.push('🏯 House Founder (2 servants): +₦200,000'); }
   return R(found.length ? `🗝️ *HIDDEN QUEST COMPLETE*\n${found.join('\n')}`
     : `🗝️ Hidden quests trigger from how you play — death, chaos, cooking, servants, story flags. Discovered: ${Object.keys(j.hidden).join(', ') || 'none yet'}. Keep living in the world.`,
-    ['.jianghu', '.story']);
+    ['.galaxy', '.story']);
 }, ['hidden']);
 
 // ── System novels pack: vampire / werewolf / dragon / warlock ───────────
@@ -758,7 +758,7 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
   const today = new Date().toISOString().slice(0, 10);
   if (j.dailyDay !== today) { j.dailyDay = today; j.daily = {}; }
   const quests = [['cultivate','Cultivate once',30],['explore','Explore once',30],['contract','Finish a contract/duel',50],['cook','Cook or brew',20]];
-  const sub = (ctx.args[0] || '').toLowerCase();
+  let sub = (ctx.args[0] || '').toLowerCase(); if (sub === 'galaxy') sub = 'cultivation';
   if (sub === 'claim') {
     let xp = 0;
     for (const [key, , reward] of quests) if ((j.quests[key] || 0) > 0 && !j.daily[key]) { j.daily[key] = true; xp += reward; }
@@ -810,13 +810,13 @@ cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
 
 
 // ── World mode / awakening / paths / trials ─────────────────────────────
-cmd('worldmode', 'group', 'Admin: group world mode real|cultivation|blend', ctx => {
+cmd('worldmode', 'group', 'Admin: group world mode real|galaxy|blend', ctx => {
   const g = ctx.peace.db.groups[ctx.chat] ??= {};
-  const sub = (ctx.args[0] || '').toLowerCase();
+  let sub = (ctx.args[0] || '').toLowerCase(); if (sub === 'galaxy') sub = 'cultivation';
   if (WORLD_MODES[sub]) { g.worldMode = sub;
-    return R(`🌍 Group world mode: *${WORLD_MODES[sub]}*\n${sub==='real'?'Jianghu locked here; real-world economy/gang/crime/clash open in any region/country.':sub==='cultivation'?'Crime/clash locked here; Jianghu open.':'Both worlds open, balanced rewards.'}`); }
-  return R(`🌍 *WORLD MODE* — this group: ${WORLD_MODES[groupMode(ctx.peace, ctx.chat)]}\nAdmin set: .worldmode real|cultivation|blend\nReal = universal real world (any region/country; Lagos is home field, not the limit) · Cultivation = Jianghu/sects/realms · Blend = both, balanced (default)`,
-    ['.worldmode blend','.worldmode real','.worldmode cultivation']);
+    return R(`🌍 Group world mode: *${WORLD_MODES[sub]}*\n${sub==='real'?'Galaxy locked here; real-world economy/gang/crime/clash open in any region/country.':sub==='cultivation'?'Crime/clash locked here; Galaxy open.':'Both worlds open, balanced rewards.'}`); }
+  return R(`🌍 *WORLD MODE* — this group: ${WORLD_MODES[groupMode(ctx.peace, ctx.chat)]}\nAdmin set: .worldmode real|galaxy|blend\nReal = universal real world (any region/country; Lagos is home field, not the limit) · Galaxy = sects/realms/cultivation · Blend = both, balanced (default)`,
+    ['.worldmode blend','.worldmode real','.worldmode galaxy']);
 }, ['gmode'], { groupOnly:true, adminOnly:true });
 
 export const PATHS = {
@@ -963,7 +963,7 @@ cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
     if(!t) return R('Usage: .family knight @user — swear them as your knight (they gain rep, you gain a sword).');
     const tj=ensureJ(t); tj.knightOf=ctx.u.name; tj.rep+=2; j.rep+=1;
     return R(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}. Rep +2/+1.`,['.family']); }
-  return R(`🏯 *FAMILY* — yours: ${j.family||'none'}${j.knightOf?` · knight of ${j.knightOf}`:''}\n.family found <name> (₦1m) · .family join <name> · .family knight @user`,['.family found Peace',' .jianghu'.trim()]);
+  return R(`🏯 *FAMILY* — yours: ${j.family||'none'}${j.knightOf?` · knight of ${j.knightOf}`:''}\n.family found <name> (₦1m) · .family join <name> · .family knight @user`,['.family found Peace','.galaxy']);
 }, ['knight']);
 cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
@@ -1241,7 +1241,7 @@ cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
 cmd('scene', 'jianghu', 'Unicode scene cards: mine, forge, cultivate, herbs…', ctx => {
   const id = (ctx.args[0] || '').toLowerCase();
   const names = { mine:'Spirit Mine', forge:'Thunder Forge', cultivate:'Meditation Pool', herbs:'Herb Garden', array:'Array Hall', beast:'Beast Pens', caravan:'Trade Road', kitchen:'Sect Kitchen', talisman:'Talisman Workshop', farm:'Spirit Fields', courier:'Courier Route', auction:'Auction House' };
-  if (!SCENES[id]) return R('🎨 *SCENES* — .scene <' + Object.keys(SCENES).join('|') + '>\nEvery job and station in the Jianghu has a face. Look: .scene forge', ['.scene forge', '.scene mine', '.scene cultivate']);
+  if (!SCENES[id]) return R('🎨 *SCENES* — .scene <' + Object.keys(SCENES).join('|') + '>\nEvery job and station in the Galaxy has a face. Look: .scene forge', ['.scene forge', '.scene mine', '.scene cultivate']);
   return R(`${sceneCard(id, names[id])}\nWork here: .jobs · cultivate: .cultivate · forge: .forge`, ['.jobs', '.shift']);
 }, ['look', 'view']);
 cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group workers', ctx => {
@@ -1254,10 +1254,10 @@ cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group worke
       best: Math.max(0, ...Object.values(u.jianghu?.jobs || {})) }))
     .filter(w => w.shifts > 0).sort((x, y) => y.best - x.best).slice(0, 10)
     .map(w => [w.name, JOB_RANKS[jobRank(w.best)], w.shifts]);
-  return R(`🏆 *WORK TABLE — mastery of the Jianghu*\nYour trades (${j.shifts} shifts):\n` +
+  return R(`🏆 *WORK TABLE — mastery of the Galaxy*\nYour trades (${j.shifts} shifts):\n` +
     (mine.length ? jobTable(mine) : 'No shifts yet — .jobs, pick a trade, .shift.') +
     `\nGroup workers by best mastery:\n` + (workers.length ? jobTable(workers) : 'Nobody has worked a shift yet. Be first: .jobs smith'),
-    ['.jobs', '.shift', '.jianghu']);
+    ['.jobs', '.shift', '.galaxy']);
 }, ['jobtable']);
 
 
