@@ -71,11 +71,11 @@ const pairFlow = async ({ cmd, precedentList, skimList,
   assert.equal(holder.j.stones, hRoyalty + 116); // skim claimed whole
 };
 
-test('registry carries wave 30, 2313 commands, no alias collisions', () => {
+test('registry carries wave 30, 2322 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgeryvault', 'claimvault', 'ultimatevault', 'endowmentvault', 'releasevault', 'graduationvault', 'dividendvault', 'yieldvault', 'panelvault'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2313);
+  assert.equal(ALL_COMMANDS.length, 2322);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
