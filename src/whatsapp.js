@@ -786,6 +786,15 @@ async function sendReplyNow(reply, msg, chat) {
   // interactive header, so menu art + buttons land in ONE message
   // (live .help bug: media replies skipped buttons entirely).
   // Fallbacks: text footer below + registered reaction/poll choices.
+  // SVG cards must become PNG before ANY send path — the interactive
+  // header carried raw SVG WhatsApp cannot render (card "not working"
+  // family). Conversion failure drops media; dense caption + buttons
+  // still send, never broken/empty.
+  if (reply.media?.mimetype === 'image/svg+xml' && reply.media.buffer) {
+    try { reply.media.buffer = await toPng(reply.media.buffer);
+      reply.media.mimetype = 'image/png'; }
+    catch { reply.media = null; }
+  }
   const payload = process.env.PEACE_NATIVE_BUTTONS === 'off'
     ? null : interactivePayload(reply, reply.mentions || []);
   if (payload) {

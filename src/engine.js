@@ -38,6 +38,8 @@ import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
+import { walletCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
+import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -444,8 +446,46 @@ export class Peace {
         '🏠 .land .rent  ⚔️ .hire <unit> [qty|all] .trainall .hq .clash @user',
         '⛏️ .mine .fish .drill  🏆 .leaderboard .profile .level',
       ].join('\n'), ['.daily', '.shop', '.wallet', '.math']);
-      case 'wallet': case 'balance': case 'bal':
-        return R(`💰 *${goldName(u)}*\nWallet: ${fmt(u.wallet)}\nBank: ${fmt(u.bank)}\nSafe: ${fmt(u.safe)}\nLevel ${u.level} · ${u.xp} XP`, ['.daily', '.deposit all', '.shop']);
+      case 'wallet': case 'balance': case 'bal': {
+        // Galaxy wallet card beating the Septorch benchmark: dense
+        // text + code-rendered SVG image (adapter ffmpeg PNG, caption
+        // fallback). Was plain 5 lines, never wired — owner live.
+        const j = u.jianghu || {};
+        const landVal = Object.entries(u.land || {})
+          .reduce((a, [id, q]) => a + (findItem(id)?.price || 0) * q, 0);
+        const itemVal = Object.entries(u.items || {})
+          .reduce((a, [id, q]) => a + (findItem(id)?.price || 0) * q, 0);
+        const assets = landVal + itemVal;
+        const netWorth = u.wallet + u.bank + (u.safe || 0) + assets;
+        const career = CAREERS.find(c => c.id === u.career?.id);
+        const heat = Math.min(100, (j.bounty || 0) * 12 + (j.chaos || 0) * 4);
+        const depAmt = Math.max(1000, Math.floor(u.wallet / 5 / 1000) * 1000);
+        const withAmt = Math.max(1000, Math.floor(u.bank / 5 / 1000) * 1000);
+        const btns = [];
+        if (u.wallet > 0) btns.push('.deposit all', `.deposit ${Math.min(depAmt, u.wallet)}`);
+        if (u.bank > 0) btns.push('.withdraw all', `.withdraw ${Math.min(withAmt, u.bank)}`);
+        btns.push('.galaxy', '.shop');
+        const text = [
+          '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
+          `│ *${goldName(u)}* · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
+          `│ 💵 Pocket Cash ${fmt(u.wallet)} — spendable, robbable`,
+          `│ 🏦 Bank Vault ${fmt(u.bank)} — safe from robbers${u.safe ? ` · 🔐 Safe ${fmt(u.safe)}` : ''}`,
+          `│ 🏠 Land + Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`,
+          `│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`,
+          `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')}`,
+          `│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''}`,
+          '│ ▶ .work .daily .galaxy .shop .rent .nextmove',
+          '╰──────────────────╯',
+        ].join('\n');
+        const out = R(text, btns.slice(0, 6));
+        out.exactButtons = true;
+        out.media = svgMedia(walletCardSvg({ name: u.name, level: u.level,
+          career: career ? `${career.icon} ${career.name}` : '',
+          wallet: u.wallet, bank: u.bank, assets, netWorth,
+          stones: j.stones || 0, qi: j.qi || 0, cores: j.cores || 0,
+          realm: j.realm ?? 0, bounty: j.bounty || 0, chaos: j.chaos || 0 }), text);
+        return out;
+      }
       case 'deposit': case 'dep': {
         const amt = args[0] === 'all' ? u.wallet : Math.min(u.wallet, parseInt(args[0]) || 0);
         if (amt <= 0) return R('Usage: .deposit <amount|all>');
@@ -695,11 +735,25 @@ export class Peace {
           .map(x => ({ name: goldName(x), worth: x.wallet + x.bank + x.safe, level: x.level }))
           .sort((a, b) => b.worth - a.worth).slice(0, 10)
           .map((x, i) => `${i + 1}. ${x.name} — ${fmt(x.worth)} (Lv ${x.level})`);
-        return R(`🏆 *Leaderboard*\n${rows.join('\n') || 'No players yet.'}`);
+        const lbText = `🏆 *Galaxy Forbes*\n${rows.join('\n') || 'No players yet.'}`;
+        const lb = R(lbText, ['.wallet', '.profile', '.daily']);
+        lb.exactButtons = true;
+        lb.media = svgMedia(forbesCardSvg(Object.values(this.db.users)
+          .map(x => ({ name: x.name, worth: x.wallet + x.bank + x.safe }))
+          .sort((a, b) => b.worth - a.worth).slice(0, 7)), lbText);
+        return lb;
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`);
+        const pText = `👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
+        const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
+        pr.exactButtons = true;
+        pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,
+          xp: t.xp, netWorth: t.wallet + t.bank + t.safe, atk: p.atk,
+          def: p.def, wins: t.wins, losses: t.losses, wallet: t.wallet,
+          bank: t.bank, realm: t.jianghu?.realm ?? 0,
+          stage: t.jianghu?.stage ?? 1, rep: t.jianghu?.rep ?? 0 }), pText);
+        return pr;
       }
       default: {
         const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);

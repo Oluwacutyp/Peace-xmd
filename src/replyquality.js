@@ -164,7 +164,16 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
 
   const usageSrc = isUsage ? text : (meta.usage || `.${cmd}`);
   const retry = text.startsWith('⚠️');
-  const examples = examplesFor(cmd, usageSrc, state, retry);
+  // Never suggest the command just ran on cooldown/refusal (owner live:
+  // .daily cooldown card ended "▶ Try: .daily"). Usage replies keep
+  // their examples — there the command hasn't run yet.
+  const clock0 = text.startsWith('⏳') ? readyClock(text) : '';
+  const meanwhile = ['.work', '.shop', '.galaxy', '.nextmove']
+    .filter(d => d !== '.' + cmd);
+  let examples = examplesFor(cmd, usageSrc, state, retry);
+  if (!isUsage && !retry)
+    examples = examples.filter(e => e.cmd !== '.' + cmd);
+  if (clock0) examples = meanwhile.map(c => ({ cmd: c, button: true }));
   const lines = [`┌─ム ${boldSans(cmd.toUpperCase())} · ${meta.category}`];
   if (meta.desc) lines.push(`│ ${meta.desc}`);
   const sl = stateLine(meta.category, state);
@@ -184,7 +193,6 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
   reply.text = lines.join('\n');
 
   const btns = examples.filter(e => e.button && !(isThin && e.cmd === '.' + cmd && !retry) && !['support','suggest'].includes(cmd)).map(e => e.cmd);
-  if (clock) btns.push('.work', '.shop', '.wallet');
   // Related doors from the same category when examples run thin.
   if (!btns.length && !(reply.buttons || []).length && siblings.length) { // doors only when nothing real
     const h = [...cmd].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -193,7 +201,8 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
       if (s.name !== cmd && !btns.includes('.' + s.name)) btns.push('.' + s.name);
     }
   }
-  reply.buttons = [...btns, ...(reply.buttons || [])];
+  reply.buttons = [...btns, ...(reply.buttons || [])
+    .filter(b => isUsage || retry || b !== '.' + cmd)];
   if (btns.length || (reply.buttons || []).length) reply.exactButtons = true; // real next steps, no door filler
   return reply;
 }
