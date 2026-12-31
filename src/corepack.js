@@ -216,7 +216,7 @@ cmd('pulse', 'owner', 'Bot pulse: realms, saves, RSS, support queue', ctx => {
   const m = metricsSnapshot(ctx.peace);
   return R(`💓 *Pulse*\nUptime ${m.uptimeSec}s · RSS ${m.rssMb}MB · saves ${m.saves} (errors ${m.saveErrors})\n` +
     `Realms ${m.realmCount} · linked groups ${m.linkedGroups} · groups ${m.groups} · support open ${m.supportOpen}\n` +
-    m.realms.slice(0, 8).map(r => `• ${r.id}: ${r.users} users`).join('\n'));
+    m.realms.slice(0, 8).map(r => `• ${r.id}: ${r.users} user${r.users===1?'':'s'}`).join('\n'));
 }, { ownerOnly: true, aliases: ['metrics'] });
 
 // ── Account import: isolation AND carry coexist ──────────────────────────

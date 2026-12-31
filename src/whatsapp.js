@@ -33,6 +33,9 @@ import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { SendQueue, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
+import { decorateReply } from './nextactions.js';
+import { COMMANDS } from './commands.js';
+const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid } from './selfchat.js';
 import { createWaLogger } from './wa-logger.js';
@@ -158,7 +161,10 @@ async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
 }
 setInterval(async () => {
   pulseTick(peace, async (chat, text) => {
-    if (sock && connected) await sendQueue.enqueue(() => sock.sendMessage(chat, { text }), chat);
+    // Pulse announces carry next-action buttons too (raid/world/nextmove).
+    if (sock && connected) await sendReply(
+      decorateReply({ text, buttons: [] }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS }),
+      null, chat);
   }).then(() => peace.save()).catch(() => {});
   if (sock && connected) {
     for (const post of dueChanPosts(peace.db)) {

@@ -70,7 +70,7 @@ export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 
   mode = 'public', now = new Date() } = {}) {
   const cat = String(category).trim().toLowerCase();
   if (cat === 'all') return registryMenu('', prefix);
-  if (cat && CATEGORIES.includes(cat)) return registryMenu(cat, prefix);
+  if (cat && CATEGORIES.includes(cat.split(/\s+/)[0])) return registryMenu(cat, prefix);
   const text = menuCaption({ prefix, name, uptimeSec, mode });
   const buttons = menuDoors(prefix);
   const choices = menuChoices(prefix); // reaction fallback doors

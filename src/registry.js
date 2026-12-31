@@ -26,13 +26,22 @@ const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', react
 // time/prefix), but registry-derived: their hand-listed menu drifts and
 // misses half their plugins; this one cannot.
 export function menu(category = '', prefix = '.', user = '') {
-  const cat = String(category).toLowerCase();
+  const [cat, pageArg] = String(category).trim().toLowerCase().split(/\s+/);
   if (cat && CATEGORIES.includes(cat)) {
-    const rows = ALL_COMMANDS.filter(c => c.category === cat)
+    // Paginate: Jianghu alone is 2,100+ rows / ~300KB — WhatsApp
+    // truncates it behind Read more. 50 rows/page, tappable next/prev.
+    const all = ALL_COMMANDS.filter(c => c.category === cat);
+    const PER = 50, pages = Math.max(1, Math.ceil(all.length / PER));
+    const page = Math.min(pages, Math.max(1, parseInt(pageArg) || 1));
+    const rows = all.slice((page - 1) * PER, page * PER)
       .map(c => `│ ᪣ ${prefix}${c.name} — ${c.desc}`);
-    return { text: `┌─ム ${ICON[cat] || '•'} *${cat.toUpperCase()}* (${rows.length})\n${rows.join('\n')}\n╰──────────────────╯`,
-      buttons: [{ label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 5)],
-      choices: menuChoices(prefix) };
+    const nav = [];
+    if (page < pages) nav.push({ label: `➡ Page ${page + 1}/${pages}`, id: `${prefix}menu ${cat} ${page + 1}` });
+    if (page > 1) nav.push({ label: `⬅ Page ${page - 1}`, id: `${prefix}menu ${cat} ${page - 1}` });
+    if (pages > 2) nav.push({ label: `⏭ Last (${pages})`, id: `${prefix}menu ${cat} ${pages}` });
+    return { text: `┌─ム ${ICON[cat] || '•'} *${cat.toUpperCase()}* (${all.length}) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
+      buttons: [...nav, { label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 4)],
+      choices: [...nav.slice(0, 2).map(b => ({ label: b.label, cmd: b.id })), ...menuChoices(prefix)].slice(0, 4) };
   }
   const now = new Date();
   const date = now.toLocaleDateString('en-GB',

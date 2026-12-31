@@ -7,6 +7,9 @@ import { findCommand, COMMANDS } from './commands.js';
 import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
+import { decorateReply } from './nextactions.js';
+const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
+const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
 import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
@@ -171,8 +174,16 @@ export class Peace {
     const scope = scopeFor(this.db, chat, isGroup);
     this._scope = scope;
     const t0 = Date.now();
-    const out = scopeAls.run(scope, () =>
+    const rawOut = scopeAls.run(scope, () =>
       this._handle({ ...opts, from, mentions }));
+    // Buttons everywhere: every command reply leaves through the
+    // next-action decorator (explicit preserved, moves/toggles/
+    // pagination/mentioned/category doors inferred, cap 10).
+    const cm = String(opts.text || '').trim().match(/^[.!/#](\w+)\s*(.*)$/s);
+    const decorate = r => cm ? decorateReply(r, { cmd: cm[1].toLowerCase(),
+      arg: (cm[2] || '').trim(), known: KNOWN,
+      category: findCommand(cm[1].toLowerCase())?.category || 'economy' }) : r;
+    const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)
       const ms = Date.now() - t0;
       this._cmdStats ??= { run: 0, slow: [] };
