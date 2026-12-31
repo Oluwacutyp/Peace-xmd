@@ -50,6 +50,7 @@ import { registerChoices, resolveReaction, resolvePollVote } from './choices.js'
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
 import { sendPollV6 } from './pollv6.js';
+import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
@@ -427,6 +428,19 @@ async function runAction(action, msg, chat, replyText = '') {
       await sock.sendMessage(chat, { document: buildWastickers(pack, files, tray),
         fileName: `${pack.id}.wastickers`, mimetype: 'application/octet-stream',
         caption: `🌌 ${pack.name} — import in a sticker-maker app to install the whole pack` });
+      break; }
+    case 'livephoto': {
+      const q = quotedOf(msg);
+      const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
+      let still;
+      if (inner?.imageMessage) still = await downloadMediaMessage(q, 'buffer', {});
+      else if (msg.message?.imageMessage) still = await downloadMediaMessage(msg, 'buffer', {});
+      else still = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
+      const clip = await makeZoomClip(still);
+      const assoc = proto.MessageAssociation?.AssociationType?.MOTION_PHOTO;
+      await sendLivePhoto({ sock, chat, stillBuf: still, clipBuf: clip,
+        caption: action.caption || '🌌 Peace-xmd live photo — long-press 🥷🏼',
+        prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent, assoc });
       break; }
     case 'voalbum': {
       const q = quotedOf(msg);

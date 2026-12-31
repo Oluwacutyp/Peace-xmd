@@ -394,6 +394,9 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   if (!pack) return R(`⚠️ No pack "${sub}".\n\n${packsCard()}`);
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
 }, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|mine|add|remove <n>]' });
+cmd('livephoto', 'makers', 'Live/motion photo: reply to image (or galaxy art) → 3s zoom clip, long-press plays', ctx =>
+  R('', { action: { type: 'livephoto', caption: ctx.arg } }),
+  { aliases: ['motionphoto', 'live'], usage: '.livephoto [caption] (reply to image)' });
 cmd('toimg', 'makers', 'Sticker → image (reply to sticker)', ctx =>
   R('', { action: { type: 'toimg' } }));
 cmd('viewonce', 'makers', 'Reveal view-once (reply to it)', ctx =>
