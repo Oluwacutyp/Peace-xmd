@@ -2,7 +2,8 @@
 // backoff, action execution (group admin, media, sticker, view-once, poll,
 // broadcast, presence, status), welcome/goodbye, anti-call, reminders,
 // health endpoint for Fly. Run: npm start
-// Env: PEACE_OWNER=<jid> PEACE_PAIRING=<number> PEACE_DATA=data/peace.json
+// Env: PEACE_OWNER=<jid> PEACE_PAIR_NUMBER=<number> PEACE_PAIR_MODE=qr|code
+//      (legacy PEACE_PAIRING=<number> = code) PEACE_DATA=data/peace.json
 //      PEACE_CREDS=.creds PORT=8080 GROQ_API_KEY=... (optional, .ai)
 import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   fetchLatestBaileysVersion, downloadMediaMessage,
@@ -23,7 +24,8 @@ import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
-import { formatPairingCode, pairingInstructions, sessionStatus } from './pairing.js';
+import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
+  requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone } from './pairing.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
@@ -36,7 +38,7 @@ const peace = new Peace({
   file: process.env.PEACE_DATA || 'data/peace.json',
   owner: process.env.PEACE_OWNER || '',
 });
-let sock = null, backoff = 2000, connected = false;
+let sock = null, backoff = 2000, connected = false, lastQr = '', lastPairRequestAt = 0;
 const presenceCache = new Map(); // jid -> lastKnownPresence
 const msgCache = new Map(); // chat:id -> {from, text} for antidelete/antiedit
 const waMsgStore = new Map(); // id -> message, LRU for getMessage retries
@@ -62,13 +64,15 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST') {
       let body = '';
       for await (const chunk of req) body += chunk;
-      const phone = (new URLSearchParams(body).get('phone') || '').replace(/\D/g, '');
-      if (!sock || !/^\d{10,15}$/.test(phone)) {
+      const params = new URLSearchParams(body);
+      const phone = normalizePhone(params.get('phone'));
+      if (!sock || !phone) {
         res.writeHead(400, { 'content-type': 'text/plain' });
         return res.end('Bad phone or bot not started.');
       }
       try {
-        const code = await sock.requestPairingCode(phone);
+        const code = await requestPairingCodeWithRetry(sock, phone,
+          { customCode: normalizeCustomCode(params.get('custom')) });
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         return res.end(`<body style="font-family:system-ui;text-align:center;margin-top:60px">` +
           `<h2>Pairing code</h2><p style="font-size:32px;letter-spacing:3px"><strong>${formatPairingCode(code)}</strong></p>` +
@@ -78,9 +82,15 @@ http.createServer(async (req, res) => {
         return res.end('Pairing failed: ' + e.message);
       }
     }
+    const url = new URL(req.url, 'http://x');
+    const mode = url.searchParams.get('mode') === 'qr' ? 'qr' : 'code';
+    let qrText = '';
+    if (mode === 'qr' && lastQr)
+      await new Promise(r => qrcode.generate(lastQr, { small: true },
+        q => { qrText = q; r(); }));
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(pairingPage({ connected, commands: ALL_COMMANDS.length,
-      version: VERSION,
+      version: VERSION, mode, token: process.env.PEACE_WEB_TOKEN, qrText,
       paired: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
       uptimeMin: Math.floor((Date.now() - peace.startedAt) / 60000) }));
   }
@@ -698,10 +708,23 @@ async function start() {
   sock.ev.on('creds.update', safeSaveCreds);
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
-      if (process.env.PEACE_PAIRING && !sock.authState.creds.registered) {
-        const code = await sock.requestPairingCode(process.env.PEACE_PAIRING.replace(/\D/g, ''));
-        console.log(pairingInstructions(process.env.PEACE_PAIRING.replace(/\D/g, ''), code));
-        console.log('Pairing code:', formatPairingCode(code));
+      lastQr = qr;
+      const pair = resolvePairConfig(process.env);
+      if (pair.mode === 'code' && pair.number && !sock.authState.creds.registered) {
+        // QR refreshes every ~20s; request at most once a minute.
+        if (Date.now() - lastPairRequestAt > 60000) {
+          lastPairRequestAt = Date.now();
+          try {
+            const code = await requestPairingCodeWithRetry(sock, pair.number,
+              { customCode: pair.customCode });
+            console.log(pairingInstructions(pair.number, code));
+            console.log('Pairing code:', formatPairingCode(code));
+          } catch (e) {
+            console.error('Pairing code failed:', e.message,
+              '— falling back to QR below. Check the number has country code.');
+            qrcode.generate(qr, { small: true });
+          }
+        }
       } else qrcode.generate(qr, { small: true });
     }
     if (connection === 'open') { backoff = 2000; connected = true;

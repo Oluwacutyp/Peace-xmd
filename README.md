@@ -59,7 +59,7 @@ Next-action buttons, sticky owner stop, atomic JSON persistence.
 ```bash
 npm install   # also needs yt-dlp + ffmpeg on PATH for downloaders/makers
 PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start   # scan QR
-PEACE_PAIRING=2348xxxxxxxxx PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start
+PEACE_PAIR_NUMBER=2348xxxxxxxxx PEACE_PAIR_MODE=code PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start  # pair code in logs
 npm test      # 37 tests, offline
 ```
 
@@ -83,7 +83,9 @@ Ported from nomorals-2.0 (Devon). Powered by peacethefirst.
 | Botkeep / bot-hosting | [botkeep.cloud](https://botkeep.cloud/) · [bot-hosting.net](https://bot-hosting.net/) | Free XMD panels: upload/clone this repo, start command `npm start`, heap cap `NODE_OPTIONS=--max-old-space-size=384`; confirm creds persist across restarts |
 
 Every platform needs: `PEACE_OWNER=<number>@s.whatsapp.net` and either
-`PEACE_PAIRING=<bot number>` (pairing code in logs) or a QR scan.
+`PEACE_PAIR_NUMBER=<bot number> PEACE_PAIR_MODE=code` (pairing code in
+logs; legacy `PEACE_PAIRING=<bot number>` means the same) or
+`PEACE_PAIR_MODE=qr` + a QR scan.
 **Session persistence is the gate** — creds (`PEACE_CREDS`) + state
 (`PEACE_DATA`) must live on a volume/disk, or every redeploy re-pairs.
 
@@ -107,15 +109,29 @@ Heap cap on small hosts: `NODE_OPTIONS=--max-old-space-size=384`.
 | Solare Dawn half | 2.5GB | 12.5GB | Comfortable; queue/slot availability is the gate, persistence test on first deploy |
 | Railway $0 | 0.5GB | volume needed | Fits RAM-wise; metered usage + ephemeral FS without volume = re-pair risk |
 
-## Pairing helper
+## Pairing — QR or pair code
+
+Both methods work everywhere; pick per deploy:
 
 ```bash
-npm run pair -- 2348xxxxxxxxx   # validates number, reports existing session,
-                                # starts in pairing-code mode (no QR)
+npm run pair -- 2348xxxxxxxxx --code                 # pairing code (default)
+npm run pair -- 2348xxxxxxxxx --code --custom-code PEACE123
+npm run pair -- 2348xxxxxxxxx --qr                   # QR scan
+# or env on any host:
+PEACE_PAIR_NUMBER=2348xxxxxxxxx PEACE_PAIR_MODE=code npm start
+PEACE_PAIR_MODE=qr npm start
 ```
 
-On the bot phone: WhatsApp → Settings → Linked devices → Link a device →
-“Link with phone number instead” → enter the code from the logs.
+**Pair code:** code prints in the logs as `XXXX-XXXX` (custom code via
+`--custom-code` / `PEACE_PAIR_CUSTOM_CODE`, 8 letters/digits). On the bot
+phone: WhatsApp → Settings → Linked devices → Link a device → “Link with
+phone number instead” → enter the code. Requests retry with backoff and
+fall back to QR on failure.
+
+**QR:** scan the terminal QR, or open the token-gated web page
+`/pair?token=<PEACE_WEB_TOKEN>` and toggle **QR | Pair code** there —
+same two methods in the browser.
+
 Use a dedicated number, not your main SIM.
 
 ## Updates & releases

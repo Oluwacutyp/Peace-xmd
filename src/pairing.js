@@ -31,6 +31,56 @@ export function pairingInstructions(number, code) {
   ].join('\n');
 }
 
+// Custom pairing code: Baileys accepts an optional 8-char code.
+export function normalizeCustomCode(input) {
+  const clean = String(input || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return clean.length === 8 ? clean : null;
+}
+
+// Boot pairing config. PEACE_PAIR_NUMBER + PEACE_PAIR_MODE=qr|code;
+// legacy PEACE_PAIRING=<number> still means code mode. No number → QR.
+export function resolvePairConfig(env = {}) {
+  const number = normalizePhone(env.PEACE_PAIR_NUMBER || env.PEACE_PAIRING);
+  const rawMode = String(env.PEACE_PAIR_MODE || '').toLowerCase();
+  const mode = rawMode === 'qr' || rawMode === 'code' ? rawMode
+    : (number ? 'code' : 'qr');
+  return { number, mode: mode === 'code' && !number ? 'qr' : mode,
+    customCode: normalizeCustomCode(env.PEACE_PAIR_CUSTOM_CODE) };
+}
+
+// CLI: npm run pair -- <number> [--code|--qr] [--custom-code XXXXYYYY]
+export function parsePairArgs(argv = []) {
+  let number = null, mode = 'code', customCode = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--code') mode = 'code';
+    else if (a === '--qr') mode = 'qr';
+    else if (a === '--custom-code') customCode = normalizeCustomCode(argv[++i]);
+    else if (a.startsWith('--custom-code=')) customCode = normalizeCustomCode(a.slice(14));
+    else if (!a.startsWith('--')) number = normalizePhone(a) || number;
+  }
+  return { number, mode, customCode };
+}
+
+// requestPairingCode with exponential backoff; honest error after attempts.
+export async function requestPairingCodeWithRetry(sock, number, opts = {}) {
+  const attempts = opts.attempts ?? 3;
+  const baseDelayMs = opts.baseDelayMs ?? 3000;
+  const sleep = opts.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return opts.customCode
+        ? await sock.requestPairingCode(number, opts.customCode)
+        : await sock.requestPairingCode(number);
+    } catch (e) {
+      lastErr = e;
+      if (i < attempts - 1) await sleep(baseDelayMs * 2 ** i);
+    }
+  }
+  throw lastErr;
+}
+
 export function sessionStatus(credsDir) {
   try {
     const creds = path.join(credsDir, 'creds.json');

@@ -1,7 +1,8 @@
 // Token-gated web status/pairing page. Shape mined from XLICON's web
 // QR/pair panel, minus its hole: theirs serves QR + pairing codes to
 // anyone who can reach the URL (session hijack). Here nothing renders
-// without PEACE_WEB_TOKEN, compared in constant time.
+// without PEACE_WEB_TOKEN, compared in constant time. Mode toggle:
+// QR scan | Pair code (phone number), token preserved across both.
 import { timingSafeEqual } from 'node:crypto';
 
 export function webAuthorized(url, token) {
@@ -11,7 +12,34 @@ export function webAuthorized(url, token) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function pairingPage({ connected, commands, version, paired, uptimeMin }) {
+const esc = s => String(s || '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function pairingPage({ connected, commands, version, paired, uptimeMin,
+  mode = 'code', token = '', qrText = '' }) {
+  const t = encodeURIComponent(token);
+  const tab = (m, label) => `<a href="?token=${t}&mode=${m}" style="flex:1;text-align:center;` +
+    `padding:12px;text-decoration:none;font-weight:bold;border-radius:8px;` +
+    (mode === m ? 'background:#7c3aed;color:#fff' : 'background:#2a1b4a;color:#c4b5fd') +
+    `">${label}</a>`;
+  const body = mode === 'qr'
+    ? `<h2>Pair with QR</h2>
+${qrText ? `<pre style="background:#fff;color:#000;padding:12px;overflow:auto;line-height:1">${esc(qrText)}</pre>`
+  : '<p>QR not ready yet — wait a few seconds and refresh. If the session is already paired, no QR is issued.</p>'}
+<p>On the bot phone: WhatsApp → Settings → Linked devices → Link a device → scan.</p>`
+    : `<h2>Pair with code</h2>
+<form method="POST" action="?token=${t}">
+<input type="hidden" name="mode" value="code">
+<label>Bot number (country code, digits only)<br>
+<input name="phone" pattern="[0-9]{10,15}" required
+ style="width:100%;padding:10px;margin:8px 0"></label>
+<label>Custom code (optional, 8 letters/digits)<br>
+<input name="custom" pattern="[A-Za-z0-9-]{8,9}"
+ style="width:100%;padding:10px;margin:8px 0"></label>
+<button style="width:100%;padding:12px;background:#7c3aed;color:#fff;border:0;font-weight:bold">
+Get pairing code</button></form>
+<p>WhatsApp → Settings → Linked devices → Link a device →
+“Link with phone number instead” → enter the code.</p>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Peace-xmd 🥷🏼</title></head>
@@ -21,14 +49,7 @@ export function pairingPage({ connected, commands, version, paired, uptimeMin })
 <p>Status: <strong>${connected ? '🟢 connected' : '🔴 disconnected'}</strong>
 · Session: ${paired ? 'paired' : 'not paired'} · ${commands} commands
 · v${version} · up ${uptimeMin}m</p>
-<h2>Pair with code</h2>
-<form method="POST" action="">
-<label>Bot number (country code, digits only)<br>
-<input name="phone" pattern="[0-9]{10,15}" required
- style="width:100%;padding:10px;margin:8px 0"></label>
-<button style="width:100%;padding:12px;background:#7c3aed;color:#fff;border:0;font-weight:bold">
-Get pairing code</button></form>
-<p>WhatsApp → Settings → Linked devices → Link a device →
-“Link with phone number instead” → enter the code.</p>
+<div style="display:flex;gap:8px">${tab('qr', 'QR')}${tab('code', 'Pair code')}</div>
+${body}
 </body></html>`;
 }
