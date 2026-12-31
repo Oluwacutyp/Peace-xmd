@@ -66,7 +66,8 @@ cmd('update', 'owner', 'Check for a newer Peace-xmd release', guarded(async ctx 
 }), { ownerOnly: true });
 const ENV_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
   'autostatus', 'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents',
-  'multiprefix', 'autobio', 'autoreact', 'gcpresence', 'autoreply', 'autosticker', 'statussaver'];
+  'multiprefix', 'autobio', 'autoreact', 'gcpresence', 'autoreply', 'autosticker', 'statussaver',
+  'statusReactMode', 'statusReactEmoji'];
 cmd('env', 'owner', 'Bot variables (whitelisted settings, never secrets)', ctx => {
   const k = (ctx.args[0] || '').toLowerCase();
   if (k && !ENV_KEYS.includes(k)) return R(`Variables: ${ENV_KEYS.join(', ')}`);
@@ -91,9 +92,19 @@ cmd('chatbot', 'owner', 'AI chatbot on/off (DM replies + group mentions)', ctx =
   s.chatbotpm = s.autoai = on === 'on';
   return R(`${on === 'on' ? '🤖' : '⚪'} Chatbot ${on} — DMs and group @mentions. Fine-tune: .chatbotpm / .autoai`);
 }, { ownerOnly: true, usage: '.chatbot on|off' });
-cmd('autostatus', 'owner', 'Auto-view + auto-like statuses on/off', ctx =>
-  toggle(ctx, settings(ctx), 'autostatus', 'Auto-status (view + ❤️)', '👁️'),
-  { ownerOnly: true, usage: '.autostatus on|off' });
+import { statusAutoReport } from './statusauto.js';
+cmd('autostatus', 'owner', 'Auto-view + auto-react statuses on/off/status', ctx => {
+  const s = settings(ctx);
+  const a = (ctx.args[0] || '').toLowerCase();
+  if (a === 'status' || !a) return R(statusAutoReport(ctx.peace.db));
+  if (!['on', 'off'].includes(a))
+    return R(`Usage: .autostatus on|off|status (view ${s.autoview || s.autostatus ? 'on' : 'off'} · react ${s.autolike || s.autostatus ? 'on' : 'off'})`);
+  // One switch drives both halves — no stale half-on state where
+  // autostatus off still views because autoview was left on.
+  s.autostatus = s.autoview = s.autolike = a === 'on';
+  return R(`${a === 'on' ? '👁️' : '⚪'} Auto-status ${a} — view + react ` +
+    `(${s.statusReactMode || 'content'} emoji). Check: .autostatus status`);
+}, { ownerOnly: true, usage: '.autostatus on|off|status' });
 cmd('antivv', 'group', 'Anti view-once on/off (same guard as .antiviewonce)', ctx =>
   toggle(ctx, gset(ctx), 'antiviewonce', 'Anti view-once'),
   { groupOnly: true, adminOnly: true, usage: '.antivv on|off' });

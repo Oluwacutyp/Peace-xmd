@@ -16,6 +16,7 @@ import { buildAdminBadge } from './adminbadge.js';
 import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
   recordStatusReaction }
   from './statusreact.js';
+import { handleStatusAuto } from './statusauto.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -1212,7 +1213,11 @@ async function start() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
+    // 'append' = offline backlog: statuses posted while the bot was
+    // down arrive this way and must still be viewed/reacted (that
+    // drop was the dead status automation). History-sync chat
+    // messages in append batches stay ignored below.
+    if (type !== 'notify' && type !== 'append') return;
     for (const msg of messages) {
       rememberWaMsg(msg);
       try {
@@ -1223,12 +1228,12 @@ async function start() {
             message: msg.message });
         const st = peace.db.settings || {};
         if (chat === 'status@broadcast' && !msg.key.fromMe) {
-          if (st.autostatus || st.autoview || st.autolike)
-            await sock.readMessages([msg.key]).catch(() => {});
-          if ((st.autostatus || st.autolike) && msg.key.participant)
-            await sock.sendMessage('status@broadcast',
-              { react: { text: '❤️', key: msg.key } },
-              { statusJidList: [msg.key.participant] }).catch(() => {});
+          // Explicit read receipt (class status) + content/random/
+          // fixed emoji react, LID-alt fanout, dedupe, logged errors
+          // — src/statusauto.js. Never silent again.
+          const auto = await handleStatusAuto({ sock, db: peace.db,
+            msg, type }).catch(e => ({ errors: [e.message] }));
+          if (auto?.viewed || auto?.reacted) peace.save?.();
           if (st.statussaver && peace.owner && msg.key.participant &&
               (msg.message?.imageMessage || msg.message?.videoMessage ||
                msg.message?.audioMessage)) {
@@ -1253,6 +1258,7 @@ async function start() {
           continue;
         }
         if (!chat || chat === 'status@broadcast') continue;
+        if (type === 'append') continue; // backlog chats: never commands
         // Decrypt-failed stub (no sender key yet): Baileys already sent
         // a retry receipt; nothing to handle, never crash on it.
         if (!msg.message && msg.messageStubType) continue;

@@ -160,6 +160,7 @@ const AUTO = [
   ['multiprefix', 'Accept . ! / # prefixes together'],
 ];
 for (const [name, label] of AUTO) {
+  if (name === 'autolike') continue; // richer handler below
   cmd(name, 'owner', `${label} on/off`, ctx => {
     const on = (ctx.args[0] || '').toLowerCase();
     if (!['on', 'off'].includes(on))
@@ -169,6 +170,33 @@ for (const [name, label] of AUTO) {
       name === 'stealth' ? { action: act('presence', { value: on === 'on' ? 'unavailable' : 'available' }) } : {});
   }, { ownerOnly: true, usage: `.${name} on|off` });
 }
+// Auto-like statuses: mode is settable — content (emoji matches the
+// post), random (curated pool), or a fixed emoji. src/statusauto.js.
+import { isEmojiToken } from './statusreact.js';
+cmd('autolike', 'owner', 'Auto-react to statuses: on/off/content/random/<emoji>', ctx => {
+  const s = settings(ctx);
+  const a = (ctx.args[0] || '').toLowerCase();
+  const mode = s.statusReactMode || 'content';
+  if (!a) return R(`💟 Auto-like statuses: ${s.autolike || s.autostatus ? 'on' : 'off'} ` +
+    `· mode ${mode}${mode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''}\n` +
+    `Set: .autolike on|off|content|random|<emoji> — content matches the ` +
+    `post (birthday 🎂, song 🎵…), random varies, emoji fixes one.`);
+  if (a === 'on' || a === 'off') {
+    s.autolike = a === 'on';
+    return R(`${a === 'on' ? '💟' : '⚪'} Auto-like statuses ${a} (mode ${mode}).`);
+  }
+  if (a === 'content' || a === 'random') {
+    s.autolike = true; s.statusReactMode = a;
+    return R(`💟 Auto-like on — ${a} emoji ${a === 'content'
+      ? 'matching each post' : 'from the pool, different every time'}.`);
+  }
+  if (isEmojiToken(ctx.args[0])) {
+    s.autolike = true; s.statusReactMode = 'fixed';
+    s.statusReactEmoji = ctx.args[0];
+    return R(`💟 Auto-like on — fixed ${ctx.args[0]} on every status.`);
+  }
+  return R(`Usage: .autolike on|off|content|random|<emoji> (now mode ${mode})`);
+}, { ownerOnly: true, usage: '.autolike on|off|content|random|<emoji>' });
 cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
   if ((ctx.args[0] || '').toLowerCase() === 'off') { settings(ctx).autobio = null; return R('⚪ Auto-bio off.'); }
   if (!ctx.arg) return R(`Usage: .autobio <text>|off (now: ${settings(ctx).autobio || 'off'})`);
@@ -194,6 +222,7 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
     .map(k => `${(k === 'autoreply' ? s[k] !== false : s[k]) ? '🟢' : '⚪'} ${k}`);
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
     `\n💟 autoreact: ${s.autoreact || 'off'} · gcpresence: ${s.gcpresence || 'off'}` +
+    `\n👁️ status react mode: ${s.statusReactMode || 'content'}${s.statusReactMode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''} (.autolike content|random|<emoji>)` +
     `\nMode: ${s.mode} · Prefix: ${s.prefix} · Sudo: ${(ctx.peace.db.sudo || []).length}`);
 }, { ownerOnly: true });
 
@@ -385,7 +414,8 @@ cmd('prefix', 'owner', 'Show/change prefix', ctx => {
   return R(`⚙️ Prefix is now *${ctx.args[0]}*`);
 }, { ownerOnly: true, usage: '.prefix [symbol]' });
 const VAR_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
-  'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents', 'multiprefix', 'autobio', 'autoreact', 'gcpresence'];
+  'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents', 'multiprefix', 'autobio', 'autoreact', 'gcpresence',
+  'statusReactMode', 'statusReactEmoji'];
 cmd('allvar', 'owner', 'All bot variables', ctx => R('⚙️ *Variables*\n' +
   VAR_KEYS.map(k => `${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`).join('\n')), { ownerOnly: true });
 cmd('getvar', 'owner', 'Get a bot variable', ctx => {
