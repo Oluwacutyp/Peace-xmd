@@ -1,0 +1,205 @@
+// Novel gaps wave — mechanics from deeper chapter reading 2026-12-30:
+// Cultivation Online ch.1850 (tournament contribution bracket, no-kill
+// forfeit, point-store hidden stock, technique 9 levels/core gate),
+// Werewolf ch.27/42 (forced bond, 5 mark slots, scent tracking),
+// Dragon ch.96/125/284/290/308/450 (mana pool allocation ki vs
+// transform reserve, mana steel absorb, resistance 20% of attribute,
+// half-mana element doubling, evolution tier points),
+// Blood Warlock ch.819-833 (soul purity vs level, world evolution
+// stages, loyal follower binding, blueprint/taming pact).
+// Original text. VIP dormant, gear combat-only, body levels.
+import { ensureJ, attributes } from './jianghu.js';
+import { ensureNovel } from './novelsystems.js';
+
+const R = (text, buttons = []) => ({ text, buttons });
+const C = [];
+const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc, run,
+  usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });
+
+function gaps(u) {
+  const n = ensureNovel(u);
+  n.gaps ??= {};
+  const g = n.gaps;
+  g.store ??= { goldenpill: 20, spiritblade: 14, jadeslip: 50 };
+  g.bought ??= {};
+  g.tourney ??= { wins: 0, contrib: 0, forfeits: 0 };
+  g.technique ??= { level: 0, progress: 0 };
+  g.marks ??= []; // {target, kind:'bond'|'forced', scent}
+  g.pool ??= { total: 120, ki: 100, reserve: 20 };
+  g.purity ??= 50;
+  g.worldStage ??= 1;
+  g.followers ??= [];
+  g.blueprints ??= [];
+  g.tierPts ??= 0;
+  g.elementBoostUntil ??= 0;
+  return g;
+}
+export const markSlotsFree = g => 5 - g.marks.length;
+export const resistanceOf = attr => Math.round(attr * 0.2);
+export const tourneyContrib = wins => wins + (wins >= 13 ? 10 : 0);
+
+const STORE = {
+  goldenpill: ['Golden Spirit Pill', 300],
+  spiritblade: ['Spirit-grade Blade', 800],
+  jadeslip: ['Jade Slip', 60],
+};
+cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.pointstore buy <item>)', ctx => {
+  const j = ensureJ(ctx.u), g = gaps(ctx.u);
+  const sub = (ctx.args[0] || '').toLowerCase(), item = (ctx.args[1] || '').toLowerCase();
+  if (sub === 'buy') {
+    if (!STORE[item]) return R(`Unknown item. Stock: ${Object.keys(STORE).join(', ')}`);
+    if (g.store[item] <= 0) return R(`🚫 *${STORE[item][0]} SOLD OUT* — the store never reveals stock limits; when it is gone, it is gone.`);
+    const price = STORE[item][1];
+    if (j.stones < price) return R(`Need ${price} spirit stones (have ${j.stones}).`);
+    j.stones -= price; g.store[item]--; g.bought[item] = (g.bought[item] || 0) + 1;
+    return R(`🛒 Bought *${STORE[item][0]}* for ${price} stones. Owned: ${g.bought[item]}. Remaining stock: the store does not say.`, ['.pointstore']);
+  }
+  const rows = Object.entries(STORE).map(([k, [label, price]]) =>
+    `│ ${label} — ${price} stones · ${g.store[k] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[k] || 0}`);
+  return R(`🛒 *POINT STORE* — hidden stock, panic buys are real\n${rows.join('\n')}\nBuy: .pointstore buy <${Object.keys(STORE).join('|')}>`, ['.secttourney']);
+});
+
+cmd('secttourney', 'Sect tournament: 1 contribution a win, +10 champion, killing = forfeit (.secttourney fight [lethal])', ctx => {
+  const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'fight') {
+    if ((ctx.args[1] || '').toLowerCase() === 'lethal') {
+      g.tourney.forfeits++; g.tourney.wins = 0;
+      return R('⚖️ *FORFEIT* — killing is forbidden, even by accident. Purposeful killing is punished. Bracket reset.', ['.secttourney']);
+    }
+    if (j.energy < 10) return R(`⚡ Need 10 energy (have ${j.energy}).`);
+    j.energy -= 10;
+    const a = attributes(ctx.u);
+    const win = ctx.peace.rng() < Math.min(0.9, 0.45 + (a.str + a.agi) / 400 + g.technique.level * 0.03);
+    if (!win) return R(`🥋 Lost the match. Wins this bracket: ${g.tourney.wins}. Wealth is talent — your own weapon is allowed, ordinary issue otherwise.`, ['.secttourney fight']);
+    g.tourney.wins++;
+    const gain = g.tourney.wins === 13 ? 11 : 1;
+    j.contribution += gain; g.tourney.contrib += gain;
+    return R(`🥋 *WIN ${g.tourney.wins}/13* — +${gain} contribution${g.tourney.wins === 13 ? ' (champion bonus +10)' : ''}. Inner Court exam needs 25 contribution.`, ['.secttourney fight', '.disciple']);
+  }
+  return R(`🥋 *SECT TOURNAMENT* — 8,192 bracket shape\nWins ${g.tourney.wins}/13 · contribution earned ${g.tourney.contrib} · forfeits ${g.tourney.forfeits}\nRules: no killing, own weapon allowed, 1 contribution a win, +10 champion.\nFight: .secttourney fight`, ['.secttourney fight']);
+});
+
+cmd('technique9', 'Nine-level technique: founder alone reached 9, level 3 gates Core Disciple (.technique9 train)', ctx => {
+  const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'train') {
+    if (g.technique.level >= 9) return R('👑 Level 9 — founder territory. No one else in history.');
+    if (j.energy < 20) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    j.energy -= 20;
+    const a = attributes(ctx.u);
+    g.technique.progress += Math.round(10 + a.int + ctx.peace.rng() * 20);
+    const need = 100 * (g.technique.level + 1);
+    if (g.technique.progress >= need) {
+      g.technique.progress -= need; g.technique.level++;
+      return R(`📿 *TECHNIQUE LEVEL ${g.technique.level}/9*${g.technique.level === 3 ? ' — Core Disciple gate met (.disciple promote)' : ''}${g.technique.level === 7 ? ' — only a sect leader ever stood here' : ''}`, ['.technique9 train']);
+    }
+    return R(`📿 Training… progress ${g.technique.progress}/${need} toward level ${g.technique.level + 1}.`, ['.technique9 train']);
+  }
+  return R(`📿 *NINE-LEVEL TECHNIQUE* — level ${g.technique.level}/9, progress ${g.technique.progress}\nLevel 3 = Core Disciple requirement · 7 = best non-founder ever · 9 = founder alone.\nTrain: .technique9 train`, ['.technique9 train']);
+});
+
+cmd('forcedbond', 'Forced bond: bloodlust marks a hunting target, 5 mark slots total (.forcedbond @user)', ctx => {
+  const g = gaps(ctx.u);
+  const target = ctx.mentions?.[0] || ctx.args[0];
+  if (!target) return R(`🩸 Marks ${g.marks.length}/5 — ${g.marks.map(m => `${m.kind}:${m.target}`).join(', ') || 'none'}\nMark: .forcedbond @user · track: .scenttrack`);
+  if (markSlotsFree(g) <= 0) return R('🩸 All 5 mark slots assigned — bond and forced marks share the same five.');
+  if (g.marks.some(m => m.target === target)) return R('🩸 Already marked — the scent is on them.');
+  g.marks.push({ target, kind: 'forced', scent: 'red' });
+  return R(`🩸 *FORCED BOND* — ${target} is a hunting target (${g.marks.length}/5). Unique scent assigned; full-moon priority target. Hunt them down for bonus stats.`, ['.scenttrack']);
+});
+
+cmd('scenttrack', 'Follow a marked target by scent (.scenttrack [target])', ctx => {
+  const g = gaps(ctx.u);
+  if (!g.marks.length) return R('👃 No marks. .forcedbond @user first.');
+  const m = g.marks.find(x => x.target === (ctx.args[0] || '')) || g.marks[0];
+  const dist = 1 + Math.floor(ctx.peace.rng() * 9);
+  return R(`👃 ${m.scent} scent trail — *${m.target}* is ${dist} streets ${['north', 'east', 'toward the market', 'toward the river'][Math.floor(ctx.peace.rng() * 4)]}. ${m.kind === 'forced' ? 'Bloodlust mark: hunt bonus armed.' : 'Bond mark: promise intact.'}`, ['.forcedbond']);
+});
+
+cmd('poolalloc', 'Mana pool allocation: ki supplement vs transform reserve (.poolalloc <ki> <reserve>)', ctx => {
+  const g = gaps(ctx.u);
+  const ki = parseInt(ctx.args[0]), reserve = parseInt(ctx.args[1]);
+  if (!Number.isFinite(ki) || !Number.isFinite(reserve))
+    return R(`🔮 Pool ${g.pool.total} — ki supplement ${g.pool.ki}, transform reserve ${g.pool.reserve}.\nMana is borrowed from the world; ki is power from inside the body. Allocate: .poolalloc <ki> <reserve>`);
+  if (ki < 0 || reserve < 0 || ki + reserve > g.pool.total)
+    return R(`🔮 Allocation exceeds pool ${g.pool.total} — overfull mana hurts. Ki + reserve must fit.`);
+  g.pool.ki = ki; g.pool.reserve = reserve;
+  return R(`🔮 Allocated: ki ${ki} (stronger strikes), reserve ${reserve} (transformation upkeep ~5/hr). Unallocated ${g.pool.total - ki - reserve} regenerates 1 per 5 min.`, ['.manasteel']);
+});
+
+cmd('manasteel', 'Mana steel: absorb ki through contact, body limit caps it (.manasteel)', ctx => {
+  const g = gaps(ctx.u);
+  const before = g.pool.total;
+  const gain = Math.min(20, 5 + Math.floor(ctx.peace.rng() * 20));
+  g.pool.total = Math.min(300, g.pool.total + gain);
+  return R(`🧲 *MANA STEEL* — absorbed ki through contact: pool ${before} → ${g.pool.total}${g.pool.total >= 300 ? ' (body limit — more would tear you)' : ''}. Re-allocate: .poolalloc`, ['.poolalloc']);
+});
+
+cmd('resist20', 'Resistance skills: 20% of your attribute points, half-mana element doubling', ctx => {
+  const g = gaps(ctx.u), a = attributes(ctx.u);
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'boost') {
+    if (Date.now() < g.elementBoostUntil) return R('🔥 Element already doubled — 30 minute window running.');
+    g.elementBoostUntil = Date.now() + 30 * 60e3;
+    g.pool.total = Math.max(20, Math.floor(g.pool.total / 2));
+    return R(`🔥 *HALF MANA BURNED* — fire skills + resistance doubled for 30 min. Pool now ${g.pool.total}.`, ['.resist20']);
+  }
+  const boosted = Date.now() < g.elementBoostUntil ? 2 : 1;
+  return R(`🛡️ *RESISTANCE* — 20% of attribute points${boosted > 1 ? ' (DOUBLED)' : ''}\nSTR resist ${resistanceOf(a.str) * boosted} · AGI resist ${resistanceOf(a.agi) * boosted} · VIT resist ${resistanceOf(a.vit) * boosted}\nBurn half mana to double element: .resist20 boost`, ['.resist20 boost']);
+});
+
+cmd('soulpurity', 'Soul purity vs level: pure soul power fights above its order (.soulpurity refine)', ctx => {
+  const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'refine') {
+    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    j.energy -= 15;
+    g.purity = Math.min(100, g.purity + 2 + Math.floor(ctx.peace.rng() * 5));
+    return R(`✨ Soul purity ${g.purity}% — formal level understates you by ~${Math.round(g.purity / 3)} levels in a real fight.`, ['.soulpurity']);
+  }
+  return R(`✨ *SOUL PURITY ${g.purity}%* — a level-136 with pure soul power fights like 180+. Level is the label; purity is the truth.\nRefine: .soulpurity refine`, ['.soulpurity refine']);
+});
+
+cmd('apocalypsestage', 'World evolution stages: the world levels up, apocalypse included (.apocalypsestage prepare)', ctx => {
+  const g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'prepare') {
+    g.worldStage = Math.min(9, g.worldStage + (ctx.peace.rng() < 0.4 ? 1 : 0));
+    return R(`🌍 Preparations made. World evolution stage ${g.worldStage} — beasts, factions and settlements all scale with it. Elder law still binds the strong (.elderlaw).`, ['.apocalypsestage']);
+  }
+  return R(`🌍 *WORLD EVOLUTION — stage ${g.worldStage}*\nEach stage: stronger beasts, richer orbs, harsher tides. Settlements that do not prepare, fall.\nPrepare: .apocalypsestage prepare`, ['.apocalypsestage prepare']);
+});
+
+cmd('loyalfollower', 'Bind a loyal follower — ant queen shape, loyalty earned not bought (.loyalfollower bind <name>)', ctx => {
+  const g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'bind') {
+    const name = ctx.args.slice(1).join(' ') || 'Nameless Beast';
+    if (g.followers.length >= 3) return R('🐜 Follower cap 3 — bond depth over numbers.');
+    g.followers.push({ name, loyalty: 50 });
+    return R(`🐜 *${name} bound as Loyal Follower* (${g.followers.length}/3, loyalty 50). Feed, fight beside, never spend them cheap.`, ['.loyalfollower']);
+  }
+  return R(`🐜 *LOYAL FOLLOWERS* — ${g.followers.map(f => `${f.name} (${f.loyalty})`).join(', ') || 'none'}\nBind: .loyalfollower bind <name>`, ['.loyalfollower bind']);
+});
+
+cmd('blueprintpact', 'Pact for formulas, blueprints and beast-taming methods (.blueprintpact sign)', ctx => {
+  const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'sign') {
+    if (j.stones < 100) return R(`Need 100 stones as pact earnest (have ${j.stones}).`);
+    j.stones -= 100;
+    const got = ['Lesser Energy Generator formula', 'Sky Destroyer blueprint fragment', 'Mutant beast taming method', 'Soul Stone refining formula'][Math.floor(ctx.peace.rng() * 4)];
+    g.blueprints.push(got);
+    return R(`📐 *PACT SIGNED* — received: *${got}*. Your side: face what the kingdom cannot. Blueprints owned: ${g.blueprints.length}.`, ['.blueprintpact']);
+  }
+  return R(`📐 *BLUEPRINT PACTS* — owned: ${g.blueprints.join(' · ') || 'none'}\nSign: .blueprintpact sign (100 stones earnest)`, ['.blueprintpact sign']);
+});
+
+cmd('evoltier', 'Evolution tier points: advanced tier, king tier next (.evoltier hunt)', ctx => {
+  const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'hunt') {
+    if (j.energy < 12) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    j.energy -= 12;
+    g.tierPts += 5 + Math.floor(ctx.peace.rng() * 15);
+    if (g.tierPts >= 100) { g.tierPts -= 100; return R(`🐉 *EVOLUTION TIER UP* — new form unlocked, disguise transform keeps the features hidden. Next tier: ${g.tierPts}/100.`, ['.evoltier hunt']); }
+    return R(`🐉 Tier points ${g.tierPts}/100 — hunt, absorb, evolve. Body first, gear never.`, ['.evoltier hunt']);
+  }
+  return R(`🐉 *EVOLUTION* — tier points ${g.tierPts}/100\nHunt: .evoltier hunt`, ['.evoltier hunt']);
+});
+
+export const NOVELGAP_COMMANDS = C;
