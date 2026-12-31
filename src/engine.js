@@ -10,6 +10,7 @@ import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { goldLabel } from './adminbadge.js';
+import { MATH_TIERS, computeSpeedPrize, generateMathQuestion } from './gamepools.js';
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
 export const goldName = x => x.gold ? `👑 ${x.name} ✨` : x.name;
 
@@ -407,19 +408,45 @@ export class Peace {
         return slotReply({ spin, bet, win, mult, wallet: u.wallet, name: u.name || '' });
       }
       case 'math': {
+        const tierArg = (args[0] || '').toLowerCase();
+        if (tierArg === 'tiers' || tierArg === 'help') {
+          const rows = Object.entries(MATH_TIERS).map(([k, v]) =>
+            `• *${k}* — ${fmt(v.prize)} (+ up to ${fmt(v.speedBonus)} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
+          return R(`🧮 *Math Tiers* (Easy → Impossible)\n${rows.join('\n')}\nStart: .math <tier> · Answer: .ans <number>`);
+        }
+        if (tierArg && MATH_TIERS[tierArg]) {
+          const q = generateMathQuestion(tierArg, this.rng, this);
+          this.db.math[chat || from] = { ...q, by: from, at: now() };
+          return R(`🧮 *[${q.label.toUpperCase()}] MATH CHALLENGE* (${Math.round(q.durationMs / 1000)}s)\n*${q.prompt} = ?*\nPrize: ${fmt(q.prize)} + up to ${fmt(q.speedBonus)} speed bonus (+${q.xp} XP)\nAnswer with .ans <number>`);
+        }
+        if (tierArg) return R(`Unknown tier "${tierArg}". Tiers: ${Object.keys(MATH_TIERS).join(', ')} — e.g. .math impossible`);
         const a = 3 + Math.floor(this.rng() * 40), b = 3 + Math.floor(this.rng() * 40);
         const ops = [['+', a + b], ['-', a - b], ['×', a * b]];
         const [op, ans] = ops[Math.floor(this.rng() * ops.length)];
-        this.db.math[chat || from] = { ans, by: from, at: now(), prize: 25000 };
-        return R(`🧮 First correct wins ${fmt(25000)}: *${a} ${op} ${b} = ?*\nAnswer with .ans <number>`);
+        this.db.math[chat || from] = { ans, by: from, at: now(), prize: 25000, durationMs: 90000 };
+        return R(`🧮 First correct wins ${fmt(25000)}: *${a} ${op} ${b} = ?*\nAnswer with .ans <number> · Harder: .math easy|medium|hard|extreme|impossible`);
       }
       case 'ans': {
-        const game = this.db.math[chat || from];
-        if (!game || now() - game.at > 90000) return R('No live math game. .math');
-        if (parseInt(args[0]) !== game.ans) return R('❌ Wrong. Keep trying!');
-        delete this.db.math[chat || from];
-        u.wallet += game.prize; this.gain(u, 80);
-        return R(`✅ ${u.name} wins ${fmt(game.prize)}! Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
+        const key = chat || from;
+        const game = this.db.math[key];
+        if (!game) return R('No live math game. .math [easy|medium|hard|extreme|impossible]');
+        const elapsed = now() - game.at;
+        const dur = game.durationMs || 90000;
+        if (elapsed > dur) {
+          delete this.db.math[key];
+          return R(`⌛ Time's up! Answer was *${game.ans}*. Start another: .math${game.tier ? ` ${game.tier}` : ''}`);
+        }
+        const raw = String(args[0] || '').trim();
+        if (!/^-?\d+$/.test(raw)) return R('Usage: .ans <number>');
+        if (parseInt(raw, 10) !== game.ans) return R('❌ Wrong. Keep trying!');
+        delete this.db.math[key];
+        const speed = game.speedBonus ? computeSpeedPrize(elapsed, dur, 0, game.speedBonus) : 0;
+        const total = game.prize + speed;
+        const xp = game.xp || 80;
+        u.wallet += total; this.gain(u, xp);
+        const secs = Math.max(0, Math.round(elapsed / 1000));
+        const extra = game.tier ? ` [${game.label}] (${secs}s${speed ? `, incl. ${fmt(speed)} speed bonus` : ''})` : '';
+        return R(`✅ ${u.name} wins ${fmt(total)}!${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
       }
       case 'heist': {
         const left = this.cool(u, 'heist', 2 * H);

@@ -174,34 +174,128 @@ cmd('supply', 'Profession supply chains feed the market', ctx => {
   return R(`🔗 *Supply chain:* your ${j.profession} work produced ${qty} ${GOODS[good].name} → ${product}. Market paid ${fmt(pay)}, ${good} price now ${fmt(price)}.\nOther players' forging/alchemy just got cheaper — or dearer when you stop.`, ['.market', '.supply']);
 }, ['supplychain', 'produce']);
 
-cmd('raid', 'Group raid: shared boss, everyone hits', ctx => {
+export const RAID_BOSSES = [
+  { name: 'Ironhide Boar King',        tier: 'Common',   icon: '🐗', hpMult: 1.0, rewardMult: 1.0, rarityBoost: 0 },
+  { name: 'Drowned Bell Leviathan',    tier: 'Common',   icon: '🐋', hpMult: 1.05, rewardMult: 1.05, rarityBoost: 0 },
+  { name: 'Crimson Ash Wyvern',        tier: 'Elite',    icon: '🐉', hpMult: 1.3, rewardMult: 1.35, rarityBoost: 0.04 },
+  { name: 'Storm-Fang Ape Sovereign',  tier: 'Elite',    icon: '🦍', hpMult: 1.25, rewardMult: 1.3, rarityBoost: 0.04 },
+  { name: 'Blood-Moon Mantis Matriarch', tier: 'Calamity', icon: '🦗', hpMult: 1.6, rewardMult: 1.75, rarityBoost: 0.08 },
+  { name: 'Jade-Boneless Stag',        tier: 'Calamity', icon: '🦌', hpMult: 1.55, rewardMult: 1.7, rarityBoost: 0.08 },
+  { name: 'Hollow Mirror Empress',     tier: 'Apex',     icon: '🪞', hpMult: 2.0, rewardMult: 2.3, rarityBoost: 0.14 },
+  { name: 'Celestial Ruin Colossus',   tier: 'Apex',     icon: '🗿', hpMult: 2.1, rewardMult: 2.4, rarityBoost: 0.15 },
+];
+
+const EPIC_GEAR = {
+  weapon: ['Emberfang Saber', 'Moonlit Halberd', 'Jade-Vein Spear', 'Thunder-Coil Blade'],
+  armor:  ['Ironhide Plate', 'Cloudsilk Coat', 'Scalebound Brigandine', 'Frostveil Mantle'],
+};
+const LEGENDARY_GEAR = {
+  weapon: ['Heaven-Split Cleaver', 'Sovereign Abyss Blade', 'Nine-Thunder Trident', 'Eclipse Phoenix Sword'],
+  armor:  ['Immortal Tortoise Aegis', 'Astral Dragon Mail', 'Celestial Jade Raiment', 'Void-King Mantle'],
+};
+
+export function pickRaidBoss(w, rng = Math.random) {
+  const candidates = RAID_BOSSES.filter(b => b.name !== w.lastBoss);
+  const pool = candidates.length ? candidates : RAID_BOSSES;
+  const boss = pool[Math.floor(rng() * pool.length)];
+  const level = 1 + Math.floor((w.tick || 0) / 2);
+  const hp = Math.round((2800 + (w.tick || 0) * 250) * boss.hpMult);
+  return {
+    name: boss.name, tier: boss.tier, icon: boss.icon || '🐲', level,
+    hp, maxHp: hp, rewardMult: boss.rewardMult, rarityBoost: boss.rarityBoost || 0,
+    hits: {}, spawnedAt: Date.now(),
+  };
+}
+
+export function rollRaidLoot(peace, u, j, boss, bonusRoll = false) {
+  const rng = peace.rng || Math.random;
+  const boost = (boss.rarityBoost || 0) + (bonusRoll ? 0.08 : 0);
+  const r = Math.min(0.9999, rng() + boost);
+  const level = boss.level || 1;
+  const tierNum = Math.min(7, 1 + Math.floor(level / 2));
+
+  if (r < 0.48) {
+    const qty = 3 + Math.floor(rng() * 5);
+    if (rng() < 0.5) { j.mats.ore += qty; return `⚪ Common: +${qty} Spirit Ore`; }
+    j.mats.herbs += qty;
+    return `⚪ Common: +${qty} Spirit Herbs`;
+  }
+  if (r < 0.75) {
+    const cores = 3 + Math.floor(rng() * 5);
+    const stones = 2 + Math.floor(rng() * 4);
+    j.cores += cores; j.stones += stones;
+    return `🟢 Uncommon: +${cores} Cores, +${stones} Stones`;
+  }
+  if (r < 0.90) {
+    const pills = 1 + Math.floor(rng() * 2);
+    const stones = 4 + Math.floor(rng() * 5);
+    j.pills += pills; j.stones += stones;
+    return `🔵 Rare: +${pills} Breakthrough Pill${pills > 1 ? 's' : ''}, +${stones} Stones`;
+  }
+  const isLegend = r >= 0.975;
+  const slot = rng() < 0.5 ? 'weapon' : 'armor';
+  const names = (isLegend ? LEGENDARY_GEAR : EPIC_GEAR)[slot];
+  const name = names[Math.floor(rng() * names.length)];
+  const basePow = isLegend ? 160 + level * 35 : 90 + level * 22;
+  const power = Math.round(basePow * (0.9 + rng() * 0.25));
+  const rarity = isLegend ? 'Legendary' : 'Epic';
+  const badge = isLegend ? '🟡 Legendary' : '🟣 Epic';
+  const cur = j[slot];
+  if (!cur || power > (cur.power || 0)) {
+    j[slot] = { name: `${name} Lv.${level}`, power, tier: isLegend ? tierNum + 1 : tierNum, rarity };
+    return `${badge}: ${slot === 'weapon' ? '⚔️' : '🛡️'} *${j[slot].name}* (PWR ${power}, equipped!)`;
+  }
+  const salvage = isLegend ? 450000 : 180000;
+  u.wallet += salvage;
+  return `${badge}: *${name}* (PWR ${power}, salvaged +${fmt(salvage)})`;
+}
+
+cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'start' && !w.raid) {
-    const hp = 3000 + w.tick * 200;
-    w.raid = { name:'Ironhide Boar King of the Abyss', hp, maxHp: hp, hits: {} };
-    chronicle(w, `🐲 Raid boss risen: ${w.raid.name} (${hp} HP)`);
-    return R(`🐲 *RAID BOSS:* ${w.raid.name} — ${hp} HP. Everyone: .raid attack. Loot split by damage.`, ['.raid attack']);
+    w.raid = pickRaidBoss(w, ctx.peace.rng);
+    w.lastBoss = w.raid.name;
+    chronicle(w, `${w.raid.icon} Raid boss risen: [${w.raid.tier}] Lv.${w.raid.level} ${w.raid.name} (${w.raid.hp} HP)`);
+    return R(`${w.raid.icon} *RAID BOSS:* [${w.raid.tier}] *${w.raid.name}* (Lv.${w.raid.level}) — ${w.raid.hp} HP.\nEveryone: .raid attack — shared damage loot, random RPG drops, extra bonus for the final blow!`, ['.raid attack']);
   }
-  if (!w.raid) return R('No raid live. Start one: .raid start — group boss, shared HP, damage-split loot.', ['.raid start']);
+  if (!w.raid) return R('No raid live. Start one: .raid start — random tiered boss, shared loot + random drops, final-blow bonus.', ['.raid start']);
   if (sub === 'attack') {
     if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
     j.energy -= 15;
     const dmg = Math.round(jPower(ctx.u) * (0.6 + ctx.peace.rng() * 0.9));
     w.raid.hp -= dmg; w.raid.hits[ctx.from] = (w.raid.hits[ctx.from] || 0) + dmg;
     if (w.raid.hp <= 0) {
-      const total = Object.values(w.raid.hits).reduce((a, b) => a + b, 0);
-      const share = (w.raid.hits[ctx.from] || 0) / total;
-      const cash = Math.round(2000000 * share), cores = Math.round(60 * share);
-      ctx.u.wallet += cash; j.cores += cores; j.rep += 5;
-      chronicle(w, `🐲 ${w.raid.name} slain; ${ctx.u.name} landed the killing blow`);
-      factionRemember(w, 'righteous', ctx.u.name, 'slew the raid boss', 6);
-      const name = w.raid.name; w.raid = null; w.tick++;
-      return R(`🐲💥 *${name} SLAIN!* Your damage share ${Math.round(share * 100)}% → +${fmt(cash)}, +${cores} cores, rep +5.`, ['.world', '.market sell cores 10']);
+      const boss = w.raid;
+      const entries = Object.entries(boss.hits).sort((a, b) => b[1] - a[1]);
+      const total = entries.reduce((s, [, d]) => s + d, 0) || 1;
+      const basePool = Math.round(2000000 * (boss.rewardMult || 1));
+      const corePool = Math.round(60 * (boss.rewardMult || 1));
+      const fbCash = Math.round(basePool * 0.25);
+      const lines = [];
+      for (const [jid, dealt] of entries) {
+        const raider = ctx.peace.user(jid);
+        const rj = ensureJ(raider);
+        const share = dealt / total;
+        const cash = Math.round(basePool * share);
+        const cores = Math.max(1, Math.round(corePool * share));
+        const isKiller = jid === ctx.from;
+        raider.wallet += cash + (isKiller ? fbCash : 0);
+        rj.cores += cores;
+        rj.rep += isKiller ? 5 : 2;
+        const drop = rollRaidLoot(ctx.peace, raider, rj, boss, false);
+        const bonusDrop = isKiller ? `\n   ↳ Final Blow Bonus: +${fmt(fbCash)}, rep +3 · ${rollRaidLoot(ctx.peace, raider, rj, boss, true)}` : '';
+        lines.push(`• *${raider.name || jid.split('@')[0]}*${isKiller ? ' ⚔️[FINAL BLOW]' : ''} — ${Math.round(share * 100)}% dmg · +${fmt(cash)}, +${cores} cores\n   ↳ ${drop}${bonusDrop}`);
+      }
+      chronicle(w, `${boss.icon} [${boss.tier}] ${boss.name} slain; ${ctx.u.name} landed the final blow (${entries.length} raiders)`);
+      factionRemember(w, 'righteous', ctx.u.name, `slew ${boss.name}`, 6);
+      w.raid = null; w.tick++;
+      return R(`${boss.icon}💥 *[${boss.tier}] ${boss.name} SLAIN!*\n${lines.join('\n')}`, ['.world', '.raid start', '.market sell cores 10']);
     }
-    return R(`🐲 You hit for ${dmg}. Boss HP ${w.raid.hp}/${w.raid.maxHp}. Your total damage ${w.raid.hits[ctx.from]}.`, ['.raid attack']);
+    const pct = Math.max(1, Math.round((w.raid.hp / w.raid.maxHp) * 100));
+    return R(`${w.raid.icon} You hit [${w.raid.tier}] *${w.raid.name}* for ${dmg}. HP ${w.raid.hp}/${w.raid.maxHp} (${pct}%). Your total: ${w.raid.hits[ctx.from]}.`, ['.raid attack']);
   }
-  return R(`🐲 *${w.raid.name}* HP ${w.raid.hp}/${w.raid.maxHp} · raiders ${Object.keys(w.raid.hits).length}\n.raid attack`, ['.raid attack']);
+  return R(`${w.raid.icon} *[${w.raid.tier}] ${w.raid.name}* (Lv.${w.raid.level}) HP ${w.raid.hp}/${w.raid.maxHp} · raiders ${Object.keys(w.raid.hits).length}\n.raid attack`, ['.raid attack']);
 }, ['boss']);
 
 cmd('gm', 'AI GM: dynamic quest from live world state', ctx => {

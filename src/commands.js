@@ -17,6 +17,12 @@ import { XMDALL_COMMANDS } from './xmdallgaps.js';
 import { XMDALL2_COMMANDS } from './xmdallgaps2.js';
 import { XLICON_COMMANDS } from './xlicongaps.js';
 import { ANIME_COMMANDS, formatAnimeCard } from './anime.js';
+import {
+  drawFromPool, HANG_WORDS, renderGallows, SCRAMBLE_CONFIG, scrambleWord,
+  computeSpeedPrize, TRIVIA_BANK, TRUTH_BANK, DARE_BANK, WYR_BANK, FACTS_BANK,
+  JOKES_BANK, PICKUP_BANK, ROAST_BANK, COMPLIMENT_BANK, EIGHTBALL_BANK,
+  MATH_TIERS, generateMathQuestion,
+} from './gamepools.js';
 import { houseReply } from './house.js';
 
 
@@ -37,18 +43,6 @@ const guarded = fn => async ctx => {
 };
 const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
 
-const TRUTH = ['What is your most embarrassing moment?', 'Who was your first crush?', 'What secret have you never told anyone here?', 'What is the biggest lie you told your parents?'];
-const DARE = ['Send a voice note singing your favourite song.', 'Change your profile picture to a funny face for 1 hour.', 'Text your crush "I miss you" and screenshot the reply.', 'Do 20 push-ups and send proof.'];
-const WYR = [['be rich and unknown', 'be famous and broke'], ['never use WhatsApp again', 'never watch movies again'], ['fly', 'be invisible'], ['always be 10 minutes late', 'always be 20 minutes early']];
-const FACTS = ['Honey never spoils — 3000-year-old honey is still edible.', 'Octopuses have three hearts.', 'Bananas are berries, strawberries are not.', 'The first computer bug was a real moth.'];
-const TRIVIA = [
-  { q: 'Capital of Nigeria?', o: ['Lagos', 'Abuja', 'Kano', 'Ibadan'], a: 1 },
-  { q: 'Chemical symbol for gold?', o: ['Gd', 'Go', 'Au', 'Ag'], a: 2 },
-  { q: 'How many players in a football team on the pitch?', o: ['9', '10', '11', '12'], a: 2 },
-  { q: 'Largest planet?', o: ['Saturn', 'Jupiter', 'Neptune', 'Earth'], a: 1 },
-];
-const WORDS = ['peace', 'lagos', 'whatsapp', 'economy', 'diamond', 'victory', 'kingdom', 'thunder'];
-const HANG = ['elephant', 'computer', 'football', 'chocolate', 'universe', 'mountain'];
 
 function tttWinner(b) {
   for (const [a, c, d] of [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]])
@@ -97,46 +91,107 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon', ctx => {
     return R(`${board}\n${w === 'draw' ? '🤝 Draw' : w === 'X' ? '🏆 You win +₦10,000!' : '💀 Devon wins'}`); }
   return R(`${board}\nYour move: .ttt <1-9>`);
 }, { aliases: ['tictactoe'] });
-cmd('hangman', 'games', 'Hangman word game', ctx => {
+cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
   const g = games(ctx);
   if (!g.hang || ctx.args[0] === 'new') {
-    g.hang = { word: pick(ctx, HANG), got: [], wrong: 0 };
-    return R(`🪢 Hangman: ${'_ '.repeat(g.hang.word.length)}\nGuess: .hangman <letter>`);
+    const entry = drawFromPool(ctx.peace, `hang:${ctx.chat}`, HANG_WORDS);
+    g.hang = { word: entry.word, cat: entry.cat, got: [], missed: [], wrong: 0 };
+    const blank = '_ '.repeat(g.hang.word.length).trim();
+    return R(`🪢 *Hangman* (${g.hang.cat}, ${g.hang.word.length} letters)\n${renderGallows(0)}\n${blank}\nGuess: .hangman <letter>`);
   }
-  const letter = (ctx.args[0] || '').toLowerCase()[0];
-  if (!letter) return R('Usage: .hangman <letter>');
-  if (g.hang.word.includes(letter)) g.hang.got.push(letter); else g.hang.wrong++;
+  const raw = (ctx.args[0] || '').toLowerCase();
+  const letter = raw[0];
+  if (!letter || !/[a-z]/.test(letter)) return R('Usage: .hangman <letter> (or .hangman new)');
+  g.hang.missed ??= [];
+  if (g.hang.got.includes(letter) || g.hang.missed.includes(letter)) {
+    const shown = [...g.hang.word].map(c => g.hang.got.includes(c) ? c : '_').join(' ');
+    const tried = [...g.hang.got, ...g.hang.missed].sort().join(', ');
+    return R(`🔁 You already tried *${letter}* — no penalty!\n${renderGallows(g.hang.wrong)}\n${shown} · wrong ${g.hang.wrong}/6\nTried: ${tried}`);
+  }
+  if (g.hang.word.includes(letter)) g.hang.got.push(letter);
+  else { g.hang.missed.push(letter); g.hang.wrong++; }
   const shown = [...g.hang.word].map(c => g.hang.got.includes(c) ? c : '_').join(' ');
-  if (!shown.includes('_')) { const w = g.hang.word; delete g.hang; ctx.u.wallet += 15000; return R(`🎉 *${w}* — you win +₦15,000!`); }
-  if (g.hang.wrong >= 6) { const w = g.hang.word; delete g.hang; return R(`💀 Hanged! Word was *${w}*`); }
-  return R(`🪢 ${shown} · wrong ${g.hang.wrong}/6`);
+  const tried = [...g.hang.got, ...g.hang.missed].sort().join(', ');
+  if (!shown.includes('_')) {
+    const w = g.hang.word; delete g.hang; ctx.u.wallet += 15000;
+    return R(`🎉 *${w}* — you win +₦15,000!\n${renderGallows(0)}\nTried: ${tried}`);
+  }
+  if (g.hang.wrong >= 6) {
+    const w = g.hang.word; delete g.hang;
+    return R(`💀 Hanged! Word was *${w}*\n${renderGallows(6)}\nTried: ${tried}`);
+  }
+  return R(`🪢 *${g.hang.cat}*\n${renderGallows(g.hang.wrong)}\n${shown} · wrong ${g.hang.wrong}/6\nTried: ${tried}`);
 });
 cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
   const g = games(ctx);
   if (!g.trivia || !ctx.args[0]) {
-    g.trivia = pick(ctx, TRIVIA);
-    return R(`🧠 ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nAnswer: .trivia <A-D>`);
+    g.trivia = drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK);
+    const cat = g.trivia.cat ? ` [${g.trivia.cat}]` : '';
+    return R(`🧠${cat} ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nAnswer: .trivia <A-D>`);
   }
   const idx = 'abcd'.indexOf(ctx.args[0].toLowerCase());
   const t = g.trivia; delete g.trivia;
   if (idx === t.a) { ctx.u.wallet += 20000; return R(`✅ Correct! +₦20,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
   return R(`❌ Wrong. Answer: ${'ABCD'[t.a]}. ${t.o[t.a]}`);
 }, { aliases: ['quiz'] });
-cmd('scramble', 'games', 'Unscramble the word', ctx => {
+cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', ctx => {
   const g = games(ctx);
-  if (!g.scramble || !ctx.args[0]) {
-    g.scramble = pick(ctx, WORDS);
-    const mixed = [...g.scramble].sort(() => ctx.peace.rng() - 0.5).join('');
-    return R(`🔀 Unscramble: *${mixed}*\nAnswer: .scramble <word>`);
+  const arg = (ctx.args[0] || '').toLowerCase();
+  const isTier = Object.prototype.hasOwnProperty.call(SCRAMBLE_CONFIG, arg);
+  const nowMs = Date.now();
+  if (g.scramble && typeof g.scramble === 'object' && nowMs - g.scramble.at > g.scramble.durationMs) {
+    const oldWord = g.scramble.word;
+    delete g.scramble;
+    if (!arg || isTier) {
+      const tier = isTier ? arg : 'medium';
+      const cfg = SCRAMBLE_CONFIG[tier];
+      const word = drawFromPool(ctx.peace, `scramble:${ctx.chat}:${tier}`, cfg.words);
+      const mixed = scrambleWord(word, ctx.peace.rng);
+      g.scramble = { word, tier, mixed, at: nowMs, durationMs: cfg.durationMs, minPrize: cfg.minPrize, maxPrize: cfg.maxPrize };
+      return R(`⌛ Previous word expired (*${oldWord}*).\n🔀 *[${cfg.label}] Unscramble:* *${mixed}* (${Math.round(cfg.durationMs / 1000)}s)\nFirst correct wins ₦${cfg.minPrize.toLocaleString()}–₦${cfg.maxPrize.toLocaleString()} (faster = bigger bonus)!\nAnswer: .scramble <word>`);
+    }
+    return R(`⌛ Time's up! Word was *${oldWord}*. Start a new round: .scramble [easy|medium|hard]`);
   }
-  if (ctx.args[0].toLowerCase() === g.scramble) { delete g.scramble; ctx.u.wallet += 10000; return R('🎉 Correct +₦10,000!'); }
-  return R('❌ Not it. Keep trying.');
+  if (!g.scramble || !arg || isTier) {
+    const tier = isTier ? arg : 'medium';
+    const cfg = SCRAMBLE_CONFIG[tier];
+    const word = drawFromPool(ctx.peace, `scramble:${ctx.chat}:${tier}`, cfg.words);
+    const mixed = scrambleWord(word, ctx.peace.rng);
+    g.scramble = { word, tier, mixed, at: nowMs, durationMs: cfg.durationMs, minPrize: cfg.minPrize, maxPrize: cfg.maxPrize };
+    return R(`🔀 *[${cfg.label}] Unscramble:* *${mixed}* (${Math.round(cfg.durationMs / 1000)}s)\nFirst correct wins ₦${cfg.minPrize.toLocaleString()}–₦${cfg.maxPrize.toLocaleString()} (faster = bigger bonus)!\nAnswer: .scramble <word>`);
+  }
+  const active = typeof g.scramble === 'string'
+    ? { word: g.scramble, at: nowMs, durationMs: 75_000, minPrize: 10_000, maxPrize: 10_000, tier: 'medium' }
+    : g.scramble;
+  if (arg === active.word) {
+    const elapsed = nowMs - active.at;
+    const prize = computeSpeedPrize(elapsed, active.durationMs, active.minPrize, active.maxPrize);
+    const secs = Math.max(0, Math.round(elapsed / 1000));
+    delete g.scramble;
+    ctx.u.wallet += prize;
+    return R(`🎉 Correct! *${active.word}* solved in ${secs}s → +₦${prize.toLocaleString()}! Wallet ₦${ctx.u.wallet.toLocaleString()}`);
+  }
+  const left = Math.max(0, Math.ceil((active.durationMs - (nowMs - active.at)) / 1000));
+  return R(`❌ Not it. Keep trying! (${left}s left · ${active.mixed || ''})`);
 });
-cmd('truth', 'games', 'Truth question', ctx => R(`🤫 *Truth:* ${pick(ctx, TRUTH)}`));
-cmd('dare', 'games', 'Dare challenge', ctx => R(`🔥 *Dare:* ${pick(ctx, DARE)}`));
-cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = pick(ctx, WYR); return R(`🤔 Would you rather *${a}* or *${b}*?`); });
+cmd('maths', 'games', 'Tiered math challenge: easy → impossible', ctx => {
+  const tierArg = (ctx.args[0] || 'medium').toLowerCase();
+  if (tierArg === 'tiers' || tierArg === 'help') {
+    const rows = Object.entries(MATH_TIERS).map(([k, v]) =>
+      `• *${k}* — ₦${v.prize.toLocaleString()} (+ up to ₦${v.speedBonus.toLocaleString()} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
+    return R(`🧮 *Math Tiers* (Easy → Impossible)\n${rows.join('\n')}\nStart: .maths <tier> · Answer: .ans <number>`);
+  }
+  if (!MATH_TIERS[tierArg])
+    return R(`Usage: .maths [${Object.keys(MATH_TIERS).join('|')}]`);
+  const q = generateMathQuestion(tierArg, ctx.peace.rng, ctx.peace);
+  ctx.peace.db.math[ctx.chat || ctx.from] = { ...q, by: ctx.from, at: Date.now() };
+  return R(`🧮 *[${q.label.toUpperCase()}] MATH CHALLENGE* (${Math.round(q.durationMs / 1000)}s)\n*${q.prompt} = ?*\nPrize: ₦${q.prize.toLocaleString()} + up to ₦${q.speedBonus.toLocaleString()} speed bonus (+${q.xp} XP)\nAnswer with .ans <number>`);
+}, { usage: '.maths [easy|medium|hard|extreme|impossible]', aliases: ['mathquiz', 'mathrace'] });
+cmd('truth', 'games', 'Truth question', ctx => R(`🤫 *Truth:* ${drawFromPool(ctx.peace, `truth:${ctx.chat}`, TRUTH_BANK)}`));
+cmd('dare', 'games', 'Dare challenge', ctx => R(`🔥 *Dare:* ${drawFromPool(ctx.peace, `dare:${ctx.chat}`, DARE_BANK)}`));
+cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = drawFromPool(ctx.peace, `wyr:${ctx.chat}`, WYR_BANK); return R(`🤔 Would you rather *${a}* or *${b}*?`); });
 cmd('8ball', 'games', 'Magic 8-ball', ctx => ctx.arg
-  ? R(`🎱 ${pick(ctx, ['Yes, definitely.', 'No way.', 'Ask again later.', 'Signs point to yes.', 'Very doubtful.', 'Absolutely.'])}`)
+  ? R(`🎱 ${drawFromPool(ctx.peace, `8ball:${ctx.chat}`, EIGHTBALL_BANK)}`)
   : R('Usage: .8ball <question>'));
 cmd('ship', 'games', 'Ship two people', ctx => {
   const pct = Math.floor(ctx.peace.rng() * 101);
@@ -147,11 +202,15 @@ cmd('rate', 'games', 'Rate something /10', ctx => R(`⭐ ${ctx.arg || ctx.name}:
 cmd('iq', 'games', 'Check IQ', ctx => R(`🧠 ${who(ctx)} IQ: *${60 + Math.floor(ctx.peace.rng() * 100)}*`, { mentions: ctx.mentions }));
 
 // ── Fun ──────────────────────────────────────────────────────────────────
-cmd('joke', 'fun', 'Random joke', guarded(async ctx => {
-  const j = await getJSON(ctx, 'https://v2.jokeapi.dev/joke/Any?safe-mode&type=twopart');
-  return R(`😂 ${j.setup}\n${j.delivery}`);
-}));
-cmd('fact', 'fun', 'Random fact', ctx => R(`💡 ${pick(ctx, FACTS)}`));
+cmd('joke', 'fun', 'Random joke', async ctx => {
+  try {
+    const j = await getJSON(ctx, 'https://v2.jokeapi.dev/joke/Any?safe-mode&type=twopart');
+    if (j?.setup && j?.delivery) return R(`😂 ${j.setup}\n${j.delivery}`);
+  } catch {}
+  const [setup, delivery] = drawFromPool(ctx.peace, `joke:${ctx.chat}`, JOKES_BANK);
+  return R(`😂 ${setup}\n${delivery}`);
+});
+cmd('fact', 'fun', 'Random fact', ctx => R(`💡 ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}`));
 cmd('quote', 'fun', 'Inspirational quote', guarded(async ctx => {
   const q = await getJSON(ctx, 'https://api.quotable.io/random');
   return R(`💬 “${q.content}”\n— ${q.author}`);
@@ -160,9 +219,9 @@ cmd('advice', 'fun', 'Life advice', guarded(async ctx => {
   const a = await getJSON(ctx, 'https://api.adviceslip.com/advice');
   return R(`🧭 ${a.slip.advice}`);
 }));
-cmd('pickup', 'fun', 'Pickup line', ctx => R(`😏 ${pick(ctx, ['Are you Wi-Fi? Because I feel the connection.', 'Do you have a map? I keep getting lost in your eyes.', 'Is your name Google? You have everything I search for.'])}`));
-cmd('roast', 'fun', 'Roast someone', ctx => R(`🔥 ${who(ctx)} ${pick(ctx, ['your Wi-Fi signal is stronger than your comebacks.', 'even autocorrect gave up on you.', 'you bring everyone joy — when you leave.'])}`, { mentions: ctx.mentions }));
-cmd('compliment', 'fun', 'Compliment someone', ctx => R(`🌟 ${who(ctx)} ${pick(ctx, ['you light up every group you join.', 'your energy is unmatched.', 'the world is better with you in it.'])}`, { mentions: ctx.mentions }));
+cmd('pickup', 'fun', 'Pickup line', ctx => R(`😏 ${drawFromPool(ctx.peace, `pickup:${ctx.chat}`, PICKUP_BANK)}`));
+cmd('roast', 'fun', 'Roast someone', ctx => R(`🔥 ${who(ctx)} ${drawFromPool(ctx.peace, `roast:${ctx.chat}`, ROAST_BANK)}`, { mentions: ctx.mentions }));
+cmd('compliment', 'fun', 'Compliment someone', ctx => R(`🌟 ${who(ctx)} ${drawFromPool(ctx.peace, `compliment:${ctx.chat}`, COMPLIMENT_BANK)}`, { mentions: ctx.mentions }));
 
 // ── Anime & reactions ────────────────────────────────────────────────────
 const waifu = async (ctx, kind) => {
