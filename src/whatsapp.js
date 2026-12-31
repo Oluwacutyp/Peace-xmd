@@ -38,7 +38,8 @@ import { aiDownText } from './replyquality.js';
 import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
-import { isSelfChatKey, SelfCommandGuard, normalizeJid } from './selfchat.js';
+import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids } from './selfchat.js';
+import { participantAdmin, participantIds, participantCanonical } from './identity.js';
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
@@ -225,8 +226,8 @@ async function sendActionText(chat, text, { mentions = [], buttons = [] } = {}) 
 function dedupeParticipants(participants = []) {
   const byKey = new Map();
   for (const p of participants) {
-    const ids = [p.id, p.lid, p.phoneNumber].filter(Boolean);
-    const key = ids.find(x => x.endsWith('@s.whatsapp.net')) || p.id;
+    const ids = participantIds(p);
+    const key = participantCanonical(p) || p.id;
     const prev = byKey.get(key);
     if (prev) { prev.admin = prev.admin || p.admin; prev.allIds.push(...ids); }
     else byKey.set(key, { ...p, canonical: key, allIds: ids });
@@ -377,12 +378,12 @@ async function runAction(action, msg, chat, replyText = '') {
       await sock.relayMessage(chat, message, options);
       break; }
     case 'tagadmins': {
-      const admins = (meta?.participants || []).filter(p => p.admin).map(p => p.id);
+      const admins = dedupeParticipants(meta?.participants).filter(p => p.admin).map(p => p.canonical);
       await sock.sendMessage(chat, { text: action.text || '👑 Admins, attention please.',
         mentions: admins }); break; }
     case 'foreigners': {
-      const bad = (meta?.participants || []).map(p => p.id)
-        .filter(id => !id.split('@')[0].startsWith(action.code));
+      const bad = dedupeParticipants(meta?.participants).map(p => p.canonical)
+        .filter(id => id.endsWith('@s.whatsapp.net') && !id.split('@')[0].startsWith(action.code));
       await sock.sendMessage(chat, { text: bad.length
         ? `🌍 Outside +${action.code}:\n${bad.map(a => '@' + a.split('@')[0]).join('\n')}`
         : `✅ Everyone is +${action.code}.`, mentions: bad }); break; }
@@ -1062,10 +1063,21 @@ async function start() {
             } catch (e) { console.error('poll vote', e.message); }
           }
           if (routed) {
+            // Reaction/poll taps are commands too — real admin state,
+            // not hardcoded false (admin toggles via tap must work).
+            let rAdmin = false, rBotAdmin = false;
+            if (isGroup) {
+              const meta = await sock.groupMetadata(chat).catch(() => null);
+              rAdmin = participantAdmin(meta?.participants,
+                [from, msg.key.participant, msg.key.participantAlt]);
+              rBotAdmin = participantAdmin(meta?.participants,
+                [sock.user?.id?.split(':')[0] + '@s.whatsapp.net',
+                  ...ownJids(sock.user)]);
+            }
             const reply = await peace.handle({ from,
               altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
               name: msg.pushName || '', chat, text: routed, mentions: [],
-              isGroup, isAdmin: false, botAdmin: false,
+              isGroup, isAdmin: rAdmin, botAdmin: rBotAdmin,
               botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' });
             if (reply) await sendReply(reply, msg, chat);
           }
@@ -1095,8 +1107,13 @@ async function start() {
         if (isGroup) {
           const meta = await sock.groupMetadata(chat).catch(() => null);
           if (meta?.subject) (peace.db.groups[chat] ??= {}).name = meta.subject;
-          isAdmin = !!meta?.participants.find(p => p.id === from)?.admin;
-          botAdmin = !!meta?.participants.find(p => p.id === me)?.admin;
+          // LID-addressed groups: participant id may be the LID with
+          // phoneNumber alongside (or mirror) — match ANY variant of
+          // sender (participant + participantAlt) and bot (phone+LID).
+          isAdmin = participantAdmin(meta?.participants,
+            [from, msg.key.participant, msg.key.participantAlt]);
+          botAdmin = participantAdmin(meta?.participants,
+            [me, ...ownJids(sock.user)]);
           if (st.gcpresence && body)
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
@@ -1106,7 +1123,18 @@ async function start() {
         if (reply) await sendReply(reply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
-      } catch (e) { console.error('message error', e.message); }
+      } catch (e) {
+        console.error('message error', e.message);
+        // Last resort: a dot command never dies silently.
+        const chatJid = msg.key?.remoteJid || '';
+        const rawBody = msg.message?.conversation
+          || msg.message?.extendedTextMessage?.text || buttonTapId(msg.message) || '';
+        if (chatJid && chatJid !== 'status@broadcast' && !msg.key?.fromMe
+            && /^[.!/#]\w+/.test(rawBody.trim()))
+          await sock.sendMessage(chatJid, { text:
+            '⚠️ That hit a snag on my side — try again, or .menu for another route.' })
+            .catch(() => {});
+      }
     }
   });
 }

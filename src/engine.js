@@ -171,7 +171,23 @@ export class Peace {
   }
 
   // Returns {text, buttons, mentions, media, action} or null when not a command.
+  // No silent failures: a throw anywhere inside (handler, decorator)
+  // on a dot command answers gracefully instead of vanishing into the
+  // adapter's catch (live 2026-12-31: ".antilink on" → silence).
   handle(opts) {
+    const fail = e => {
+      console.error('handle error', String(opts?.text || '').slice(0, 60), e?.message);
+      return /^[.!/#]\w+/.test(String(opts?.text || '').trim())
+        ? { text: '⚠️ That hit a snag on my side — try again, or .menu for another route.',
+            buttons: ['.menu', '.house'], mentions: [] }
+        : null;
+    };
+    try {
+      const out = this._handleInner(opts);
+      return out?.then ? out.catch(fail) : out;
+    } catch (e) { return fail(e); }
+  }
+  _handleInner(opts) {
     const { chat = '', isGroup = false } = opts;
     ensureScopes(this.db);
     if (opts.altId) learnIdentity(this.db, opts.from, opts.altId);

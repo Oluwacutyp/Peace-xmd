@@ -127,7 +127,10 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
     ? `${antilinkMode(g) === 'off' ? '⚪' : '🟢'} antilink — ${antilinkMode(g).toUpperCase()}`
     : `${g[k] ? '🟢' : '⚪'} ${k} — ${g[k] ? 'ON' : 'OFF'}`);
   const buttons = slice.map(k => k === 'antilink'
-    ? { label: `🛡️ antilink: ${antilinkMode(g)}`, id: '.antilink' }
+    // Action label like every other toggle; payload opens the mode
+    // picker (off|warn|delete|kick) — never label prose as command.
+    ? { label: antilinkMode(g) === 'off' ? '✅ antilink ON'
+        : `🛡️ antilink ${antilinkMode(g).toUpperCase()} ▸`, id: '.antilink' }
     : { label: `${g[k] ? '🔇' : '✅'} ${k} ${g[k] ? 'OFF' : 'ON'}`,
         id: `.${k} ${g[k] ? 'off' : 'on'}` });
   if (page < pages) buttons.push({ label: `➡ Toggles ${page + 1}/${pages}`, id: `.gcsettings ${page + 1}` });
