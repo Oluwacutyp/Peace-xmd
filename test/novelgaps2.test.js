@@ -12,15 +12,15 @@ const say = async (p, text, extra = {}) =>
 const rich = p => { const u = p.user('u@s.whatsapp.net', 'Peace');
   const j = ensureJ(u); j.energy = 9999; j.stones = 50000; j.cores = 50; ensureNovel(u); return { u, j }; };
 
-test('registry 2451, novelgaps2 commands present, no collisions', () => {
+test('registry 2460, novelgaps2 commands present, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['doppelganger','energyshare','nestcrystal','celestialmark','gluttonraise',
     'alphavow','sectbuyback','contributionexchange','manaki','crystaloverfill'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2451);
+  assert.equal(ALL_COMMANDS.length, 2460);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 6472);
+  assert.equal(all.length, 6499);
 });
 
 test('helpers: contrib price, buyback, imbalance, glutton stage', () => {
