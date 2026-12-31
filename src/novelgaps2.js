@@ -1,0 +1,213 @@
+// Novel gaps wave 2 — targeted reading 2026-12-30/31:
+// Vampire ch.1497-1503 (Energy Share permanent transfer, doppelganger
+// copies strength/ability, blood energy attracts more, opponent-swap
+// counter), ch.1702-1706 (Nest Crystal drain/slumber, celestial
+// balance, God Slayer crystal), ch.1885 (celestial energy into Nest
+// Crystal revives cells); Werewolf ch.1523 (full-moon curse follows
+// every new pack, Alpha-pack vows exempt two packs, Gluttons raised
+// by feasting) + Glutton arc recaps (regen, predictability, medallion
+// cure); Cultivation Online ch.1905 (material buyback bulk points,
+// 1 contribution = 1000 points, audience/debt/question pricing);
+// Dragon ch.57/258/284/448 (mana outside vs ki inside, mutually
+// exclusive for normal humans, shadow/dragon exception, shared pool
+// drain, crystal overfill breaks, body limit).
+// Original text. VIP dormant, gear combat-only, body levels.
+import { ensureJ, attributes } from './jianghu.js';
+import { ensureNovel } from './novelsystems.js';
+
+const R = (text, buttons = []) => ({ text, buttons });
+const C = [];
+const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc, run,
+  usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });
+
+function deep(u) {
+  const n = ensureNovel(u);
+  n.deep ??= {};
+  const d = n.deep;
+  d.energy ??= 100;          // personal energy reserve (shareable, permanent)
+  d.sharedOut ??= 0; d.sharedIn ??= 0;
+  d.doppel ??= { fights: 0, wins: 0, swaps: 0 };
+  d.nest ??= { sync: 0, drain: 0, celestial: 0, points: 0, slumber: 0 };
+  d.glutton ??= { stage: 0, feasts: 0, hunger: 50, cured: 0 };
+  d.vow ??= { sworn: false, exempt: false, breaks: 0 };
+  d.sectPoints ??= 0;        // point-store currency (ch.1905 shape)
+  d.buyback ??= { lots: 0, earned: 0 };
+  d.pool2 ??= { mana: 50, ki: 50, path: 'undecided', strain: 0 };
+  return d;
+}
+export const CONTRIB_PRICE = 1000; // points per contribution (ch.1905)
+export const buybackValue = (mats, cores) => mats * 400 + cores * 2500;
+export const imbalanceOf = d => d.sharedOut - d.sharedIn;
+export const gluttonStageName = s => ['Dormant', 'Hungry', 'Feasting', 'Glutton', 'Apex Glutton'][Math.min(4, s)];
+
+cmd('doppelganger', 'Doppelganger beasts copy your strength and ability — swap opponents to win (.doppelganger fight [swap|blood])', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[1] || ctx.args[0] || '').toLowerCase();
+  if ((ctx.args[0] || '').toLowerCase() !== 'fight')
+    return R(`👥 *DOPPELGANGER SWAMP* — copies match your speed, strength and ability exactly\nFights ${d.doppel.fights} · wins ${d.doppel.wins} · swaps ${d.doppel.swaps}\nEqual fight is a coin toss. Blood energy attracts MORE copies. Counter: swap opponents with an ally.\nFight: .doppelganger fight [swap|blood]`, ['.doppelganger fight swap']);
+  if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+  j.energy -= 15; d.doppel.fights++;
+  let chance = 0.5, note = 'Mirror fight — it knows every move you know.';
+  if (sub === 'swap') { chance = 0.78; d.doppel.swaps++; note = 'You swap opponents mid-fight — the copy was tuned to YOU, not your ally.'; }
+  if (sub === 'blood') { chance = 0.35; note = 'Blood energy flares — two more copies rise from the swamp.'; }
+  if (ctx.peace.rng() < chance) {
+    d.doppel.wins++; j.cores += 2;
+    return R(`👥 *COPY DOWN* — ${note} +2 monster cores. Wins ${d.doppel.wins}/${d.doppel.fights}.`, ['.doppelganger fight swap', '.nestcrystal']);
+  }
+  return R(`👥 The copy wins the exchange — ${note} Retreat, rethink: .doppelganger fight swap`, ['.doppelganger fight swap']);
+});
+
+cmd('energyshare', 'Energy Share: permanently give your energy to another — imbalance is real (.energyshare @user <amount>)', ctx => {
+  const d = deep(ctx.u);
+  const target = ctx.mentions?.[0] || ctx.args[0];
+  const amount = parseInt(ctx.args[1]);
+  if (!target || !Number.isFinite(amount))
+    return R(`🔋 *ENERGY SHARE* — reserve ${d.energy}, shared out ${d.sharedOut}, received ${d.sharedIn}, imbalance ${imbalanceOf(d)}\nTransfer is PERMANENT. Recipient may evolve — and your influence over them weakens as they grow.\nGive: .energyshare @user <1-50>`, ['.doppelganger']);
+  if (amount < 1 || amount > 50) return R('🔋 Amount 1-50 a transfer.');
+  if (d.energy < amount) return R(`🔋 Reserve ${d.energy} — cannot give what you do not hold.`);
+  d.energy -= amount; d.sharedOut += amount;
+  const evolved = amount >= 25;
+  return R(`🔋 Gave *${amount} energy* to ${target} permanently. Reserve ${d.energy}, imbalance ${imbalanceOf(d)}.${evolved ? ' They surge and evolve — your hold on them loosens. That is the price.' : ''}`, ['.energyshare']);
+});
+
+cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrystal sync|absorb|revive)', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'sync') {
+    if (j.energy < 20) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    j.energy -= 20;
+    d.nest.sync = Math.min(100, d.nest.sync + 5 + Math.floor(ctx.peace.rng() * 10));
+    d.nest.drain += 3;
+    return R(`💎 Crystal sync ${d.nest.sync}% — it drinks as it bonds (drain ${d.nest.drain}). Slow consumption stretches slumber years beyond prediction.`, ['.nestcrystal absorb']);
+  }
+  if (sub === 'absorb') {
+    if (d.nest.sync < 50) return R(`💎 Sync ${d.nest.sync}% — below 50% the crystal rejects absorption. .nestcrystal sync first.`);
+    d.nest.celestial += 10; d.nest.points += 5; d.nest.sync -= 20;
+    return R(`💎 *ABSORBED* — celestial energy ${d.nest.celestial}, celestial points ${d.nest.points}. Balance notices power that grows too fast.`, ['.celestialmark']);
+  }
+  if (sub === 'revive') {
+    if (d.nest.celestial < 10) return R(`💎 Need 10 celestial energy to channel into a weak crystal (have ${d.nest.celestial}).`);
+    d.nest.celestial -= 10;
+    return R('💎 You channel celestial energy into the crystal — dormant cells stir and revive. What was fading, returns.', ['.nestcrystal']);
+  }
+  return R(`💎 *NEST CRYSTAL* — sync ${d.nest.sync}% · drain ${d.nest.drain} · celestial ${d.nest.celestial} · points ${d.nest.points}\nGod Slayer power passes into an indestructible crystal; celestials keep the balance.\nSync: .nestcrystal sync · Absorb (50%+): .nestcrystal absorb · Revive: .nestcrystal revive`, ['.nestcrystal sync']);
+});
+
+cmd('celestialmark', 'Celestial marking: spend energy and points, the balance answers (.celestialmark spend)', ctx => {
+  const d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'spend') {
+    if (d.nest.celestial < 20 || d.nest.points < 10)
+      return R(`🌌 Marking removal costs 20 celestial energy + 10 points (have ${d.nest.celestial}/${d.nest.points}). Earn via .nestcrystal.`);
+    d.nest.celestial -= 20; d.nest.points -= 10;
+    return R('🌌 Black sparks fade as the marking lifts. Celestial energy reshapes what it touches — shield, blade, bloodline.', ['.nestcrystal']);
+  }
+  return R(`🌌 *CELESTIAL MARKING* — energy ${d.nest.celestial} · points ${d.nest.points}\nSpend both to lift/forge a marking: .celestialmark spend`, ['.celestialmark spend']);
+});
+
+cmd('gluttonraise', 'Raise a Glutton: feast to grow, hunger to pay (.gluttonraise feast|cure)', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'feast') {
+    if (j.cores < 3) return R(`🍖 Feasting needs 3 monster cores (have ${j.cores}). Hunt first.`);
+    j.cores -= 3; d.glutton.feasts++;
+    d.glutton.hunger = Math.min(100, d.glutton.hunger + 15);
+    if (d.glutton.feasts % 4 === 0 && d.glutton.stage < 4) d.glutton.stage++;
+    return R(`🍖 *${gluttonStageName(d.glutton.stage)}* — feasts ${d.glutton.feasts}, hunger ${d.glutton.hunger}. Regeneration near-instant, judgement thinning, moves predictable. Strongest kind — at a price.`, ['.gluttonraise feast', '.gluttonraise cure']);
+  }
+  if (sub === 'cure') {
+    if (d.glutton.stage === 0) return R('🍖 No Glutton corruption to cure.');
+    if (j.stones < 50) return R(`Need 50 stones for medallion + qi rite (have ${j.stones}).`);
+    j.stones -= 50; d.glutton.stage = 0; d.glutton.hunger = 50; d.glutton.cured++;
+    return R('🪙 Medallion pressed to chest, qi drives the red corruption out as mist. Human again — no Glutton abilities remain.', ['.gluttonraise']);
+  }
+  return R(`🍖 *GLUTTON* — stage ${gluttonStageName(d.glutton.stage)} · feasts ${d.glutton.feasts} · hunger ${d.glutton.hunger} · cured ${d.glutton.cured}\nFeast (3 cores): .gluttonraise feast · Cure (50 stones): .gluttonraise cure`, ['.gluttonraise feast']);
+});
+
+cmd('alphavow', 'Alpha-pack vows: the full-moon curse exemption is sworn, not free (.alphavow swear|break)', ctx => {
+  const d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'swear') {
+    if (d.vow.sworn) return R('🐺 Vow already sworn — your pack stands exempt from the full-moon curse.');
+    d.vow.sworn = true; d.vow.exempt = true;
+    return R('🐺 *VOW SWORN* — like the two Alpha packs, the curse no longer applies to yours. Every NEW pack forged under the progenitor still carries it.', ['.alphavow']);
+  }
+  if (sub === 'break') {
+    if (!d.vow.sworn) return R('🐺 No vow to break.');
+    d.vow.sworn = false; d.vow.exempt = false; d.vow.breaks++;
+    return R('🐺 *VOW BROKEN* — exemption gone. Full moon: hunger consumes, transformation forced. Breaks: ' + d.vow.breaks, ['.alphavow swear']);
+  }
+  return R(`🐺 *ALPHA VOW* — sworn ${d.vow.sworn ? 'yes' : 'no'} · curse exempt ${d.vow.exempt ? 'YES' : 'no'} · breaks ${d.vow.breaks}\nSwear: .alphavow swear`, ['.alphavow swear']);
+});
+
+cmd('sectbuyback', 'Sect material buyback: bulk grind becomes points (.sectbuyback sell)', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  const mats = (j.mats?.ore || 0) + (j.mats?.herbs || 0);
+  if (sub === 'sell') {
+    if (mats < 5 && j.cores < 1) return R(`🏪 Clerk shakes his head — bring 5+ materials or a core (mats ${mats}, cores ${j.cores}).`);
+    const value = buybackValue(mats, j.cores);
+    j.mats.ore = 0; j.mats.herbs = 0; j.cores = 0;
+    d.sectPoints += value; d.buyback.lots++; d.buyback.earned += value;
+    return R(`🏪 *SOLD* — clerk offers ${value.toLocaleString()} points for the lot. Balance ${d.sectPoints.toLocaleString()} points. Months of grinding, one number.`, ['.contributionexchange']);
+  }
+  return R(`🏪 *SECT BUYBACK* — points ${d.sectPoints.toLocaleString()} · lots sold ${d.buyback.lots} · lifetime ${d.buyback.earned.toLocaleString()}\nCarrying mats ${mats}, cores ${j.cores} (worth ~${buybackValue(mats, j.cores).toLocaleString()} points)\nSell all: .sectbuyback sell`, ['.sectbuyback sell']);
+});
+
+cmd('contributionexchange', 'Buy contribution with points: 1 = 1,000 (.contributionexchange buy <n>|audience|debt)', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'buy') {
+    const n = parseInt(ctx.args[1]);
+    if (!Number.isFinite(n) || n < 1) return R('🏯 Usage: .contributionexchange buy <n> — 1 contribution = 1,000 points.');
+    const cost = n * CONTRIB_PRICE;
+    if (d.sectPoints < cost) return R(`🏯 Need ${cost.toLocaleString()} points (have ${d.sectPoints.toLocaleString()}). Sell materials: .sectbuyback sell`);
+    if (!j.sect) return R('🏯 Join a sect first — contribution belongs to a banner. .sect');
+    d.sectPoints -= cost; j.contribution += n;
+    return R(`🏯 Bought *${n} contribution* for ${cost.toLocaleString()} points. Contribution now ${j.contribution}.`, ['.contributionexchange']);
+  }
+  if (sub === 'audience') {
+    if (d.sectPoints < 100000) return R(`🏯 Audience with the Sect Leader: 100,000 points here (have ${d.sectPoints.toLocaleString()}).`);
+    d.sectPoints -= 100000;
+    return R('🏯 Audience granted tomorrow. Questions are not free either — the leader prices every answer.', ['.contributionexchange']);
+  }
+  return R(`🏯 *CONTRIBUTION EXCHANGE* — points ${d.sectPoints.toLocaleString()} · contribution ${j.contribution}\n1 contribution = 1,000 points · audience 100,000 · debt repayment priced by the leader\nBuy: .contributionexchange buy <n> · Earn points: .sectbuyback`, ['.sectbuyback']);
+});
+
+cmd('manaki', 'Mana vs ki: outside force vs inside force, normally exclusive (.manaki path mana|ki|both|train)', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase(), arg = (ctx.args[1] || '').toLowerCase();
+  if (sub === 'path') {
+    if (arg === 'both') {
+      const a = attributes(ctx.u);
+      if (a.vit < 40) return R(`☯️ Both paths tear a normal body — VIT 40+ required (have ${a.vit}). Dragon/shadow exception is earned, not chosen. Train the body first.`);
+      d.pool2.path = 'both'; d.pool2.strain += 20;
+      return R(`☯️ *BOTH PATHS* — mana and ki are two sides of one coin, and now you hold both. Strain ${d.pool2.strain}: shared pool, every ki blast starves your spells.`, ['.manaki train']);
+    }
+    if (arg === 'mana' || arg === 'ki') {
+      d.pool2.path = arg;
+      return R(arg === 'mana'
+        ? '🔮 *MANA PATH* — borrow the world force. Beast crystals grow your pool; your inner force stays locked.'
+        : '🥋 *KI PATH* — power from inside the body. Body strength caps your ki; crystals are only weapons/armour to you.', ['.manaki train']);
+    }
+    return R('☯️ Choose: .manaki path mana|ki|both (both needs VIT 40+)');
+  }
+  if (sub === 'train') {
+    if (d.pool2.path === 'undecided') return R('☯️ Choose a path first: .manaki path mana|ki|both');
+    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    j.energy -= 15;
+    if (d.pool2.path !== 'ki') d.pool2.mana = Math.min(300, d.pool2.mana + 5);
+    if (d.pool2.path !== 'mana') d.pool2.ki = Math.min(300, d.pool2.ki + 5);
+    if (d.pool2.path === 'both') d.pool2.strain = Math.max(0, d.pool2.strain - 2);
+    return R(`☯️ Mana ${d.pool2.mana} · Ki ${d.pool2.ki} · path ${d.pool2.path} · strain ${d.pool2.strain}. Gathering outside vs inside — same feeling, opposite direction.`, ['.manaki train', '.crystaloverfill']);
+  }
+  return R(`☯️ *MANA / KI* — path ${d.pool2.path} · mana ${d.pool2.mana} · ki ${d.pool2.ki} · strain ${d.pool2.strain}\nNormal humans: one or the other, divine balance. Exceptions exist.\nChoose: .manaki path mana|ki|both · Train: .manaki train`, ['.manaki path mana', '.manaki path ki']);
+});
+
+cmd('crystaloverfill', 'Beast crystal channeling: overfill breaks it, body limit caps you (.crystaloverfill channel)', ctx => {
+  const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'channel') {
+    if (j.cores < 1) return R('💠 Need a beast crystal (monster core) to channel.');
+    if (d.pool2.path === 'ki') return R('💠 Ki path: crystals cannot grow your inner force — forge them into gear instead (.forge).');
+    j.cores--;
+    const over = ctx.peace.rng() < 0.25;
+    if (over) { d.pool2.strain += 10; return R(`💥 *CRYSTAL BROKE* — gathered too much, added your own by accident. Strain ${d.pool2.strain}. Precise control or shards.`, ['.crystaloverfill channel']); }
+    d.pool2.mana = Math.min(300, d.pool2.mana + 15);
+    return R(`💠 Channeled clean — mana pool ${d.pool2.mana}${d.pool2.mana >= 300 ? ' (body limit)' : ''}.`, ['.manaki']);
+  }
+  return R(`💠 *CRYSTAL CHANNELING* — mana ${d.pool2.mana}/300 · cores ${j.cores}\nChannel: .crystaloverfill channel (25% overfill break)`, ['.crystaloverfill channel']);
+});
+
+export const NOVELGAP2_COMMANDS = C;
