@@ -8872,6 +8872,63 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  // Wave 180: partner placeofarmses over wave-178 orillon skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner placeofarmses cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-178 orillon skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction placeofarms compounding marks
+  // the wave-178 orillon skim pool (+10% growth atop each new
+  // skim). Placeofarms-suffixed counters complement wave 179's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms-suffixed names already
+  // count cites/marks on the older pools. (Placeofarms-family
+  // names complement wave 179's first-in-pair half; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'placeofarms'/'placeofarmses'/'sectplaceofarms' stay
+  // free.)
+  n.forgeryCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionPlaceofarmsPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionPlaceofarmsPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionPlaceofarmsRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionPlaceofarmsMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -16759,6 +16816,47 @@ export const yieldCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 180 shared helpers (composed into wave 1–179 paths too) ────
+// Compound-auction-compound-auction placeofarms precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-178 orillon skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction placeofarms compounding marks that orillon skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Placeofarms-suffixed names complement wave
+// 179's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionPlaceofarmsMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -49196,3 +49294,117 @@ cmd('sunsetplaceofarms', 'Heir-war sunset-compound-auction-compound-auction plac
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionplaceofarmslaw', 'panelcompoundauctioncompoundauctionplaceofarmsmark']);
+// ── Wave 180: forgery placeofarmses, claim placeofarmses, ultimate
+// placeofarmses, endowment placeofarmses, release placeofarmses, graduation
+// placeofarmses, dividend placeofarmses, yield placeofarmses, panel placeofarmses.
+// Compound-auction-compound-auction placeofarms precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction placeofarms precedents + buyback compounding,
+// claim placeofarms precedents + dissent compounding, ultimate
+// placeofarms precedents + lock compounding, endowment placeofarms
+// precedents + forfeit compounding, release placeofarms precedents
+// + reprieve compounding, graduation placeofarms precedents +
+// royalty compounding, dividend placeofarms precedents + reunion
+// compounding, yield placeofarms precedents + resonance
+// compounding, panel placeofarms precedents + sunset compounding.
+// All composed into wave 1–179 state: the placeofarms cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-178 orillon skim pool by 15%), first-in-pair compounding
+// marks that orillon skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave-178 orillon skim pools. Placeofarms-suffixed law/mark aliases
+// and counters complement wave 179's first-in-pair half: the
+// plain compound-auction-compound-auction law/mark aliases and
+// the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms law/mark aliases already
+// route to the older commands. Placeofarms-family names complement
+// wave 179's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'placeofarms'/'placeofarmses'/'sectplaceofarms' stay free.
+
+cmd('forgeryplaceofarms', 'Provenance forgery-compound-auction-compound-auction placeofarms precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryplaceofarms', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'buybackCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionplaceofarmslaw', 'buybackcompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('claimplaceofarms', 'Precedent claim-compound-auction-compound-auction placeofarms precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimplaceofarms', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'dissentCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'claimCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionplaceofarmslaw', 'dissentcompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('ultimateplaceofarms', 'Raid ultimate-compound-auction-compound-auction placeofarms precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimateplaceofarms', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'lockCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionplaceofarmslaw', 'lockcompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('endowmentplaceofarms', 'Regent endowment-compound-auction-compound-auction placeofarms precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentplaceofarms', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionplaceofarmslaw', 'forfeitcompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('releaseplaceofarms', 'Stable league release-compound-auction-compound-auction placeofarms precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releaseplaceofarms', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'releaseCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionplaceofarmslaw', 'reprievecompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('graduationplaceofarms', 'Lineage graduation-compound-auction-compound-auction placeofarms precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationplaceofarms', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'graduationCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionplaceofarmslaw', 'royaltycompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('dividendplaceofarms', 'Pet syndicate dividend-compound-auction-compound-auction placeofarms precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendplaceofarms', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'reunionCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'dividendCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionplaceofarmslaw', 'reunioncompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('yieldplaceofarms', 'Hunter guild hall yield-compound-auction-compound-auction placeofarms precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldplaceofarms', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'yieldCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionplaceofarmslaw', 'resonancecompoundauctioncompoundauctionplaceofarmsmark']);
+
+cmd('panelplaceofarms', 'Heir-war panel-compound-auction-compound-auction placeofarms precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelplaceofarms', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionPlaceofarmsMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionPlaceofarmsRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PLACEOFARMS', precedentCounter: 'panelCompoundAuctionCompoundAuctionPlaceofarmsPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PLACEOFARMS_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionplaceofarmslaw', 'sunsetcompoundauctioncompoundauctionplaceofarmsmark']);
