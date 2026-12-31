@@ -37,7 +37,7 @@ const say = (p, text, extra = {}) => p.handle({ from: 'a@s.whatsapp.net', name: 
   chat: 'g@g.us', text, isGroup: true, isAdmin: true, botAdmin: true, ...extra });
 const ownerSay = (p, text, extra = {}) => say(p, text, { from: OWNER, ...extra });
 
-test('xmdall wave2: 30 commands, zero collisions, 3002 total', () => {
+test('xmdall wave2: 30 commands, zero collisions, 3011 total', () => {
   assert.equal(XMDALL2_COMMANDS.length, 30);
   assert.ok(ALL_COMMANDS.length >= 2549, 'registry shrank below 2549');
   const names = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
