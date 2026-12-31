@@ -25,7 +25,8 @@ import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
-  requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone } from './pairing.js';
+  requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
+  PairingController, sanitizeUnpairedCreds } from './pairing.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
@@ -48,7 +49,12 @@ const peace = new Peace({
   file: process.env.PEACE_DATA || 'data/peace.json',
   owner: process.env.PEACE_OWNER || '',
 });
-let sock = null, backoff = 2000, connected = false, lastQr = '', lastPairRequestAt = 0;
+let sock = null, backoff = 2000, connected = false, lastQr = '';
+// One pairing request per connection generation — rotation/retry
+// hammering invalidated codes + rate-limited companion_hello live.
+const pairCtl = new PairingController({ request: (number, customCode) =>
+  customCode ? sock.requestPairingCode(number, customCode)
+             : sock.requestPairingCode(number) });
 const presenceCache = new Map(); // jid -> lastKnownPresence
 const msgCache = new Map(); // chat:id -> {from, text} for antidelete/antiedit
 const waMsgStore = new Map(); // id -> message, LRU for getMessage retries
@@ -81,8 +87,10 @@ http.createServer(async (req, res) => {
         return res.end('Bad phone or bot not started.');
       }
       try {
-        const code = await requestPairingCodeWithRetry(sock, phone,
-          { customCode: normalizeCustomCode(params.get('custom')) });
+        const r = await pairCtl.ensure(phone,
+          normalizeCustomCode(params.get('custom')));
+        if (!r.code) throw r.error || new Error('pairing cooling down, retry shortly');
+        const code = r.code;
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         return res.end(`<body style="font-family:system-ui;text-align:center;margin-top:60px">` +
           `<h2>Pairing code</h2><p style="font-size:32px;letter-spacing:3px"><strong>${formatPairingCode(code)}</strong></p>` +
@@ -759,8 +767,13 @@ async function sendReplyNow(reply, msg, chat) {
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(process.env.PEACE_CREDS || '.creds');
+  if (sanitizeUnpairedCreds(state.creds, resolvePairConfig(process.env).number)) {
+    console.log('Cleared stale half-registration creds (me without pairing) — fresh pairing session.');
+    await saveCreds().catch(() => {});
+  }
+  pairCtl.newGeneration();
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
-  sock = makeWASocket({ auth: state, version, printQRInTerminal: false,
+  sock = makeWASocket({ auth: state, version, printQRInTerminal: false, qrTimeout: 180000,
     browser: ['Peace-xmd', 'Chrome', '2.0'],
     getMessage: async key => waMsgStore.get(key?.id) });
 
@@ -778,23 +791,19 @@ async function start() {
       lastQr = qr;
       const pair = resolvePairConfig(process.env);
       if (pair.mode === 'code' && pair.number && !sock.authState.creds.registered) {
-        // QR refreshes every ~20s; each pairing request invalidates the
-        // previous random code, so rotate slowly (custom: same string).
-        if (Date.now() - lastPairRequestAt > pair.rotateMs) {
-          lastPairRequestAt = Date.now();
-          try {
-            const code = await requestPairingCodeWithRetry(sock, pair.number,
-              { customCode: pair.customCode });
-            console.log(pairingInstructions(pair.number, code,
-              { customCode: pair.customCode, rotateMs: pair.rotateMs }));
-            console.log('Pairing code:', formatPairingCode(code));
-          } catch (e) {
-            console.error('Pairing code failed:', e.message,
-              '— falling back to QR below. Check the number has country code.');
-            qrcode.generate(qr, { small: true });
-          }
+        // First QR ref = registration accepted. Request ONCE for this
+        // generation; later QR refs must not re-request (invalidation
+        // + rate-limit). Code mode never floods console with QR art.
+        const r = await pairCtl.ensure(pair.number, pair.customCode);
+        if (r.code && r.fresh) {
+          console.log(pairingInstructions(pair.number, r.code,
+            { customCode: pair.customCode, rotateMs: pair.rotateMs }));
+          console.log('Pairing code:', formatPairingCode(r.code));
+        } else if (!r.code && !r.cooldown) {
+          console.error('Pairing code failed:', r.error?.message,
+            '— will retry on next connection. Scan QR via /pair?mode=qr, or check number/country code.');
         }
-      } else qrcode.generate(qr, { small: true });
+      } else if (pair.mode === 'qr') qrcode.generate(qr, { small: true });
     }
     if (connection === 'open') { backoff = 2000; connected = true; antiBanGateP.then(g => g.onReconnect()).catch(() => {});
       console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);

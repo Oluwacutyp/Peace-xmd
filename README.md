@@ -84,9 +84,11 @@ Ported from nomorals-2.0 (Devon). Powered by peacethefirst.
 
 Every platform needs: `PEACE_OWNER=<number>@s.whatsapp.net` and either
 `PEACE_PAIRING=<bot number>` (pairing code in logs) or a QR scan.
-Random pairing codes rotate (default 180s, `PEACE_PAIR_ROTATE_MS`) and a
-newer code invalidates older ones — set `PEACE_PAIR_CUSTOM_CODE=<8 alnum>`
-(e.g. `PEAC2026`) for a stable code you choose, re-registered on refresh.
+A pairing code is requested ONCE per connection (rotation/retry
+hammering invalidates codes and rate-limits WhatsApp — live lesson).
+Enter it promptly; restarting the bot invalidates it.
+`PEACE_PAIR_CUSTOM_CODE=<8 alnum>` sets a known code, still requested once.
+(e.g. `PEAC2026`).
 **Session persistence is the gate** — creds (`PEACE_CREDS`) + state
 (`PEACE_DATA`) must live on a volume/disk, or every redeploy re-pairs.
 

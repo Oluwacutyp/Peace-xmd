@@ -33,11 +33,10 @@ export function pairingInstructions(number, code, opts = {}) {
   // A custom code is re-registered identically on every refresh, so it
   // stays enterable; say so, and stamp when this one was issued.
   if (opts.customCode) lines.push(
-    'Custom code: stable — re-registered on every refresh, enter it any time.');
+    'Custom code: requested once per connection, enter it before restarting the bot.');
   else if (code) lines.push(
-    `Issued ${new Date(opts.now ?? Date.now()).toISOString()} — enter within ` +
-    `${Math.round((opts.rotateMs ?? 180000) / 1000)}s; a newer code in the ` +
-    'logs invalidates this one. Set PEACE_PAIR_CUSTOM_CODE=<8 chars> for a stable code.');
+    `Issued ${new Date(opts.now ?? Date.now()).toISOString()} — enter promptly; ` +
+    'restarting the bot or requesting a new code invalidates this one.');
   lines.push('Use a dedicated number, not your main SIM — automation can flag numbers.');
   return lines.join('\n');
 }
@@ -111,4 +110,63 @@ export function sessionStatus(credsDir) {
   } catch (e) {
     return { paired: false, reason: `creds unreadable: ${e.message}` };
   }
+}
+
+// --- Pairing controller: ONE request per connection generation ---
+// Live root cause (2026-12-31): requesting on a rotation timer (60s
+// custom / 180s random) + 3x retry hammered companion_hello; every new
+// request invalidates the previous registration and WhatsApp rate-limits
+// the companion, so relayed codes read "incorrect" and eventually no
+// code registers at all. A code is requested once when the first QR
+// ref arrives (socket registered, pair-device received), then left
+// alone. Only a new connection generation (reconnect/restart) or an
+// explicit force may request again.
+export class PairingController {
+  constructor({ request, now = Date.now, failCooldownMs = 120000 } = {}) {
+    this.request = request; this.now = now;
+    this.failCooldownMs = failCooldownMs;
+    this.generation = 0; this.inflight = null;
+    this.code = null; this.codeAt = 0; this.failedAt = 0; this.lastError = null;
+  }
+  newGeneration() {
+    this.generation++; this.inflight = null;
+    this.code = null; this.codeAt = 0; this.failedAt = 0; this.lastError = null;
+  }
+  // Returns {code, fresh} | {code:null, error, cooldown} — never throws,
+  // never re-requests while a code for this generation exists.
+  async ensure(number, customCode, { force = false } = {}) {
+    if (this.code && !force) return { code: this.code, fresh: false, at: this.codeAt };
+    if (this.inflight) return this.inflight.then(r => ({ ...r, fresh: false }));
+    if (!force && this.failedAt && this.now() - this.failedAt < this.failCooldownMs)
+      return { code: null, error: this.lastError, cooldown: true };
+    const gen = this.generation;
+    this.inflight = (async () => {
+      try {
+        const code = await this.request(number, customCode);
+        if (gen === this.generation) {
+          this.code = code; this.codeAt = this.now(); this.failedAt = 0;
+        }
+        return { code, fresh: true, at: this.codeAt };
+      } catch (e) {
+        if (gen === this.generation) { this.failedAt = this.now(); this.lastError = e; }
+        return { code: null, error: e, cooldown: false };
+      } finally { if (gen === this.generation) this.inflight = null; }
+    })();
+    return this.inflight;
+  }
+}
+
+// Stale unpaired creds: requestPairingCode stamps creds.me before the
+// link completes. If a restart lands with me set but no pairingCode
+// (or a different number), Baileys sends a LOGIN node for a device
+// that never registered and pairing can never succeed. Clear the
+// half-registration; keep keys/adv secret. Returns true if cleared.
+export function sanitizeUnpairedCreds(creds, pairNumber) {
+  if (!creds || creds.registered) return false;
+  const meNum = String(creds.me?.id || '').split('@')[0].split(':')[0];
+  const stale = creds.me && (!creds.pairingCode ||
+    (pairNumber && meNum && meNum !== pairNumber));
+  if (!stale) return false;
+  delete creds.me; delete creds.pairingCode;
+  return true;
 }

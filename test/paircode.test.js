@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvePairConfig, parsePairArgs, requestPairingCodeWithRetry,
-  normalizeCustomCode, pairingInstructions } from '../src/pairing.js';
+  normalizeCustomCode, pairingInstructions, PairingController,
+  sanitizeUnpairedCreds } from '../src/pairing.js';
 import { pairingPage } from '../src/webpair.js';
 
 test('env config: PEACE_PAIR_NUMBER + MODE=code', () => {
@@ -67,8 +68,50 @@ test('instructions stamp expiry / stable custom', () => {
   const r = pairingInstructions('2348012345678', 'ABCD1234',
     { rotateMs: 180000, now: 0 });
   assert.match(r, /ABCD-1234/); assert.match(r, /1970-01-01/);
-  assert.match(r, /within 180s/); assert.match(r, /PEACE_PAIR_CUSTOM_CODE/);
+  assert.match(r, /enter promptly/); assert.match(r, /invalidates/);
   const c = pairingInstructions('2348012345678', 'PEAC2026',
     { customCode: 'PEAC2026' });
-  assert.match(c, /PEAC-2026/); assert.match(c, /stable/);
+  assert.match(c, /PEAC-2026/); assert.match(c, /once per connection/);
+});
+
+test('controller: QR spam = ONE request per generation (live root cause)', async () => {
+  let calls = 0;
+  const ctl = new PairingController({ request: async (n, c) => { calls++; return c || 'ABCD1234'; } });
+  ctl.newGeneration();
+  const rs = await Promise.all(Array.from({length: 10}, () => ctl.ensure('2348012345678', 'PEAC2026')));
+  assert.equal(calls, 1);
+  assert.ok(rs.every(r => r.code === 'PEAC2026'));
+  assert.equal(rs.filter(r => r.fresh).length, 1);
+  const again = await ctl.ensure('2348012345678', 'PEAC2026');
+  assert.equal(calls, 1); assert.equal(again.fresh, false);
+  ctl.newGeneration();
+  await ctl.ensure('2348012345678', 'PEAC2026');
+  assert.equal(calls, 2); // reconnect may request once more
+});
+test('controller: failure cools down, no retry hammer', async () => {
+  let calls = 0, now = 1000;
+  const ctl = new PairingController({ now: () => now, failCooldownMs: 120000,
+    request: async () => { calls++; throw new Error('rate-overlimit'); } });
+  ctl.newGeneration();
+  const a = await ctl.ensure('2348012345678', null);
+  assert.equal(a.code, null); assert.equal(calls, 1);
+  const b = await ctl.ensure('2348012345678', null);
+  assert.equal(b.cooldown, true); assert.equal(calls, 1);
+  now += 121000;
+  await ctl.ensure('2348012345678', null);
+  assert.equal(calls, 2);
+});
+test('sanitize stale half-registration creds', () => {
+  const stale = { registered: false, me: { id: '2348012345678@s.whatsapp.net' } };
+  assert.equal(sanitizeUnpairedCreds(stale, '2348012345678'), true);
+  assert.equal(stale.me, undefined);
+  const pending = { registered: false, pairingCode: 'PEAC2026',
+    me: { id: '2348012345678@s.whatsapp.net' } };
+  assert.equal(sanitizeUnpairedCreds(pending, '2348012345678'), false);
+  const wrongNum = { registered: false, pairingCode: 'PEAC2026',
+    me: { id: '2349999999999@s.whatsapp.net' } };
+  assert.equal(sanitizeUnpairedCreds(wrongNum, '2348012345678'), true);
+  const paired = { registered: true, me: { id: '2348012345678@s.whatsapp.net' } };
+  assert.equal(sanitizeUnpairedCreds(paired, '2348012345678'), false);
+  assert.ok(paired.me);
 });
