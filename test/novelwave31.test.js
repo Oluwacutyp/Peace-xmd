@@ -86,11 +86,11 @@ const pairFlow = async ({ cmd, source, sourceList,
   assert.equal(holder.j.stones, hRoyalty + 116 + 105); // skim + law pool + citation
 };
 
-test('registry carries wave 31, 2057 commands, no alias collisions', () => {
+test('registry carries wave 31, 2066 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['buybackledger', 'dissentledger', 'lockledger', 'forfeitledger', 'reprieveledger', 'royaltyledger', 'reunionledger', 'resonanceledger', 'sunsetledger'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2057);
+  assert.equal(ALL_COMMANDS.length, 2066);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
