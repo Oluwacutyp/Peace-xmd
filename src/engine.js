@@ -2,6 +2,7 @@
 // systems into a standalone, testable core. No WhatsApp imports here: the
 // adapter (src/whatsapp.js) feeds messages in and sends replies out.
 import fs from 'node:fs';
+import { compactReplacer, rehydrate } from './savecodec.js';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { fedBanHit } from './useful.js';
@@ -176,6 +177,7 @@ export class Peace {
     }
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
+    rehydrate(this.db);
     // db.users = current realm's users (non-enumerable: never serialized;
     // scopes are the persisted truth). Every legacy db.users access is
     // realm-scoped automatically inside handle().
@@ -199,7 +201,7 @@ export class Peace {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = this.file + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(this.db));
+      fs.writeFileSync(tmp, JSON.stringify(this.db, compactReplacer));
       if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak');
       fs.renameSync(tmp, this.file); // atomic + .bak recovery
       if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
