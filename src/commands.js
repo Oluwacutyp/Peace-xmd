@@ -15,6 +15,7 @@ import { XMD_COMMANDS } from './xmdgaps.js';
 import { XMDALL_COMMANDS } from './xmdallgaps.js';
 import { XMDALL2_COMMANDS } from './xmdallgaps2.js';
 import { XLICON_COMMANDS } from './xlicongaps.js';
+import { ANIME_COMMANDS, formatAnimeCard } from './anime.js';
 import { houseReply } from './house.js';
 
 
@@ -172,10 +173,9 @@ cmd('neko', 'anime', 'Random neko', guarded(ctx => waifu(ctx, 'neko')));
 cmd('husbando', 'anime', 'Random husbando', guarded(ctx => waifu(ctx, 'husbando')));
 cmd('anime', 'anime', 'Search anime (MyAnimeList)', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .anime <title>');
-  const j = await getJSON(ctx, `https://api.jikan.moe/v4/anime?limit=1&q=${encodeURIComponent(ctx.arg)}`);
+  const j = await getJSON(ctx, `https://api.jikan.moe/v4/anime?limit=1&sfw=true&q=${encodeURIComponent(ctx.arg)}`);
   const a = j.data?.[0]; if (!a) return R('No anime found.');
-  return media('image', a.images.jpg.image_url,
-    `🎌 *${a.title}* (${a.year || '?'})\n⭐ ${a.score || '-'} · ${a.episodes || '?'} eps · ${a.status}\n${(a.synopsis || '').slice(0, 300)}`);
+  return media('image', a.images.jpg.image_url, formatAnimeCard(a));
 }));
 cmd('manga', 'anime', 'Search manga', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .manga <title>');
@@ -521,7 +521,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 cmd('house', 'tools', 'peacethefirst house — every product + links', () => houseReply('house'), { aliases: ['peacethefirst'] });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

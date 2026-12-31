@@ -18,15 +18,50 @@ export function parseYtdlp(stdout) {
   return { title: title || 'media', url, duration: duration || '' };
 }
 
+function hostOf(target) {
+  try { return new URL(target).hostname.replace(/^www\./, ''); }
+  catch { return ''; }
+}
+
+export function friendlyYtdlpError(raw, target = '') {
+  const text = String(raw || '').trim();
+  const low = text.toLowerCase();
+  const host = hostOf(target);
+  const where = host ? ` (${host})` : '';
+  if (/unsupported url/.test(low))
+    return `this site${where} is not supported for direct download — try YouTube, TikTok, Instagram, X, Facebook, or a direct media link`;
+  if (/cloudflare|turnstile|ddos-guard|captcha|just a moment|checking your browser|http error 403|403:\s*forbidden|unable to download webpage.*403/.test(low))
+    return `this site${where} blocked automated access with bot protection or a 403 check — Peace-xmd cannot bypass verification gates`;
+  if (/drm protected|video is drm|this video is protected/.test(low))
+    return `this media${where} is DRM-protected and cannot be downloaded`;
+  if (/sign in to confirm|login required|private video|members-only|cookies from browser|--cookies/.test(low))
+    return `this media${where} is private or requires login`;
+  if (/not available in your country|geo-?restrict|uploader has not made this video available/.test(low))
+    return `this media${where} is region-restricted`;
+  if (/enoent|not found/.test(low) && /yt-dlp/.test(low))
+    return 'downloader tool (yt-dlp) is not installed on this host';
+  if (/etimedout|timed out|timeout/.test(low))
+    return 'download timed out — the source took too long to respond';
+  const last = text.split('\n').filter(Boolean).pop() || '';
+  const clean = last.replace(/^ERROR:\s*(\[[^\]]+\]\s*[^:]+:\s*)?/i, '').trim();
+  return (clean || 'yt-dlp failed').slice(0, 180);
+}
+
 export function makeDownloader(run = null) {
   const exec = run || ((args) => new Promise((resolve, reject) => {
     execFile(process.env.YTDLP_BIN || 'yt-dlp', args,
       { timeout: 90000, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout, stderr) => err
-        ? reject(new Error(String(stderr || err.message).split('\n').filter(Boolean).pop() || 'yt-dlp failed'))
+        ? reject(new Error(friendlyYtdlpError(stderr || err.message, args[args.length - 1])))
         : resolve(stdout));
   }));
-  return async (target, kind = 'video') => parseYtdlp(await exec(ytdlpArgs(target, kind)));
+  return async (target, kind = 'video') => {
+    try {
+      return parseYtdlp(await exec(ytdlpArgs(target, kind)));
+    } catch (err) {
+      throw new Error(friendlyYtdlpError(err?.message || err, target));
+    }
+  };
 }
 
 export function ytdlpSearchArgs(query, limit = 5) {
@@ -45,8 +80,14 @@ export function makeSearcher(run = null) {
     execFile(process.env.YTDLP_BIN || 'yt-dlp', args,
       { timeout: 60000, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout, stderr) => err
-        ? reject(new Error(String(stderr || err.message).split('\n').filter(Boolean).pop() || 'yt-dlp failed'))
+        ? reject(new Error(friendlyYtdlpError(stderr || err.message)))
         : resolve(stdout));
   }));
-  return async (query, limit = 5) => parseYtdlpSearch(await exec(ytdlpSearchArgs(query, limit)));
+  return async (query, limit = 5) => {
+    try {
+      return parseYtdlpSearch(await exec(ytdlpSearchArgs(query, limit)));
+    } catch (err) {
+      throw new Error(friendlyYtdlpError(err?.message || err));
+    }
+  };
 }
