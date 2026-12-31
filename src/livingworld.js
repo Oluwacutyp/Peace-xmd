@@ -5,6 +5,8 @@
 // reputation/legacy, and a portable character code across WA/TG/Canary.
 // VIP = cosmetics/convenience/status only. Never power.
 import { createHash } from 'node:crypto';
+import { recordStreak } from './gamepools.js';
+import { webhookEvent } from './corepack.js';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
 import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
   chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
@@ -106,6 +108,7 @@ cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx =
       j.contribution += 100; j.rep += j.sect === 'blood' ? -2 : 3;
       factionRemember(w, faction, ctx.u.name, `won ${REGIONS[region].name} for ${SECTS[j.sect].name}`, 8);
       factionRemember(w, defender, ctx.u.name, `took ${REGIONS[region].name} from us`, -10);
+      webhookEvent(ctx.peace.db, 'territory_flip', { region, to: faction, by: ctx.u.name }).catch(() => {});
       chronicle(w, `🏯 ${ctx.u.name} (${SECTS[j.sect].name}) conquered ${REGIONS[region].name} from ${FACTIONS[defender].name}`);
       return R(`🏯⚔️ *${REGIONS[region].name} FALLS* to ${SECTS[j.sect].name}! +100 contribution. ${FACTIONS[defender].name} will remember this.`, ['.world', '.faction']);
     }
@@ -227,7 +230,10 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
         raider.wallet += cash + (isKiller ? fbCash : 0);
         rj.cores += cores;
         rj.rep += isKiller ? 5 : 2;
+        recordStreak(raider, 'raid', true);
         const drop = rollRaidLoot(ctx.peace, raider, rj, boss, false);
+        if (drop.includes('Legendary'))
+          webhookEvent(ctx.peace.db, 'legendary_drop', { player: raider.name, boss: boss.name, drop }).catch(() => {});
         const bonusDrop = isKiller ? `\n   ↳ Final Blow Bonus: +${fmt(fbCash)}, rep +3 · ${rollRaidLoot(ctx.peace, raider, rj, boss, true)}` : '';
         lines.push(`• *${raider.name || jid.split('@')[0]}*${jid === entries[0][0] ? ' 👑[MVP]' : ''}${isKiller ? ' ⚔️[FINAL BLOW]' : ''} — ${Math.round(share * 100)}% dmg · +${fmt(cash)}, +${cores} cores\n   ↳ ${drop}${bonusDrop}`);
       }

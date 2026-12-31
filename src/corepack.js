@@ -154,6 +154,12 @@ export function metricsSnapshot(peace, extra = {}) {
     groups: Object.keys(db.groups || {}).length,
     supportOpen: (db.supportQueue || []).filter(x => x.status === 'open').length,
     saves: peace._saves || 0, saveErrors: peace._saveErrors || 0,
+    commandsRun: peace._cmdStats?.run || 0,
+    slowCommands: peace._cmdStats?.slow || [],
+    reconnects: db.pulse?.reconnects || 0,
+    rssTrend: db.pulse?.rssTrend || [],
+    pulseTicks: db.pulse?.ticks || 0,
+    optedGroups: Object.values(db.groups || {}).filter(g => g?.worldPulse).length,
     rssMb: Math.round(process.memoryUsage().rss / 1048576), ...extra };
 }
 // Webhook bridge for rare events, optional + off unless configured.

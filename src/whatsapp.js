@@ -30,7 +30,8 @@ import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
-import { SendQueue, metricsSnapshot, webhookEvent, runPulse } from './corepack.js';
+import { SendQueue, metricsSnapshot, webhookEvent } from './corepack.js';
+import { pulseTick } from './pulse.js';
 import { interactiveContent, buttonTapId, normButtons } from './buttons.js';
 import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote, choiceButtons }
@@ -137,7 +138,9 @@ async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
   return sent;
 }
 setInterval(async () => {
-  runPulse(peace).catch(() => {});
+  pulseTick(peace, async (chat, text) => {
+    if (sock && connected) await sendQueue.enqueue(() => sock.sendMessage(chat, { text }), chat);
+  }).then(() => peace.save()).catch(() => {});
   if (sock && connected) {
     for (const post of dueChanPosts(peace.db)) {
       try { await postToChannel(post); peace.save(); }
@@ -814,7 +817,8 @@ async function start() {
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) { console.error('Logged out — clear creds and re-pair.'); process.exit(1); }
       console.log(`Reconnecting in ${backoff / 1000}s…`);
-      webhookEvent(peace.db, 'disconnect', { code, backoff }).catch(() => {});
+      peace.db.pulse ??= {}; peace.db.pulse.reconnects = (peace.db.pulse.reconnects || 0) + 1;
+      webhookEvent(peace.db, 'disconnect', { code, backoff, reconnects: peace.db.pulse.reconnects }).catch(() => {});
       if (peace.owner && sock) sock.sendMessage(peace.owner,
         { text: `⚠️ Peace-xmd disconnected (code ${code}), reconnecting in ${backoff / 1000}s.` }).catch(() => {});
       setTimeout(start, backoff); backoff = Math.min(backoff * 2, 60000);

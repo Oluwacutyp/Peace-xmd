@@ -11,7 +11,7 @@ import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { goldLabel } from './adminbadge.js';
-import { MATH_TIERS, computeSpeedPrize, generateMathQuestion } from './gamepools.js';
+import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes,
   learnIdentity, canonicalJid, RateLimiter, fuzzySuggest, naturalRoute,
@@ -165,8 +165,19 @@ export class Peace {
     const mentions = (opts.mentions || []).map(id => canonicalJid(this.db, id));
     const scope = scopeFor(this.db, chat, isGroup);
     this._scope = scope;
-    return scopeAls.run(scope, () =>
+    const t0 = Date.now();
+    const out = scopeAls.run(scope, () =>
       this._handle({ ...opts, from, mentions }));
+    const done = () => { // observability: counts + slow commands (pack 3)
+      const ms = Date.now() - t0;
+      this._cmdStats ??= { run: 0, slow: [] };
+      this._cmdStats.run++;
+      const name = String(opts.text || '').trim().split(/\s+/)[0] || '?';
+      if (ms > 1000) { this._cmdStats.slow.unshift({ name, ms, at: Date.now() });
+        this._cmdStats.slow = this._cmdStats.slow.slice(0, 20); }
+    };
+    if (out?.then) out.then(done, done); else done();
+    return out;
   }
   _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false }) {
     const raw = String(text).trim();
@@ -528,6 +539,7 @@ export class Peace {
         const speed = game.speedBonus ? computeSpeedPrize(elapsed, dur, 0, game.speedBonus) : 0;
         const total = game.prize + speed;
         const xp = game.xp || 80;
+        recordStreak(u, 'maths', true);
         u.wallet += total; this.gain(u, xp);
         const secs = Math.max(0, Math.round(elapsed / 1000));
         const extra = game.tier ? ` [${game.label}] (${secs}s${speed ? `, incl. ${fmt(speed)} speed bonus` : ''})` : '';

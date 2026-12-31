@@ -523,3 +523,11 @@ export function recordGame(u, result, earned = 0) {
   s.earned += earned;
   return s;
 }
+// Per-game streaks across scramble/maths/trivia/raid (pack 3): one record
+// .gamestats reads, win extends, loss resets, best kept forever.
+export function recordStreak(u, game, won) {
+  const s = ((u.streaks ??= {})[game] ??= { cur: 0, best: 0, wins: 0, played: 0 });
+  s.played++;
+  if (won) { s.wins++; s.cur++; s.best = Math.max(s.best, s.cur); } else s.cur = 0;
+  return s;
+}

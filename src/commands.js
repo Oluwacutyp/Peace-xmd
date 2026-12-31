@@ -31,6 +31,8 @@ import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache } from './corepack.js';
 import { REALM_COMMANDS } from './realms.js';
 import { CAREER_COMMANDS } from './careers.js';
+import { PULSE_COMMANDS } from './pulse.js';
+import { recordStreak } from './gamepools.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -212,13 +214,14 @@ cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
 cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
   const g = games(ctx);
   if (!g.trivia || !ctx.args[0]) {
-    g.trivia = drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK);
+    g.trivia = { ...drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK), at: Date.now() };
     const cat = g.trivia.cat ? ` [${g.trivia.cat}]` : '';
     return R(`🧠${cat} ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nTap a button, react 1️⃣-4️⃣, or answer .trivia <A-D>`,
       { choices: g.trivia.o.map((o, i) => ({ label: `${'ABCD'[i]}. ${o}`.slice(0, 40), cmd: `.trivia ${'abcd'[i]}` })) });
   }
   const idx = 'abcd'.indexOf(ctx.args[0].toLowerCase());
   const t = g.trivia; delete g.trivia;
+  recordStreak(ctx.u, 'trivia', idx === t.a);
   if (idx === t.a) { ctx.u.wallet += 20000; return R(`✅ Correct! +₦20,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
   return R(`❌ Wrong. Answer: ${'ABCD'[t.a]}. ${t.o[t.a]}`);
 }, { aliases: ['quiz'] });
@@ -256,6 +259,7 @@ cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', 
     const prize = computeSpeedPrize(elapsed, active.durationMs, active.minPrize, active.maxPrize);
     const secs = Math.max(0, Math.round(elapsed / 1000));
     delete g.scramble;
+    recordStreak(ctx.u, 'scramble', true);
     ctx.u.wallet += prize;
     return R(`🎉 Correct! *${active.word}* solved in ${secs}s → +₦${prize.toLocaleString()}! Wallet ₦${ctx.u.wallet.toLocaleString()}`);
   }
@@ -673,7 +677,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 cmd('house', 'tools', 'peacethefirst house — every product + links', () => houseReply('house'), { aliases: ['peacethefirst'] });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

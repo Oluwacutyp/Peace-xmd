@@ -17,6 +17,7 @@ cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx =>
   const rate = s.played ? Math.round((s.wins / s.played) * 100) : 0;
   return R(`🎮 *${ctx.u.name} — GAME STATS*\n🏆 Wins ${s.wins} · 💀 Losses ${s.losses} · 🤝 Draws ${s.draws} (${rate}% win rate)\n` +
     `🔥 Streak ${s.streak} · Best streak ${s.best} · Played ${s.played}\n💰 Wager earnings ${fmt(s.earned)}\n` +
+    (ctx.u.streaks ? `🎯 ` + Object.entries(ctx.u.streaks).map(([k, v]) => `${k} 🔥${v.cur} (best ${v.best})`).join(' · ') + '\n' : '') +
     `Challenge: .ttt @user [bet] · .rps @user rock [bet] · .connect4 @user [bet]`, { buttons: ['.topgames', '.wordle'] });
 }, { aliases: ['mystats', 'winrate'] });
 
