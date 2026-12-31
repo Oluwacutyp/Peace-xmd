@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { boldSans, smallCaps } from './unicode.js';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Env link override: trimmed; whitespace/control-bearing values rejected to
@@ -46,14 +48,15 @@ export const HOUSE = {
 };
 
 export function frame(title, lines) {
-  const bar = '═'.repeat(Math.max(10, title.length + 2));
-  return [`╔${bar}╗`, `║ ◆ ${title} ◆`, `╚${bar}╝`, ...lines, '', HOUSE.signature, HOUSE.footer].join('\n');
+  const styled = boldSans(title);
+  const bar = '═'.repeat(Math.max(10, [...styled].length + 6));
+  return [`╔${bar}╗`, `║ ◆ ${styled} ◆`, `╚${bar}╝`, ...lines, '', HOUSE.signature, HOUSE.footer].join('\n');
 }
 
 export function linkLines() {
   const L = HOUSE.links;
-  const out = [`◆ Telegram  ${L.telegram}`, `◆ GitHub    ${L.github}`, `◆ X         ${L.x}`, `◆ LinkedIn  ${L.linkedin}`];
-  if (L.whatsapp) out.splice(1, 0, `◆ WhatsApp  ${L.whatsapp}`);
+  const out = [`◆ ${smallCaps('Telegram')}  ${L.telegram}`, `◆ ${smallCaps('GitHub')}    ${L.github}`, `◆ ${smallCaps('X')}         ${L.x}`, `◆ ${smallCaps('LinkedIn')}  ${L.linkedin}`];
+  if (L.whatsapp) out.splice(1, 0, `◆ ${smallCaps('WhatsApp')}  ${L.whatsapp}`);
   return out;
 }
 
@@ -73,7 +76,7 @@ export const channelCard = () => frame('HOUSE CHANNELS', [
 ]);
 
 export const houseProducts = () => frame('THE HOUSE', [
-  ...HOUSE.products.map(([n, d, r]) => `◆ ${n} — ${d}\n  ${r}`), '', ...linkLines(),
+  ...HOUSE.products.map(([n, d, r]) => `◆ ${boldSans(n)} — ${d}\n  ${r}`), '', ...linkLines(),
 ]);
 
 const imageCache = new Map();

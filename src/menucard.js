@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_COMMANDS, CATEGORIES, menu as registryMenu } from './registry.js';
 import { HOUSE } from './house.js';
+import { boldSans, smallCaps, monoNum } from './unicode.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -38,19 +39,19 @@ export const fmtUptime = s => {
 
 export function menuCaption({ prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = {}) {
   const cats = CATEGORIES.map(c =>
-    `${ICON[c] || '•'} ${c} (${ALL_COMMANDS.filter(x => x.category === c).length})`);
+    `${ICON[c] || '•'} ${smallCaps(c)} (${monoNum(ALL_COMMANDS.filter(x => x.category === c).length)})`);
   const rows = [];
   for (let i = 0; i < cats.length; i += 2) rows.push(cats.slice(i, i + 2).join('   '));
   return [
-    '🥷 *PEACE-XMD* ✦ peacethefirst',
-    `👤 ${name || 'traveller'} · ⚡ ${ALL_COMMANDS.length} commands`,
+    `🥷 *${boldSans('PEACE-XMD')}* ✦ peacethefirst`,
+    `👤 ${name || 'traveller'} · ⚡ ${monoNum(ALL_COMMANDS.length)} commands`,
     `⌨️ prefix ${prefix} · ⏱️ up ${fmtUptime(uptimeSec)} · ${mode} mode`,
     '',
     ...rows,
     '',
     `▶ ${prefix}menu <category> · ${prefix}menu all`,
-    `◆ Telegram ${HOUSE.links.telegram}`,
-    ...(HOUSE.links.whatsapp ? [`◆ WhatsApp ${HOUSE.links.whatsapp}`] : []),
+    `◆ ${smallCaps('Telegram')} ${HOUSE.links.telegram}`,
+    ...(HOUSE.links.whatsapp ? [`◆ ${smallCaps('WhatsApp')} ${HOUSE.links.whatsapp}`] : []),
     HOUSE.signature,
   ].join('\n');
 }

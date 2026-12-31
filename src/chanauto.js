@@ -7,6 +7,7 @@
 // GROQ/GEMINI/OPENROUTER env ladder -> draft, else house templates. No fake AI.
 import { HOUSE } from './house.js';
 import { aiComplete } from './aiintent.js';
+import { boldSans, smallCaps } from './unicode.js';
 
 export const CHAN_MIN_GAP_MS = 5 * 60e3;      // anti-spam floor between posts
 export const CHAN_MAX_SCHEDULES = 20;
@@ -30,8 +31,8 @@ export const nextArt = c => CHAN_ART[(c.artIdx++) % CHAN_ART.length];
 
 export function templateCaption(topic = '', pillar = '') {
   const t = String(topic || 'building while others flex').slice(0, 300);
-  return `✦ PEACETHEFIRST ✦\n${t}\nDevon · GoldenSwing · Peace-xmd — Think Creativity · Think Peace 🥷🏼` +
-    (pillar ? `\n[${pillar}]` : '') +
+  return `✦ ${boldSans('PEACETHEFIRST')} ✦\n${t}\nDevon · GoldenSwing · Peace-xmd — Think Creativity · Think Peace 🥷🏼` +
+    (pillar ? `\n[${smallCaps(pillar)}]` : '') +
     `\nTelegram ${HOUSE.links.telegram} · WhatsApp ${HOUSE.links.whatsapp}`;
 }
 
@@ -138,7 +139,7 @@ cmd('chanstats', 'Channel analytics snapshot (subscribers/metadata)', ctx => {
 }, '.chanstats [jid]');
 
 cmd('chanpin', 'Welcome/house pinned-post content generator', () =>
-  R(`✦ PEACETHEFIRST ✦\nThink Creativity · Think Peace — building while others flex 🥷🏼\n` +
+  R(`✦ ${boldSans('PEACETHEFIRST')} ✦\nThink Creativity · Think Peace — building while others flex 🥷🏼\n` +
     `Devon · GoldenSwing · Peace-xmd · Devon Canary · Devon Arena\n` +
     `Connect: Telegram ${HOUSE.links.telegram} · WhatsApp ${HOUSE.links.whatsapp}\n` +
     `GitHub ${HOUSE.links.github} · X ${HOUSE.links.x}\n` +

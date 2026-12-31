@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { HOUSE, houseReply, linkLines } from '../src/house.js';
 import { findCommand, COMMANDS } from '../src/commands.js';
 import { menu } from '../src/registry.js';
+import { boldSans } from '../src/unicode.js';
 
 test('house links: telegram + whatsapp real', () => {
   assert.equal(HOUSE.links.telegram, 'https://t.me/mjhmtgrg');
@@ -17,7 +18,7 @@ test('house/channel/links commands registered once, image cards ship', () => {
   const r = houseReply('house');
   assert.equal(r.media.type, 'image');
   assert.ok(r.media.buffer.length > 10000);
-  assert.ok(r.text.includes('GoldenSwing') && r.text.includes('t.me/mjhmtgrg'));
+  assert.ok(r.text.includes(boldSans('GoldenSwing')) && r.text.includes('t.me/mjhmtgrg'));
 });
 
 test('menu footer carries house links', () => {

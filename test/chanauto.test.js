@@ -4,6 +4,7 @@ import { Peace } from '../src/engine.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 import { ensureChan, dueChanPosts, nextArt, draftCaption, parseWhen,
   CHAN_MIN_GAP_MS } from '../src/chanauto.js';
+import { boldSans } from '../src/unicode.js';
 
 const mk = () => new Peace({ rng: () => 0.1, owner: 'owner@s.whatsapp.net' });
 const own = async (p, text) => p.handle({ from: 'owner@s.whatsapp.net',
@@ -76,7 +77,7 @@ test('parseWhen, chanpin welcome, chanstats snapshot action, chanfollow', async 
   assert.equal(parseWhen('nonsense', Date.now()), null);
   const p = mk();
   const pin = await own(p, '.chanpin');
-  assert.match(pin.text, /PEACETHEFIRST/);
+  assert.ok(pin.text.includes(boldSans('PEACETHEFIRST')));
   assert.match(pin.text, /t\.me\/mjhmtgrg/);
   const st = await own(p, `.chanstats ${JID}`);
   assert.equal(st.action.type, 'chanStats');

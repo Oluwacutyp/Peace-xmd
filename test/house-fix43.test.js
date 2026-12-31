@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HOUSE, houseReply } from '../src/house.js';
+import { boldSans } from '../src/unicode.js';
 
 test('fix43: Dockerfile ships house assets (image cards in prod)', () => {
   const d = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
@@ -14,7 +15,7 @@ test('fix43: unreadable asset falls back to text, never throws', () => {
   try {
     const r = houseReply('house');
     assert.ok(!r.media, 'text fallback');
-    assert.ok(r.text.includes('THE HOUSE'));
+    assert.ok(r.text.includes(boldSans('THE HOUSE')));
   } finally { HOUSE.images.banner = orig; }
 });
 
