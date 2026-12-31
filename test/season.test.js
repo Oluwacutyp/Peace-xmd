@@ -32,7 +32,7 @@ test('season map native card: cities, intl, chapters, locker, pass; dates relati
 });
 
 test('heist lagos: success loot + shard + cooldown; traffic can kill getaway', async () => {
-  const p = mk(seq(0, 0.5, 0.5)); await say(p, '.register');
+  const p = mk(seq(0, 0.5, 0.5)); await say(p, '.register'); await say(p, '.buy pistol');
   const before = p.user('a@s.whatsapp.net').wallet;
   const h = await say(p, '.heist lagos');
   assert.match(h.text, /success|breached|loot/i);
@@ -40,10 +40,10 @@ test('heist lagos: success loot + shard + cooldown; traffic can kill getaway', a
   assert.match(h.text, /shard/i);
   const again = await say(p, '.heist lagos');
   assert.match(again.text, /again in/i);
-  const p2 = mk(seq(0, 0)); await say(p2, '.register');
+  const p2 = mk(seq(0, 0)); await say(p2, '.register'); await say(p2, '.buy pistol');
   const t = await say(p2, '.heist lagos');
   assert.match(t.text, /traffic|go-slow/i);
-  assert.equal(p2.user('a@s.whatsapp.net').wallet, 500000, 'traffic fail = no loot kept');
+  assert.equal(p2.user('a@s.whatsapp.net').wallet, 455000, 'traffic fail = no loot kept (wallet after pistol)');
 });
 
 test('locked city + intl level gate refused honestly, no cooldown burned', async () => {
@@ -52,12 +52,13 @@ test('locked city + intl level gate refused honestly, no cooldown burned', async
   assert.match(locked.text, /opens|locked/i);
   const gated = await say(p, '.heist london');
   assert.match(gated.text, /level 9/i);
+  await say(p, '.buy pistol');
   const ok = await say(p, '.heist lagos');
   assert.doesNotMatch(ok.text, /again in/i);
 });
 
 test('enugu riddle gate: riddle first, wrong refused, right raids', async () => {
-  const p = mk(seq(0, 0.5, 0.5), 4); await say(p, '.register'); p.user('a@s.whatsapp.net').level = 10;
+  const p = mk(seq(0, 0.5, 0.5), 4); await say(p, '.register'); p.user('a@s.whatsapp.net').level = 10; await say(p, '.buy pistol');
   const r = await say(p, '.heist enugu');
   assert.match(r.text, /riddle/i);
   const wrong = await say(p, '.heist enugu banana');
@@ -80,7 +81,7 @@ test('kano needs crew of 5+ gang members', async () => {
 
 test('galaxy pass: buy in-game, abuja +25% and locker breach; shards claim set bonus once', async () => {
   const p = mk(seq(0, 0.5, 0.5), 6); await say(p, '.register');
-  const u = p.user('a@s.whatsapp.net'); u.wallet = 200_000_000; u.level = 10;
+  const u = p.user('a@s.whatsapp.net'); u.wallet = 200_000_000; u.level = 10; u.items = { pistol: 1 }; u.ammo = 12;
   const pass = await say(p, '.pass');
   assert.match(pass.text, /Galaxy Pass/);
   const buy = await say(p, '.pass buy');
@@ -106,7 +107,7 @@ test('galaxy pass: buy in-game, abuja +25% and locker breach; shards claim set b
 test('registry: lore/shards primaries, count honest', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['season', 'lore', 'shards', 'pass', 'heist']) assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2864);
+  assert.equal(ALL_COMMANDS.length, 2865);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

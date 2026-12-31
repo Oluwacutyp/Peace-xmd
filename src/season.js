@@ -10,6 +10,7 @@ export const WEEK = 7 * 86400e3;
 export const PASS_PRICE = 25_000_000; // in-game ₦, never real money
 export const LOCKER_SEED = 100_000_000;
 export const SHARD_SET_BONUS = 50_000_000;
+export const WEAPON_IDS = new Set(['pistol','rifle','odm','nichirin','shadow','plasma','sarmat','tsar']);
 
 export const CITIES = [
   { id: 'lagos', name: 'Lagos', epithet: 'Eko, City of Hustle', vault: 'Marina Star Vault',
@@ -134,7 +135,7 @@ export function shardsText(u, fmt) {
 
 // One heist attempt. Returns {text, buttons} — all state mutation here,
 // honest: gates refuse BEFORE cooldown is burned; shown math = applied.
-export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, nowMs = Date.now() }) {
+export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, gang = null, nowMs = Date.now() }) {
   const week = seasonWeek(db, nowMs);
   const R = (text, buttons = ['.season', '.lore', '.shards']) => ({ text, buttons });
   if (!vault) return R('🏦 *Heist where?* ```.heist lagos``` · ibadan · ph · enugu · kano · abuja · intl: accra, london, dubai…\nFull map: .season');
@@ -153,20 +154,28 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
     if (String(answer).toLowerCase() !== riddle.answer)
       return R('🔮 *Wrong.* The Oracle keeps the vault shut. Re-read the riddle: .heist enugu');
   }
+  const armed = Object.entries(u.items || {}).some(([id, q]) => q > 0 && WEAPON_IDS.has(id));
+  if (!armed) return { text: `🔫 *${vault.vault} needs a weapon.* Unarmed crews get turned away at the door. Buy one, then raid:`, buttons: [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '🗺️ Season Map', id: '.season' }] };
+  if ((u.ammo || 0) <= 0) return { text: `🔫 *Out of ammo.* ${vault.vault} will not wait while you reload with wishes. Restock, then raid:`, buttons: [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }] };
   const cdMs = (vault.id === 'ph' ? 4 : 2) * 3600e3;
   const left = (u.last.heist || 0) + cdMs - nowMs;
   if (left > 0) return R(`⏳ Heist again in ${Math.ceil(left / 60000)}m. Meanwhile: .lore · .shards · .season`);
-  u.last.heist = nowMs;
+  u.last.heist = nowMs; u.ammo--; // one charge per raid attempt
+  const heatBox = gang || u;
+  heatBox.heat = Math.max(0, (heatBox.heat || 0) - Math.floor((nowMs - (heatBox.heatAt || nowMs)) / 3600e3));
+  heatBox.heatAt = nowMs;
+  const heatPenalty = heatBox.heat >= 80 ? 0.10 : 0;
   const defence = Math.round(vault.defence * (vault.id === 'ibadan' ? 1.2 : 1));
-  const chance = Math.min(0.85, Math.max(0.1, 0.25 + power / (power + defence)));
+  const chance = Math.min(0.85, Math.max(0.1, 0.25 + power / (power + defence) - heatPenalty));
   if (rng() >= chance) {
     const fine = Math.min(u.wallet, Math.round(vault.loot[0] * 0.1));
     u.wallet -= fine; u.losses++; db.seasonLocker = lockerOf(db) + fine;
-    return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance). Fine ${fmt(fine)} — paid into the Evidence Locker (now ${fmt(db.seasonLocker)}). Train: .trainall · gear: .quicktrade`);
+    heatBox.heat = Math.min(100, heatBox.heat + 2);
+    return R(`🚔 *${vault.vault} held.* 🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo}. Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance). Fine ${fmt(fine)} — paid into the Evidence Locker (now ${fmt(db.seasonLocker)}). Train: .trainall · gear: .quicktrade`);
   }
   if (vault.id === 'lagos' && rng() < 0.10) {
-    u.losses++;
-    return R('🚦 *Go-slow!* The vault cracked, then Lagos traffic swallowed the getaway — loot lost, crew scattered. No fine; pride only. .heist lagos again after cooldown.');
+    u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 3);
+    return R(`🚦 *Go-slow!* 🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo}. ` + ' The vault cracked, then Lagos traffic swallowed the getaway — loot lost, crew scattered. No fine; pride only. .heist lagos again after cooldown.');
   }
   let loot = Math.round(vault.loot[0] + rng() * (vault.loot[1] - vault.loot[0]));
   const notes = [];
@@ -177,12 +186,16 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
     lockerShare = Math.round(lockerOf(db) * 0.05);
     db.seasonLocker -= lockerShare; notes.push(`Evidence Locker breached +${fmt(lockerShare)} (pool now ${fmt(db.seasonLocker)})`);
   }
-  u.wallet += loot + lockerShare; u.wins++;
+  heatBox.heat = Math.min(100, heatBox.heat + 5);
+  const walletShare = Math.round(loot * 0.7), vaultShare = loot - walletShare;
+  u.wallet += walletShare + lockerShare; u.bank += vaultShare; u.wins++;
   u.shards ??= {};
   let shardNote = '';
   if (!vault.intl && !u.shards[vault.id]) {
     u.shards[vault.id] = 1;
     shardNote = `\n💎 *${vault.name} shard claimed* (${CITIES.filter(c => u.shards[c.id]).length}/6) — .shards`;
+  } else if (!vault.intl && rng() < 0.3) {
+    shardNote = `\n💎 Shard drop rolled (30% repeat chance): duplicate ${vault.name} shard melted into the set glow (${CITIES.filter(c => u.shards[c.id]).length}/6).`;
   } else if (vault.intl && rng() < 0.2) {
     const missing = CITIES.filter(c => !u.shards[c.id]);
     if (missing.length) {
@@ -191,6 +204,6 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
       shardNote = `\n💎 Smuggled home: *${got.name} shard* (${CITIES.filter(c => u.shards[c.id]).length}/6) — .shards`;
     }
   }
-  return { ...R(`🏦💥 *${vault.vault} BREACHED!* Loot ${fmt(loot)}${lockerShare ? ` + locker ${fmt(lockerShare)}` : ''} · defence ${defence.toLocaleString()} vs power ${power.toLocaleString()} (${Math.round(chance * 100)}%)${notes.length ? `\n⚖️ ${notes.join(' · ')}` : ''}${shardNote}\n💰 Wallet: ${fmt(u.wallet)} · next heist in ${vault.id === 'ph' ? '4h' : '2h'}`,
+  return { ...R(`🏦💥 *${vault.vault} BREACHED!* Loot ${fmt(loot)}${lockerShare ? ` + locker ${fmt(lockerShare)}` : ''} · defence ${defence.toLocaleString()} vs power ${power.toLocaleString()} (${Math.round(chance * 100)}%${heatPenalty ? ', heat -10%' : ''})${notes.length ? `\n⚖️ ${notes.join(' · ')}` : ''}\n💎 Diamonds split: wallet +${fmt(walletShare)} (70%) · vault/bank +${fmt(vaultShare)} (30%)${shardNote || '\n💎 Story shard: first clear drops it guaranteed, repeats 30%.'}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · 🧨 ammo left ${u.ammo} · 💰 Wallet: ${fmt(u.wallet)} · 🏦 Bank: ${fmt(u.bank)} · next heist in ${vault.id === 'ph' ? '4h' : '2h'}`,
     ['.season', '.shards', '.wallet']), ok: true };
 }

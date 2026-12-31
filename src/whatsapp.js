@@ -1185,7 +1185,8 @@ async function start() {
         }
         const reply = await peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           name: msg.pushName || '', chat,
-          text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention });
+          text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
+          quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' });
         if (reply) await sendReply(reply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});

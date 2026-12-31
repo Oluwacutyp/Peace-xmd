@@ -17,7 +17,7 @@ import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } fro
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
-const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass'];
+const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
 const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
@@ -82,6 +82,7 @@ export const SHOP = {
     { id: 'pickaxe', name: 'Pickaxe ⛏️', price: 80000, atk: 6, def: 0 },
     { id: 'rod', name: 'Fishing Rod 🎣', price: 50000, atk: 3, def: 0 },
     { id: 'drill', name: 'Oil Drill 🛢️', price: 5000000, atk: 0, def: 0 },
+    { id: 'ammo', name: 'Ammo Pack 🧨 (30 charges)', price: 20000, atk: 0, def: 0, consumable: true },
   ],
   land: [
     { id: 'yaba', name: 'Yaba Plot', price: 450000, rent: 9000 },
@@ -106,6 +107,9 @@ export const CARS=[
  {id:'rolls',name:'Rolls-Royce Cullinan',price:90000000,upkeep:450000,clout:900},
  {id:'bugatti',name:'Bugatti Chiron',price:450000000,upkeep:2000000,clout:3000}];
 export const findCar=id=>CARS.find(c=>c.id===String(id||'').toLowerCase());
+export const AMMO_CHARGES={pistol:12,rifle:30,odm:20,nichirin:25,shadow:25,plasma:10,sarmat:2,tsar:1};
+export const hasWeapon=u=>Object.entries(u.items||{}).some(([id,q])=>q>0&&AMMO_CHARGES[id]);
+export const ammoOf=u=>{ if(u.ammo===undefined) u.ammo=Object.entries(u.items||{}).reduce((a,[id,q])=>a+(AMMO_CHARGES[id]||0)*q,0); return u.ammo; };
 export const cloutOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*q,0);
 export const upkeepOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*q,0);
 const _art={};
@@ -118,7 +122,7 @@ export const PURPOSE = {
   nichirin:'demon-slayer blade', shadow:'assassin blade', vibranium:'shield wall defence',
   plasma:'sci-fi cannon', sarmat:'strategic deterrent (cap 2)', tsar:'ultimate deterrent (cap 1)',
   vest:'absorbs hits in rob/clash', bunker:'fortress defence', insurance:'consumable: cuts rob loot 80% once',
-  pickaxe:'required for .mine', rod:'required for .fish', drill:'required for .drill oil income',
+  pickaxe:'required for .mine', rod:'required for .fish', drill:'required for .drill oil income', ammo:'30 charges for .shoot and .heist',
   yaba:'rent ₦9k/day', ikeja:'rent ₦19k/day', vi:'rent ₦95k/day', banana:'rent ₦650k/day',
 };
 // Market event: deterministic per WAT day, shown price = applied price.
@@ -320,7 +324,7 @@ export class Peace {
     if (out?.then) out.then(done, done); else done();
     return out;
   }
-  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false }) {
+  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '' }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
     this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
@@ -489,7 +493,7 @@ export class Peace {
     }
     if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from))
       return R('🐢 Heavy-command limit — wait a minute. (circuit breaker)');
-    if (['rob','clash','heist'].includes(cmd)) u.attackedFirst = true;
+    if (['rob','clash','heist','shoot','joint'].includes(cmd)) u.attackedFirst = true;
     const entry = findCommand(cmd);
     const sub0 = (args[0] || '').toLowerCase();
     const seasonOwned = entry && ((entry.name === 'season' && cmd === 'season' && sub0 !== 'advance') ||
@@ -618,6 +622,9 @@ export class Peace {
         if (left) return R(`⏳ Rob again in ${Peace.wait(left)}.`);
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         const vault = args.some(a => a.toLowerCase() === 'vault');
+        if (vault && !hasWeapon(u))
+          return R(`🔫 *Bank/vault rob needs a weapon.* ${t.name}'s vault will not open for bare hands. Arm up, then raid:`,
+            [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
         const pool = vault ? t.bank : t.wallet;
         if (pool < 10000) return R(vault ? `${t.name}'s vault/bank is too empty to rob.` : `${t.name} is too broke to rob. Try .rob @user vault`);
         u.last.rob = now();
@@ -690,9 +697,10 @@ export class Peace {
         u.wallet -= price * qty;
         if (item.cat === 'land') u.land[item.id] = owned + qty;
         else if (item.id === 'insurance') u.insured = true;
-        else u.items[item.id] = owned + qty;
+        else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
+        else { u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { ammoOf(u); u.ammo += AMMO_CHARGES[item.id] * qty; } }
         this.gain(u, 20 * qty);
-        const receipt=`✅ Bought ${qty}× ${item.name} for ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const receipt=`✅ Bought ${qty}× ${item.name} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
         const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
         if(artFile&&cardArt(artFile).length){out.exactButtons=true;out.nativeCard=true;out.cardTitle=`✅ ${item.name}`;out.media={type:'image',buffer:cardArt(artFile),mimetype:'image/jpeg',caption:receipt};}
@@ -831,43 +839,95 @@ export class Peace {
           [`.${cmd} upgrade`, '.hq', isSf ? '.armoury' : '.sf']);
       }
       case 'joint': {
-        const ally = mentions[0] ? this.user(mentions[0]) : null;
-        const foe = mentions[1] ? this.user(mentions[1]) : null;
-        if (!ally || !foe) return R('Usage: .joint @ally @target — allied clash, loot split');
-        const left = this.cool(u, 'clash', 15 * 60000);
-        if (left) return R(`⏳ Clash again in ${Peace.wait(left)}.`);
-        u.last.clash = now();
-        const a1 = powerBreakdown(u, UNITS, findItem), a2 = powerBreakdown(ally, UNITS, findItem);
-        const atk = { atk: a1.atk + a2.atk, gearAtk: a1.gearAtk + a2.gearAtk,
-          weapons: a1.weapons + a2.weapons, vests: a1.vests + a2.vests };
-        const def = powerBreakdown(foe, UNITS, findItem);
+        this.db.jointInvites ??= {};
+        const sub = (args[0] || '').toLowerCase();
+        if (sub === 'accept' || sub === 'decline') {
+          const inv = this.db.jointInvites[from];
+          if (!inv) return R('🤝 No pending joint invite for you — only the invited ally can accept. Start one: .joint @ally @target', ['.joint', '.hq']);
+          delete this.db.jointInvites[from];
+          if (now() - inv.at > 2 * 60000)
+            return R(`⌛ Joint invite expired (2 min window). ${inv.fromName} can re-invite: .joint @ally @target`, ['.hq', '.clash']);
+          if (sub === 'decline') return R(`🤝 ${u.name} declined the joint clash. No hard feelings — .hq to train.`, ['.hq']);
+          const leader = this.user(inv.from), ally = u, foe = this.user(inv.foe);
+          leader.last.clash = now(); ally.last.clash = now();
+          const a1 = powerBreakdown(leader, UNITS, findItem), a2 = powerBreakdown(ally, UNITS, findItem);
+          const atk = { atk: a1.atk + a2.atk, gearAtk: a1.gearAtk + a2.gearAtk,
+            weapons: a1.weapons + a2.weapons, vests: a1.vests + a2.vests };
+          const def = powerBreakdown(foe, UNITS, findItem);
+          const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
+          const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
+          const base = { attackerName: `${leader.name} + ${ally.name}`, defenderName: foe.name,
+            atk, def, rollA, rollD, arsenalA: arsenalLine([leader, ally], findItem),
+            arsenalD: arsenalLine([foe], findItem), UNITS, fmt };
+          const ments = [inv.from, inv.foe];
+          if (rollA > rollD) {
+            const gross = Math.min(foe.wallet, Math.round(foe.wallet * 0.15) + 10000);
+            const block = blockMath([leader, ally], foe);
+            const net = Math.min(foe.wallet, Math.round(gross * (100 - block.netPct) / 100));
+            const shareLeader = Math.round(net * a1.atk / Math.max(1, a1.atk + a2.atk));
+            const shareAlly = net - shareLeader;
+            foe.wallet -= net; leader.wallet += shareLeader; ally.wallet += shareAlly;
+            leader.wins++; ally.wins++; foe.losses++;
+            leader.looted = (leader.looted || 0) + shareLeader;
+            ally.looted = (ally.looted || 0) + shareAlly;
+            foe.lostLoot = (foe.lostLoot || 0) + net;
+            const text = battleReport({ ...base, title: '⚔️ *JOINT CLASH — VICTORY!* ⚔️',
+              loot: { label: 'Loot', gross, net, block },
+              lossesA: [...applyLosses(leader, 0.04, this.rng, UNITS), ...applyLosses(ally, 0.04, this.rng, UNITS)],
+              lossesD: applyLosses(foe, 0.10, this.rng, UNITS, { minOne: true }),
+              extra: [`🤝 Split by attack power (${a1.atk} vs ${a2.atk}): ${leader.name} +${fmt(shareLeader)} · ${ally.name} +${fmt(shareAlly)}`] });
+            this.save();
+            return { text, buttons: ['.hq', '.clash'], mentions: ments };
+          }
+          leader.losses++; ally.losses++; foe.wins++;
+          const text = battleReport({ ...base, title: '💀 *JOINT CLASH — REPELLED!* 💀',
+            lossesA: [...applyLosses(leader, 0.12, this.rng, UNITS, { minOne: true }), ...applyLosses(ally, 0.08, this.rng, UNITS)],
+            lossesD: applyLosses(foe, 0.03, this.rng, UNITS),
+            extra: [`🛡️ ${foe.name} held the line.`] });
+          this.save();
+          return { text, buttons: ['.hq', '.trainall'], mentions: ments };
+        }
+        // Invite forms: .joint @ally @target · reply to target + .joint @ally
+        let allyId = mentions[0], foeId = mentions[1];
+        if (!foeId && allyId && quotedFrom && quotedFrom !== from) foeId = quotedFrom;
+        if (!allyId || !foeId)
+          return R('🤝 *Joint clash:* .joint @ally @target — or reply to the target\'s message with .joint @ally. Ally gets an Accept button (2 min to tap). Loot splits by attack power.',
+            ['.hq', '.clash']);
+        if (allyId === from || foeId === from || allyId === foeId)
+          return R('🤝 Ally and target must be two other people. .joint @ally @target', ['.hq']);
+        const ally = this.user(allyId), foe = this.user(foeId);
+        this.db.jointInvites[allyId] = { from, fromName: u.name, foe: foeId, at: now() };
+        this.save();
+        return { text: `🤝⚔️ *JOINT CLASH INVITE*\n${u.name} + ${ally.name} vs ${foe.name} (wallet ${fmt(foe.wallet)})\n@${allyId.split('@')[0]} tap Accept within 2 min — loot splits by attack power.`,
+          buttons: [{ label: '✅ Accept Joint Clash', id: '.joint accept' },
+            { label: '❌ Decline', id: '.joint decline' }],
+          exactButtons: true, mentions: [allyId, foeId] };
+      }
+      case 'shoot': {
+        const t = target();
+        if (!t) return R('🔫 *Shoot who?* .shoot @user — armed attack, consumes 1 ammo charge.', ['.shop weapons', '.hq']);
+        if (!hasWeapon(u))
+          return R('🔫 *No weapon.* Bare hands do not shoot. Arm up first:',
+            [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
+        if (ammoOf(u) <= 0)
+          return R('🧨 *Out of ammo.* Your weapon clicks empty. Restock:',
+            [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
+        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
+          return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first). No ammo spent.`);
+        u.ammo--;
+        const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
         const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
         const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
-        const base = { attackerName: `${u.name} + ${ally.name}`, defenderName: foe.name,
-          atk, def, rollA, rollD, arsenalA: arsenalLine([u, ally], findItem),
-          arsenalD: arsenalLine([foe], findItem), UNITS, fmt };
         if (rollA > rollD) {
-          const gross = Math.min(foe.wallet, Math.round(foe.wallet * 0.15) + 10000);
-          const block = blockMath([u, ally], foe);
-          const net = Math.min(foe.wallet, Math.round(gross * (100 - block.netPct) / 100));
-          foe.wallet -= net; u.wallet += Math.ceil(net / 2); ally.wallet += Math.floor(net / 2);
-          u.wins++; foe.losses++;
-          u.looted = (u.looted || 0) + net; foe.lostLoot = (foe.lostLoot || 0) + net;
-          const text = battleReport({ ...base, title: '⚔️ *JOINT CLASH — VICTORY!* ⚔️',
-            loot: { label: 'Loot', gross, net, block },
-            lossesA: [...applyLosses(u, 0.04, this.rng, UNITS), ...applyLosses(ally, 0.04, this.rng, UNITS)],
-            lossesD: applyLosses(foe, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`🤝 Split: ${u.name} +${fmt(Math.ceil(net / 2))} · ${ally.name} +${fmt(Math.floor(net / 2))}`] });
-          this.save();
-          return { text, buttons: ['.hq', '.clash'], mentions };
+          const loot = Math.min(t.wallet, Math.round(t.wallet * 0.05) + 5000);
+          t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 40);
+          u.looted = (u.looted || 0) + loot; t.lostLoot = (t.lostLoot || 0) + loot;
+          return R(`🔫💥 *Shot fired — HIT!* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. Looted ${fmt(loot)}. 🧨 Ammo left: ${u.ammo}. Wallet: ${fmt(u.wallet)}`,
+            [{ label: '🔫 Shoot Again', id: '.shoot' }, { label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '💰 Wallet', id: '.wallet' }]);
         }
-        u.losses++; foe.wins++;
-        const text = battleReport({ ...base, title: '💀 *JOINT CLASH — REPELLED!* 💀',
-          lossesA: [...applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }), ...applyLosses(ally, 0.08, this.rng, UNITS)],
-          lossesD: applyLosses(foe, 0.03, this.rng, UNITS),
-          extra: [`🛡️ ${foe.name} held the line.`] });
-        this.save();
-        return { text, buttons: ['.hq', '.trainall'], mentions };
+        u.losses++; t.wins++;
+        return R(`🔫 *Shot fired — MISSED.* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. 🧨 Ammo left: ${u.ammo}. Train: .trainall · gear: .quicktrade`,
+          ['.trainall', '.quicktrade', '.buy ammo']);
       }
       case 'hq': case 'military': {
         const p = this.power(u);
@@ -1029,7 +1089,7 @@ export class Peace {
         const crew = Object.values(this.db.gangs || {}).find(g => g.members?.includes(from));
         const out = heistAttempt({ db: this.db, u, vault: findVault(args[0]),
           answer: args[1], crewSize: crew?.members.length || 1,
-          power: this.power(u).total, rng: this.rng, fmt });
+          power: this.power(u).total, rng: this.rng, fmt, gang: crew || null });
         if (out.ok) this.gain(u, 200);
         this.save();
         return out;

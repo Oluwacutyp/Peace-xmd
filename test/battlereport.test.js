@@ -61,7 +61,7 @@ test('rob vault: full battle report, block math, losses deducted', async () => {
 test('rob vault defeat: report + fine + losses, no loot', async () => {
   const p = make(seq([0.01, 0.99, 0.5, 0.5, 0.5, 0.5]));
   const { a, b } = arm(p);
-  a.units = { bodyguard: 2 }; a.items = {};
+  a.units = { bodyguard: 2 }; a.items = { pistol: 1 };
   const bankBefore = b.bank;
   const r = await say(p, '.rob @Bola vault');
   assert.match(r.text, /VAULT RAID — REPELLED/);
@@ -95,8 +95,11 @@ test('joint clash: report names ally, split shown', async () => {
   const { a, b } = arm(p);
   const c = p.user('c@s.whatsapp.net', 'Chidi');
   c.created = Date.now() - 72 * 3600e3; c.units = { militant: 5 }; c.items = { pistol: 1 };
-  const r = await p.handle({ from: A, name: 'Ada', chat: '',
+  const inv = await p.handle({ from: A, name: 'Ada', chat: '',
     text: '.joint @Chidi @Bola', isGroup: false, mentions: ['c@s.whatsapp.net', B] });
+  assert.match(inv.text, /accept/i);
+  const r = await p.handle({ from: 'c@s.whatsapp.net', name: 'Chidi', chat: '',
+    text: '.joint accept', isGroup: false, mentions: [] });
   assert.match(r.text, /JOINT CLASH — VICTORY/);
   assert.match(r.text, /Ada \+ Chidi/);
   assert.match(r.text, /split/i);
