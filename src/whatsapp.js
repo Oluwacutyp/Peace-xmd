@@ -49,6 +49,7 @@ import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
+import { sendPollV6 } from './pollv6.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
@@ -311,9 +312,16 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'deleteQuoted': { const q = quotedOf(msg); if (q) await sock.sendMessage(chat, { delete: q.key }); break; }
     case 'deleteCurrent': await sock.sendMessage(chat, { delete: msg.key }); break;
-    case 'poll':
-      await sock.sendMessage(chat, { poll: { name: action.question, values: action.options,
-        selectableCount: 1 } }); break;
+    case 'poll': {
+      const poll = action.poll || { question: action.question, options: action.options, selectable: 1 };
+      await sendPollV6({ sock, chat, poll, prepareImage: async () => {
+        const img = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
+        const media = await prepareWAMessageMedia(
+          { image: img, caption: '🌌 Peace-xmd — Think Creativity · Think Peace 🥷🏼' },
+          { upload: sock.waUploadToServer });
+        return media.imageMessage;
+      } });
+      break; }
     case 'broadcast': {
       const groups = await sock.groupFetchAllParticipating();
       for (const jid of Object.keys(groups))

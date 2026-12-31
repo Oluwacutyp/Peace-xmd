@@ -2,6 +2,7 @@
 // Menu is generated from this registry + the economy registry, never hand-listed.
 // Reply shape: {text, buttons, mentions, media:{type,url|buffer,caption,mimetype},
 //               action:{type,...} | actions:[...]} — adapter executes actions.
+import { parsePollArgs } from './pollv6.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { aiDownReply } from './replyquality.js';
 import { parseAdminBadge } from './adminbadge.js';
@@ -644,11 +645,11 @@ for (const [name, label] of [['antibadword','Anti-badword'],
     return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
   }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off` });
 }
-cmd('poll', 'group', 'Create a poll', ctx => {
-  const [q, ...opts] = ctx.arg.split('|').map(s => s.trim()).filter(Boolean);
-  if (!q || opts.length < 2) return R('Usage: .poll Question? | Option1 | Option2');
-  return R('', { action: act('poll', { question: q, options: opts.slice(0, 12) }) });
-}, { groupOnly: true, usage: '.poll Q? | A | B' });
+cmd('poll', 'group', 'Create a poll (--hide --add --ends 24h --multi 2 --quote image)', ctx => {
+  const poll = parsePollArgs(ctx.arg);
+  if (poll.error) return R(poll.error + '\nExample: .poll Best food? | Jollof | Suya --hide --ends 24h');
+  return R('', { action: act('poll', { poll }) });
+}, { groupOnly: true, usage: '.poll Q? | A | B [--hide] [--add] [--ends 24h] [--quote image]' });
 cmd('groupinfo', 'group', 'Group information', () => R('', { action: act('groupInfo') }), { groupOnly: true });
 cmd('admins', 'group', 'List group admins', () => R('', { action: act('groupAdmins') }), { groupOnly: true });
 
