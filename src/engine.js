@@ -11,6 +11,7 @@ import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS } from './registry.js';
 import { antilinkMode } from './groupguards.js';
+import { ranksReply, momentReply } from './momentcard.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
@@ -170,7 +171,8 @@ export class Peace {
     for (const [id, q] of Object.entries(u.units)) { const i = UNITS[id]; if (i) { atk += i.atk * q; def += i.def * q; } }
     return { atk, def, total: atk + def };
   }
-  gain(u, xp) { u.xp += xp; while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++; } }
+  gain(u, xp) { u.xp += xp; while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++;
+    if ([10,25,50,75,100,150,200].includes(u.level)) u._milestone = u.level; } }
   cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
   static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
@@ -245,6 +247,15 @@ export class Peace {
               .sort((a, b) => a.price - b.price).slice(0, 3) } : null,
           siblings: meta ? ALL_COMMANDS.filter(c => c.category === meta.category) : [] });
       });
+      // Level-milestone card moment: gain() flags crossing 10/25/50...;
+      // the reply that earned it carries the card (caption = its text).
+      const mu = this.db.users?.[from];
+      if (r && !r.media && mu?._milestone) {
+        const lv = mu._milestone; delete mu._milestone;
+        r = momentReply({ kicker: 'LEVEL MILESTONE', title: `Level ${lv}`, name: mu.name,
+          sect: mu.jianghu?.sect, lines: [`${mu.name} reached Lv ${lv}`, 'The Galaxy takes note.'],
+          caption: r.text, buttons: r.buttons || [] });
+      }
       return decorateReply(r, { cmd,
         arg, known: KNOWN, meta: META,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
@@ -626,7 +637,11 @@ export class Peace {
         if (scoreA > scoreB) {
           const loot = Math.min(t.wallet, stealCap(a.total, b.total, Math.round(t.wallet * 0.15) + 10000));
           t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 120);
-          return R(`⚔️ *Victory!* ${u.name} (${a.total}) beat ${t.name} (${b.total}). Loot ${fmt(loot)}.`);
+          this.save();
+          return momentReply({ kicker: 'CLASH VICTORY', title: `${u.name} wins`, name: u.name,
+            sect: u.jianghu?.sect, lines: [`Beat ${t.name} · power ${a.total} vs ${b.total}`, `Loot ${fmt(loot)} · ${u.wins}W/${u.losses}L`],
+            caption: `⚔️ *Victory!* ${u.name} (${a.total}) beat ${t.name} (${b.total}). Loot ${fmt(loot)}.`,
+            buttons: ['.hq', '.leaderboard', '.galaxy'] });
         }
         const loss = Math.min(u.wallet, 30000); u.wallet -= loss; u.losses++; t.wins++;
         return R(`💀 Defeat. ${t.name} (${b.total}) held against ${u.name} (${a.total}). Lost ${fmt(loss)}.`);
@@ -731,17 +746,19 @@ export class Peace {
           ...(self ? { action: { type: 'adminbadge', on: true, label } } : {}) };
       }
       case 'leaderboard': case 'lb': case 'forbes': {
-        const rows = Object.values(this.db.users)
-          .map(x => ({ name: goldName(x), worth: x.wallet + x.bank + x.safe, level: x.level }))
-          .sort((a, b) => b.worth - a.worth).slice(0, 10)
-          .map((x, i) => `${i + 1}. ${x.name} — ${fmt(x.worth)} (Lv ${x.level})`);
-        const lbText = `🏆 *Galaxy Forbes*\n${rows.join('\n') || 'No players yet.'}`;
-        const lb = R(lbText, ['.wallet', '.profile', '.daily']);
-        lb.exactButtons = true;
-        lb.media = svgMedia(forbesCardSvg(Object.values(this.db.users)
-          .map(x => ({ name: x.name, worth: x.wallet + x.bank + x.safe }))
-          .sort((a, b) => b.worth - a.worth).slice(0, 7)), lbText);
-        return lb;
+        const ranked = Object.entries(this.db.users)
+          .map(([id, x]) => ({ id, name: goldName(x), worth: x.wallet + x.bank + x.safe, level: x.level, me: id === from }))
+          .sort((a, b) => b.worth - a.worth);
+        const top = ranked.slice(0, 10);
+        if (!top.some(x => x.me) && ranked.some(x => x.me))
+          top.push({ ...ranked.find(x => x.me), rank: ranked.findIndex(x => x.me) + 1 });
+        const rows = top.map((x, i) => `${x.rank || i + 1}. ${x.name} — ${fmt(x.worth)} (Lv ${x.level})${x.me ? ' ◀ you' : ''}`);
+        const title = cmd === 'forbes' ? 'FORBES' : 'LEADERBOARD';
+        this.save();
+        return ranksReply({ title, rows: top,
+          subtitle: cmd === 'forbes' ? 'Richest in the Galaxy · net worth' : 'Galaxy standings · net worth',
+          caption: `🏆 *${cmd === 'forbes' ? 'Forbes' : 'Leaderboard'}*\n${rows.join('\n') || 'No players yet.'}`,
+          buttons: ['.wallet', '.daily', '.galaxy'] });
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);

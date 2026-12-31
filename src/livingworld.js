@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { recordStreak } from './gamepools.js';
 import { webhookEvent } from './corepack.js';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
+import { momentReply } from './momentcard.js';
 import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
   chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
   sectFaction, territoryHeld, territoryMarketMult } from './worldstate.js';
@@ -240,7 +241,10 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
       chronicle(w, `${boss.icon} [${boss.tier}] ${boss.name} slain; ${ctx.u.name} landed the final blow (${entries.length} raiders)`);
       factionRemember(w, 'righteous', ctx.u.name, `slew ${boss.name}`, 6);
       w.raid = null; w.tick++;
-      return R(`${boss.icon}💥 *[${boss.tier}] ${boss.name} SLAIN!*\n${lines.join('\n')}`, ['.world', '.raid start', '.market sell cores 10']);
+      return momentReply({ kicker: 'BOSS SLAIN', title: boss.name, name: ctx.u.name, sect: j.sect,
+        lines: [`[${boss.tier}] Lv.${boss.level} · ${entries.length} raiders`, `Final blow: ${ctx.u.name}`, `MVP: ${ctx.peace.user(entries[0][0]).name || 'raider'} · ${Math.round(entries[0][1] / total * 100)}% dmg`],
+        caption: `${boss.icon}💥 *[${boss.tier}] ${boss.name} SLAIN!*\n${lines.join('\n')}`,
+        buttons: ['.world', '.raid start', '.market sell cores 10'] });
     }
     const pct = Math.max(1, Math.round((w.raid.hp / w.raid.maxHp) * 100));
     return R(`${w.raid.icon} You hit [${w.raid.tier}] *${w.raid.name}* for ${dmg}. HP ${w.raid.hp}/${w.raid.maxHp} (${pct}%). Your total: ${w.raid.hits[ctx.from]}.`, ['.raid attack']);

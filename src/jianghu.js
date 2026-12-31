@@ -5,6 +5,7 @@
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
+import { breakthroughReply, momentReply } from './momentcard.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -243,6 +244,7 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
   if (pillUsed) j.pills--;
   if (j.novel) j.novel.pillBonus = 0; // graded pill burns on the attempt, win or lose
   if (ctx.peace.rng() < chance) {
+    const fromRealm = realmName(j);
     if (major) { j.realm++; j.stage = 1; j.shadowPts += 2; j.crystals += j.realm; } else j.stage++;
     j.qi = 0;
     const released = Math.min(j.bankedQi || 0, qiNeed(j));
@@ -250,10 +252,12 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
     temper(j,{foundation:5,daoHeart:2,strain:-20}); ensureConstitution(j).heartDemon = Math.max(0, ensureConstitution(j).heartDemon - 5);
     const stones = 10 + j.realm * 15; j.stones += stones;
     ctx.peace.gain(ctx.u, 200 + j.realm * 100); quest(ctx.u, 'breakthrough', 3);
-    return R(`⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
-      `Now: *${realmName(j)}* · Body ${bodyPower(ctx.u)} · Combat ${jPower(ctx.u)} · +${stones} spirit stones${pillUsed ? ' (pill consumed)' : ''}` +
-      `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}`,
-      ['.cultivate', '.story', '.contracts']);
+    return breakthroughReply({ name: ctx.u.name, sect: j.sect, from: fromRealm, to: realmName(j),
+      qi: j.qi, stones, level: ctx.u.level, major,
+      caption: `⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
+        `${fromRealm} → *${realmName(j)}* · Body ${bodyPower(ctx.u)} · Combat ${jPower(ctx.u)} · +${stones} spirit stones${pillUsed ? ' (pill consumed)' : ''}` +
+        `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}`,
+      buttons: ['.cultivate', '.story', '.contracts'] });
   }
   temper(j,{foundation:-3,daoHeart:-2}); stress(j, major?18:10, 'failed tribulation'); const stuckNow = maybeStick(j, ctx.peace.rng);
   const lost = Math.round(j.stones * 0.1); j.stones -= lost;
@@ -269,7 +273,10 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
     const id = (ctx.args[1] || '').toLowerCase();
     if (!SECTS[id]) return R('Usage: .sect join <' + Object.keys(SECTS).join('|') + '>');
     j.sect = id; quest(ctx.u, 'sect');
-    return R(`${SECTS[id].icon} You kneel before the ${SECTS[id].name} banner. Bonus: ${SECTS[id].bonus}.\nErrands earn contribution: .sect errand`, ['.sect errand', '.skills', '.story']);
+    return momentReply({ kicker: 'SECT JOINED', title: SECTS[id].name, name: ctx.u.name, sect: id,
+      lines: [SECTS[id].bonus, SECTS[id].desc],
+      caption: `${SECTS[id].icon} You kneel before the ${SECTS[id].name} banner. Bonus: ${SECTS[id].bonus}.\nErrands earn contribution: .sect errand`,
+      buttons: ['.sect errand', '.skills', '.story'] });
   }
   if (sub === 'leave') { const old = j.sect; j.sect = null; j.contribution = 0;
     return R(old ? `🍃 You leave ${SECTS[old].name}. The gate closes softly. Contribution reset.` : 'You belong to no sect.'); }
