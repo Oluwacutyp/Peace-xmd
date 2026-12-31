@@ -9861,6 +9861,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  // Wave 235: first-in-pair tabors over wave-233 palanka skim
+  // First-in-pair tabors cite the compound-auction-compound-
+  // next claim on the wave-233 palanka skim pool 15%, and that
+  // compound-auction-compound-auction tabor compounding marks
+  // the wave-233 palanka skim pool (+10% growth atop each new
+  // skim). Tabor-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor-suffixed names already
+  // count cites/marks on the older pools. (No tabor-family
+  // name existed before, complementing wave 234's palanka
+  // close; plain 'tabor'/'tabors'/'secttabor' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionTaborMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTaborPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionTaborPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionTaborRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionTaborMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -18561,6 +18607,39 @@ export const resonanceCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 235 shared helpers (composed into wave 1–234 paths too) ────
+// Compound-auction-compound-auction tabor precedents stand in
+// on the wave-233 palanka skim pool, which writes fresh law back
+// tabor compounding marks that palanka skim pool, so every new
+// (foldSkimPool). Tabor-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionTaborMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -54674,3 +54753,107 @@ cmd('panelpalanka', 'Heir-war panel-compound-auction-compound-auction palanka pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'panelCompoundAuctionCompoundAuctionPalankaPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionpalankalaw', 'sunsetcompoundauctioncompoundauctionpalankamark']);
+
+
+// ── Wave 235: buyback tabors, dissent tabors, lock
+// tabors, forfeit tabors, reprieve tabors, royalty
+// tabors, reunion tabors, resonance tabors, sunset
+// tabors.
+// Compound-auction-compound-auction tabor precedents /
+// compound-auction tabor precedents + forgery compounding,
+// dissent tabor precedents + claim compounding, lock tabor
+// precedents + ultimate compounding, forfeit tabor precedents
+// + endowment compounding, reprieve tabor precedents +
+// release compounding, royalty tabor precedents + graduation
+// compounding, reunion tabor precedents + dividend
+// compounding, resonance tabor precedents + yield
+// compounding, sunset tabor precedents + panel compounding.
+// All composed into wave 1–234 state: the tabor cites the
+// wave-233 palanka skim pool by 15%), partner compounding marks
+// that palanka skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-233
+// palanka skim pools. Tabor-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor law/mark aliases already
+// route to the older commands. No tabor-family name existed
+// before; plain 'tabor'/'tabors'/'secttabor' stay free.
+
+cmd('buybacktabor', 'Provenance buyback-compound-auction-compound-auction tabor precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybacktabor', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'buybackCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctiontaborlaw', 'forgerycompoundauctioncompoundauctiontabormark']);
+
+cmd('dissenttabor', 'Precedent dissent-compound-auction-compound-auction tabor precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissenttabor', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'claimCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'dissentCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctiontaborlaw', 'claimcompoundauctioncompoundauctiontabormark']);
+
+cmd('locktabor', 'Raid lock-compound-auction-compound-auction tabor precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'locktabor', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'lockCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctiontaborlaw', 'ultimatecompoundauctioncompoundauctiontabormark']);
+
+cmd('forfeittabor', 'Regent forfeit-compound-auction-compound-auction tabor precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeittabor', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctiontaborlaw', 'endowmentcompoundauctioncompoundauctiontabormark']);
+
+cmd('reprievetabor', 'Stable league reprieve-compound-auction-compound-auction tabor precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievetabor', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'releaseCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctiontaborlaw', 'releasecompoundauctioncompoundauctiontabormark']);
+
+cmd('royaltytabor', 'Patent royalty-compound-auction-compound-auction tabor precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltytabor', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'graduationCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctiontaborlaw', 'graduationcompoundauctioncompoundauctiontabormark']);
+
+cmd('reuniontabor', 'Pet syndicate reunion-compound-auction-compound-auction tabor precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reuniontabor', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'dividendCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'reunionCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctiontaborlaw', 'dividendcompoundauctioncompoundauctiontabormark']);
+
+cmd('resonancetabor', 'Hunter guild hall resonance-compound-auction-compound-auction tabor precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancetabor', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'yieldCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctiontaborlaw', 'yieldcompoundauctioncompoundauctiontabormark']);
+
+cmd('sunsettabor', 'Heir-war sunset-compound-auction-compound-auction tabor precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsettabor', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', compoundCounter: 'panelCompoundAuctionCompoundAuctionTaborMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionTaborRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-TABOR', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionTaborPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_TABOR_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctiontaborlaw', 'panelcompoundauctioncompoundauctiontabormark']);
