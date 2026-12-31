@@ -10229,6 +10229,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  // Wave 243: first-in-pair bomas over wave-241 zareba skim
+  // First-in-pair bomas cite the compound-auction-compound-
+  // next claim on the wave-241 zareba skim pool 15%, and that
+  // compound-auction-compound-auction boma compounding marks
+  // the wave-241 zareba skim pool (+10% growth atop each new
+  // skim). Boma-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma-suffixed names already
+  // count cites/marks on the older pools. (No boma-family
+  // name existed before, complementing wave 242's zareba
+  // close; plain 'boma'/'bomas'/'sectboma' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionBomaMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBomaPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBomaPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionBomaRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionBomaMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -19201,6 +19247,39 @@ export const resonanceCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 243 shared helpers (composed into wave 1–242 paths too) ────
+// Compound-auction-compound-auction boma precedents stand in
+// on the wave-241 zareba skim pool, which writes fresh law back
+// boma compounding marks that zareba skim pool, so every new
+// (foldSkimPool). Boma-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionBomaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -56137,3 +56216,107 @@ cmd('panelzareba', 'Heir-war panel-compound-auction-compound-auction zareba prec
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'panelCompoundAuctionCompoundAuctionZarebaPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionzarebalaw', 'sunsetcompoundauctioncompoundauctionzarebamark']);
+
+// ── Wave 243: buyback bomas, dissent bomas, lock
+// bomas, forfeit bomas, reprieve bomas, royalty
+// bomas, reunion bomas, resonance bomas, sunset
+// bomas.
+// Compound-auction-compound-auction boma precedents /
+// compound-auction boma precedents + forgery compounding,
+// dissent boma precedents + claim compounding, lock boma
+// precedents + ultimate compounding, forfeit boma precedents
+// + endowment compounding, reprieve boma precedents +
+// release compounding, royalty boma precedents + graduation
+// compounding, reunion boma precedents + dividend
+// compounding, resonance boma precedents + yield
+// compounding, sunset boma precedents + panel compounding.
+// All composed into wave 1–242 state: the boma cites the
+// wave-241 zareba skim pool by 15%), partner compounding marks
+// that zareba skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-241
+// zareba skim pools. Boma-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma law/mark aliases already
+// route to the older commands. No boma-family name existed
+// before; plain 'boma'/'bomas'/'sectboma' stay free.
+
+cmd('buybackboma', 'Provenance buyback-compound-auction-compound-auction boma precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackboma', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'buybackCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionbomalaw', 'forgerycompoundauctioncompoundauctionbomamark']);
+
+cmd('dissentboma', 'Precedent dissent-compound-auction-compound-auction boma precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentboma', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'claimCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'dissentCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionbomalaw', 'claimcompoundauctioncompoundauctionbomamark']);
+
+cmd('lockboma', 'Raid lock-compound-auction-compound-auction boma precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockboma', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'lockCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionbomalaw', 'ultimatecompoundauctioncompoundauctionbomamark']);
+
+cmd('forfeitboma', 'Regent forfeit-compound-auction-compound-auction boma precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitboma', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionbomalaw', 'endowmentcompoundauctioncompoundauctionbomamark']);
+
+cmd('reprieveboma', 'Stable league reprieve-compound-auction-compound-auction boma precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveboma', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'releaseCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionbomalaw', 'releasecompoundauctioncompoundauctionbomamark']);
+
+cmd('royaltyboma', 'Patent royalty-compound-auction-compound-auction boma precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyboma', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'graduationCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionbomalaw', 'graduationcompoundauctioncompoundauctionbomamark']);
+
+cmd('reunionboma', 'Pet syndicate reunion-compound-auction-compound-auction boma precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionboma', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'dividendCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'reunionCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionbomalaw', 'dividendcompoundauctioncompoundauctionbomamark']);
+
+cmd('resonanceboma', 'Hunter guild hall resonance-compound-auction-compound-auction boma precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceboma', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'yieldCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionbomalaw', 'yieldcompoundauctioncompoundauctionbomamark']);
+
+cmd('sunsetboma', 'Heir-war sunset-compound-auction-compound-auction boma precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetboma', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', compoundCounter: 'panelCompoundAuctionCompoundAuctionBomaMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionBomaRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BOMA', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionBomaPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BOMA_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionbomalaw', 'panelcompoundauctioncompoundauctionbomamark']);
+
