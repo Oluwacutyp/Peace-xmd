@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { checkForUpdate, updateMessage } from './update.js';
 import { normalizePhone, pairingInstructions, sessionStatus } from './pairing.js';
 
+import { drawFromPool, EIGHTBALL_BANK } from './gamepools.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -138,14 +139,8 @@ cmd('setpp', 'owner', 'Set bot profile pic from replied image (.setpp group = gr
   { ownerOnly: true, usage: '.setpp [group] (reply to image)' });
 
 // ── Fun ──────────────────────────────────────────────────────────────────
-const EIGHTBALL = ['It is certain.', 'It is decidedly so.', 'Without a doubt.',
-  'Yes, definitely.', 'You may rely on it.', 'As I see it, yes.', 'Most likely.',
-  'Outlook good.', 'Yes.', 'Signs point to yes.', 'Reply hazy, try again.',
-  'Ask again later.', 'Better not tell you now.', 'Cannot predict now.',
-  'Concentrate and ask again.', "Don't count on it.", 'My reply is no.',
-  'My sources say no.', 'Outlook not so good.', 'Very doubtful.'];
 cmd('eightball', 'fun', 'Magic 8-ball (full 20 answers)', ctx => ctx.arg
-  ? R(`🎱 *${ctx.arg}*\n${pick(ctx, EIGHTBALL)}`)
+  ? R(`🎱 *${ctx.arg}*\n${drawFromPool(ctx.peace, `8ball:${ctx.chat}`, EIGHTBALL_BANK)}`)
   : R('Usage: .eightball <question>'), { usage: '.eightball <question>' });
 const INSULTS = ['your brain has more lag than village network on a rainy day.',
   'even your shadow avoids walking with you in public.',

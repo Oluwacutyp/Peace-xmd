@@ -1,0 +1,204 @@
+// Fun & Games bundle: PvP stats + wordle/riddle/connect4/emojiguess/
+// hotpotato. State per chat in db.games, rotating banks from gamepools
+// (shuffled-bag, no back-to-back repeats). Wagers escrowed, never minted.
+import { drawFromPool, WORDLE_WORDS, RIDDLE_BANK, EMOJI_BANK, recordGame, computeSpeedPrize } from './gamepools.js';
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
+const norm = s => String(s || '').toLowerCase().trim().replace(/[^a-z0-9 ]/g, '');
+const C = [];
+const cmd = (name, desc, run, opts = {}) =>
+  C.push({ name, category: 'games', desc, run, usage: opts.usage || `.${name}`,
+    aliases: opts.aliases || [], ownerOnly: false, groupOnly: false, adminOnly: false });
+
+cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx => {
+  const s = ctx.u.gameStats || { wins:0, losses:0, draws:0, streak:0, best:0, earned:0, played:0 };
+  const rate = s.played ? Math.round((s.wins / s.played) * 100) : 0;
+  return R(`🎮 *${ctx.u.name} — GAME STATS*\n🏆 Wins ${s.wins} · 💀 Losses ${s.losses} · 🤝 Draws ${s.draws} (${rate}% win rate)\n` +
+    `🔥 Streak ${s.streak} · Best streak ${s.best} · Played ${s.played}\n💰 Wager earnings ${fmt(s.earned)}\n` +
+    `Challenge: .ttt @user [bet] · .rps @user rock [bet] · .connect4 @user [bet]`, { buttons: ['.topgames', '.wordle'] });
+}, { aliases: ['mystats', 'winrate'] });
+
+cmd('topgames', 'Top PvP players by wins', ctx => {
+  const rows = Object.values(ctx.peace.db.users)
+    .filter(u => u.gameStats?.played)
+    .sort((a, b) => b.gameStats.wins - a.gameStats.wins || b.gameStats.earned - a.gameStats.earned)
+    .slice(0, 10);
+  if (!rows.length) return R('🎮 No PvP games played yet. Start one: .ttt @user 5000');
+  return R('🏆 *TOP GAMERS*\n' + rows.map((u, i) =>
+    `${i + 1}. ${u.name} — ${u.gameStats.wins}W/${u.gameStats.losses}L · streak ${u.gameStats.streak} · ${fmt(u.gameStats.earned)}`).join('\n'));
+}, { aliases: ['gameleaderboard', 'topgamers'] });
+
+function wordleFeedback(guess, word) {
+  const res = Array(5).fill('⬛'), left = {};
+  for (let i = 0; i < 5; i++) {
+    if (guess[i] === word[i]) res[i] = '🟩';
+    else left[word[i]] = (left[word[i]] || 0) + 1;
+  }
+  for (let i = 0; i < 5; i++) {
+    if (res[i] === '🟩') continue;
+    if (left[guess[i]] > 0) { res[i] = '🟨'; left[guess[i]]--; }
+  }
+  return res.join('');
+}
+
+cmd('wordle', 'Wordle: guess the 5-letter word in 6 tries', ctx => {
+  const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
+  if (!g.wordle || arg === 'new') {
+    g.wordle = { word: drawFromPool(ctx.peace, `wordle:${ctx.chat}`, WORDLE_WORDS), tries: [] };
+    return R(`🟩 *WORDLE* — 5 letters, 6 tries. 🟩 right spot · 🟨 wrong spot · ⬛ absent\nGuess: .wordle <word>`);
+  }
+  if (!/^[a-z]{5}$/.test(arg)) return R(`Usage: .wordle <5-letter word> · tries left ${6 - g.wordle.tries.length}`);
+  g.wordle.tries.push(arg);
+  const fb = wordleFeedback(arg, g.wordle.word);
+  const board = g.wordle.tries.map(t => `${wordleFeedback(t, g.wordle.word)} ${t.toUpperCase()}`).join('\n');
+  if (arg === g.wordle.word) {
+    const tries = g.wordle.tries.length;
+    const prize = 30000 - (tries - 1) * 4000;
+    delete g.wordle; ctx.u.wallet += prize; recordGame(ctx.u, 'win', prize);
+    return R(`${board}\n🎉 *${arg.toUpperCase()}* in ${tries} — +${fmt(prize)}! Wallet ${fmt(ctx.u.wallet)}\nNew round: .wordle new`);
+  }
+  if (g.wordle.tries.length >= 6) {
+    const w = g.wordle.word; delete g.wordle; recordGame(ctx.u, 'loss');
+    return R(`${board}\n💀 Out of tries. Word was *${w.toUpperCase()}*. New round: .wordle new`);
+  }
+  return R(`${fb} ${arg.toUpperCase()}\n${board}\nTries left: ${6 - g.wordle.tries.length}`);
+}, { usage: '.wordle [new|<word>]' });
+
+const timedQuiz = (key, bank, label, icon, prize) => ctx => {
+  const g = games(ctx), arg = norm(ctx.arg);
+  const now = Date.now();
+  if (g[key] && now - g[key].at > 90000) {
+    const old = g[key]; delete g[key];
+    if (!arg || arg === 'new') { /* fall through to new round below */ }
+    else return R(`⌛ Time's up! Answer was *${old.a[0]}*. New round: .${label}`);
+  }
+  if (!g[key] || !arg || arg === 'new') {
+    const item = drawFromPool(ctx.peace, `${key}:${ctx.chat}`, bank);
+    g[key] = { ...item, at: now };
+    const prompt = item.e ? `${item.e}\nGuess the title/phrase!` : item.q;
+    return R(`${icon} *${label.toUpperCase()}* (90s, faster = bigger prize)\n${prompt}\nAnswer: .${label} <answer> · hint: .${label} hint`);
+  }
+  if (arg === 'hint') return R(`💡 Hint: ${g[key].hint}`);
+  if (g[key].a.some(a => norm(a) === arg)) {
+    const elapsed = now - g[key].at, ans = g[key].a[0];
+    const pay = computeSpeedPrize(elapsed, 90000, Math.round(prize * 0.4), prize);
+    delete g[key]; ctx.u.wallet += pay; recordGame(ctx.u, 'win', pay);
+    return R(`🎉 Correct! *${ans}* in ${Math.round(elapsed / 1000)}s → +${fmt(pay)}! Wallet ${fmt(ctx.u.wallet)}`);
+  }
+  return R(`❌ Not it. ${Math.max(0, Math.ceil((90000 - (now - g[key].at)) / 1000))}s left · hint: .${label} hint`);
+};
+cmd('riddle', 'Timed riddle: hint + speed-scaled cash', timedQuiz('riddle', RIDDLE_BANK, 'riddle', '🧩', 25000),
+  { usage: '.riddle [answer|hint]' });
+cmd('emojiguess', 'Guess the movie/anime/phrase from emojis', timedQuiz('emoji', EMOJI_BANK, 'emojiguess', '🎬', 25000),
+  { usage: '.emojiguess [answer|hint]', aliases: ['emojiquiz'] });
+
+// ── Connect 4 PvP ────────────────────────────────────────────────────────
+const c4Board = b => b.map(row => row.map(c => c === 'R' ? '🔴' : c === 'Y' ? '🟡' : '⚪').join('')).join('\n') + '\n1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣';
+function c4Win(b, p) {
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+    if (b[r][c] !== p) continue;
+    for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+      let n = 1;
+      while (n < 4 && b[r + dr * n]?.[c + dc * n] === p) n++;
+      if (n === 4) return true;
+    }
+  }
+  return false;
+}
+cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>', ctx => {
+  const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
+  const target = ctx.mentions[0];
+  if (target && target !== ctx.from) {
+    const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
+    if (bet > ctx.u.wallet) return R(`Bet ${fmt(bet)} exceeds wallet ${fmt(ctx.u.wallet)}.`);
+    g.c4 = { red: ctx.from, yellow: target, bet, state: 'pending',
+      board: Array.from({ length: 6 }, () => Array(7).fill('')), turn: ctx.from };
+    return R(`🔴 *CONNECT 4 challenge!* @${target.split('@')[0]} — ${ctx.u.name} challenges you${bet ? ` for ${fmt(bet)} (escrow on accept)` : ''}.\nAccept: .connect4 accept · Decline: .connect4 decline`,
+      { mentions: [target] });
+  }
+  const m = g.c4;
+  if (!m) return R('Usage: .connect4 @user [bet]');
+  if (arg === 'decline' && ctx.from === m.yellow) { delete g.c4; return R('🟡 Challenge declined.'); }
+  if (arg === 'accept' && ctx.from === m.yellow && m.state === 'pending') {
+    const red = ctx.peace.user(m.red);
+    if (m.bet && (red.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.c4; return R('💸 Someone cannot cover the bet. Challenge void.'); }
+    red.wallet -= m.bet; ctx.u.wallet -= m.bet; m.state = 'live';
+    return R(`🔴🟡 *CONNECT 4 LIVE*${m.bet ? ` · pot ${fmt(m.bet * 2)} escrowed` : ''}\n${c4Board(m.board)}\n@${m.red.split('@')[0]} (🔴) drops first: .connect4 <1-7>`,
+      { mentions: [m.red, m.yellow] });
+  }
+  if (m.state !== 'live') return R('Waiting for accept: .connect4 accept');
+  if (ctx.from !== m.turn) return R(`⏳ Not your turn — @${m.turn.split('@')[0]} drops next.`, { mentions: [m.turn] });
+  const col = parseInt(arg) - 1;
+  if (!(col >= 0 && col < 7)) return R(`Pick a column 1-7:\n${c4Board(m.board)}`);
+  let row = -1;
+  for (let r = 5; r >= 0; r--) if (!m.board[r][col]) { row = r; break; }
+  if (row < 0) return R(`Column ${col + 1} is full:\n${c4Board(m.board)}`);
+  const piece = ctx.from === m.red ? 'R' : 'Y';
+  m.board[row][col] = piece;
+  const board = c4Board(m.board);
+  if (c4Win(m.board, piece)) {
+    const loser = ctx.peace.user(ctx.from === m.red ? m.yellow : m.red);
+    ctx.u.wallet += m.bet * 2;
+    recordGame(ctx.u, 'win', m.bet); recordGame(loser, 'loss', -m.bet);
+    delete g.c4;
+    return R(`${board}\n🏆 *CONNECT FOUR!* ${ctx.u.name} wins${m.bet ? ` ${fmt(m.bet * 2)}` : ''}!`);
+  }
+  if (m.board.every(r => r.every(Boolean))) {
+    ctx.peace.user(m.red).wallet += m.bet; ctx.peace.user(m.yellow).wallet += m.bet;
+    recordGame(ctx.peace.user(m.red), 'draw'); recordGame(ctx.peace.user(m.yellow), 'draw');
+    delete g.c4;
+    return R(`${board}\n🤝 Board full — draw, bets refunded.`);
+  }
+  m.turn = ctx.from === m.red ? m.yellow : m.red;
+  return R(`${board}\n@${m.turn.split('@')[0]} (${m.turn === m.red ? '🔴' : '🟡'}) — .connect4 <1-7>`, { mentions: [m.turn] });
+}, { usage: '.connect4 @user [bet] | accept | <1-7>', aliases: ['c4'] });
+
+// ── Hot potato ───────────────────────────────────────────────────────────
+cmd('hotpotato', 'Hot potato: join, start, pass before it blows', ctx => {
+  const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
+  const settle = hp => {
+    const holder = ctx.peace.user(hp.holder);
+    const survivors = hp.players.filter(p => p !== hp.holder);
+    const prize = 5000;
+    for (const p of survivors) { ctx.peace.user(p).wallet += prize; recordGame(ctx.peace.user(p), 'win', prize); }
+    recordGame(holder, 'loss');
+    delete g.hotpotato;
+    return R(`💥🥔 *BOOM!* The potato exploded on @${hp.holder.split('@')[0]}!\nSurvivors +${fmt(prize)} each: ${survivors.map(p => '@' + p.split('@')[0]).join(' ') || 'none'}`,
+      { mentions: hp.players });
+  };
+  if (g.hotpotato?.state === 'live' && Date.now() >= g.hotpotato.expiresAt && arg !== 'join') return settle(g.hotpotato);
+  if (arg === 'join') {
+    g.hotpotato ??= { players: [], state: 'lobby' };
+    if (g.hotpotato.state !== 'lobby') return R('🥔 Game already live — wait for the boom.');
+    if (!g.hotpotato.players.includes(ctx.from)) g.hotpotato.players.push(ctx.from);
+    return R(`🥔 ${ctx.u.name} joined (${g.hotpotato.players.length} players). Join: .hotpotato join · Start: .hotpotato start`);
+  }
+  if (arg === 'start') {
+    const hp = g.hotpotato;
+    if (!hp || hp.players.length < 2) return R('🥔 Need 2+ players: .hotpotato join');
+    hp.state = 'live';
+    hp.holder = hp.players[Math.floor(ctx.peace.rng() * hp.players.length)];
+    hp.expiresAt = Date.now() + (30000 + Math.floor(ctx.peace.rng() * 60000)); // hidden 30-90s fuse
+    return R(`🥔🔥 *HOT POTATO LIVE!* Holder: @${hp.holder.split('@')[0]} — pass it fast: .hotpotato pass @user\nFuse is hidden (30-90s). Whoever holds it at boom loses, survivors +${fmt(5000)}.`,
+      { mentions: hp.players });
+  }
+  if (arg === 'pass') {
+    const hp = g.hotpotato;
+    if (!hp || hp.state !== 'live') return R('No live potato. .hotpotato join');
+    if (ctx.from !== hp.holder) return R(`🥔 You don't hold it — @${hp.holder.split('@')[0]} does.`, { mentions: [hp.holder] });
+    const target = ctx.mentions[0];
+    if (!target || !hp.players.includes(target) || target === ctx.from)
+      return R('Pass to a player in the game: .hotpotato pass @user');
+    hp.holder = target;
+    return R(`🥔💨 Passed to @${target.split('@')[0]}! Tick… tock…`, { mentions: [target] });
+  }
+  const hp = g.hotpotato;
+  if (!hp) return R('🥔 *HOT POTATO*\nJoin: .hotpotato join (2+ players) · Start: .hotpotato start · Pass: .hotpotato pass @user');
+  if (hp.state === 'lobby') return R(`🥔 Lobby: ${hp.players.length} player(s). Join: .hotpotato join · Start: .hotpotato start`);
+  return R(`🥔🔥 Holder: @${hp.holder.split('@')[0]} — fuse burning…`, { mentions: [hp.holder] });
+}, { usage: '.hotpotato join|start|pass @user|status', aliases: ['potato'] });
+
+export const FUN_COMMANDS = C;
+export { wordleFeedback, c4Win };

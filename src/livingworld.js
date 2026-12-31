@@ -6,63 +6,14 @@
 // VIP = cosmetics/convenience/status only. Never power.
 import { createHash } from 'node:crypto';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
-
+import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
+  chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
+  sectFaction, territoryHeld, territoryMarketMult } from './worldstate.js';
+export { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, RAID_BOSSES, pickRaidBoss,
+  movePrice, factionRemember, chronicle };
+const season = seasonOf, event = eventOf;
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-export const GOODS = {
-  ore:   { name:'Spirit Ore', base: 18000 },
-  herbs: { name:'Spirit Herbs', base: 12000 },
-  cores: { name:'Monster Cores', base: 45000 },
-  stones:{ name:'Spirit Stones', base: 60000 },
-};
-export const FACTIONS = {
-  court:   { name:'Imperial Court', icon:'🏛️' },
-  merchants:{ name:'Merchant Houses', icon:'⚖️' },
-  righteous:{ name:'Righteous Alliance', icon:'🕊️' },
-  demonic: { name:'Demonic Path', icon:'😈' },
-  ghost:   { name:'Ghost Market', icon:'👻' },
-};
-const SEASONS = [
-  { name:'Spring of Blades', mod:'explore loot +25%, sect wars cheaper', loot:1.25 },
-  { name:'Summer War', mod:'contracts pay +20%, raids stronger', contract:1.2 },
-  { name:'Autumn Harvest', mod:'herbs/ore prices fall, cooking feasts', loot:1.1 },
-  { name:'Winter Tribulation', mod:'breakthrough qi +20%, energy regen slower in fiction', qi:1.2 },
-];
-const EVENTS = [
-  { id:'beasttide', name:'Beast Tide', desc:'Monster cores flood the market — core prices crash, raid boss stirs.' },
-  { id:'war', name:'Sect War Drums', desc:'Territory wars cost half. Factions remember who bled for them.' },
-  { id:'festival', name:'Lantern Festival', desc:'Cooking, auctions and reputation shine. GM quests turn festive.' },
-  { id:'drought', name:'Spirit Drought', desc:'Herbs scarce, prices spike. Alchemists become kings.' },
-];
-
-export function ensureWorld(peace) {
-  peace.db.world ??= {
-    prices: Object.fromEntries(Object.entries(GOODS).map(([k, g]) => [k, g.base])),
-    supply: { ore: 100, herbs: 100, cores: 50, stones: 50 },
-    factions: Object.fromEntries(Object.keys(FACTIONS).map(k => [k, { treasury: 5000000, mood: 0, memory: [] }])),
-    territory: { qinghe:'righteous', bamboo:'righteous', kaifeng:'court', desert:'merchants', ghost:'ghost', abyss:'demonic' },
-    season: 0, event: 'festival', tick: 0, chronicle: [], raid: null, gmQuests: {},
-  };
-  return peace.db.world;
-}
-function chronicle(w, line) {
-  w.chronicle.unshift(line); w.chronicle = w.chronicle.slice(0, 30);
-}
-function movePrice(w, good, supplyDelta) {
-  w.supply[good] = Math.max(1, w.supply[good] + supplyDelta);
-  const target = GOODS[good].base * clamp(100 / w.supply[good], 0.35, 3.2);
-  w.prices[good] = Math.round(w.prices[good] * 0.6 + target * 0.4);
-  return w.prices[good];
-}
-function factionRemember(w, faction, who, deed, moodDelta) {
-  const f = w.factions[faction]; if (!f) return;
-  f.mood = clamp(f.mood + moodDelta, -100, 100);
-  f.memory.unshift(`${who}: ${deed}`); f.memory = f.memory.slice(0, 12);
-}
-const season = w => SEASONS[w.season % SEASONS.length];
-const event = w => EVENTS.find(e => e.id === w.event) || EVENTS[0];
 
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
@@ -90,21 +41,23 @@ cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
     const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : j.mats[good];
     if (sub === 'sell') {
       if (hold < qty) return R(`You hold ${hold} ${GOODS[good].name}. Gather: .explore .contracts`);
-      const total = price * qty;
+      const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
+      const total = Math.round(price * qty * mods.sellMult * tMult);
       if (good === 'cores') j.cores -= qty; else if (good === 'stones') j.stones -= qty; else j.mats[good] -= qty;
       ctx.u.wallet += total;
       const newPrice = movePrice(w, good, qty * 2); // your supply crashes the price
       factionRemember(w, 'merchants', ctx.u.name, `sold ${qty} ${good}`, 1);
       chronicle(w, `📈 ${ctx.u.name} sold ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
-      return R(`⚖️ Sold ${qty} ${GOODS[good].name} for ${fmt(total)}. Your supply moved the market: now ${fmt(newPrice)}. Wallet ${fmt(ctx.u.wallet)}`, ['.market', '.world']);
+      return R(`⚖️ Sold ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood} ${mods.sellMult >= 1 ? '+' : ''}${Math.round((mods.sellMult-1)*100)}%${tMult > 1 ? `, territory bonus +${Math.round((tMult-1)*100)}%` : ''}). Your supply moved the market: now ${fmt(newPrice)}. Wallet ${fmt(ctx.u.wallet)}`, ['.market', '.world']);
     }
-    const total = price * qty;
+    const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
+    const total = Math.round(price * qty * mods.buyMult / tMult);
     if (ctx.u.wallet < total) return R(`Need ${fmt(total)}. Wallet ${fmt(ctx.u.wallet)}.`);
     ctx.u.wallet -= total;
     if (good === 'cores') j.cores += qty; else if (good === 'stones') j.stones += qty; else j.mats[good] += qty;
     const newPrice = movePrice(w, good, -qty * 2); // demand spikes price
     chronicle(w, `📈 ${ctx.u.name} bought ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
-    return R(`⚖️ Bought ${qty} ${GOODS[good].name} for ${fmt(total)}. Demand moved price to ${fmt(newPrice)}.`, ['.market', '.forge']);
+    return R(`⚖️ Bought ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood}${tMult > 1 ? `, territory bonus` : ''}). Demand moved price to ${fmt(newPrice)}.`, ['.market', '.forge']);
   }
   return R('📈 *MARKET* — prices are player-made. Selling floods supply and crashes price; buying spikes it.\n' +
     Object.entries(GOODS).map(([k, g]) => `${k} — ${g.name} ${fmt(w.prices[k])} (supply ${w.supply[k]}, base ${fmt(g.base)})`).join('\n') +
@@ -125,8 +78,18 @@ cmd('faction', 'NPC factions with memory and mood', ctx => {
     '\nDetail: .faction <id>', ['.faction court', '.world']);
 }, ['factions']);
 
-cmd('territory', 'Sect territory wars over regions', ctx => {
+cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
+  if ((ctx.args[0] || '').toLowerCase() === 'claim') {
+    if (!j.sect) return R('Join a sect first: .sect — territory pays its banner.');
+    const held = territoryHeld(w, j.sect);
+    if (!held.length) return R('Your faction holds no territory. Win some: .territory war <region>');
+    const days = Math.min(7, Math.floor((Date.now() - (j.territoryClaimAt || 0)) / 86400e3));
+    if (days < 1) return R(`🏯 Treasury trickle already claimed today. Held: ${held.map(r => REGIONS[r].name).join(', ')} — claim again tomorrow.`);
+    const pay = held.length * 5000 * days;
+    j.territoryClaimAt = Date.now(); ctx.u.wallet += pay;
+    return R(`🏯 *Treasury trickle:* ${held.length} region(s) × ${days} day(s) = +${fmt(pay)}. Wallet ${fmt(ctx.u.wallet)}`, ['.territory', '.market']);
+  }
   if ((ctx.args[0] || '').toLowerCase() === 'war') {
     const region = (ctx.args[1] || j.region).toLowerCase();
     if (!REGIONS[region]) return R('Usage: .territory war <' + Object.keys(REGIONS).join('|') + '>');
@@ -138,7 +101,7 @@ cmd('territory', 'Sect territory wars over regions', ctx => {
     const atk = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.8);
     const def = (200 + REGIONS[region].danger * 120) * (0.7 + ctx.peace.rng() * 0.8);
     if (atk > def) {
-      const faction = j.sect === 'blood' || j.sect === 'shadow' ? 'demonic' : j.sect === 'wanderer' ? 'ghost' : 'righteous';
+      const faction = sectFaction(j.sect);
       w.territory[region] = faction;
       j.contribution += 100; j.rep += j.sect === 'blood' ? -2 : 3;
       factionRemember(w, faction, ctx.u.name, `won ${REGIONS[region].name} for ${SECTS[j.sect].name}`, 8);
@@ -150,9 +113,12 @@ cmd('territory', 'Sect territory wars over regions', ctx => {
     chronicle(w, `🏯 ${ctx.u.name} failed to take ${REGIONS[region].name}`);
     return R(`💀 War lost at ${REGIONS[region].name} (your ${Math.round(atk)} vs garrison ${Math.round(def)}). Death penalty: -${qiLost} qi.`, ['.cultivate', '.skills']);
   }
+  const held = j.sect ? territoryHeld(w, j.sect) : [];
   return R('🏯 *TERRITORY*\n' + Object.entries(w.territory).map(([r, f]) =>
     `${REGIONS[r].name} — ${FACTIONS[f].icon} ${FACTIONS[f].name}`).join('\n') +
-    `\nWar for your sect: .territory war <region>${w.event === 'war' ? ' (event: half energy)' : ''}`, ['.territory war bamboo', '.world']);
+    `\n🎁 Held territory pays: +2% market bonus per region (cap +10%), +10% explore yield in held regions, treasury trickle ₦5,000/region/day (.territory claim).` +
+    (j.sect ? `\nYour faction holds ${held.length}: ${held.map(r => REGIONS[r].name).join(', ') || 'none'} (market bonus +${Math.round((territoryMarketMult(w, j.sect)-1)*100)}%)` : '\nJoin a sect to earn territory bonuses: .sect') +
+    `\nWar for your sect: .territory war <region>${w.event === 'war' ? ' (event: half energy)' : ''}`, ['.territory claim', '.territory war bamboo', '.world']);
 }, ['war', 'conquer']);
 
 cmd('supply', 'Profession supply chains feed the market', ctx => {
@@ -174,16 +140,6 @@ cmd('supply', 'Profession supply chains feed the market', ctx => {
   return R(`🔗 *Supply chain:* your ${j.profession} work produced ${qty} ${GOODS[good].name} → ${product}. Market paid ${fmt(pay)}, ${good} price now ${fmt(price)}.\nOther players' forging/alchemy just got cheaper — or dearer when you stop.`, ['.market', '.supply']);
 }, ['supplychain', 'produce']);
 
-export const RAID_BOSSES = [
-  { name: 'Ironhide Boar King',        tier: 'Common',   icon: '🐗', hpMult: 1.0, rewardMult: 1.0, rarityBoost: 0 },
-  { name: 'Drowned Bell Leviathan',    tier: 'Common',   icon: '🐋', hpMult: 1.05, rewardMult: 1.05, rarityBoost: 0 },
-  { name: 'Crimson Ash Wyvern',        tier: 'Elite',    icon: '🐉', hpMult: 1.3, rewardMult: 1.35, rarityBoost: 0.04 },
-  { name: 'Storm-Fang Ape Sovereign',  tier: 'Elite',    icon: '🦍', hpMult: 1.25, rewardMult: 1.3, rarityBoost: 0.04 },
-  { name: 'Blood-Moon Mantis Matriarch', tier: 'Calamity', icon: '🦗', hpMult: 1.6, rewardMult: 1.75, rarityBoost: 0.08 },
-  { name: 'Jade-Boneless Stag',        tier: 'Calamity', icon: '🦌', hpMult: 1.55, rewardMult: 1.7, rarityBoost: 0.08 },
-  { name: 'Hollow Mirror Empress',     tier: 'Apex',     icon: '🪞', hpMult: 2.0, rewardMult: 2.3, rarityBoost: 0.14 },
-  { name: 'Celestial Ruin Colossus',   tier: 'Apex',     icon: '🗿', hpMult: 2.1, rewardMult: 2.4, rarityBoost: 0.15 },
-];
 
 const EPIC_GEAR = {
   weapon: ['Emberfang Saber', 'Moonlit Halberd', 'Jade-Vein Spear', 'Thunder-Coil Blade'],
@@ -194,18 +150,6 @@ const LEGENDARY_GEAR = {
   armor:  ['Immortal Tortoise Aegis', 'Astral Dragon Mail', 'Celestial Jade Raiment', 'Void-King Mantle'],
 };
 
-export function pickRaidBoss(w, rng = Math.random) {
-  const candidates = RAID_BOSSES.filter(b => b.name !== w.lastBoss);
-  const pool = candidates.length ? candidates : RAID_BOSSES;
-  const boss = pool[Math.floor(rng() * pool.length)];
-  const level = 1 + Math.floor((w.tick || 0) / 2);
-  const hp = Math.round((2800 + (w.tick || 0) * 250) * boss.hpMult);
-  return {
-    name: boss.name, tier: boss.tier, icon: boss.icon || '🐲', level,
-    hp, maxHp: hp, rewardMult: boss.rewardMult, rarityBoost: boss.rarityBoost || 0,
-    hits: {}, spawnedAt: Date.now(),
-  };
-}
 
 export function rollRaidLoot(peace, u, j, boss, bonusRoll = false) {
   const rng = peace.rng || Math.random;
@@ -285,7 +229,7 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
         rj.rep += isKiller ? 5 : 2;
         const drop = rollRaidLoot(ctx.peace, raider, rj, boss, false);
         const bonusDrop = isKiller ? `\n   ↳ Final Blow Bonus: +${fmt(fbCash)}, rep +3 · ${rollRaidLoot(ctx.peace, raider, rj, boss, true)}` : '';
-        lines.push(`• *${raider.name || jid.split('@')[0]}*${isKiller ? ' ⚔️[FINAL BLOW]' : ''} — ${Math.round(share * 100)}% dmg · +${fmt(cash)}, +${cores} cores\n   ↳ ${drop}${bonusDrop}`);
+        lines.push(`• *${raider.name || jid.split('@')[0]}*${jid === entries[0][0] ? ' 👑[MVP]' : ''}${isKiller ? ' ⚔️[FINAL BLOW]' : ''} — ${Math.round(share * 100)}% dmg · +${fmt(cash)}, +${cores} cores\n   ↳ ${drop}${bonusDrop}`);
       }
       chronicle(w, `${boss.icon} [${boss.tier}] ${boss.name} slain; ${ctx.u.name} landed the final blow (${entries.length} raiders)`);
       factionRemember(w, 'righteous', ctx.u.name, `slew ${boss.name}`, 6);
@@ -319,12 +263,12 @@ cmd('gm', 'AI GM: dynamic quest from live world state', ctx => {
     const hold = q.good === 'cores' ? j.cores : q.good === 'stones' ? j.stones : j.mats[q.good];
     if (hold < q.qty) return R(`Need ${q.qty} ${q.good} (hold ${hold}). Gather .explore, produce .supply, or buy .market — prices will move.`);
     if (q.good === 'cores') j.cores -= q.qty; else if (q.good === 'stones') j.stones -= q.qty; else j.mats[q.good] -= q.qty;
-    ctx.u.wallet += q.pay; delete w.gmQuests[ctx.from];
+    ctx.u.wallet += q.pay; delete w.gmQuests[ctx.from]; const repGain = Math.round(2 * worldMods(w).repMult);
     movePrice(w, q.good, q.qty);
     factionRemember(w, q.faction, ctx.u.name, `delivered ${q.qty} ${q.good} in the shortage`, 10);
     chronicle(w, `🎲 ${ctx.u.name} answered the GM call: ${q.title}`);
-    j.rep += 2;
-    return R(`🎲✅ *GM quest complete:* +${fmt(q.pay)}, rep +2. ${FACTIONS[q.faction].name} remembers. The world shifts — new shortage, new quest: .gm`, ['.gm', '.world']);
+    j.rep += repGain;
+    return R(`🎲✅ *GM quest complete:* +${fmt(q.pay)}, rep +${repGain}${w.event === 'festival' ? ' (festival bonus)' : ''}. ${FACTIONS[q.faction].name} remembers. The world shifts — new shortage, new quest: .gm`, ['.gm', '.world']);
   }
   return R(`🎲 *THE GM SPEAKS* (reading live world state)\n*${quest.title}*\n${quest.desc}\nPay ${fmt(quest.pay)} · .gm accept`, ['.gm accept', '.world']);
 }, ['questmaster', 'dynamicquest']);
@@ -374,12 +318,32 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
 cmd('season', 'Seasons & world events rotation', ctx => {
   const w = ensureWorld(ctx.peace);
   if ((ctx.args[0] || '').toLowerCase() === 'advance' && ctx.isOwner) {
-    w.season++; w.event = EVENTS[w.season % EVENTS.length].id; w.tick++;
+    w.season++; w.event = EVENTS[w.season % EVENTS.length].id; w.tick++; w.seasonAt = Date.now(); w.eventAt = Date.now();
     chronicle(w, `🍂 Season turns: ${season(w).name}, event ${event(w).name}`);
     return R(`🍂 Season advanced: *${season(w).name}* · event *${event(w).name}* — ${event(w).desc}`);
   }
-  return R(`🍂 *${season(w).name}* — ${season(w).mod}\nEvent: *${event(w).name}* — ${event(w).desc}\nWorld tick ${w.tick}. Owner: .season advance`, ['.world', '.gm']);
+  return R(`🍂 *${season(w).name}* — ${season(w).mod}\nEvent: *${event(w).name}* — ${event(w).desc}\nWorld tick ${w.tick}. Seasons turn every 7 days, events daily — automatically. Owner: .season advance`, ['.world', '.gm']);
 }, ['event', 'events']);
 
+cmd('nextmove', 'Player hub: your 3 best next actions from live world state', ctx => {
+  const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u), mods = worldMods(w);
+  const scarce = Object.entries(w.supply).sort((a, b) => a[1] - b[1])[0];
+  const held = j.sect ? territoryHeld(w, j.sect) : [];
+  const trickleReady = held.length && Date.now() - (j.territoryClaimAt || 0) >= 86400e3;
+  const moves = [];
+  if (w.raid) moves.push(`🐲 Raid live: [${w.raid.tier}] ${w.raid.name} HP ${w.raid.hp}/${w.raid.maxHp} — .raid attack (shared random loot, MVP + final-blow bonus)`);
+  if (trickleReady) moves.push(`🏯 Treasury trickle ready from ${held.length} held region(s) — .territory claim`);
+  if (j.qi >= 100 && j.energy >= 10) moves.push(`⚡ Qi ${j.qi} banked toward breakthrough — check .trial / .breakthrough`);
+  if (mods.qi > 1) moves.push(`🧘 ${season(w).name}: cultivation qi +${Math.round((mods.qi-1)*100)}% — .cultivate while it lasts`);
+  if (mods.loot > 1) moves.push(`🌿 ${season(w).name}: explore loot +${Math.round((mods.loot-1)*100)}% in ${REGIONS[j.region].name} — .explore`);
+  if (mods.contract > 1) moves.push(`📋 ${season(w).name}: contracts pay +${Math.round((mods.contract-1)*100)}% — .contracts`);
+  moves.push(`📈 Scarcest good: ${GOODS[scarce[0]].name} supply ${scarce[1]}, price ${fmt(w.prices[scarce[0]])} — sell into it (.market sell ${scarce[0]} 1) or answer the GM (.gm)`);
+  if (j.energy < 20) moves.push(`⚡ Energy low (${j.energy}/100, regens 1/9min) — light moves: .market, .faction, .story`);
+  else moves.push(`⚔️ Energy ${j.energy}/100 — spend it: .explore (12) · .contracts (20) · .cultivate (10)`);
+  const top = moves.slice(0, 3);
+  return R(`🧭 *NEXT MOVES* — ${season(w).name} · ${event(w).name} · energy ${j.energy}/100 · qi ${j.qi}\n` +
+    top.map((m, i) => `${i + 1}. ${m}`).join('\n') +
+    `\nFull world: .world · market: .market · quests: .gm`, ['.raid attack', '.gm', '.world']);
+}, ['today', 'hub', 'whatnext']);
+
 export const LIVING_COMMANDS = C;
-export { movePrice, factionRemember, chronicle };

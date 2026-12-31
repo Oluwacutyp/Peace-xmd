@@ -4,6 +4,7 @@
 // spirit stones, sect contribution, foundation quality). Original world and
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
+import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -215,10 +216,11 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   const j = ensureJ(ctx.u);
   if (!spendEnergy(j, 10)) return R(`⚡ Out of energy (${j.energy}). It regens 1/9min.`);
   const sectBonus = (j.sect === 'lotus' ? 1.1 : 1) * (j.talent?.mult || 1);
-  const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * (0.8 + ctx.peace.rng() * 0.7));
+  const qiMod = worldMods(ensureWorld(ctx.peace)).qi;
+  const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * qiMod * (0.8 + ctx.peace.rng() * 0.7));
   const banked = gainQi(ctx.u, gain); quest(ctx.u, 'cultivate'); temper(j,{strain:-2,daoHeart:1}); const echo = tickConsequences(j, ctx.u);
   const ready = j.qi >= qiNeed(j);
-  return R(`🧘 Qi circulates through your meridians. +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${ready ? '\n⚡ *Bottleneck reached!* Promotion quest gates the next stage: .trial start, then .breakthrough. Overflow keeps banking — you keep growing.' : ''}${echo.length ? '\n' + echo.join('\n') : ''}`,
+  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''} +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${ready ? '\n⚡ *Bottleneck reached!* Promotion quest gates the next stage: .trial start, then .breakthrough. Overflow keeps banking — you keep growing.' : ''}${echo.length ? '\n' + echo.join('\n') : ''}`,
     ready ? ['.breakthrough'] : ['.cultivate', '.explore', '.contracts']);
 }, ['meditate', 'qi']);
 cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion quest first)', ctx => {
@@ -357,11 +359,12 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     j.energy = Math.max(0, j.energy - 20);
     return R(`💀 *DEATH* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). ${fate} Deaths: ${j.deaths}. Odds: .deathodds · legacy heir: .reincarnate · train: .skills`, ['.reincarnate', '.deathodds', '.skills']);
   }
-  const lootMult = j.sect === 'wanderer' ? 1.2 : 1;
+  const wMods = worldMods(ensureWorld(ctx.peace));
+  const lootMult = (j.sect === 'wanderer' ? 1.2 : 1) * wMods.loot * (j.sect && territoryHeld(ensureWorld(ctx.peace), j.sect).includes(j.region) ? 1.1 : 1);
   const amt = Math.max(1, Math.round(r.danger * (1 + ctx.peace.rng() * 3) * lootMult));
   if (r.loot === 'stones') j.stones += amt; else j.mats[r.loot] += amt;
   gainQi(ctx.u, 10);
-  return R(`🌿 Roaming ${r.name}: found +${amt} ${r.loot === 'stones' ? 'spirit stones' : r.loot}, +10 qi. Mats: ore ${j.mats.ore} · herbs ${j.mats.herbs}`, ['.explore', '.forge', '.alchemy']);
+  return R(`🌿 Roaming ${r.name}${wMods.loot > 1 ? ` (season loot +${Math.round((wMods.loot-1)*100)}%)` : ''}: found +${amt} ${r.loot === 'stones' ? 'spirit stones' : r.loot}, +10 qi. Mats: ore ${j.mats.ore} · herbs ${j.mats.herbs}`, ['.explore', '.forge', '.alchemy']);
 }, ['roam']);
 
 // ── Mercenary ────────────────────────────────────────────────────────────
@@ -379,12 +382,13 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
   const mine = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7);
   quest(ctx.u, 'contract');
   if (mine > foe) {
-    const pay = Math.round(c.pay * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
+    const contractMod = worldMods(ensureWorld(ctx.peace)).contract;
+    const pay = Math.round(c.pay * contractMod * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
     const qiGain = expYield(j, c.danger - 1, c.danger * 12); // weak prey: no EXP after breakthrough
     ctx.u.wallet += pay; j.rep += c.rep; gainQi(ctx.u, qiGain); j.duels++;
     if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
     ctx.peace.gain(ctx.u, 100);
-    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)} · +${qiGain} qi${qiGain ? '' : ' (weak prey — no EXP, .huntlaw)'} · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
+    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)}${contractMod > 1 ? ` (season contracts +${Math.round((contractMod-1)*100)}%)` : ''} · +${qiGain} qi${qiGain ? '' : ' (weak prey — no EXP, .huntlaw)'} · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
       ['.contracts', '.cultivate', '.forge']);
   }
   const lost = Math.min(ctx.u.wallet, 40000); ctx.u.wallet -= lost;

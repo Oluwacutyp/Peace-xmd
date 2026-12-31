@@ -26,6 +26,8 @@ import {
   MATH_TIERS, generateMathQuestion,
 } from './gamepools.js';
 import { houseReply } from './house.js';
+import { FUN_COMMANDS } from './fungames.js';
+import { recordGame } from './gamepools.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -61,12 +63,46 @@ const cmd = (name, category, desc, run, opts = {}) =>
 // ── Games ────────────────────────────────────────────────────────────────
 cmd('dice', 'games', 'Roll a dice', ctx => R(`🎲 You rolled *${1 + Math.floor(ctx.peace.rng() * 6)}*`));
 cmd('coinflip', 'games', 'Flip a coin', ctx => R(`🪙 *${ctx.peace.rng() < 0.5 ? 'Heads' : 'Tails'}*`), { aliases: ['cf', 'flip'] });
-cmd('rps', 'games', 'Rock paper scissors', ctx => {
-  const mine = (ctx.args[0] || '').toLowerCase();
-  if (!['rock', 'paper', 'scissors'].includes(mine)) return R('Usage: .rps rock|paper|scissors');
+cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user rock [bet]', ctx => {
+  const g = games(ctx);
+  const choice = ctx.args.map(a => a.toLowerCase()).find(a => ['rock','paper','scissors'].includes(a));
+  const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
+  const target = ctx.mentions[0];
+  if ((ctx.args[0] || '').toLowerCase() === 'decline' && g.rpsPvp?.to === ctx.from) {
+    ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet; delete g.rpsPvp;
+    return R('✊ Challenge declined, escrow refunded.');
+  }
+  if (target && target !== ctx.from) {
+    if (!choice) return R('Usage: .rps @user rock|paper|scissors [bet]');
+    if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
+    ctx.u.wallet -= bet; // escrow challenger
+    g.rpsPvp = { from: ctx.from, to: target, choice, bet };
+    return R(`✊ *RPS challenge!* @${target.split('@')[0]} — ${ctx.u.name} locked in${bet ? ` ₦${bet.toLocaleString()} escrow` : ''}. Answer: .rps rock|paper|scissors · decline: .rps decline`,
+      { mentions: [target] });
+  }
+  if (g.rpsPvp && g.rpsPvp.to === ctx.from && choice) {
+    const m = g.rpsPvp; delete g.rpsPvp;
+    if (m.bet > ctx.u.wallet) { ctx.peace.user(m.from).wallet += m.bet; return R('💸 You cannot cover the bet. Challenge void, escrow refunded.'); }
+    ctx.u.wallet -= m.bet;
+    const challenger = ctx.peace.user(m.from);
+    const beats = { rock:'scissors', paper:'rock', scissors:'paper' };
+    if (choice === m.choice) {
+      challenger.wallet += m.bet; ctx.u.wallet += m.bet;
+      recordGame(challenger, 'draw'); recordGame(ctx.u, 'draw');
+      return R(`✊ Both threw ${choice} — 🤝 draw, bets refunded.`, { mentions: [m.from] });
+    }
+    const challengerWins = beats[m.choice] === choice;
+    const winner = challengerWins ? challenger : ctx.u;
+    const loser = challengerWins ? ctx.u : challenger;
+    winner.wallet += m.bet * 2;
+    recordGame(winner, 'win', m.bet); recordGame(loser, 'loss', -m.bet);
+    return R(`✊ ${challenger.name}: ${m.choice} · ${ctx.u.name}: ${choice}\n🏆 *${winner.name} wins*${m.bet ? ` ₦${(m.bet*2).toLocaleString()}` : ''}!`,
+      { mentions: [m.from, ctx.from] });
+  }
+  if (!choice) return R('Usage: .rps rock|paper|scissors · PvP: .rps @user rock [bet]');
   const bot = pick(ctx, ['rock', 'paper', 'scissors']);
-  const win = { rock: 'scissors', paper: 'rock', scissors: 'paper' }[mine] === bot;
-  return R(`✊ You: ${mine} · Devon: ${bot}\n${mine === bot ? '🤝 Draw' : win ? '🏆 You win!' : '💀 Devon wins'}`);
+  const win = { rock: 'scissors', paper: 'rock', scissors: 'paper' }[choice] === bot;
+  return R(`✊ You: ${choice} · Devon: ${bot}\n${choice === bot ? '🤝 Draw' : win ? '🏆 You win!' : '💀 Devon wins'}`);
 });
 cmd('guess', 'games', 'Guess the number 1-100', ctx => {
   const g = games(ctx);
@@ -76,9 +112,47 @@ cmd('guess', 'games', 'Guess the number 1-100', ctx => {
   if (n === g.guess) { delete g.guess; ctx.u.wallet += 5000; return R(`🎉 Correct! +₦5,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
   return R(n < g.guess ? '⬆️ Higher' : '⬇️ Lower');
 });
-cmd('ttt', 'games', 'Tic-tac-toe vs Devon', ctx => {
+cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx => {
   const g = games(ctx);
-  if (!g.ttt || ctx.args[0] === 'new') { g.ttt = Array(9).fill(''); return R(`❌⭕ Your move (X): .ttt <1-9>\n${tttBoard(g.ttt)}`); }
+  const arg = (ctx.args[0] || '').toLowerCase();
+  const target = ctx.mentions[0];
+  if (target && target !== ctx.from) {
+    const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
+    if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
+    g.tttPvp = { x: ctx.from, o: target, bet, board: Array(9).fill(''), turn: ctx.from, state: 'pending' };
+    return R(`❌⭕ *TTT challenge!* @${target.split('@')[0]} — ${ctx.u.name} challenges you${bet ? ` for ₦${bet.toLocaleString()} (escrow on accept)` : ''}.\nAccept: .ttt accept · Decline: .ttt decline`,
+      { mentions: [target] });
+  }
+  const m = g.tttPvp;
+  if (m && arg === 'decline' && ctx.from === m.o) { delete g.tttPvp; return R('❌⭕ Challenge declined.'); }
+  if (m && arg === 'accept' && ctx.from === m.o && m.state === 'pending') {
+    const x = ctx.peace.user(m.x);
+    if (m.bet && (x.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.tttPvp; return R('💸 Someone cannot cover the bet. Challenge void.'); }
+    x.wallet -= m.bet; ctx.u.wallet -= m.bet; m.state = 'live';
+    return R(`❌⭕ *TTT LIVE*${m.bet ? ` · pot ₦${(m.bet*2).toLocaleString()} escrowed` : ''}\n${tttBoard(m.board)}\n@${m.x.split('@')[0]} (X) moves first: .ttt <1-9>`,
+      { mentions: [m.x, m.o] });
+  }
+  if (m && m.state === 'live' && (ctx.from === m.x || ctx.from === m.o) && /^\d$/.test(arg)) {
+    if (ctx.from !== m.turn) return R(`⏳ Not your turn — @${m.turn.split('@')[0]} moves.\n${tttBoard(m.board)}`, { mentions: [m.turn] });
+    const pos = parseInt(arg) - 1;
+    if (!(pos >= 0 && pos < 9) || m.board[pos]) return R(`Pick a free cell 1-9:\n${tttBoard(m.board)}`);
+    m.board[pos] = ctx.from === m.x ? 'X' : 'O';
+    const w = tttWinner(m.board), board = tttBoard(m.board);
+    if (w) {
+      const x = ctx.peace.user(m.x), o = ctx.peace.user(m.o);
+      delete g.tttPvp;
+      if (w === 'draw') {
+        x.wallet += m.bet; o.wallet += m.bet; recordGame(x, 'draw'); recordGame(o, 'draw');
+        return R(`${board}\n🤝 Draw — bets refunded.`);
+      }
+      const winner = w === 'X' ? x : o, loser = w === 'X' ? o : x;
+      winner.wallet += m.bet * 2; recordGame(winner, 'win', m.bet); recordGame(loser, 'loss', -m.bet);
+      return R(`${board}\n🏆 *${winner.name} wins*${m.bet ? ` ₦${(m.bet*2).toLocaleString()}` : ''}!`);
+    }
+    m.turn = ctx.from === m.x ? m.o : m.x;
+    return R(`${board}\n@${m.turn.split('@')[0]} (${m.turn === m.x ? 'X' : 'O'}) — .ttt <1-9>`, { mentions: [m.turn] });
+  }
+  if (!g.ttt || arg === 'new') { g.ttt = Array(9).fill(''); return R(`❌⭕ Your move (X): .ttt <1-9> · PvP: .ttt @user [bet]\n${tttBoard(g.ttt)}`); }
   const pos = parseInt(ctx.args[0]) - 1;
   if (!(pos >= 0 && pos < 9) || g.ttt[pos]) return R(`Pick a free cell 1-9:\n${tttBoard(g.ttt)}`);
   g.ttt[pos] = 'X';
@@ -583,7 +657,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 cmd('house', 'tools', 'peacethefirst house — every product + links', () => houseReply('house'), { aliases: ['peacethefirst'] });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

@@ -406,3 +406,120 @@ export function generateMathQuestion(tierArg = 'medium', rng = Math.random, peac
   const { prompt, ans } = fn(rng);
   return { tier, label: cfg.label, durationMs: cfg.durationMs, prize: cfg.prize, speedBonus: cfg.speedBonus, xp: cfg.xp, prompt, ans };
 }
+
+// ── Expanded rotating banks (owner: expand, no single-word repeat) ───────
+TRIVIA_BANK.push(
+  { cat:'Geography', q:'Capital of Ghana?', o:['Kumasi','Accra','Tamale','Takoradi'], a:1 },
+  { cat:'Geography', q:'Which desert is the largest hot desert?', o:['Gobi','Sahara','Kalahari','Mojave'], a:1 },
+  { cat:'Science', q:'Powerhouse of the cell?', o:['Nucleus','Ribosome','Mitochondria','Golgi'], a:2 },
+  { cat:'Science', q:'Speed of light approx?', o:['300,000 km/s','150,000 km/s','30,000 km/s','1,000 km/s'], a:0 },
+  { cat:'Sports', q:'How many minutes in a football match (regulation)?', o:['80','90','100','120'], a:1 },
+  { cat:'Sports', q:'Which country invented table tennis?', o:['China','Japan','England','USA'], a:2 },
+  { cat:'Anime', q:'In Demon Slayer, Tanjiro\u2019s breathing style origin?', o:['Water','Sun','Flame','Thunder'], a:1 },
+  { cat:'Anime', q:'Luffy\u2019s dream in One Piece?', o:['Hokage','Pirate King','Wizard King','Hero No.1'], a:1 },
+  { cat:'Tech', q:'What does HTTP stand for?', o:['HyperText Transfer Protocol','HighText Transfer Process','Hyperlink Text Protocol','Host Transfer Protocol'], a:0 },
+  { cat:'Tech', q:'Which company created Android originally?', o:['Google','Android Inc','Samsung','Nokia'], a:1 },
+  { cat:'History', q:'First President of Nigeria?', o:['Nnamdi Azikiwe','Obafemi Awolowo','Tafawa Balewa','Yakubu Gowon'], a:0 },
+  { cat:'Music', q:'Which instrument has 88 keys?', o:['Organ','Piano','Accordion','Harpsichord'], a:1 },
+  { cat:'Geography', q:'Mount Kilimanjaro is in which country?', o:['Kenya','Ethiopia','Tanzania','Uganda'], a:2 },
+  { cat:'Science', q:'Which blood cells carry oxygen?', o:['White','Platelets','Red','Plasma'], a:2 },
+  { cat:'Space', q:'Closest star to Earth?', o:['Proxima','Sun','Sirius','Vega'], a:1 },
+  { cat:'Gaming', q:'In chess, which piece moves in an L shape?', o:['Bishop','Rook','Knight','Pawn'], a:2 },
+  { cat:'Nature', q:'Fastest bird in a dive?', o:['Eagle','Peregrine falcon','Owl','Swift'], a:1 },
+  { cat:'Math', q:'Square root of 144?', o:['11','12','13','14'], a:1 },
+  { cat:'Geography', q:'Capital of South Korea?', o:['Busan','Seoul','Incheon','Daegu'], a:1 },
+  { cat:'Science', q:'H2O is better known as?', o:['Salt','Water','Oxygen','Hydrogen'], a:1 },
+  { cat:'Anime', q:'In Jujutsu Kaisen, Gojo\u2019s domain?', o:['Malevolent Shrine','Unlimited Void','Chimera Garden','Coffin of Iron'], a:1 },
+  { cat:'Sports', q:'Olympics held every how many years?', o:['2','3','4','5'], a:2 },
+);
+TRUTH_BANK.push('What is the last thing you Googled?','Who do you text most?','What is your biggest fear?','Have you ever lied in this group?','What is the worst haircut you ever had?','Who is your celebrity crush?','What is one thing you would change about yourself?','What is the longest you stayed awake?','Have you ever broken a bone? How?','What is your guilty-pleasure food?','Who was your childhood hero?','What is the strangest compliment you received?','What app wastes most of your time?','Have you ever fallen asleep in class/work?','What is your dream job honestly?');
+DARE_BANK.push('Send a voice note rapping about this group.','Draw something with your eyes closed and send it.','Let someone rename you in chat for an hour.','Do a dramatic reading of the last message.','Send a selfie with your best villain face (safe!).','Type your name with your nose.','Speak in rhymes for 3 messages.','Share your current wallpaper.','Do 15 squats, send proof.','Imitate a news anchor reporting this chat.','Write a haiku about the owner.','Send a voice note laughing for 10 seconds.','Use only questions for 3 messages.','Praise your rival like a hype man.','Balance a book on your head, send proof.');
+WYR_BANK.push(['have dragon wings','have a dragon pet'],['read minds','see the future'],['always whisper','always shout'],['live in a treehouse','live in a castle'],['fight one horse-sized duck','fight 100 duck-sized horses'],['never charge your phone again','never need sleep'],['be a famous streamer','be a famous athlete'],['time travel to past','time travel to future'],['have unlimited data','have unlimited money for food'],['speak to animals','speak all human languages'],['always be hot','always be cold'],['win the lottery once','earn double forever'],['live without TV','live without music'],['be invisible for a day','fly for a day'],['know all secrets','keep all secrets']);
+FACTS_BANK.push('The human nose can remember 50,000 scents.','A bolt of lightning is five times hotter than the Sun\u2019s surface.','Sea cucumbers breathe through their butts.','The unicorn is Scotland\u2019s national animal.','Bananas share about 60% DNA with humans.','The first oranges were green, not orange.','A jiffy is a real unit of time (1/100 second).','Cows have best friends and get stressed when separated.','The moon has moonquakes.','Your taste buds are replaced every 10-14 days.','Pigeons can tell the difference between Monet and Picasso paintings.','There are more possible chess games than atoms in the observable universe.','A snail can sleep for three years.','Hot water can freeze faster than cold water.','The Eiffel Tower was originally intended for Barcelona.','Octopus blood is blue.');
+PICKUP_BANK.push('Are you a loan from the bank? Because you have my interest.','Is your name Wi-Fi? I\u2019m feeling a strong connection.','Do you like raisins? How about a date?','Are you a parking ticket? You have FINE written all over you.','Is it okay if I follow you home? My parents said follow my dreams.','Are you a time traveler? I see you in my future.','Do you have a name, or can I call you mine?','Are you gravity? You keep pulling me in.','Is your aura always this bright?','You must be a star, everyone else fades around you.','Are you a keyboard? You\u2019re just my type.','Can I borrow a kiss? I promise to give it back.');
+ROAST_BANK.push('you could trip over a wireless connection.','your brain has too many tabs open.','you\u2019re the before picture.','even your shadow avoids you.','you bring a knife to a spoon fight.','your aura is buffering.','you\u2019re proof evolution can go backwards.','you talk a lot for someone with nothing loading.','your Wi-Fi name is probably "error 404".','you\u2019re not the dumbest person here, but pray they don\u2019t die.','your vibe is a pop-up ad.','you could lose a staring contest with a statue.');
+COMPLIMENT_BANK.push('your presence raises the whole room\u2019s level.','you think like a builder, not a consumer.','your consistency is your superpower.','people trust your word — that is rare.','your taste is elite.','you turn small ideas into real things.','your calm under pressure is leadership.','you make winning look like a habit.','your curiosity keeps you dangerous.','you are the friend everyone wishes they had.','your work ethic speaks before you do.','you carry main-character aura with humility.');
+HANG_WORDS.push(
+  {word:'giraffe',cat:'Animal'},{word:'penguin',cat:'Animal'},{word:'octopus',cat:'Animal'},{word:'jaguar',cat:'Animal'},
+  {word:'python',cat:'Tech'},{word:'javascript',cat:'Tech'},{word:'blockchain',cat:'Tech'},{word:'quantum',cat:'Science'},
+  {word:'rainbow',cat:'Nature'},{word:'desert',cat:'Nature'},{word:'island',cat:'Nature'},{word:'forest',cat:'Nature'},
+  {word:'suya',cat:'Food'},{word:'plantain',cat:'Food'},{word:'pancake',cat:'Food'},{word:'burger',cat:'Food'},
+  {word:'hokage',cat:'Anime'},{word:'bankai',cat:'Anime'},{word:'titan',cat:'Anime'},{word:'pirate',cat:'Anime'},
+  {word:'victory',cat:'Gaming'},{word:'respawn',cat:'Gaming'},{word:'levelup',cat:'Gaming'},{word:'arcade',cat:'Gaming'},
+  {word:'dragon',cat:'Myth'},{word:'wizard',cat:'Myth'},{word:'vampire',cat:'Myth'},{word:'galaxy',cat:'Space'},
+);
+SCRAMBLE_CONFIG.easy.words.push('ocean','zebra','mango','piano','globe','candy','towel','lemon','grape','honey');
+SCRAMBLE_CONFIG.medium.words.push('blanket','pyramid','volcano','sapphire','monsoon','caravan','fortress','wildfire','moonlight','starship');
+SCRAMBLE_CONFIG.hard.words.push('metamorphosis','kaleidoscope','thunderstorm','labyrinthine','extraordinary','unbelievable','transformation','civilization');
+
+export const WORDLE_WORDS = ["peace", "tiger", "flame", "blade", "cloud", "music", "storm", "crown", "stone", "pearl", "frost", "spark", "river", "dream", "magic", "heart", "smile", "bread", "eagle", "ocean", "zebra", "mango", "piano", "globe", "candy", "lemon", "grape", "honey", "lagos", "abuja", "ninja", "about", "above", "actor", "acute", "admit", "adopt", "adore", "adorn", "adult", "after", "again", "agent", "agile", "agree", "ahead", "alarm", "album", "alert", "alien", "align", "alive", "alley", "allow", "alloy", "alone", "aloud", "alpha", "altar", "alter", "amber", "amend", "ample", "angel", "angle", "angry", "ankle", "apart", "apple", "apply", "apron", "arena", "argue", "arise", "armor", "aroma", "array", "arrow", "ashen", "aside", "askew", "aspen", "asset", "atlas", "audio", "audit", "augur", "avail", "avert", "avoid", "awake", "award", "aware", "awful", "axiom", "azure", "bacon", "badge", "badly", "bagel", "baker", "balmy", "banal", "banjo", "baron", "basal", "basic", "basil", "basin", "basis", "batch", "baton", "batty", "bawdy", "bayou", "beach", "beady", "begat", "begin", "begun"];
+
+export const RIDDLE_BANK = [
+  { q:'I speak without a mouth and hear without ears. What am I?', a:['echo'], hint:'Mountains repeat it.' },
+  { q:'The more of me you take, the more you leave behind. What am I?', a:['footsteps','steps'], hint:'Walking.' },
+  { q:'I have cities but no houses, forests but no trees, rivers without water. What am I?', a:['map'], hint:'Paper world.' },
+  { q:'What gets wetter the more it dries?', a:['towel'], hint:'Bathroom.' },
+  { q:'What has keys but cannot open a lock?', a:['piano','keyboard'], hint:'Music or typing.' },
+  { q:'What runs but never walks, has a mouth but never talks?', a:['river'], hint:'Flows.' },
+  { q:'What belongs to you but others use it more?', a:['name','your name'], hint:'They call it.' },
+  { q:'What has a head and a tail but no body?', a:['coin'], hint:'Flip it.' },
+  { q:'What can you catch but never throw?', a:['cold','a cold'], hint:'Sneezing.' },
+  { q:'What has hands but cannot clap?', a:['clock'], hint:'Tells time.' },
+  { q:'What goes up but never comes down?', a:['age','your age'], hint:'Birthdays.' },
+  { q:'What has one eye but cannot see?', a:['needle'], hint:'Sewing.' },
+  { q:'What is full of holes but still holds water?', a:['sponge'], hint:'Kitchen.' },
+  { q:'What word is spelled incorrectly in every dictionary?', a:['incorrectly'], hint:'Literally.' },
+  { q:'What has legs but cannot walk?', a:['table','chair'], hint:'Furniture.' },
+  { q:'What can fill a room without taking space?', a:['light'], hint:'Switch it on.' },
+  { q:'What breaks when you say its name?', a:['silence'], hint:'Shhh.' },
+  { q:'What has a neck but no head?', a:['bottle'], hint:'Drink.' },
+  { q:'What gets sharper the more you use it?', a:['brain','mind'], hint:'Think.' },
+  { q:'What has many teeth but cannot bite?', a:['comb'], hint:'Hair.' },
+  { q:'What is always in front of you but cannot be seen?', a:['future','the future'], hint:'Tomorrow.' },
+  { q:'What can travel around the world while staying in a corner?', a:['stamp'], hint:'Envelope.' },
+  { q:'What has a thumb and four fingers but is not alive?', a:['glove'], hint:'Winter hand.' },
+  { q:'What begins with T, ends with T, and has T in it?', a:['teapot'], hint:'Tea time.' },
+  { q:'What is black when clean and white when dirty?', a:['chalkboard','blackboard'], hint:'Classroom.' },
+  { q:'What has words but never speaks?', a:['book'], hint:'Read it.' },
+];
+
+export const EMOJI_BANK = [
+  { e:'🦁👑🌅', a:['lion king','the lion king'], hint:'Disney savanna king' },
+  { e:'🕷️🧑‍🦱🏙️', a:['spiderman','spider-man','spider man'], hint:'Marvel webslinger' },
+  { e:'🧙‍♂️💍🌋', a:['lord of the rings','the lord of the rings'], hint:'One ring' },
+  { e:'🚢🧊💔', a:['titanic'], hint:'Ship meets iceberg' },
+  { e:'🦇🌃🃏', a:['batman','the dark knight'], hint:'Gotham' },
+  { e:'🍥🌀🥷', a:['naruto'], hint:'Hidden Leaf ninja' },
+  { e:'🏴‍☠️👒🌊', a:['one piece'], hint:'Straw Hat pirates' },
+  { e:'⚔️👹🗡️', a:['demon slayer'], hint:'Tanjiro' },
+  { e:'🐉🔮💥', a:['dragon ball','dragonball'], hint:'Saiyans' },
+  { e:'🧛🌕🩸', a:['vampire','dracula'], hint:'Blood moon' },
+  { e:'🤖🚗💨', a:['transformers'], hint:'Robots in disguise' },
+  { e:'🦖🏝️🧬', a:['jurassic park','jurassic world'], hint:'Dino park' },
+  { e:'🧙⚡🏰', a:['harry potter'], hint:'Hogwarts' },
+  { e:'👸❄️⛄', a:['frozen'], hint:'Let it go' },
+  { e:'🐼🥋🍜', a:['kung fu panda'], hint:'Dragon Warrior' },
+  { e:'🚀🌕👨‍🚀', a:['moon landing','apollo','space'], hint:'One small step' },
+  { e:'🍕🐢🥷', a:['ninja turtles','teenage mutant ninja turtles','tmnt'], hint:'Cowabunga' },
+  { e:'👻🏠🔦', a:['haunted house','ghost'], hint:'Spooky home' },
+  { e:'🦸‍♂️🦸‍♀️🌍', a:['avengers','the avengers'], hint:'Assemble' },
+  { e:'🧟‍♂️🏙️🔫', a:['zombie','the walking dead'], hint:'Undead city' },
+  { e:'🎮🍄👨‍🔧', a:['mario','super mario'], hint:'Plumber hero' },
+  { e:'⚡🐭🔴', a:['pokemon','pikachu'], hint:'Gotta catch em all' },
+  { e:'🦈🌊🏖️', a:['jaws','shark'], hint:'Beach terror' },
+  { e:'👑♟️🏰', a:['chess','king'], hint:'Checkmate' },
+  { e:'🌌🚀⚔️', a:['star wars'], hint:'Galaxy far away' },
+  { e:'🧞‍♂️🪔✨', a:['aladdin','genie'], hint:'Three wishes' },
+];
+
+// Per-player game record (wins/losses/streaks/earnings) for .gamestats.
+export function recordGame(u, result, earned = 0) {
+  const s = (u.gameStats ??= { wins:0, losses:0, draws:0, streak:0, best:0, earned:0, played:0 });
+  s.played++;
+  if (result === 'win') { s.wins++; s.streak = s.streak > 0 ? s.streak + 1 : 1; }
+  else if (result === 'loss') { s.losses++; s.streak = s.streak < 0 ? s.streak - 1 : -1; }
+  else { s.draws++; s.streak = 0; }
+  s.best = Math.max(s.best, s.streak);
+  s.earned += earned;
+  return s;
+}
