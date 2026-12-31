@@ -45,16 +45,33 @@ export const canonicalJid = (db, id) =>
 // Outbound send queue: serial pacing + jitter + composing hook, so bursts
 // look human and reconnect ramps instead of flooding (ban-risk reducer).
 export class SendQueue {
-  constructor({ delay = () => 250 + Math.random() * 650, composing = null } = {}) {
+  // taskTimeoutMs: queue isolation — one hung send/action can never
+  // silence the bot; the chain advances on timeout, late completion of
+  // the hung task is ignored (owner live hang 2026-12-31).
+  constructor({ delay = () => 250 + Math.random() * 650, composing = null,
+    taskTimeoutMs = 25000, onTimeout = null } = {}) {
     this.delay = delay; this.composing = composing;
+    this.taskTimeoutMs = taskTimeoutMs; this.onTimeout = onTimeout;
     this.chain = Promise.resolve(); this.sent = 0; this.failed = 0;
+    this.timedOut = 0;
   }
-  enqueue(fn, chat = '') {
+  enqueue(fn, chat = '', { timeoutMs = this.taskTimeoutMs } = {}) {
     const run = async () => {
       try { await this.composing?.(chat); } catch {}
       await new Promise(r => setTimeout(r, this.delay()));
-      try { const out = await fn(); this.sent++; return out; }
-      catch (e) { this.failed++; throw e; }
+      let timer;
+      try {
+        const out = await Promise.race([fn(), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(
+            `send task timed out after ${timeoutMs}ms`)), timeoutMs);
+          timer.unref?.();
+        })]);
+        this.sent++; return out;
+      } catch (e) {
+        this.failed++;
+        if (/timed out/.test(e.message)) { this.timedOut++; this.onTimeout?.(chat, e); }
+        throw e;
+      } finally { clearTimeout(timer); }
     };
     const p = this.chain.then(run, run);
     this.chain = p.catch(() => {});

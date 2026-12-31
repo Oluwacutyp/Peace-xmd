@@ -46,6 +46,13 @@ installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
+import { withTimeout, collectOnline } from './watchdog.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+// Sends issued from inside a send-queue task (action follow-ups like
+// .listonline) must bypass the queue — re-entering the serial queue
+// from its own task is a self-deadlock that silenced the whole bot
+// (owner live 2026-12-31). Already paced by the outer task.
+const sendContext = new AsyncLocalStorage();
 const antiBanGateP = createAntiBanGate(); // optional rung, PEACE_ANTIBAN=on
 const sendQueue = new SendQueue({ composing: async chat => {
   if (sock && connected && chat) await sock.sendPresenceUpdate('composing', chat).catch(() => {});
@@ -242,7 +249,7 @@ function dedupeParticipants(participants = []) {
 async function runAction(action, msg, chat, replyText = '') {
   if (action?.type === 'tagadmins' && replyText) action = { ...action, text: replyText };
   if (!action || !sock) return;
-  const meta = chat.endsWith('@g.us') ? await sock.groupMetadata(chat).catch(() => null) : null;
+  const meta = chat.endsWith('@g.us') ? await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null) : null;
   switch (action.type) {
     case 'participants':
       await sock.groupParticipantsUpdate(chat, action.targets, action.op); break;
@@ -432,12 +439,8 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'listOnline': {
       const people = dedupeParticipants(meta?.participants);
-      for (const p of people) for (const id of p.allIds)
-        await sock.presenceSubscribe(id).catch(() => {});
-      await new Promise(r => setTimeout(r, 2000));
-      const online = people.filter(p => p.allIds.some(id =>
-        ['available', 'composing', 'recording'].includes(presenceCache.get(id))))
-        .map(p => p.canonical);
+      const online = await collectOnline({ people, presenceCache,
+        subscribe: id => sock.presenceSubscribe(id) });
       await sendActionText(chat, (online.length
         ? `🟢 *Online now (${online.length}/${people.length})*\n${online.map(a => tagOf(a)).join('\n')}`
         : `⚪ Nobody showing online right now (0/${people.length}).`) +
@@ -789,11 +792,12 @@ async function runAction(action, msg, chat, replyText = '') {
 }
 
 async function sendReply(reply, msg, chat) {
+  if (sendContext.getStore()?.inside) return sendReplyNow(reply, msg, chat);
   if (isSelfChat(chat)) {
     selfGuard.noteSentText(reply.text);
     if (reply.media?.caption) selfGuard.noteSentText(reply.media.caption);
   }
-  return sendQueue.enqueue(async () => {
+  return sendQueue.enqueue(() => sendContext.run({ inside: true }, async () => {
     const gate = await antiBanGateP;
     const decision = await gate.beforeSend(chat, reply.text || '');
     if (decision.delayMs) await new Promise(r => setTimeout(r, decision.delayMs));
@@ -801,7 +805,7 @@ async function sendReply(reply, msg, chat) {
     const out = await sendReplyNow(reply, msg, chat);
     gate.afterSend(chat, reply.text || '');
     return out;
-  }, chat);
+  }), chat);
 }
 async function sendReplyNow(reply, msg, chat) {
   const btns = replyButtons(reply);
@@ -833,7 +837,7 @@ async function sendReplyNow(reply, msg, chat) {
             owner: reply.choiceOwner || null });
         }
         for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-          await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
+          await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
         return;
       } catch (e) { console.error('native card fallback:', e.message); }
     }
@@ -846,7 +850,7 @@ async function sendReplyNow(reply, msg, chat) {
       registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-        await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
+        await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
       return;
     } catch (e) { console.error('native buttons fallback:', e.message); }
   }
@@ -880,7 +884,7 @@ async function sendReplyNow(reply, msg, chat) {
         options: reply.poll.options }); }
   }
   for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-    await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
+    await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
 }
 
 async function start() {
@@ -1133,18 +1137,19 @@ async function start() {
             // not hardcoded false (admin toggles via tap must work).
             let rAdmin = false, rBotAdmin = false;
             if (isGroup) {
-              const meta = await sock.groupMetadata(chat).catch(() => null);
+              const meta = await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null);
               rAdmin = participantAdmin(meta?.participants,
                 [from, msg.key.participant, msg.key.participantAlt]);
               rBotAdmin = participantAdmin(meta?.participants,
                 [sock.user?.id?.split(':')[0] + '@s.whatsapp.net',
                   ...ownJids(sock.user)]);
             }
-            const reply = await peace.handle({ from,
+            const reply = await withTimeout(peace.handle({ from,
               altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
               name: msg.pushName || '', chat, text: routed, mentions: [],
               isGroup, isAdmin: rAdmin, botAdmin: rBotAdmin,
-              botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' });
+              botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' }),
+              20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
             if (reply) await sendReply(reply, msg, chat);
           }
           continue;
@@ -1171,7 +1176,7 @@ async function start() {
         let isAdmin = false, botAdmin = false;
         const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
         if (isGroup) {
-          const meta = await sock.groupMetadata(chat).catch(() => null);
+          const meta = await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null);
           if (meta?.subject) (peace.db.groups[chat] ??= {}).name = meta.subject;
           // LID-addressed groups: participant id may be the LID with
           // phoneNumber alongside (or mirror) — match ANY variant of
@@ -1183,10 +1188,11 @@ async function start() {
           if (st.gcpresence && body)
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
-        const reply = await peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
+        const reply = await withTimeout(peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           name: msg.pushName || '', chat,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
-          quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' });
+          quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
+          20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
         if (reply) await sendReply(reply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
