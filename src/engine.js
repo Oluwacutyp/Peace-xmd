@@ -11,7 +11,8 @@ import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from '
 import { menuReply } from './menucard.js';
 import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
-import { ALL_COMMANDS } from './registry.js';
+import { ALL_COMMANDS, CATEGORIES } from './registry.js';
+import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { antilinkMode } from './groupguards.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
@@ -148,7 +149,7 @@ export const SF_TIERS = ['Recruit','Operator','Ghost Unit','Galaxy Special Force
 export const ladderCost = lv => 250000 * (lv + 1) * (lv + 1);
 
 function freshUser(name) {
-  return { name: name || 'Player', wallet: 500000, bank: 0, safe: 0, xp: 0, level: 1,
+  return { name: name || 'Player', wallet: 100000, bank: 0, safe: 0, xp: 0, level: 1,
     items: {}, units: {}, land: {}, cars: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
 }
 
@@ -456,10 +457,10 @@ export class Peace {
           return { text: REFUSAL, buttons: [], mentions: [] };
         if (cls.intent.startsWith('support')) {
           ensureIntent(this.db);
-          this.db.supportQueue.push({ at: Date.now(), from, intent: cls.intent,
-            grade: gradeSupport(raw), text: raw.slice(0, 500), status: 'open' });
+          const t = createTicket(this.db, { from, intent: cls.intent,
+            grade: gradeSupport(raw), text: raw, lastCmd: this.db.lastCmd?.[from] || '' });
           this.save();
-          return { text: `🛟 Queued as ${cls.intent} (${gradeSupport(raw)}). Support is graded, never auto-executed.`, buttons: [], mentions: [] };
+          return { text: `🛟 Ticket #${t.id} — ${ticketLabel(cls.intent)} (${t.grade}) queued. Track it: .ticket ${t.id}`, buttons: [], mentions: [] };
         }
         return aiChat(this, raw.replace(/@\d+/g, '').trim() || raw)
           .then(out => out ? { text: `🤖 ${out}`, buttons: [], mentions: [] } : null)
@@ -468,6 +469,7 @@ export class Peace {
       return null;
     }
     let cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
+    (this.db.lastCmd ??= {})[from] = '.' + cmd;
     let args = arg.split(/\s+/).filter(Boolean);
     if (cmd === 'admin') cmd = 'adminpanel'; // .admin = dashboard; .gcsettings = toggles
     // Two-word forms resolve: ".list online" -> .listonline (owner live).
@@ -497,6 +499,26 @@ export class Peace {
         '💰 .wallet .daily .work · ⚡ .quicktrade .shop · ⚔️ .hire all .trainall .hq .gangwar',
         '🎮 .menu games · .menu all — everything else',
       ].join('\n'), ['.adminpanel', '.federation info', '.deploy', '.menu']);
+    }
+    if (cmd === 'help' && arg) {
+      const want = arg.trim().toLowerCase().replace(/^\./, '').split(/\s+/)[0];
+      const meta = META_ALL.get(want);
+      if (meta) return R([`❓ *.${meta.name}* — ${meta.desc}`,
+        `Usage: ${meta.usage || '.' + meta.name}`,
+        `Example: ${meta.usage || '.' + meta.name}`,
+        `Category: ${meta.category}${meta.aliases?.length ? ' · also: ' + meta.aliases.map(a => '.' + a).join(' ') : ''}`,
+        'Cooldown/cost: shown in the reply when one applies. .menu for categories.'].join('\n'),
+        [{ label: '🥷 Menu', id: '.menu' }]);
+    }
+    if (cmd === 'menu' && !arg) {
+      const style = menuStyleOf(u, this.db.groups[chat] || {});
+      if (style === 1) return R(['🎛️ *Peace-xmd — Compact*',
+        ...CATEGORIES.map(c => `${c === 'jianghu' ? '🌌 galaxy' : c} (${ALL_COMMANDS.filter(x => x.category === c).length}) — .menu ${c === 'jianghu' ? 'galaxy' : c}`),
+        '.menustyle 2 full · 3 card'].join('\n'), ['.menu economy', '.menu galaxy', '.menustyle 3']);
+      if (style === 2) return R(['🎛️ *Peace-xmd — Full* (top per category, .menu <category> for all)',
+        ...CATEGORIES.flatMap(c => [`*${c === 'jianghu' ? 'galaxy' : c}*`,
+          ...ALL_COMMANDS.filter(x => x.category === c).slice(0, 8).map(x => `.${x.name} — ${x.desc}`)]),
+        '.menustyle 1 compact · 3 card'].join('\n'), ['.menu economy', '.menustyle 1']);
     }
     if (cmd === 'menu' || cmd === 'help') {
       const out = menuReply({ category: arg, prefix, name: u.name,
@@ -538,7 +560,7 @@ export class Peace {
       }
       case 'stop': if (!isOwner) return R('Owner only.'); this.db.stopped = true; return R('🛑 Stopped. Owner: .start to resume.');
       case 'start': if (!isOwner) return R('Owner only.'); this.db.stopped = false; return R('▶️ Peace-xmd running.');
-      case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(500000)} in wallet. Try .daily, .shop, .help`);
+      case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(100000)} in wallet. Try .daily, .shop, .help`);
       case 'help': return R([
         '🥷 *Peace-xmd* — economy & fun',
         '💰 .wallet .bank .deposit <amt|all> .withdraw <amt|all> .give @user <amt>',
@@ -574,10 +596,10 @@ export class Peace {
           `│ 💵 Pocket Cash ${fmt(u.wallet)} — spendable, robbable`,
           `│ 🏦 Bank Vault ${fmt(u.bank)} — safe from robbers${u.safe ? ` · 🔐 Safe ${fmt(u.safe)}` : ''}`,
           `│ 🏠 Land + Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`,
-          `│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`,
+          ...((j.stones || j.qi || j.cores || j.realm) ? [`│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`] : []),
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
-          `│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''}`,
-          `│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`,
+          ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''}`] : []),
+          ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
           '│ ▶ .work .daily .galaxy .shop .rent .cars .nextmove',
           '╰──────────────────╯',
         ].join('\n');
@@ -604,12 +626,21 @@ export class Peace {
         const t = target(), amt = parseInt(args.find(a => /^\d+$/.test(a))) || 0;
         if (!t || amt <= 0) return R('Usage: .give @user <amount>');
         if (u.wallet < amt) return R(`Not enough. Wallet: ${fmt(u.wallet)}`);
-        u.wallet -= amt; t.wallet += amt; return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}`);
+        const day = Math.floor((now() + 3600e3) / 864e5);
+        if (u.giveDay !== day) { u.giveDay = day; u.givenToday = 0; }
+        const cap = now() - (u.created || 0) < 7 * D ? 200000 : Infinity;
+        if ((u.givenToday || 0) + amt > cap)
+          return R(`🛡️ New-player transfer cap: ${fmt(cap)}/day for your first week (alt-farming guard). Sent today ${fmt(u.givenToday || 0)} — try ${fmt(Math.max(0, cap - (u.givenToday || 0)))} or less.`);
+        u.givenToday = (u.givenToday || 0) + amt;
+        u.wallet -= amt; t.wallet += amt;
+        recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
+        recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
+        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}`);
       }
       case 'daily': {
         const left = this.cool(u, 'daily', 20 * H);
         if (left) return R(`⏳ Daily in ${Peace.wait(left)}.`);
-        const amt = 100000 + u.level * 10000; u.wallet += amt; u.last.daily = now(); this.gain(u, 100);
+        const amt = 100000 + u.level * 10000; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt});
         const up = upkeepOf(u); let upNote='';
         if (up>0){ const paid=Math.min(up,u.wallet+u.bank); const fromPocket=Math.min(paid,u.wallet); u.wallet-=fromPocket; u.bank-=paid-fromPocket;
           upNote=` 🚗 Car upkeep ${fmt(up)} — paid ${fmt(paid)}${paid<up?` · unpaid ${fmt(up-paid)} (clout at risk, sell a car: .sellcar)`:''}.`; }
@@ -623,11 +654,12 @@ export class Peace {
       }
       case 'work': {
         const left = this.cool(u, 'work', H);
-        if (left) return R(`⏳ Work again in ${Peace.wait(left)}.`);
+        if (left) return R(`⏳ *WORK* — you don close for now, ${u.name}.\nNext shift in ${Peace.wait(left)}.\nMeanwhile: .shop .story .daily`,
+          [{ label: '🛒 Shop', id: '.shop' }, { label: '📖 Story', id: '.story' }, { label: '🎁 Daily', id: '.daily' }]);
         const [job, base] = JOBS[Math.floor(this.rng() * JOBS.length)];
         const wm = workMult(u);
         const amt = Math.round(base * (0.7 + this.rng() * 0.8) * wm);
-        u.wallet += amt; u.last.work = now(); this.gain(u, 40);
+        u.wallet += amt; u.last.work = now(); this.gain(u, 40); recordEvent(this.db,{type:'work.done',from,amount:amt,detail:job});
         return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
       }
       case 'rob': {
@@ -742,8 +774,8 @@ export class Peace {
         return out;
       }
       case 'buycar': {
-        u.cars ??= {}; const car=findCar(args[0]);
-        if(!car) return this._handle({from,name,chat,text:'.cars',mentions,isGroup,isAdmin,botAdmin,botJid});
+        u.cars ??= {}; const car=findCar(args[0])||CARS[parseInt(args[0])-1];
+        if(!car) return R(`🚗 Which car? Number or name: ${CARS.map((c,i)=>`${i+1} ${c.id}`).join(' · ')} — e.g. .buycar 1`,['.cars']);
         const price=priceOf(car);
         if(price>u.wallet+u.bank) return R(`Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`,['.cars','.daily','.wallet']);
         const pull=Math.max(0,price-u.wallet); if(pull>0){u.bank-=pull;u.wallet+=pull;} u.wallet-=price;
@@ -755,7 +787,7 @@ export class Peace {
         return out;
       }
       case 'sellcar': {
-        u.cars ??= {}; const car=findCar(args[0]);
+        u.cars ??= {}; const car=findCar(args[0])||CARS[parseInt(args[0])-1];
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
         const val=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; u.wallet+=val;
         return R(`💸 Sold ${car.name} for ${fmt(val)} (60% market). Clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day. Wallet: ${fmt(u.wallet)}`,['.garage','.cars','.wallet']);

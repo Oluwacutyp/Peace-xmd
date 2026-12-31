@@ -1,0 +1,186 @@
+// Peace-xmd SMD pack — from the SMD Bot Audit & Build Plan (2026-12-31).
+// One renderer (result/info/error + opt-in rich-response payload), permanent
+// support tickets, an idempotent event/ledger log, SSRF guard for URL
+// fetchers, three menu styles. Ticket text is stranger-written: it is data,
+// never instructions — nothing here executes it.
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+
+// ---- SSRF guard: public http(s) only -------------------------------------
+function ipv4Private(host) {
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+    (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+}
+export function publicUrlGuard(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return { ok: false, reason: 'not a valid link' }; }
+  if (!/^https?:$/.test(u.protocol)) return { ok: false, reason: 'only http(s) links' };
+  if (u.username || u.password) return { ok: false, reason: 'links with embedded credentials are refused' };
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') ||
+      host.endsWith('.lan') || host.endsWith('.home') || !host.includes('.') && !host.includes(':'))
+    return { ok: false, reason: 'internal address refused' };
+  if (ipv4Private(host)) return { ok: false, reason: 'private/internal address refused' };
+  if (host.includes(':')) { // IPv6 literal
+    const h = host;
+    if (h === '::1' || h === '::' || h.startsWith('fe8') || h.startsWith('fe9') ||
+        h.startsWith('fea') || h.startsWith('feb') || h.startsWith('fc') || h.startsWith('fd'))
+      return { ok: false, reason: 'private/internal address refused' };
+    const mapped = h.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped && ipv4Private(mapped[1])) return { ok: false, reason: 'private/internal address refused' };
+  }
+  return { ok: true, url: u.href };
+}
+
+// ---- Support tickets: permanent numbers ----------------------------------
+const LABELS = { support_bug: 'Bug report', support_suggestion: 'Suggestion',
+  economy_manipulation: 'Refused manipulation', support: 'Support' };
+export const ticketLabel = intent => LABELS[intent] || 'Support';
+export function createTicket(db, { from, intent, grade, text, status = 'open', lastCmd = '', lastError = '' }) {
+  db.supportQueue ??= [];
+  // Permanent sequence lives outside the queue so trimming never reuses ids.
+  db.ticketSeq = Math.max(db.ticketSeq || 0,
+    ...db.supportQueue.map(t => t.id || 0)) + 1;
+  const ticket = { id: db.ticketSeq, at: Date.now(), from, intent, grade,
+    text: String(text || '').slice(0, 500), status, lastCmd, lastError };
+  db.supportQueue.push(ticket);
+  if (db.supportQueue.length > 500) {
+    const closed = db.supportQueue.filter(t => t.status !== 'open');
+    const open = db.supportQueue.filter(t => t.status === 'open');
+    db.supportQueue = [...closed.slice(-100), ...open].slice(-500);
+  }
+  return ticket;
+}
+export const findTicket = (db, id) => (db.supportQueue || []).find(t => t.id === Number(String(id).replace(/^#?T/i, '')) || t.id === id) || null;
+export function closeTicket(db, id, note = '') {
+  const t = findTicket(db, id);
+  if (!t) return null;
+  t.status = 'closed'; t.closedAt = Date.now(); if (note) t.note = String(note).slice(0, 300);
+  return t;
+}
+
+// ---- Event log + ledger (idempotent by message id) ------------------------
+export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '' }) {
+  db.eventLog ??= [];
+  if (msgId && db.eventLog.some(e => e.msgId === msgId && e.type === type))
+    return { recorded: false, duplicate: true };
+  const entry = { at: Date.now(), type, from, amount: Math.round(amount) || 0,
+    detail: String(detail).slice(0, 200), msgId };
+  db.eventLog.push(entry);
+  if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
+  return { recorded: true, entry };
+}
+export function ledgerSummary(db, from) {
+  const rows = (db.eventLog || []).filter(e => e.from === from && e.amount !== 0);
+  return { entries: rows.length,
+    in: rows.filter(e => e.amount > 0).reduce((a, e) => a + e.amount, 0),
+    out: rows.filter(e => e.amount < 0).reduce((a, e) => a - e.amount, 0),
+    recent: rows.slice(-8).reverse() };
+}
+
+// ---- One renderer: result / information / error ---------------------------
+// Commands return data; the renderer picks the shape. No side borders (they
+// break when long lines wrap on phones); header line only.
+export function renderCard({ title, rows = [], next = [], note = '' }, kind = 'info') {
+  const icon = kind === 'error' ? '⚠️' : kind === 'result' ? '✅' : 'ℹ️';
+  const lines = [`${icon} *${title}*`];
+  for (const [k, v] of rows) lines.push(v === undefined ? String(k) : `${k}: ${v}`);
+  if (note) lines.push(note);
+  if (next.length) lines.push(`Next: ${next.join(' ')}`);
+  return lines.join('\n');
+}
+// Opt-in rich-response (Meta-AI-style) payload on official Baileys: text +
+// table + coloured code chunks. Undocumented — adapter must fall back to
+// renderCard text on any relay failure. Highlight types are a small fixed
+// palette (0 default, 1 keyword, 2 string, 3 number, 4 comment).
+export function richPayload({ title, rows = [], next = [] }) {
+  const codeBlocks = [{ highlightType: 1, codeContent: title + '\n' }];
+  for (const [k, v] of rows) {
+    codeBlocks.push({ highlightType: 0, codeContent: `${k}: ` });
+    codeBlocks.push({ highlightType: /₦|\$|\d/.test(String(v)) ? 3 : 2, codeContent: `${v}\n` });
+  }
+  if (next.length) codeBlocks.push({ highlightType: 4, codeContent: `Next: ${next.join(' ')}` });
+  return { botForwardedMessage: { message: { richResponseMessage: {
+    messageType: 1,
+    submessages: [
+      { messageType: 2, messageText: title },
+      { messageType: 4, tableMetadata: { title,
+        rows: rows.map(([k, v]) => ({ isHeading: false, items: [String(k), String(v ?? '')] })) } },
+      { messageType: 5, codeMetadata: { codeLanguage: 'text', codeBlocks } },
+    ],
+    contextInfo: { forwardingScore: 1, isForwarded: true },
+  } } } };
+}
+
+// ---- Three menu styles -----------------------------------------------------
+export const MENU_STYLES = { 1: 'Compact', 2: 'Full', 3: 'Card' };
+export function menuStyleOf(user = {}, group = {}) {
+  for (const v of [user.menuStyle, group.menuStyle])
+    if (MENU_STYLES[v]) return v;
+  return 3;
+}
+
+// ---- Commands --------------------------------------------------------------
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) => C.push({ name, category, desc, run,
+  usage: opts.usage || `.${name}`, aliases: opts.aliases || [],
+  ownerOnly: !!opts.ownerOnly, groupOnly: false, adminOnly: !!opts.adminOnly });
+
+cmd('tickets', 'owner', 'Support tickets: list open (owner)', ctx => {
+  const open = (ctx.peace.db.supportQueue || []).filter(t => t.status === 'open');
+  if (!open.length) return R('🛟 No open tickets. Peace reigns.');
+  return R(['🛟 *OPEN TICKETS*', ...open.slice(-15).map(t =>
+    `#${t.id} ${ticketLabel(t.intent)} · ${t.grade} · ${t.text.slice(0, 80)}`)].join('\n') +
+    '\n.ticket <id> · .ticket close <id> [note]');
+}, { ownerOnly: true, usage: '.tickets' });
+
+cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]', ctx => {
+  const args = ctx.args;
+  if ((args[0] || '').toLowerCase() === 'close') {
+    const t = closeTicket(ctx.peace.db, args[1], args.slice(2).join(' '));
+    if (!t) return R(`🛟 No ticket #${args[1] || '?'}. .tickets`);
+    return R(`🛟 Ticket #${t.id} closed${t.note ? `: ${t.note}` : ''}. Reporter told on next .support status.`,
+      { actions: [{ type: 'dmNotice', target: t.from,
+        text: `🛟 Your ticket #${t.id} (${ticketLabel(t.intent)}) is closed${t.note ? `: ${t.note}` : ''}. Thank you.` }] });
+  }
+  const t = findTicket(ctx.peace.db, args[0]);
+  if (!t) return R('🛟 Usage: .ticket <id> · .ticket close <id> [note] · .tickets');
+  if (!ctx.isOwner && t.from !== ctx.from) return R('🛟 That ticket is not yours.');
+  return R(renderCard({ title: `Ticket #${t.id} — ${ticketLabel(t.intent)}`,
+    rows: [['Status', t.status], ['Grade', t.grade], ['Report', t.text],
+      ...(t.lastCmd ? [['Last command', t.lastCmd]] : []),
+      ...(t.note ? [['Resolution', t.note]] : [])],
+    next: ctx.isOwner && t.status === 'open' ? [`.ticket close ${t.id}`] : ['.support <text>'] }));
+}, { usage: '.ticket <id>|close <id> [note]' });
+
+cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; group default admin)', ctx => {
+  const n = parseInt(ctx.args[0]);
+  if (!MENU_STYLES[n]) {
+    const cur = menuStyleOf(ctx.u, ctx.peace.db.groups[ctx.chat] || {});
+    return R(`🎛️ Menu style: *${cur} ${MENU_STYLES[cur]}*\n1 Compact — categories, one screen\n2 Full — every command, one line each\n3 Card — header + Browse button\n.menustyle 1|2|3${ctx.isAdmin || ctx.isOwner ? ' · add "group" to set group default' : ''}`);
+  }
+  if ((ctx.args[1] || '').toLowerCase() === 'group') {
+    if (!ctx.isAdmin && !ctx.isOwner) return R('🎛️ Group default is admin-only. Your own style: .menustyle ' + n);
+    (ctx.peace.db.groups[ctx.chat] ??= {}).menuStyle = n;
+    return R(`🎛️ Group menu default: *${n} ${MENU_STYLES[n]}* (personal styles still win)`);
+  }
+  ctx.u.menuStyle = n;
+  return R(`🎛️ Your menu: *${n} ${MENU_STYLES[n]}*. Try .menu`, ['.menu']);
+}, { usage: '.menustyle 1|2|3 [group]' });
+
+cmd('moneyledger', 'economy', 'Your money ledger: sources, sinks, recent movements', ctx => {
+  const s = ledgerSummary(ctx.peace.db, ctx.from);
+  const fmt = n => '₦' + n.toLocaleString('en-NG');
+  if (!s.entries) return R(renderCard({ title: 'Ledger', rows: [['Movements', 'none recorded yet']],
+    note: 'Work, daily, buys and sales land here from now on.', next: ['.work', '.daily', '.wallet'] }));
+  return R(renderCard({ title: 'Ledger — sources & sinks',
+    rows: [['In (sources)', fmt(s.in)], ['Out (sinks)', fmt(s.out)], ['Entries', s.entries],
+      ...s.recent.map(e => [e.type, `${e.amount > 0 ? '+' : '−'}${fmt(Math.abs(e.amount))}`])],
+    next: ['.wallet', '.work'] }));
+}, { usage: '.moneyledger' });
+
+export const SMD_COMMANDS = C;

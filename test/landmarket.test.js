@@ -15,7 +15,7 @@ test('land market native card: image, plots/rent/yield, fallback note, actions',
 });
 test('buy pulls bank fallback honestly when pocket low', async () => {
   const p = mk(); const say = t => p.handle({ from: 'a@s.whatsapp.net', name: 'Ada', chat: '', text: t });
-  await say('.register'); await say('.deposit 450000'); // wallet 50k, bank 450k
+  await say('.register'); p.user('a@s.whatsapp.net').wallet = 500000; await say('.deposit 450000'); // wallet 50k, bank 450k
   const r = await say('.buy yaba');
   assert.match(r.text, /Bank Vault Fallback.*₦400,000/);
   const w = await say('.wallet'); assert.match(w.text, /Pocket Cash ₦0/); assert.match(w.text, /Bank Vault ₦50,000/);
@@ -25,5 +25,5 @@ test('buy refuses when pocket+bank insufficient, no partial pull', async () => {
   const p = mk(); const say = t => p.handle({ from: 'a@s.whatsapp.net', name: 'Ada', chat: '', text: t });
   await say('.register');
   const r = await say('.buy banana');
-  assert.match(r.text, /Need/); const w = await say('.wallet'); assert.match(w.text, /Pocket Cash ₦500,000/);
+  assert.match(r.text, /Need/); const w = await say('.wallet'); assert.match(w.text, /Pocket Cash ₦100,000/);
 });

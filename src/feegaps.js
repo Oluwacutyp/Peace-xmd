@@ -265,7 +265,7 @@ cmd('gemini', 'ai', 'Ask Gemini (owner key)', guarded(async ctx => {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return aiDownReply();
   const j = await getJSON(ctx,
-    `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.0-flash'}:generateContent`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}:generateContent`,
     { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ parts: [{ text: ctx.arg }] }] }) });
   const text = j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No answer.';

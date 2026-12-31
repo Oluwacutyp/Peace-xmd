@@ -10,12 +10,12 @@ const say = (p, text, extra = {}) => p.handle({ from: 'a@s.whatsapp.net', name: 
 
 test('starter, wallet, deposit/withdraw, give', () => {
   const p = new Peace({ rng: seq([0.5]) });
-  assert.match(say(p, '.wallet').text, /₦500,000/);
-  assert.match(say(p, '.deposit 200000').text, /Bank: ₦200,000/);
-  assert.match(say(p, '.withdraw all').text, /Wallet: ₦500,000/);
-  const r = say(p, '.give @b 100000', { mentions: ['b@s.whatsapp.net'] });
-  assert.match(r.text, /₦100,000/);
-  assert.equal(p.db.users['b@s.whatsapp.net'].wallet, 600000);
+  assert.match(say(p, '.wallet').text, /₦100,000/);
+  assert.match(say(p, '.deposit 50000').text, /Bank: ₦50,000/);
+  assert.match(say(p, '.withdraw all').text, /Wallet: ₦100,000/);
+  const r = say(p, '.give @b 50000', { mentions: ['b@s.whatsapp.net'] });
+  assert.match(r.text, /₦50,000/);
+  assert.equal(p.db.users['b@s.whatsapp.net'].wallet, 150000);
 });
 
 test('daily/work cooldowns and amounts', () => {
@@ -73,7 +73,7 @@ test('leaderboard, profile, owner stop sticky, persistence', () => {
   assert.equal(say(p, '.daily'), null);
   p.handle({ from: 'owner@s.whatsapp.net', text: '.start' }); p.saveNow();
   const p2 = new Peace({ file });
-  assert.ok(p2.db.users['a@s.whatsapp.net'].wallet > 500000);
+  assert.ok(p2.db.users['a@s.whatsapp.net'].wallet > 100000);
 });
 
 test('non-commands ignored, unknown command ignored', () => {

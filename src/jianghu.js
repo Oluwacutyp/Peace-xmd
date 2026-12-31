@@ -319,7 +319,7 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   const node = storyNode(j.story);
   const pickN = parseInt(ctx.args[0]);
   if (!pickN) return R(`📖 *${node.title}*\n${node.text}\n\n` +
-    node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nTap, react 1️⃣-4️⃣, or .story <1-${node.choices.length}>`,
+    node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nTap, react 1️⃣-${['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'][node.choices.length-1] || node.choices.length}, or .story <1-${node.choices.length}>`,
     node.choices.map((_, i) => `.story ${i + 1}`),
     { choices: node.choices.map((c, i) => ({ label: c.label.slice(0, 40), cmd: `.story ${i + 1}` })),
       choiceOwner: ctx.from });

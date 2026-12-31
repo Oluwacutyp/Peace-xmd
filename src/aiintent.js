@@ -1,4 +1,5 @@
 import { aiDownText } from './replyquality.js';
+import { createTicket, ticketLabel } from './smdpack.js';
 // Peace-xmd AI provider ladder + intent quantization.
 // Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
 // (db.settings.aiProviders: 'groq,gemini,openrouter' default, 'off' disables).
@@ -27,7 +28,7 @@ async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
   const timeout = AbortSignal.timeout(30000);
   if (p === 'gemini') {
     const res = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-2.0-flash'}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-3.8-flash'}:generateContent`,
       { method: 'POST', signal: timeout,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] },
@@ -35,11 +36,12 @@ async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
           generationConfig: { maxOutputTokens: maxTokens } }) });
     const j = await res.json().catch(() => ({}));
     const text = j.candidates?.[0]?.content?.parts?.map(x => x.text).join('').trim();
+    if (!res.ok) console.error(`[ai] gemini ${res.status}: ${JSON.stringify(j.error || {}).slice(0, 200)}`);
     return res.ok && text ? text : null;
   }
   const url = p === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions'
     : 'https://openrouter.ai/api/v1/chat/completions';
-  const model = p === 'groq' ? (env.GROQ_MODEL || 'llama-3.3-70b-versatile')
+  const model = p === 'groq' ? (env.GROQ_MODEL || 'openai/gpt-oss-120b')
     : (env.OPENROUTER_MODEL || 'openai/gpt-4o-mini');
   const res = await fetchImpl(url, { method: 'POST', signal: timeout,
     headers: { 'content-type': 'application/json', authorization: `Bearer ${env[KEY[p]]}`,
@@ -49,6 +51,7 @@ async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
   const j = await res.json().catch(() => ({}));
   const text = j.choices?.[0]?.message?.content?.trim();
+  if (!res.ok) console.error(`[ai] ${p} ${res.status}: ${JSON.stringify(j.error || {}).slice(0, 200)}`);
   return res.ok && text ? text : null;
 }
 
@@ -61,7 +64,7 @@ export async function aiComplete(prompt, { env = process.env, fetchImpl = global
       const text = await callProvider(p, String(prompt).slice(0, 8000),
         { env, fetchImpl, system, maxTokens });
       if (text) return { text: text.slice(0, 6000), provider: p };
-    } catch { /* next rung */ }
+    } catch (e) { console.error(`[ai] ${p} failed: ${e.message}`); /* next rung */ }
   }
   return null;
 }
@@ -177,9 +180,9 @@ cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
   if (cls.intent === 'economy_manipulation') return R(REFUSAL);
   if (cls.intent.startsWith('support')) {
     ensureIntent(ctx.peace.db);
-    ctx.peace.db.supportQueue.push({ at: Date.now(), from: ctx.from, intent: cls.intent,
-      grade: gradeSupport(ctx.arg), text: ctx.arg.slice(0, 500), status: 'open' });
-    return R(`🛟 Queued as ${cls.intent} (${gradeSupport(ctx.arg)}). Support is graded, never auto-executed.`);
+    const t = createTicket(ctx.peace.db, { from: ctx.from, intent: cls.intent,
+      grade: gradeSupport(ctx.arg), text: ctx.arg });
+    return R(`🛟 Ticket #${t.id} — ${ticketLabel(cls.intent)} (${t.grade}) queued. Track it: .ticket ${t.id}`);
   }
   if (!ctx.arg) return R('🤖 Usage: .aiask <question>');
   const out = await aiComplete(ctx.arg.slice(0, 2000),
@@ -196,26 +199,21 @@ const supportCmd = (name, forced) => cmd(name,
     ensureIntent(ctx.peace.db);
     if (cls.intent === 'economy_manipulation') {
       logIntent(ctx.peace.db, ctx.from, ctx.arg, cls);
-      ctx.peace.db.supportQueue.push({ at: Date.now(), from: ctx.from,
-        intent: 'economy_manipulation', grade: 'P1', text: ctx.arg.slice(0, 500), status: 'refused' });
+      createTicket(ctx.peace.db, { from: ctx.from,
+        intent: 'economy_manipulation', grade: 'P1', text: ctx.arg, status: 'refused' });
       return R(REFUSAL + '\n🛟 Logged to support queue as refused.');
     }
     const intent = cls.intent.startsWith('support') ? cls.intent : forced;
     const grade = gradeSupport(ctx.arg);
-    ctx.peace.db.supportQueue.push({ id: 'T' + (++ctx.peace.db.ticketSeq || (ctx.peace.db.ticketSeq = 1)), status: 'open', at: Date.now(), from: ctx.from, intent, grade,
-      text: ctx.arg.slice(0, 500), status: 'open' });
-    if (ctx.peace.db.supportQueue.length > 500)
-      ctx.peace.db.supportQueue = ctx.peace.db.supportQueue.slice(-500);
-    const t = ctx.peace.db.supportQueue[ctx.peace.db.supportQueue.length - 1];
-    return R(`🛟 Ticket *${t.id}* queued: ${intent} · grade ${grade} · status open. Track: .ticket ${t.id}. ` +
-      'Support is reviewed and graded — suggestions never execute as commands.');
+    const t = createTicket(ctx.peace.db, { from: ctx.from, intent, grade, text: ctx.arg,
+      lastCmd: ctx.peace.db.lastCmd?.[ctx.from] || '' });
+    const out = R(`🛟 Ticket #${t.id} — ${ticketLabel(intent)} · grade ${grade}. ` +
+      `Owner notified. Track it: .ticket ${t.id} — suggestions never execute as commands.`);
+    if (ctx.peace.owner && ctx.from !== ctx.peace.owner)
+      out.actions = [{ type: 'dmNotice', target: ctx.peace.owner,
+        text: `🛟 Ticket #${t.id} ${ticketLabel(intent)} (${grade}): ${t.text.slice(0, 200)} — .ticket ${t.id}` }];
+    return out;
   }, { usage: `.${name} <text>` });
-cmd('ticket', 'Check support ticket status by id', ctx => {
-  const id = String(ctx.arg || '').trim().toUpperCase();
-  const t = (ctx.peace.db.supportQueue || []).find(x => x.id === id);
-  return R(t ? `🎫 *${t.id}* · ${t.intent} · grade ${t.grade} · status *${t.status || 'open'}*`
-    : `🎫 No ticket ${id || '(give an id, e.g. .ticket T1)'}.`);
-}, { usage: '.ticket <id>' });
 supportCmd('support', 'support_bug');
 supportCmd('suggest', 'support_suggestion');
 

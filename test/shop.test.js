@@ -17,7 +17,7 @@ const say = (p, text, extra = {}) => p.handle({ from: 'a@s.whatsapp.net', name: 
 test('shop: wallet + market event line, purpose/owned/affordable, copyable buy', async () => {
   const p = make();
   const r = await say(p, '.shop weapons');
-  assert.match(r.text, /Wallet ₦500,000/);
+  assert.match(r.text, /Wallet ₦100,000/);
   const ev = marketEvent();
   if (ev) assert.match(r.text, new RegExp(ev.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(r.text, /```\.buy pistol```/);

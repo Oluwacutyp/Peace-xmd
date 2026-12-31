@@ -8,6 +8,7 @@
 // mainmenu) are menu labels in the mined repos, not commands — skipped.
 // No stubs: key-gated AI says so honestly when unconfigured.
 import fs from 'node:fs';
+import { publicUrlGuard } from './smdpack.js';
 import { aiDownText } from './replyquality.js';
 import { aiChat } from './feegaps.js';
 import { checkForUpdate, updateMessage } from './update.js';
@@ -410,7 +411,8 @@ cmd('ytdl', 'downloaders', 'YouTube download: .ytdl <link|search> [audio]',
       `⬇️ *${got.title}*${got.duration ? ` · ${got.duration}` : ''}`);
   }), { usage: '.ytdl <link|search> [audio]' });
 cmd('dlimg', 'downloaders', 'Download an image from a link', guarded(async ctx => {
-  if (!/^https?:\/\//.test(ctx.arg)) return R('Usage: .dlimg <image link>');
+  const guard = publicUrlGuard(ctx.arg);
+  if (!guard.ok) return R(`🖼️ .dlimg <public image link> — ${guard.reason}. Example: .dlimg https://example.com/cat.jpg`);
   if (/\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(ctx.arg))
     return media('image', ctx.arg, '🖼️ Downloaded image');
   const got = await ctx.peace.downloader(ctx.arg, 'video');

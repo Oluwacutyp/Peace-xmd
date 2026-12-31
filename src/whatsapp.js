@@ -627,7 +627,7 @@ async function runAction(action, msg, chat, replyText = '') {
       if (!key) { await sock.sendMessage(chat, { text: aiDownText() }); break; }
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
+        body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
           messages: [{ role: 'user', content: [{ type: 'text', text: action.prompt },
             { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }] }) });
       const j = await res.json().catch(() => ({}));

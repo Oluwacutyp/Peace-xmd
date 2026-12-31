@@ -7,7 +7,7 @@ const ids=r=>(r.buttons||[]).map(b=>typeof b==='string'?b:b.id);
 test('bare usage reply becomes desc + state + usage + tappable examples',async()=>{
  const p=mk(); const r=await H(p,'.deposit');
  assert.match(r.text,/Deposit to bank/);
- assert.match(r.text,/Wallet ₦500,000/);
+ assert.match(r.text,/Wallet ₦100,000/);
  assert.match(r.text,/Usage: \.deposit <amount\|all>/);
  assert.ok(r.text.length>150,r.text);
  assert.ok(ids(r).includes('.deposit all'),ids(r).join());
@@ -30,7 +30,7 @@ test('@user usage: example in text, never a placeholder button, state shown',asy
 });
 test('bare .buy does the useful thing: affordable items, tappable',async()=>{
  const p=mk(); const r=await H(p,'.buy');
- assert.match(r.text,/₦500,000/);
+ assert.match(r.text,/₦100,000/);
  assert.ok(ids(r).some(x=>x.startsWith('.buy ')),ids(r).join());
  assert.doesNotMatch(r.text,/^Unknown item/);
 });
@@ -48,7 +48,7 @@ test('unknown command: did-you-mean top suggestions with descriptions',async()=>
 test('empty-state replies get next steps, not a dead end',async()=>{
  const p=mk(); const r=await H(p,'.inventory');
  assert.match(r.text,/No items/);
- assert.ok(ids(r).some(x=>x.startsWith('.shop')||x.startsWith('.buy')),ids(r).join());
+ assert.ok(ids(r).some(x=>x.startsWith('.shop')||x.startsWith('.buy')||x.startsWith('.daily')||x.startsWith('.work')),ids(r).join()); // starter ₦100k: earn-first buttons are the honest next step
  assert.ok(r.text.length>100,r.text);
  const m=await H(p,'.mine');
  assert.match(m.text,/Pickaxe/); assert.match(m.text,/₦80,000/); assert.match(m.text,/Wallet/);
