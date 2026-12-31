@@ -10855,6 +10855,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionPalisadePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionPalisadeRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionPalisadeMarks ??= 0;
+  // Wave 215: first-in-pair abatises over wave-213 palisade skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair abatises cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-213 palisade skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction abatis compounding marks
+  // the wave-213 palisade skim pool (+10% growth atop each new
+  // skim). Abatis-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis-suffixed names already
+  // count cites/marks on the older pools. (No abatis-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'abatis'/'abatises'/'sectabatis' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionAbatisPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionAbatisPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionAbatisRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionAbatisMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -20160,6 +20216,46 @@ export const resonanceCompoundAuctionCompoundAuctionPalisadeMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PALISADE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionPalisadeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 215 shared helpers (composed into wave 1–214 paths too) ────
+// Compound-auction-compound-auction abatis precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-213 palisade skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// abatis compounding marks that palisade skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Abatis-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionAbatisMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -56628,4 +56724,117 @@ cmd('panelpalisade', 'Heir-war panel-compound-auction-compound-auction palisade 
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PALISADE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionpalisadelaw', 'sunsetcompoundauctioncompoundauctionpalisademark']);
 
+// ── Wave 215: buyback abatises, dissent abatises, lock
+// abatises, forfeit abatises, reprieve abatises, royalty
+// abatises, reunion abatises, resonance abatises, sunset
+// abatises.
+// Compound-auction-compound-auction abatis precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction abatis precedents + forgery compounding,
+// dissent abatis precedents + claim compounding, lock abatis
+// precedents + ultimate compounding, forfeit abatis precedents
+// + endowment compounding, reprieve abatis precedents +
+// release compounding, royalty abatis precedents + graduation
+// compounding, reunion abatis precedents + dividend
+// compounding, resonance abatis precedents + yield
+// compounding, sunset abatis precedents + panel compounding.
+// All composed into wave 1–214 state: the abatis cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-213 palisade skim pool by 15%), partner compounding marks
+// that palisade skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-213
+// palisade skim pools. Abatis-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis law/mark aliases already
+// route to the older commands. No abatis-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'abatis'/'abatises'/'sectabatis' stay free.
 
+cmd('buybackabatis', 'Provenance buyback-compound-auction-compound-auction abatis precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackabatis', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'buybackCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionabatislaw', 'forgerycompoundauctioncompoundauctionabatismark']);
+
+cmd('dissentabatis', 'Precedent dissent-compound-auction-compound-auction abatis precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentabatis', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'claimCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'dissentCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionabatislaw', 'claimcompoundauctioncompoundauctionabatismark']);
+
+cmd('lockabatis', 'Raid lock-compound-auction-compound-auction abatis precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockabatis', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'lockCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionabatislaw', 'ultimatecompoundauctioncompoundauctionabatismark']);
+
+cmd('forfeitabatis', 'Regent forfeit-compound-auction-compound-auction abatis precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitabatis', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionabatislaw', 'endowmentcompoundauctioncompoundauctionabatismark']);
+
+cmd('reprieveabatis', 'Stable league reprieve-compound-auction-compound-auction abatis precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveabatis', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'releaseCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionabatislaw', 'releasecompoundauctioncompoundauctionabatismark']);
+
+cmd('royaltyabatis', 'Patent royalty-compound-auction-compound-auction abatis precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyabatis', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'graduationCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionabatislaw', 'graduationcompoundauctioncompoundauctionabatismark']);
+
+cmd('reunionabatis', 'Pet syndicate reunion-compound-auction-compound-auction abatis precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionabatis', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'dividendCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'reunionCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionabatislaw', 'dividendcompoundauctioncompoundauctionabatismark']);
+
+cmd('resonanceabatis', 'Hunter guild hall resonance-compound-auction-compound-auction abatis precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceabatis', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'yieldCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionabatislaw', 'yieldcompoundauctioncompoundauctionabatismark']);
+
+cmd('sunsetabatis', 'Heir-war sunset-compound-auction-compound-auction abatis precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetabatis', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', compoundCounter: 'panelCompoundAuctionCompoundAuctionAbatisMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionAbatisRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ABATIS', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionAbatisPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ABATIS_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionabatislaw', 'panelcompoundauctioncompoundauctionabatismark']);
