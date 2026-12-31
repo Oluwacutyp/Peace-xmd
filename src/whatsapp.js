@@ -33,6 +33,8 @@ import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { SendQueue, metricsSnapshot, webhookEvent, runPulse } from './corepack.js';
 import { interactiveContent, buttonTapId, normButtons } from './buttons.js';
 import { createAntiBanGate } from './antiban.js';
+import { registerChoices, resolveReaction, resolvePollVote, choiceButtons }
+  from './choices.js';
 const antiBanGateP = createAntiBanGate(); // optional rung, PEACE_ANTIBAN=on
 const sendQueue = new SendQueue({ composing: async chat => {
   if (sock && connected && chat) await sock.sendPresenceUpdate('composing', chat).catch(() => {});
@@ -701,7 +703,8 @@ async function sendReply(reply, msg, chat) {
   }, chat);
 }
 async function sendReplyNow(reply, msg, chat) {
-  const btns = normButtons(reply.buttons || []);
+  const btns = normButtons(reply.buttons?.length ? reply.buttons
+    : choiceButtons(reply.choices));
   const footer = btns.length ? `\n\n${btns.map(b => b.id).join('  ·  ')}` : '';
   // Native tappable quick-reply buttons first; text footer is the fallback
   // when interactive relay refuses (client variance), never a dead button.
@@ -711,6 +714,8 @@ async function sendReplyNow(reply, msg, chat) {
       const gen = generateWAMessageFromContent(chat, proto.Message.fromObject(content),
         { quoted: msg, userJid: sock.user?.id });
       await sock.relayMessage(chat, gen.message, { messageId: gen.key.id });
+      registerChoices(peace.db, gen.key.id, { chat, options: reply.choices,
+        owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
         await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
       return;
@@ -723,12 +728,27 @@ async function sendReplyNow(reply, msg, chat) {
       catch { reply.media = null; } // ffmpeg without svg: caption text still sends below
     }
     const payload = !reply.media ? null : mediaPayload(reply, footer);
-    if (payload) await sock.sendMessage(chat, payload, { quoted: msg });
-    else if (reply.text) await sock.sendMessage(chat,
+    if (payload) { const sent = await sock.sendMessage(chat, payload, { quoted: msg });
+      registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+        owner: reply.choiceOwner || null }); }
+    else if (reply.text) { const sent = await sock.sendMessage(chat,
       { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg });
+      registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+        owner: reply.choiceOwner || null }); }
   } else if (reply.text) {
-    await sock.sendMessage(chat, { text: reply.text + footer, mentions: reply.mentions || [] },
+    const sent = await sock.sendMessage(chat, { text: reply.text + footer, mentions: reply.mentions || [] },
       { quoted: msg });
+    registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+      owner: reply.choiceOwner || null });
+  }
+  // Native poll choices: vote routes back into handle (first vote only).
+  if (reply.poll?.options?.length) {
+    const sent = await sock.sendMessage(chat, { poll: {
+      name: reply.poll.question, values: reply.poll.options.map(o => o.label),
+      selectableCount: 1 } }, { quoted: msg }).catch(() => null);
+    if (sent?.key?.id) { rememberWaMsg(sent);
+      registerChoices(peace.db, sent.key.id, { chat, poll: true,
+        options: reply.poll.options }); }
   }
   for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
     await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
@@ -903,6 +923,36 @@ async function start() {
             if (edited) await sock.sendMessage(chat, { text:
               `✏️ @${from.split('@')[0]} edited:\nBefore: “${(cached?.text || '?').slice(0, 300)}”\nAfter: “${edited.slice(0, 300)}”`,
               mentions: [from] }).catch(() => {});
+          }
+          continue;
+        }
+        // Reaction choices 1️⃣-4️⃣ + native poll votes -> command routing.
+        const reactMsg = msg.message?.reactionMessage;
+        const pollUpd = msg.message?.pollUpdateMessage;
+        if (reactMsg || pollUpd) {
+          let routed = null;
+          if (reactMsg?.key?.id)
+            routed = resolveReaction(peace.db, reactMsg.key.id, reactMsg.text || '', from);
+          if (!routed && pollUpd?.pollCreationMessageKey?.id) {
+            try {
+              const { getAggregateVotesInPollMessage } =
+                await import('@whiskeysockets/baileys');
+              const creation = waMsgStore.get(pollUpd.pollCreationMessageKey.id);
+              const votes = creation ? getAggregateVotesInPollMessage(
+                { message: creation.message, pollUpdates: [msg.message] }) : [];
+              const mine = votes.filter(v => v.voters?.includes(from))
+                .map(v => v.name);
+              routed = resolvePollVote(peace.db,
+                pollUpd.pollCreationMessageKey.id, mine, from);
+            } catch (e) { console.error('poll vote', e.message); }
+          }
+          if (routed) {
+            const reply = await peace.handle({ from,
+              altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
+              name: msg.pushName || '', chat, text: routed, mentions: [],
+              isGroup, isAdmin: false, botAdmin: false,
+              botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' });
+            if (reply) await sendReply(reply, msg, chat);
           }
           continue;
         }

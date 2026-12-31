@@ -12,7 +12,7 @@ import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eve
 export { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, RAID_BOSSES, pickRaidBoss,
   movePrice, factionRemember, chronicle };
 const season = seasonOf, event = eventOf;
-const R = (text, buttons = []) => ({ text, buttons });
+const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 
 const C = [];
@@ -270,7 +270,9 @@ cmd('gm', 'AI GM: dynamic quest from live world state', ctx => {
     j.rep += repGain;
     return R(`🎲✅ *GM quest complete:* +${fmt(q.pay)}, rep +${repGain}${w.event === 'festival' ? ' (festival bonus)' : ''}. ${FACTIONS[q.faction].name} remembers. The world shifts — new shortage, new quest: .gm`, ['.gm', '.world']);
   }
-  return R(`🎲 *THE GM SPEAKS* (reading live world state)\n*${quest.title}*\n${quest.desc}\nPay ${fmt(quest.pay)} · .gm accept`, ['.gm accept', '.world']);
+  return R(`🎲 *THE GM SPEAKS* (reading live world state)\n*${quest.title}*\n${quest.desc}\nPay ${fmt(quest.pay)} · tap or .gm accept`,
+    ['.gm accept', '.world'],
+    { choices: [{ label: '🎲 Accept quest', cmd: '.gm accept' }, { label: '🌍 World', cmd: '.world' }] });
 }, ['questmaster', 'dynamicquest']);
 
 cmd('legacy', 'Reputation, titles, legacy heir', ctx => {

@@ -214,7 +214,8 @@ cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
   if (!g.trivia || !ctx.args[0]) {
     g.trivia = drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK);
     const cat = g.trivia.cat ? ` [${g.trivia.cat}]` : '';
-    return R(`🧠${cat} ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nAnswer: .trivia <A-D>`);
+    return R(`🧠${cat} ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nTap a button, react 1️⃣-4️⃣, or answer .trivia <A-D>`,
+      { choices: g.trivia.o.map((o, i) => ({ label: `${'ABCD'[i]}. ${o}`.slice(0, 40), cmd: `.trivia ${'abcd'[i]}` })) });
   }
   const idx = 'abcd'.indexOf(ctx.args[0].toLowerCase());
   const t = g.trivia; delete g.trivia;
@@ -276,7 +277,11 @@ cmd('maths', 'games', 'Tiered math challenge: easy → impossible', ctx => {
 }, { usage: '.maths [easy|medium|hard|extreme|impossible]', aliases: ['mathquiz', 'mathrace'] });
 cmd('truth', 'games', 'Truth question', ctx => R(`🤫 *Truth:* ${drawFromPool(ctx.peace, `truth:${ctx.chat}`, TRUTH_BANK)}`));
 cmd('dare', 'games', 'Dare challenge', ctx => R(`🔥 *Dare:* ${drawFromPool(ctx.peace, `dare:${ctx.chat}`, DARE_BANK)}`));
-cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = drawFromPool(ctx.peace, `wyr:${ctx.chat}`, WYR_BANK); return R(`🤔 Would you rather *${a}* or *${b}*?`); });
+cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = drawFromPool(ctx.peace, `wyr:${ctx.chat}`, WYR_BANK);
+  return R(`🤔 Would you rather *${a}* or *${b}*? Vote in the poll 👇`,
+    { poll: { question: `Would you rather: ${a} or ${b}?`,
+      options: [{ label: a.slice(0, 90), cmd: '.wyrvote a' }, { label: b.slice(0, 90), cmd: '.wyrvote b' }] } }); });
+cmd('wyrvote', 'games', 'WYR poll vote receipt', ctx => R(`🗳️ Vote counted: option *${(ctx.args[0] || '?').toUpperCase()}*. Majority wins the bragging rights.`));
 cmd('8ball', 'games', 'Magic 8-ball', ctx => ctx.arg
   ? R(`🎱 ${drawFromPool(ctx.peace, `8ball:${ctx.chat}`, EIGHTBALL_BANK)}`)
   : R('Usage: .8ball <question>'));

@@ -6,7 +6,7 @@
 // existing atomic JSON persistence carries it.
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
-const R = (text, buttons = []) => ({ text, buttons });
+const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const H = 3600e3;
 
@@ -312,8 +312,10 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   const node = storyNode(j.story);
   const pickN = parseInt(ctx.args[0]);
   if (!pickN) return R(`📖 *${node.title}*\n${node.text}\n\n` +
-    node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nChoose: .story <1-${node.choices.length}>`,
-    node.choices.map((_, i) => `.story ${i + 1}`));
+    node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nTap, react 1️⃣-4️⃣, or .story <1-${node.choices.length}>`,
+    node.choices.map((_, i) => `.story ${i + 1}`),
+    { choices: node.choices.map((c, i) => ({ label: c.label.slice(0, 40), cmd: `.story ${i + 1}` })),
+      choiceOwner: ctx.from });
   const choice = node.choices[pickN - 1];
   if (!choice) return R(`Pick 1-${node.choices.length}.`);
   const fx = choice.fx || {}, gains = [];

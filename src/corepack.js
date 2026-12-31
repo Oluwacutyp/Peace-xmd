@@ -119,9 +119,19 @@ const ROUTES = [
   [/^(go to )?work$/i, 'work'],
   [/^inventory|my items$/i, 'inventory'],
 ];
+const ARG_ROUTES = [
+  [/^when does (.+?) air( next)?$/i, 'wheretowatch', 1],
+  [/^where (?:can i|to) watch (.+)$/i, 'wheretowatch', 1],
+  [/^(?:search|google) (.+)$/i, 'google', 1],
+  [/^play (.+)$/i, 'play', 1],
+];
 export function naturalRoute(text) {
   const t = String(text).trim().replace(/[.!?]+$/, '');
   for (const [re, cmd] of ROUTES) if (re.test(t)) return { cmd, arg: '' };
+  for (const [re, cmd, gi] of ARG_ROUTES) {
+    const m = t.match(re);
+    if (m) return { cmd, arg: m[gi].trim() };
+  }
   return null;
 }
 // Newbie shield + power-gap steal cap.
