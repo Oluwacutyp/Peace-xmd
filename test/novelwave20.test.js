@@ -27,13 +27,13 @@ const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
 };
 const worldOf = async p => { await say(p, '.buybackcompound'); return p.db.novelWorld; };
 
-test('registry carries wave 20, 2115 commands, no alias collisions', () => {
+test('registry carries wave 20, 2124 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['buybackcompound', 'claimbid', 'ultimatelaw',
     'endowmentlaw', 'releaselaw', 'graduationlaw',
     'dividendcompound', 'yieldlaw', 'panellaw'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2115);
+  assert.equal(ALL_COMMANDS.length, 2124);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
