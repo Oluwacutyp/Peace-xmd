@@ -14,9 +14,10 @@ import { ALL_COMMANDS } from './registry.js';
 import { antilinkMode } from './groupguards.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
+import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
-const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
+const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass'];
 const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
@@ -490,7 +491,11 @@ export class Peace {
       return R('🐢 Heavy-command limit — wait a minute. (circuit breaker)');
     if (['rob','clash','heist'].includes(cmd)) u.attackedFirst = true;
     const entry = findCommand(cmd);
-    if (entry) {
+    const sub0 = (args[0] || '').toLowerCase();
+    const seasonOwned = entry && ((entry.name === 'season' && cmd === 'season' && sub0 !== 'advance') ||
+      (entry.name === 'pass' && cmd === 'pass' && !['claim', 'vip', 'chest'].includes(sub0)));
+    if (seasonOwned) cmd = entry.name;
+    if (entry && !seasonOwned) {
       if (entry.ownerOnly && !isOwner) return R('Owner only.');
       if (entry.trueOwnerOnly && !isTrueOwner) return R('True owner only.');
       if (entry.groupOnly && !isGroup) return R('Group only command.');
@@ -980,19 +985,54 @@ export class Peace {
         const extra = game.tier ? ` [${game.label}] (${secs}s${speed ? `, incl. ${fmt(speed)} speed bonus` : ''})` : '';
         return R(`✅ ${u.name} wins ${fmt(total)}!${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
       }
-      case 'heist': {
-        const left = this.cool(u, 'heist', 2 * H);
-        if (left) return R(`⏳ Heist again in ${Peace.wait(left)}.`);
-        u.last.heist = now();
-        const p = this.power(u);
-        const chance = Math.min(0.8, 0.3 + p.total / 5000);
-        if (this.rng() < chance) {
-          const loot = 200000 + Math.floor(this.rng() * 1800000);
-          u.wallet += loot; u.wins++; this.gain(u, 200);
-          return R(`🏦 Heist success! Loot ${fmt(loot)}. Wallet: ${fmt(u.wallet)}`);
+      case 'season': {
+        const text = seasonMap(this.db, u, fmt);
+        const out = R(text, [{ label: '📜 Read Story Lore', id: '.lore' },
+          { label: '💎 My Shards', id: '.shards' },
+          { label: '💥 Heist Lagos', id: '.heist lagos' },
+          { label: `🎟️ Galaxy Pass (${fmt(PASS_PRICE)})`, id: '.pass' }]);
+        out.exactButtons = true; out.nativeCard = true; out.cardTitle = '🌌 Galaxy Season Story Map';
+        if (landArt().length) out.media = { type: 'image', buffer: landArt(), mimetype: 'image/jpeg', caption: text };
+        return out;
+      }
+      case 'lore':
+        return R(loreText(this.db), [{ label: '🗺️ Season Map', id: '.season' },
+          { label: '💎 My Shards', id: '.shards' }, { label: '💥 Heist Lagos', id: '.heist lagos' }]);
+      case 'shards': {
+        if (sub0 === 'claim') {
+          const held = CITIES.filter(c => u.shards?.[c.id]).length;
+          if (u.shardClaimed) return R('🏆 Shard set bonus already claimed this season. .season for the finale.', ['.season', '.lore']);
+          if (held < 6) return R(`💎 Incomplete set: ${held}/6 shards. Missing cities drop theirs on first successful raid — .season map, .heist <city>.`, ['.season', '.shards']);
+          u.shardClaimed = true; u.wallet += SHARD_SET_BONUS; this.gain(u, 500);
+          return R(`🏆🌌 *SIX SHARDS, ONE SKY!* Set bonus ${fmt(SHARD_SET_BONUS)} paid. Wallet: ${fmt(u.wallet)}. The finale door knows your name — .lore`, ['.lore', '.season', '.wallet']);
         }
-        const fine = Math.min(u.wallet, 100000); u.wallet -= fine; u.losses++;
-        return R(`🚔 Heist failed. Fine ${fmt(fine)}. Train up: .trainall`);
+        return R(shardsText(u, fmt), [{ label: '🗺️ Season Map', id: '.season' },
+          { label: '💥 Heist Lagos', id: '.heist lagos' }, { label: '🎟️ Galaxy Pass', id: '.pass' }]);
+      }
+      case 'pass': {
+        if (sub0 === 'buy') {
+          if (u.galaxyPass) return R('🎟️ You already hold the Galaxy Pass this season. Abuja +25% and locker breach are yours — .heist abuja', ['.heist abuja', '.season']);
+          if (u.wallet + u.bank < PASS_PRICE)
+            return R(`🎟️ Galaxy Pass is ${fmt(PASS_PRICE)} in-game. Pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)} — short ${fmt(PASS_PRICE - u.wallet - u.bank)}. Earn: .heist lagos · .work · .daily`, ['.heist lagos', '.daily', '.wallet']);
+          const fromBank = Math.max(0, PASS_PRICE - u.wallet);
+          u.wallet -= PASS_PRICE - fromBank; u.bank -= fromBank; u.galaxyPass = now();
+          return R(`🎟️🌌 *Galaxy Pass held!* Paid ${fmt(PASS_PRICE)}${fromBank ? ` (incl. ${fmt(fromBank)} auto-pulled from bank)` : ''}. Abuja raids +25% loot + Evidence Locker breach, Dubai vault open. Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`,
+            [{ label: '💥 Heist Abuja', id: '.heist abuja' }, { label: '🗺️ Season Map', id: '.season' }]);
+        }
+        return R(`🎟️🌌 *Galaxy Pass* — ${u.galaxyPass ? 'held ✅' : `${fmt(PASS_PRICE)} in-game, never real money`}\n` +
+          '│ Abuja heists +25% loot · Evidence Locker breach (5% of pool)\n│ Dubai Palm Star Tower access\n' +
+          `│ Pocket ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n` +
+          'Free season pass rewards stay free: .pass claim · VIP dormant, not for sale.',
+          u.galaxyPass ? ['.heist abuja', '.season', '.pass claim'] : ['.pass buy', '.season', '.pass claim']);
+      }
+      case 'heist': {
+        const crew = Object.values(this.db.gangs || {}).find(g => g.members?.includes(from));
+        const out = heistAttempt({ db: this.db, u, vault: findVault(args[0]),
+          answer: args[1], crewSize: crew?.members.length || 1,
+          power: this.power(u).total, rng: this.rng, fmt });
+        if (out.ok) this.gain(u, 200);
+        this.save();
+        return out;
       }
       case 'mine': case 'fish': case 'drill': {
         const tool = { mine: 'pickaxe', fish: 'rod', drill: 'drill' }[cmd];

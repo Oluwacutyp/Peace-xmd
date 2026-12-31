@@ -13,7 +13,7 @@ export const ECONOMY = [
   ['quicktrade','Quick Trade menu'],['sellall','Sell all gear (60%)'],['armoury','Armoury upgrade ladder'],
   ['sf','Special Force upgrade ladder'],['joint','Joint clash @ally @target'],
   ['clash','Clash another player'],['slots','Slot machine'],['math','Math race'],
-  ['ans','Answer math race'],['heist','Bank heist'],['mine','Mine gems'],['fish','Fish'],
+  ['ans','Answer math race'],['heist','Galaxy Season vault heist <city>'],['lore','Galaxy Season current chapter'],['shards','Galaxy shards 0/6 + set bonus'],['mine','Mine gems'],['fish','Fish'],
   ['drill','Drill petroleum'],['leaderboard','Richest players top 10 + rest'],['forbes','Forbes rich list $300k+ net worth'],['title','Assign title (owner)'],['buygold','Gold identity tier ₦5m'],['profile','Player profile'],
   ['stop','Owner: stop bot'],['start','Owner: start bot'],
 ].map(([name, desc]) => ({ name, desc, category: 'economy', usage: `.${name}` }));
