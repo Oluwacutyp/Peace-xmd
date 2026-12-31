@@ -2,7 +2,7 @@
   "name": "peace-xmd",
   "version": "2.3.0",
   "type": "module",
-  "description": "Peace-xmd — full XMD WhatsApp bot: economy, Galaxy living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (3017 commands)",
+  "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Galaxy living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (3013 commands)",
   "main": "src/whatsapp.js",
   "scripts": {
     "start": "node src/whatsapp.js",
@@ -16,7 +16,8 @@
     "@whiskeysockets/baileys": "7.3.1",
     "baileys-antiban": "4.10.0",
     "jimp": "^1.7.0",
-    "qrcode-terminal": "^0.12.0"
+    "qrcode-terminal": "^0.12.0",
+    "baileys": "npm:@whiskeysockets/baileys@7.3.1"
   },
   "license": "MIT",
   "author": "peacethefirst (Oluwacutyp)",
@@ -36,5 +37,9 @@
     "jianghu",
     "economy",
     "rpg"
-  ]
+  ],
+  "optionalDependencies": {
+    "baileys-voip": "0.1.4",
+    "node-datachannel": "^0.33.6"
+  }
 }

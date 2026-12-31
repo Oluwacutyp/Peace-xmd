@@ -36,7 +36,6 @@ import { REALM_COMMANDS } from './realms.js';
 import { CAREER_COMMANDS } from './careers.js';
 import { PULSE_COMMANDS } from './pulse.js';
 import { USEFUL_COMMANDS } from './useful.js';
-import { INVENT_COMMANDS } from './invent.js';
 import { recordStreak } from './gamepools.js';
 import { PACKS, packById, packsCard, userPackRemove } from './stickerpacks.js';
 
@@ -395,6 +394,9 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   if (!pack) return R(`⚠️ No pack "${sub}".\n\n${packsCard()}`);
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
 }, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|mine|add|remove <n>]' });
+cmd('fakecall', 'makers', 'Fake video call: reply to a video → bot rings you, video loops as its camera', ctx =>
+  R('', { action: { type: 'fakecall', arg: (ctx.arg || '').trim().toLowerCase() } }),
+  { aliases: ['fakevideocall', 'videocall'], usage: '.fakecall (reply to a video) · .fakecall stop' });
 cmd('livephoto', 'makers', 'Live/motion photo: reply to image (or galaxy art) → 3s zoom clip, long-press plays', ctx =>
   R('', { action: { type: 'livephoto', caption: ctx.arg } }),
   { aliases: ['motionphoto', 'live'], usage: '.livephoto [caption] (reply to image)' });
@@ -751,7 +753,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 
 cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => houseReply('house', parseInt(ctx.args[0]) || 1), { aliases: ['peacethefirst'], usage: '.house [1|2]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a

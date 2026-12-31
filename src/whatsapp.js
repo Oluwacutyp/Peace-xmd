@@ -53,6 +53,7 @@ import { sendPollV6 } from './pollv6.js';
 import { dueInvent, ghostCloseCard, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
+import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
@@ -458,6 +459,49 @@ async function runAction(action, msg, chat, replyText = '') {
       await sock.sendMessage(chat, { document: buildWastickers(pack, files, tray),
         fileName: `${pack.id}.wastickers`, mimetype: 'application/octet-stream',
         caption: `🌌 ${pack.name} — import in a sticker-maker app to install the whole pack` });
+      break; }
+    case 'fakecall': {
+      if (action.arg === 'stop') {
+        const s = await stopFakeCall();
+        await sock.sendMessage(chat, { text: s.ok
+          ? '📵 Fake call ended.' : `📵 ${s.why}. Reply to a video with \`.fakecall\` to start one.` },
+          { quoted: msg });
+        break;
+      }
+      if (fakeCallState().active) {
+        await sock.sendMessage(chat, { text:
+          '📞 A fake call is already ringing/live. \`.fakecall stop\` ends it, then reply to a video with \`.fakecall\`.' },
+          { quoted: msg });
+        break;
+      }
+      const q = quotedOf(msg);
+      const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
+      const src = inner?.videoMessage ? q : (msg.message?.videoMessage ? msg : null);
+      if (!src) {
+        await sock.sendMessage(chat, { text:
+          '📹 *Fake video call*\nSend a video, then reply to it with \`.fakecall\` — the bot rings you and that video loops as its camera after you answer.\n\`.fakecall stop\` hangs up.' },
+          { quoted: msg });
+        break;
+      }
+      const target = callTarget(msg.key, { selfJid: sock.user?.id });
+      if (!target) {
+        await sock.sendMessage(chat, { text:
+          '📵 Cannot ring the bot itself — run \`.fakecall\` from your personal number replying to a video.' },
+          { quoted: msg });
+        break;
+      }
+      const videoBuf = await downloadMediaMessage(src, 'buffer', {});
+      const r = await placeFakeCall({ sock, target, videoBuf });
+      if (r.ok) {
+        await sock.sendMessage(chat, { text:
+          '📞 Ringing you now — answer the video call and your video loops as the camera. \`.fakecall stop\` ends it.' },
+          { quoted: msg });
+      } else {
+        // Honest fallback: no ring happened; looping video in chat.
+        await sock.sendMessage(chat, { video: videoBuf, gifPlayback: true,
+          caption: `📵 Call could not ring: ${r.error}\nLooping your video here instead — reply \`.fakecall\` to retry.` },
+          { quoted: msg });
+      }
       break; }
     case 'livephoto': {
       const q = quotedOf(msg);
