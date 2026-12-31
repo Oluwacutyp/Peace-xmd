@@ -37,7 +37,7 @@ import { decorateReply } from './nextactions.js';
 import { aiDownText } from './replyquality.js';
 import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
-import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
+import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
   normalizeParticipants, installProcessGuards } from './identity.js';
@@ -818,6 +818,25 @@ async function sendReplyNow(reply, msg, chat) {
     try { reply.media.buffer = await toPng(reply.media.buffer);
       reply.media.mimetype = 'image/png'; }
     catch { reply.media = null; }
+  }
+  // Native card flow (wallet/HQ/Forbes): interactive media-header card
+  // message, then separate Quick Actions button message (Septorch
+  // shape). Any failure falls through to direct image + caption.
+  if (reply.nativeCard && process.env.PEACE_NATIVE_BUTTONS !== 'off') {
+    const pair = nativeCardPayloads(reply, reply.mentions || []);
+    if (pair) {
+      try {
+        await sock.sendMessage(chat, pair[0], { quoted: msg });
+        if (pair[1]) {
+          const sent = await sock.sendMessage(chat, pair[1], { quoted: msg });
+          registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+            owner: reply.choiceOwner || null });
+        }
+        for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
+          await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
+        return;
+      } catch (e) { console.error('native card fallback:', e.message); }
+    }
   }
   const payload = process.env.PEACE_NATIVE_BUTTONS === 'off'
     ? null : interactivePayload(reply, reply.mentions || []);

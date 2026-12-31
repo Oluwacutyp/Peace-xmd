@@ -93,5 +93,5 @@ test('joint clash with ally, rob vault mode', async () => {
   foe.created = Date.now() - 7 * 864e5; foe.attackedFirst = true;
   const u = findUser(p); u.last.rob = 0;
   const r = await say(p, '.rob @foe vault', { mentions: ['foe@s.whatsapp.net'] });
-  assert.match(r.text, /vault|bank|Caught robbing/i);
+  assert.match(r.text, /vault|bank|REPELLED/i);
 });

@@ -13,6 +13,7 @@ import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS } from './registry.js';
 import { antilinkMode } from './groupguards.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
+import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['quicktrade','sellall','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
@@ -526,9 +527,11 @@ export class Peace {
         const depAmt = Math.max(1000, Math.floor(u.wallet / 5 / 1000) * 1000);
         const withAmt = Math.max(1000, Math.floor(u.bank / 5 / 1000) * 1000);
         const btns = [];
-        if (u.wallet > 0) btns.push('.deposit all', `.deposit ${Math.min(depAmt, u.wallet)}`);
-        if (u.bank > 0) btns.push('.withdraw all', `.withdraw ${Math.min(withAmt, u.bank)}`);
-        btns.push('.galaxy', '.shop');
+        if (u.wallet > 0) btns.push({ label: '🏦 Deposit All', id: '.deposit all' },
+          { label: `🏦 Deposit ${fmt(Math.min(depAmt, u.wallet))}`, id: `.deposit ${Math.min(depAmt, u.wallet)}` });
+        if (u.bank > 0) btns.push({ label: '💸 Withdraw All', id: '.withdraw all' },
+          { label: `💸 Withdraw ${fmt(Math.min(withAmt, u.bank))}`, id: `.withdraw ${Math.min(withAmt, u.bank)}` });
+        btns.push({ label: '🌌 Galaxy', id: '.galaxy' }, { label: '🛒 Shop', id: '.shop' });
         const text = [
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
           `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
@@ -542,7 +545,7 @@ export class Peace {
           '╰──────────────────╯',
         ].join('\n');
         const out = R(text, btns.slice(0, 6));
-        out.exactButtons = true;
+        out.exactButtons = true; out.nativeCard = true; out.cardTitle = '🌌 Galaxy Wallet';
         out.media = svgMedia(walletCardSvg({ name: u.name, level: u.level,
           career: career ? `${career.icon} ${career.name}` : '',
           wallet: u.wallet, bank: u.bank, assets, netWorth,
@@ -587,26 +590,48 @@ export class Peace {
         return R(`🧑‍💼 ${job}: earned ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
       }
       case 'rob': {
-        const t = target(); if (!t) return R('Usage: .rob @user');
+        const t = target(); if (!t) return R('Usage: .rob @user [vault]');
         const left = this.cool(u, 'rob', 30 * 60000);
         if (left) return R(`⏳ Rob again in ${Peace.wait(left)}.`);
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
-        u.last.rob = now();
-        const vault = (args[1] || args[0] || '').toLowerCase() === 'vault' ||
-          args.some(a => a.toLowerCase() === 'vault');
+        const vault = args.some(a => a.toLowerCase() === 'vault');
         const pool = vault ? t.bank : t.wallet;
         if (pool < 10000) return R(vault ? `${t.name}'s vault/bank is too empty to rob.` : `${t.name} is too broke to rob. Try .rob @user vault`);
-        const mine = this.power(u), theirs = this.power(t);
-        const chance = Math.min(0.85, Math.max(0.15, 0.45 + (mine.atk - theirs.def) / 2000));
-        if (this.rng() < chance) {
-          let loot = stealCap(mine.total, theirs.total, Math.round(pool * (vault ? 0.05 + this.rng() * 0.1 : 0.1 + this.rng() * 0.25)));
-          if (t.insured) { loot = Math.round(loot * 0.2); t.insured = false; }
-          if (vault) t.bank -= loot; else t.wallet -= loot;
-          u.wallet += loot; u.wins++; t.losses++; this.gain(u, 60);
-          return R(`🦹 Robbed ${t.name}${vault ? "'s vault" : ''} for ${fmt(loot)}! Wallet: ${fmt(u.wallet)}`);
+        u.last.rob = now();
+        const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
+        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
+        const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
+        const base = { attackerName: u.name, defenderName: t.name, atk, def, rollA, rollD,
+          arsenalA: arsenalLine([u], findItem), arsenalD: arsenalLine([t], findItem), UNITS, fmt };
+        if (rollA > rollD) {
+          const gross = stealCap(this.power(u).total, this.power(t).total,
+            Math.round(pool * (vault ? 0.05 + this.rng() * 0.1 : 0.1 + this.rng() * 0.25)));
+          const block = blockMath([u], t);
+          let net = Math.round(gross * (100 - block.netPct) / 100);
+          const insured = !!t.insured;
+          if (insured) { net = Math.round(net * 0.2); t.insured = false; }
+          net = Math.min(pool, net);
+          if (vault) t.bank -= net; else t.wallet -= net;
+          u.wallet += net; u.wins++; t.losses++;
+          u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
+          this.gain(u, 60);
+          const text = battleReport({ ...base,
+            title: vault ? '🏝️⚔️ *OFFSHORE VAULT RAID — VICTORY!* ⚔️🏝️' : '🦹⚔️ *STREET ROBBERY — VICTORY!* ⚔️🦹',
+            loot: { label: vault ? 'Vault Breached' : 'Pocket Looted', gross, net, block, insured },
+            lossesA: applyLosses(u, 0.04, this.rng, UNITS),
+            lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
+            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`] });
+          this.save();
+          return { text, buttons: ['.hq', '.wallet', '.trainall'], mentions };
         }
-        const fine = Math.min(u.wallet, 25000); u.wallet -= fine; u.losses++;
-        return R(`🚔 Caught robbing ${t.name}. Fine ${fmt(fine)}.`);
+        const fine = Math.min(u.wallet, 25000); u.wallet -= fine; u.losses++; t.wins++;
+        const text = battleReport({ ...base,
+          title: vault ? '🏝️🛡️ *OFFSHORE VAULT RAID — REPELLED!* 🛡️🏝️' : '🚔🛡️ *STREET ROBBERY — REPELLED!* 🛡️🚔',
+          lossesA: applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }),
+          lossesD: applyLosses(t, 0.03, this.rng, UNITS),
+          extra: [`🚔 Caught — Fine ${fmt(fine)}. Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L`] });
+        this.save();
+        return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'shop': case 'quicktrade': {
         const ev = marketEvent();
@@ -729,24 +754,44 @@ export class Peace {
         const left = this.cool(u, 'clash', 15 * 60000);
         if (left) return R(`⏳ Clash again in ${Peace.wait(left)}.`);
         u.last.clash = now();
-        const pa = this.power(u).total + this.power(ally).total;
-        const pd = this.power(foe).total;
-        if (pa * (0.8 + this.rng() * 0.4) > pd) {
-          const loot = Math.min(foe.wallet, Math.round(foe.wallet * 0.15) + 10000);
-          foe.wallet -= loot; u.wallet += Math.ceil(loot / 2); ally.wallet += Math.floor(loot / 2);
+        const a1 = powerBreakdown(u, UNITS, findItem), a2 = powerBreakdown(ally, UNITS, findItem);
+        const atk = { atk: a1.atk + a2.atk, gearAtk: a1.gearAtk + a2.gearAtk,
+          weapons: a1.weapons + a2.weapons, vests: a1.vests + a2.vests };
+        const def = powerBreakdown(foe, UNITS, findItem);
+        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
+        const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
+        const base = { attackerName: `${u.name} + ${ally.name}`, defenderName: foe.name,
+          atk, def, rollA, rollD, arsenalA: arsenalLine([u, ally], findItem),
+          arsenalD: arsenalLine([foe], findItem), UNITS, fmt };
+        if (rollA > rollD) {
+          const gross = Math.min(foe.wallet, Math.round(foe.wallet * 0.15) + 10000);
+          const block = blockMath([u, ally], foe);
+          const net = Math.min(foe.wallet, Math.round(gross * (100 - block.netPct) / 100));
+          foe.wallet -= net; u.wallet += Math.ceil(net / 2); ally.wallet += Math.floor(net / 2);
           u.wins++; foe.losses++;
-          return { text: `⚔️ *Joint clash victory!* ${u.name} + ${ally.name} (power ${pa}) beat ${foe.name} (${pd}). Loot ${fmt(loot)} split.`,
-            buttons: ['.hq', '.clash'], mentions };
+          u.looted = (u.looted || 0) + net; foe.lostLoot = (foe.lostLoot || 0) + net;
+          const text = battleReport({ ...base, title: '⚔️ *JOINT CLASH — VICTORY!* ⚔️',
+            loot: { label: 'Loot', gross, net, block },
+            lossesA: [...applyLosses(u, 0.04, this.rng, UNITS), ...applyLosses(ally, 0.04, this.rng, UNITS)],
+            lossesD: applyLosses(foe, 0.10, this.rng, UNITS, { minOne: true }),
+            extra: [`🤝 Split: ${u.name} +${fmt(Math.ceil(net / 2))} · ${ally.name} +${fmt(Math.floor(net / 2))}`] });
+          this.save();
+          return { text, buttons: ['.hq', '.clash'], mentions };
         }
         u.losses++; foe.wins++;
-        return { text: `💀 Joint clash failed — ${foe.name} held (power ${pd} vs ${pa}).`, buttons: ['.hq'], mentions };
+        const text = battleReport({ ...base, title: '💀 *JOINT CLASH — REPELLED!* 💀',
+          lossesA: [...applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }), ...applyLosses(ally, 0.08, this.rng, UNITS)],
+          lossesD: applyLosses(foe, 0.03, this.rng, UNITS),
+          extra: [`🛡️ ${foe.name} held the line.`] });
+        this.save();
+        return { text, buttons: ['.hq', '.trainall'], mentions };
       }
       case 'hq': case 'military': {
         const p = this.power(u);
         const forces = Object.entries(UNITS).map(([id, x]) =>
           `│ ${x.name}: ${u.units[id] || 0}/${x.cap} · ATK ${x.atk}/DEF ${x.def}`);
         const gear = Object.entries(u.items).map(([id, q]) => `${findItem(id)?.name || id} ×${q}`);
-        return R([
+        const hqOut = R([
           `┌─ム 🏰 *HQ — ${u.name}*`,
           `│ 💰 Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)} · Safe ${fmt(u.safe)}`,
           `│ ⚔️ Deployed forces:`, ...forces,
@@ -758,7 +803,11 @@ export class Peace {
           '│ ```.hire all``` · ```.trainall``` · ```.armoury upgrade``` · ```.sf upgrade```',
           '│ ```.joint @ally @target``` · ```.rob @user vault``` · ```.quicktrade```',
           '╰──────────────────╯',
-        ].join('\n'), ['.hire all', '.trainall', '.armoury', '.sf', '.quicktrade']);
+        ].join('\n'), [{ label: '⚔️ Hire All', id: '.hire all' }, { label: '🎖️ Train All', id: '.trainall' },
+          { label: '🛡️ Armoury', id: '.armoury' }, { label: '🥷 Special Force', id: '.sf' },
+          { label: '⚡ Quick Trade', id: '.quicktrade' }]);
+        hqOut.nativeCard = true; hqOut.cardTitle = '🏰 Military HQ';
+        return hqOut;
       }
       case 'clash': {
         const t = target(); if (!t) return R('Usage: .clash @user');
@@ -766,19 +815,37 @@ export class Peace {
         const left = this.cool(u, 'clash', 15 * 60000);
         if (left) return R(`⏳ Clash again in ${Peace.wait(left)}.`);
         u.last.clash = now();
-        const a = this.power(u), b = this.power(t);
-        const scoreA = a.atk * (0.7 + this.rng() * 0.6), scoreB = b.def * (0.7 + this.rng() * 0.6);
-        if (scoreA > scoreB) {
-          const loot = Math.min(t.wallet, stealCap(a.total, b.total, Math.round(t.wallet * 0.15) + 10000));
-          t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 120);
+        const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
+        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
+        const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
+        const base = { attackerName: u.name, defenderName: t.name, atk, def, rollA, rollD,
+          arsenalA: arsenalLine([u], findItem), arsenalD: arsenalLine([t], findItem), UNITS, fmt };
+        if (rollA > rollD) {
+          const gross = Math.min(t.wallet, stealCap(this.power(u).total, this.power(t).total,
+            Math.round(t.wallet * 0.15) + 10000));
+          const block = blockMath([u], t);
+          const net = Math.min(t.wallet, Math.round(gross * (100 - block.netPct) / 100));
+          t.wallet -= net; u.wallet += net; u.wins++; t.losses++; this.gain(u, 120);
+          u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
+          const text = battleReport({ ...base, title: '⚔️ *CLASH — VICTORY!* ⚔️',
+            loot: { label: 'Loot', gross, net, block },
+            lossesA: applyLosses(u, 0.04, this.rng, UNITS),
+            lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
+            extra: [`🏆 Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)} · Wallet ${fmt(u.wallet)}`] });
           this.save();
-          return momentReply({ kicker: 'CLASH VICTORY', title: `${u.name} wins`, name: u.name,
-            sect: u.jianghu?.sect, lines: [`Beat ${t.name} · power ${a.total} vs ${b.total}`, `Loot ${fmt(loot)} · ${u.wins}W/${u.losses}L`],
-            caption: `⚔️ *Victory!* ${u.name} (${a.total}) beat ${t.name} (${b.total}). Loot ${fmt(loot)}.`,
-            buttons: ['.hq', '.leaderboard', '.galaxy'] });
+          const card = momentReply({ kicker: 'CLASH VICTORY', title: `${u.name} wins`, name: u.name,
+            sect: u.jianghu?.sect, lines: [`Beat ${t.name} · roll ${rollA.toLocaleString()} vs ${rollD.toLocaleString()}`,
+              `Loot ${fmt(net)} · ${u.wins}W/${u.losses}L`],
+            caption: text, buttons: ['.hq', '.leaderboard', '.galaxy'] });
+          return { ...card, mentions };
         }
         const loss = Math.min(u.wallet, 30000); u.wallet -= loss; u.losses++; t.wins++;
-        return R(`💀 Defeat. ${t.name} (${b.total}) held against ${u.name} (${a.total}). Lost ${fmt(loss)}.`);
+        const text = battleReport({ ...base, title: '💀 *CLASH — DEFEAT!* 💀',
+          lossesA: applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }),
+          lossesD: applyLosses(t, 0.03, this.rng, UNITS),
+          extra: [`💸 Lost ${fmt(loss)} · Record ${u.wins}W/${u.losses}L · Wallet ${fmt(u.wallet)}`] });
+        this.save();
+        return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'slots': case 'slot': {
         const bet = Math.min(u.wallet, Math.max(100, parseInt(args[0]) || 1000));
@@ -959,10 +1026,14 @@ export class Peace {
             (announce) + (meRow && meRow.worth < gate ? `\nYou need ${fmt(gate - meRow.worth)} more to enter Forbes (you: ${fmt(meRow.worth)} ≈ $${Math.round(meRow.worth / 1550).toLocaleString('en-NG')}, ${Math.min(99, Math.floor(meRow.worth / gate * 100))}% of the way).` : '')
           : `\n${ranked.length} ranked · top 10 on card, rest below`;
         this.save();
-        return ranksReply({ title, rows: top,
+        const ranks = ranksReply({ title, rows: top,
           subtitle: cmd === 'forbes' ? 'Richest in the Galaxy · net worth (cash+bank+land)' : 'Galaxy standings · net worth',
           caption: `🏆 *${cmd === 'forbes' ? 'Forbes' : 'Leaderboard'}*\n${rows.join('\n') || (isForbes ? 'No one has entered Forbes yet — first to $300,000 net worth takes the crown 👑' : 'No players yet.')}${rest}${cutoff}`,
-          buttons: ['.wallet', '.daily', '.galaxy'] });
+          buttons: [{ label: '💰 Wallet', id: '.wallet' }, { label: '🎁 Daily', id: '.daily' },
+            { label: '🌌 Galaxy', id: '.galaxy' }] });
+        ranks.nativeCard = true;
+        ranks.cardTitle = cmd === 'forbes' ? '♛ Forbes — Galaxy Rich List' : '🏆 Galaxy Leaderboard';
+        return ranks;
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);

@@ -35,19 +35,19 @@ test('wallet is a rich card with complete amount buttons', async () => {
   assert.match(r.text, /Pocket Cash ₦610,000/);
   assert.match(r.text, /Bank Vault ₦200,000/);
   assert.match(r.text, /Lv 3|Level 3/);
-  assert.ok(r.buttons.some(b => /^\.deposit \d+$/.test(b)), 'deposit amount button');
-  assert.ok(r.buttons.includes('.deposit all'));
-  assert.ok(r.buttons.some(b => /^\.withdraw \d+$/.test(b)), 'withdraw amount button');
-  assert.ok(r.buttons.includes('.withdraw all'));
+  assert.ok(r.buttons.some(b => /^\.deposit \d+$/.test(b.id || b)), 'deposit amount button');
+  assert.ok(r.buttons.some(b => (b.id || b) === '.deposit all'));
+  assert.ok(r.buttons.some(b => /^\.withdraw \d+$/.test(b.id || b)), 'withdraw amount button');
+  assert.ok(r.buttons.some(b => (b.id || b) === '.withdraw all'));
 });
 
 test('wallet with empty bank offers no failing withdraw button', async () => {
   const { p, run } = mk();
   const u = p.user(F); u.wallet = 500000; u.bank = 0;
   const r = await run('.wallet');
-  assert.ok(!r.buttons.some(b => b.startsWith('.withdraw')),
+  assert.ok(!r.buttons.some(b => (b.id || b).startsWith('.withdraw')),
     'no withdraw buttons when bank empty');
-  assert.ok(r.buttons.some(b => b.startsWith('.deposit')));
+  assert.ok(r.buttons.some(b => (b.id || b).startsWith('.deposit')));
 });
 
 test('wallet carries rendered galaxy image card + dense text', async () => {
@@ -64,9 +64,9 @@ test('wallet carries rendered galaxy image card + dense text', async () => {
   assert.match(r.text, /Net worth.*₦/);
   assert.match(r.text, /\$/);
   assert.match(r.text, /stones/i);
-  assert.ok(r.buttons.includes('.deposit all'));
-  assert.ok(r.buttons.some(b => b.startsWith('.withdraw')));
-  assert.ok(r.buttons.includes('.galaxy'));
+  assert.ok(r.buttons.some(b => (b.id || b) === '.deposit all'));
+  assert.ok(r.buttons.some(b => (b.id || b).startsWith('.withdraw')));
+  assert.ok(r.buttons.some(b => (b.id || b) === '.galaxy'));
 });
 
 test('profile and forbes carry image cards, text still rich', async () => {

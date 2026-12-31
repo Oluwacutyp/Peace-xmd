@@ -28,10 +28,15 @@ export function interactivePayload(reply, mentions = []) {
   const btns = replyButtons(reply);
   if (!btns.length || !reply?.text) return null;
   const m = reply.media;
+  // hasMediaAttachment + title: without them WhatsApp clients treat
+  // the header as a plain attachment (direct image / "can't verify
+  // security, Download" prompt — Septorch's card shows that prompt,
+  // then card+body; ours rendered as a direct image). Declaring the
+  // attachment is what makes it a native interactive card header.
   const header = m?.buffer && m.mimetype?.startsWith('image/')
-    ? { image: m.buffer }
+    ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, image: m.buffer }
     : m?.buffer && m.mimetype?.startsWith('video/')
-      ? { video: m.buffer } : undefined;
+      ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, video: m.buffer } : undefined;
   return {
     interactive: {
       body: reply.text,
@@ -92,4 +97,30 @@ export function buttonTapId(message) {
   return message?.buttonsResponseMessage?.selectedButtonId
     || message?.templateButtonReplyMessage?.selectedId
     || message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
+}
+
+// Native card flow (Septorch shape, owner 2026-12-31): ONE interactive
+// message carrying media header + dense body + footer, then a SEPARATE
+// "⚡ Quick Actions" interactive button message. Returns
+// [cardPayload, actionsPayload] or null for non-native replies.
+// Adapter falls back to direct image + caption if either send throws.
+export function nativeCardPayloads(reply, mentions = []) {
+  if (!reply?.nativeCard || !reply.text) return null;
+  const btns = replyButtons(reply);
+  const m = reply.media;
+  const header = m?.buffer && m.mimetype?.startsWith('image/')
+    ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, image: m.buffer }
+    : m?.buffer && m.mimetype?.startsWith('video/')
+      ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, video: m.buffer }
+      : { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: false };
+  const card = { interactive: { header, body: reply.text, footer: BUTTON_FOOTER,
+      nativeFlow: { buttons: btns.slice(0, 1).map(b => ({
+        type: 'quick_reply', id: b.id, text: String(b.label).slice(0, 40) })) } },
+    ...(mentions.length ? { mentions } : {}) };
+  const actions = btns.length ? { interactive: {
+      body: '⚡ *Quick Actions:* Tap below to interact', footer: BUTTON_FOOTER,
+      nativeFlow: { buttons: btns.map(b => ({
+        type: 'quick_reply', id: b.id, text: String(b.label).slice(0, 40) })) } },
+    ...(mentions.length ? { mentions } : {}) } : null;
+  return [card, actions];
 }

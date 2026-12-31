@@ -46,8 +46,8 @@ test('hire all, trainall, hq power, clash, rob', () => {
   assert.match(say(p, '.hire bodyguard all').text, /50\/50/);
   assert.match(say(p, '.hq').text, /ATK/);
   say(p, '.wallet', {}); p.user('b@s.whatsapp.net', 'Bola').wallet = 1000000;
-  assert.match(say(p, '.clash @b', { mentions: ['b@s.whatsapp.net'] }).text, /Victory|Defeat/);
-  assert.match(say(p, '.rob @b', { mentions: ['b@s.whatsapp.net'] }).text, /Robbed|Caught/);
+  assert.match(say(p, '.clash @b', { mentions: ['b@s.whatsapp.net'] }).text, /VICTORY|DEFEAT/);
+  assert.match(say(p, '.rob @b', { mentions: ['b@s.whatsapp.net'] }).text, /VICTORY|REPELLED/);
 });
 
 test('slots, math first-correct pays once, heist, tools', () => {
