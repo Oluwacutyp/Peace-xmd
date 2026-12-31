@@ -34,7 +34,7 @@ export const HOUSE = {
     ['Peace-xmd', 'WhatsApp economy · games · Jianghu', 'https://github.com/Oluwacutyp/Peace-xmd'],
     ['GoldenSwing', 'XAUUSD engine · measured', 'https://github.com/Oluwacutyp/goldenswing'],
     ['Devon Arena', 'playable arena', 'https://github.com/Oluwacutyp/Devon_arena'],
-    ['Jobilate', 'recruiter bot', 'https://github.com/Oluwacutyp/jobilate-recruiter-bot'],
+    ['JobForge', 'recruiter bot', 'https://github.com/Oluwacutyp/jobforge'],
   ],
   images: {
     menu: 'assets/house/peace-xmd-menu-1080x1350.png',
