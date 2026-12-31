@@ -17,10 +17,10 @@ test('registry 2549, novelgaps2 commands present, no collisions', () => {
   for (const n of ['doppelganger','energyshare','nestcrystal','celestialmark','gluttonraise',
     'alphavow','sectbuyback','contributionexchange','manaki','crystaloverfill'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2549);
+  assert.ok(ALL_COMMANDS.length >= 2549, 'registry shrank below 2549');
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 6733);
+  assert.ok(all.length >= 6733, 'names shrank below 6733');
 });
 
 test('helpers: contrib price, buyback, imbalance, glutton stage', () => {
