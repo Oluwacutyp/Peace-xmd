@@ -55,6 +55,7 @@ import { sendPollV6 } from './pollv6.js';
 import { dueInvent, ghostCloseCard, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
+import { sendProductList } from './products.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -517,6 +518,11 @@ async function runAction(action, msg, chat, replyText = '') {
       await sendLivePhoto({ sock, chat, stillBuf: still, clipBuf: clip,
         caption: action.caption || '🌌 Peace-xmd live photo — long-press 🥷🏼',
         prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent, assoc });
+      break; }
+    case 'products': {
+      const headerImage = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
+      await sendProductList({ sock, chat, headerImage,
+        prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent });
       break; }
     case 'voalbum': {
       const q = quotedOf(msg);
