@@ -11,7 +11,7 @@
 // expiry reveal carries the next-action button, boss announce respects a
 // quiet-hours window per group so a 3am Apex does not wake a school group.
 import { ensureWorld, seasonOf, eventOf } from './worldstate.js';
-import { webhookEvent } from './corepack.js';
+import { webhookEvent, rssMbSafe } from './corepack.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 export const optedGroups = db =>
@@ -102,7 +102,7 @@ export async function pulseTick(peace, send, now = Date.now()) {
   // 5) Memory trend sample (hourly ring, observability without bloat).
   p.rssTrend ??= [];
   if (!p.rssTrend.length || now - p.rssTrend[p.rssTrend.length - 1].at >= 3600e3) {
-    p.rssTrend.push({ at: now, rssMb: Math.round(process.memoryUsage().rss / 1048576) });
+    p.rssTrend.push({ at: now, rssMb: rssMbSafe() });
     p.rssTrend = p.rssTrend.slice(-48);
   }
   return p;

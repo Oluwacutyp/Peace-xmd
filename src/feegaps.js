@@ -5,6 +5,7 @@
 // actions are executed in src/whatsapp.js.
 import { execFile } from 'node:child_process';
 import { aiDownReply } from './replyquality.js';
+import { rssMbSafe } from './corepack.js';
 import vm from 'node:vm';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -377,7 +378,7 @@ cmd('alive', 'tools', 'Bot alive card', ctx => R(
   { buttons: ['.menu', '.ping'] }));
 cmd('device', 'tools', 'Host/device info', () => R(
   `📱 Node ${process.version} · ${process.platform}/${process.arch}\n` +
-  `RAM ${(process.memoryUsage().rss / 1048576).toFixed(0)}MB · PID ${process.pid}`));
+  `RAM ${rssMbSafe()}MB · PID ${process.pid}`));
 cmd('prefix', 'owner', 'Show/change prefix', ctx => {
   if (!ctx.args[0]) return R(`Prefix: *${settings(ctx).prefix}* (change: .setprefix <symbol>)`);
   if (ctx.args[0].length > 2) return R('Usage: .prefix <symbol>');

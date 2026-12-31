@@ -161,6 +161,13 @@ export function stealCap(attackerPower, victimPower, loot) {
   if (gap <= 2) return loot;
   return Math.round(loot * Math.max(0.1, 2 / gap)); // bully tax
 }
+// RSS is observability, never a gate: restricted hosts (no /proc)
+// throw uv_resident_set_memory from memoryUsage() — .pulse died
+// whole-reply there, losing its buttons/choices. Unknown = 0.
+export const rssMbSafe = () => {
+  try { return Math.round(process.memoryUsage().rss / 1048576); }
+  catch { return 0; }
+};
 export function metricsSnapshot(peace, extra = {}) {
   const db = peace.db;
   const realms = Object.entries(db.scopes || {}).map(([id, s]) =>
@@ -177,7 +184,7 @@ export function metricsSnapshot(peace, extra = {}) {
     rssTrend: db.pulse?.rssTrend || [],
     pulseTicks: db.pulse?.ticks || 0,
     optedGroups: Object.values(db.groups || {}).filter(g => g?.worldPulse).length,
-    rssMb: Math.round(process.memoryUsage().rss / 1048576), ...extra };
+    rssMb: rssMbSafe(), ...extra };
 }
 // Webhook bridge for rare events, optional + off unless configured.
 export async function webhookEvent(db, event, payload, fetchImpl = globalThis.fetch) {
