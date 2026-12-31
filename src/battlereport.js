@@ -3,6 +3,7 @@
 // arsenals, loot math with bodyguard block %, unit losses both sides.
 // Every number shown is the number applied: losses are deducted from
 // real units, blocked % is deducted from real gross loot.
+import { cultPower } from './wiring.js';
 const num = n => Math.round(n).toLocaleString('en-NG');
 export const UNIT_EMOJI = { bodyguard: '🕴️', militant: '🪖', pmc: '🎖️',
   safecracker: '🔓', mechpilot: '🤖', assassin: '🥷' };
@@ -22,9 +23,10 @@ export function powerBreakdown(u, UNITS, findItem) {
     const i = UNITS[id]; if (!i || !q) continue;
     atk += i.atk * q; def += i.def * q;
   }
-  const mult = (1 + (u.armouryLv || 0) * 0.1) * (1 + (u.sfLv || 0) * 0.15);
-  return { atk: Math.ceil((atk + gearAtk) * mult),
-    def: Math.ceil((def + gearDef) * mult), mult,
+  const cult = cultPower(u);
+  const mult = (1 + (u.armouryLv || 0) * 0.1) * (1 + (u.sfLv || 0) * 0.15) * cult.mult;
+  return { atk: Math.ceil((atk + gearAtk) * mult) + cult.flat,
+    def: Math.ceil((def + gearDef) * mult) + cult.flat, mult, cult,
     gearAtk: Math.round(gearAtk * mult), gearDef: Math.round(gearDef * mult),
     weapons, vests };
 }

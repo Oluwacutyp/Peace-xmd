@@ -181,7 +181,7 @@ const gangs = ctx => (ctx.peace.db.gangs ??= {});
 const gangOf = ctx => Object.values(gangs(ctx)).find(g => g.members.includes(ctx.from));
 const gangPower = (ctx, g) => g.members.reduce((s, jid) => {
   const u = ctx.peace.db.users[jid];
-  return s + 10 + (u?.level || 1) * 5 +
+  return s + 10 + (u?.level || 1) * 5 + (u?.jianghu?.realm || 0) * 25 +
     Object.values(u?.units || {}).reduce((a, n) => a + n, 0);
 }, 0);
 
@@ -222,7 +222,7 @@ cmd('gang', 'group', 'Gangs: create / join / leave / list / info — then .gangw
       '\n▶ Join: .gang join <id>');
   }
   if (mine) return R(`⚔️ *${mine.name}* — ${mine.members.length} member(s) · ${mine.wins}W/${mine.losses}L\n` +
-    `💪 Power ${gangPower(ctx, mine)} · 🏦 Treasury ₦${(mine.treasury || 0).toLocaleString()}\n` +
+    `💪 Power ${gangPower(ctx, mine)} · 🏦 Treasury ₦${(mine.treasury || 0).toLocaleString()} · 🏴 rep ${mine.rep || 0} · territory ${mine.territoryPts || 0}pts\n` +
     `▶ .gangwar <gang-id> · .gang list · .gang leave`,
     { buttons: ['.gang list', '.hq'] });
   return R('⚔️ *Gang war* — crew up, grow power, fight other gangs.\n' +
@@ -249,10 +249,14 @@ cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)',
     const loser = winner === atk ? def : atk;
     if (!winner) return R(`⚔️ *${atk.name} vs ${def.name}* — draw. Both gangs stand.`);
     winner.wins++; loser.losses++;
+    winner.rep = (winner.rep || 0) + 5; loser.rep = (loser.rep || 0) + 1;
+    winner.territoryPts = (winner.territoryPts || 0) + 10;
+    loser.territoryPts = Math.max(0, (loser.territoryPts || 0) - 5);
     const loot = Math.min(loser.treasury || 0, 50000);
     loser.treasury -= loot; winner.treasury = (winner.treasury || 0) + loot;
     return R(`⚔️ *${atk.name} vs ${def.name}*\n🏆 *${winner.name} wins the gang war!*` +
       (loot ? ` Loot ₦${loot.toLocaleString()} from the treasury.` : '') +
+      `\n🏴 Territory ${winner.name} ${winner.territoryPts}pts · ${loser.name} ${loser.territoryPts}pts · rep ${winner.rep}/${loser.rep}` +
       `\n📊 ${winner.name} ${winner.wins}W/${winner.losses}L · ${loser.name} ${loser.wins}W/${loser.losses}L`,
       { buttons: ['.gang list', '.gang info'] });
   }

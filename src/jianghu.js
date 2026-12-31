@@ -62,30 +62,30 @@ const CONTRACTS = [
 // Story: branching nodes. choice -> {text, fx:{qi,stones,rep,chaos,item,flag}, next}
 export const STORY = [
   { id:'prologue', title:'Chapter 1 · Barefoot in Qinghe', text:'Rain. A masked rider burns the village granary and drops a jade pendant with your family name carved inside. Your aunt grabs your sleeve: "Run, or become someone."',
-    choices:[ {label:'Chase the rider', fx:{qi:30,chaos:1}, next:'rider', out:'You chase through mud and rooftops. He escapes — but drops a sect token.'},
-              {label:'Save the granary', fx:{rep:3,qi:15}, next:'granary', out:'Buckets, smoke, saved harvest. The village elder bows to you.'},
+    choices:[ {label:'Chase the rider', fx:{qi:30,chaos:1,heat:2,injury:1}, next:'rider', out:'You chase through mud and rooftops. He escapes — but drops a sect token.'},
+              {label:'Save the granary', fx:{rep:3,qi:15,loot:20000,gangRep:1}, next:'granary', out:'Buckets, smoke, saved harvest. The village elder bows to you.'},
               {label:'Hide and watch', fx:{qi:10,flag:'patient'}, next:'watch', out:'You memorise his sword form. Patience is also a weapon.'} ] },
   { id:'rider', title:'Chapter 2 · The Token', text:'The token bears the Azure Sword mark — and fresh blood. A patrol captain demands you hand it over.',
-    choices:[ {label:'Give it, ask questions', fx:{rep:2,stones:5}, next:'sectgate', out:'She respects honesty. "Come to the sect gate at dawn."'},
-              {label:'Swallow it and run', fx:{chaos:2,qi:40}, next:'sectgate', out:'You run. It hurts. It works. Somewhere, a captain laughs.'} ] },
+    choices:[ {label:'Give it, ask questions', fx:{rep:2,stones:5,loot:15000}, next:'sectgate', out:'She respects honesty. "Come to the sect gate at dawn."'},
+              {label:'Swallow it and run', fx:{chaos:2,qi:40,heat:3,injury:1}, next:'sectgate', out:'You run. It hurts. It works. Somewhere, a captain laughs.'} ] },
   { id:'granary', title:'Chapter 2 · Elder\'s Debt', text:'The elder opens a buried box: a manual, spirit stones, and a letter in your mother\'s hand.',
     choices:[ {label:'Read the letter', fx:{qi:50,flag:'mother'}, next:'sectgate', out:'"When the pendant returns, the Galaxy will come for you. Be ready."'},
-              { label:'Take stones, skip letter', fx:{stones:20}, next:'sectgate', out:'Stones now, feelings later. The elder sighs like a closing door.'} ] },
+              { label:'Take stones, skip letter', fx:{stones:20,loot:30000}, next:'sectgate', out:'Stones now, feelings later. The elder sighs like a closing door.'} ] },
   { id:'watch', title:'Chapter 2 · Borrowed Form', text:'At night you practise the rider\'s form behind the mill. A wandering drunk corrects your stance with a chicken bone.',
     choices:[ {label:'Bow and beg teaching', fx:{qi:70,flag:'master'}, next:'sectgate', out:'"Fine. But you carry my wine. Forever." A master is a master.'},
               {label:'Steal the form, leave', fx:{qi:45,chaos:1}, next:'sectgate', out:'Stolen forms cut both ways. You feel the edge already.'} ] },
   { id:'sectgate', title:'Chapter 3 · Sect Gate at Dawn', text:'Six banners. Six futures. Recruiters circle like polite wolves. (Join for real with .sect join <id> — story continues either way.)',
-    choices:[ {label:'Test your sword publicly', fx:{rep:3,qi:30}, next:'kaifeng', out:'Three exchanges, one gasp from the crowd. Names travel fast.'},
+    choices:[ {label:'Test your sword publicly', fx:{rep:3,qi:30,loot:25000,gangRep:1}, next:'kaifeng', out:'Three exchanges, one gasp from the crowd. Names travel fast.'},
               {label:'Slip in as a servant', fx:{flag:'spy',qi:20}, next:'kaifeng', out:'Nobody watches servants. You watch everybody.'} ] },
   { id:'kaifeng', title:'Chapter 4 · Kaifeng Nights', text:'Capital. A ghost-market auction sells a map to the Sunken Abyss — and your pendant\'s twin.',
-    choices:[ {label:'Bid with everything', fx:{stones:-10,flag:'map'}, next:'abyss', out:'You win the map. Half the room memorises your face.'},
-              {label:'Rob the auction house', fx:{chaos:4,stones:30}, next:'abyss', out:'Chaos, silk, screaming. You leave richer and wanted.'},
+    choices:[ {label:'Bid with everything', fx:{stones:-10,flag:'map',item:'pistol'}, next:'abyss', out:'You win the map. Half the room memorises your face.'},
+              {label:'Rob the auction house', fx:{chaos:4,stones:30,loot:120000,heat:8,gangRep:2}, next:'abyss', out:'Chaos, silk, screaming. You leave richer and wanted.'},
               {label:'Follow the seller home', fx:{qi:40,flag:'map'}, next:'abyss', out:'Patience again. The seller leads you to a door with no handle.'} ] },
   { id:'abyss', title:'Chapter 5 · Sunken Abyss', text:'Under the drowned dynasty, a stone general kneels before a sealed door. Your pendant burns cold.',
     choices:[ {label:'Press pendant to door', fx:{qi:120,flag:'seal'}, next:'general', out:'The door opens like an eye. Something inside knows your name.'},
-              {label:'Fight the stone general', fx:{qi:80,chaos:1}, next:'general', out:'Stone cracks. So do two ribs. Worth it.'} ] },
+              {label:'Fight the stone general', fx:{qi:80,chaos:1,injury:2,loot:80000}, next:'general', out:'Stone cracks. So do two ribs. Worth it.'} ] },
   { id:'general', title:'Chapter 6 · The General\'s Price', text:'"Heir of the Jade Seal," the general rumbles. "Take the inheritance and the hunt that comes with it — or walk away mortal."',
-    choices:[ {label:'Take the inheritance', fx:{qi:200,rep:5,flag:'heir'}, next:'end1', out:'Power floods your meridians. So do a hundred old enemies\' dreams.'},
+    choices:[ {label:'Take the inheritance', fx:{qi:200,rep:5,flag:'heir',loot:200000,gangRep:3,heat:5}, next:'end1', out:'Power floods your meridians. So do a hundred old enemies\' dreams.'},
               {label:'Walk away', fx:{rep:2,flag:'free'}, next:'end1', out:'You choose the road over the throne. The general laughs like thunder.'} ] },
   { id:'end1', title:'Season 1 Finale · Winds Rising', text:'Word spreads: the pendant has returned. Sects sharpen swords. Season 2 opens when you reach Foundation Establishment — cultivate, contract, forge. The Galaxy is watching.',
     choices:[ {label:'Face the winds', fx:{qi:50}, next:'end1', out:'You step into the wind. It steps back.'} ] },
@@ -331,6 +331,17 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   if (fx.rep) { j.rep += fx.rep; gains.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep}`); }
   if (fx.chaos) { j.chaos += fx.chaos; j.bounty += fx.chaos * 50000; gains.push(`chaos +${fx.chaos}, bounty grows`); }
   if (fx.flag) j.flags[fx.flag] = true;
+  // Story feeds the one economy (owner audit): loot/heat/gang/injury/item.
+  if (fx.loot) { ctx.u.wallet += fx.loot; gains.push(`+${fmt(fx.loot)} loot`); }
+  if (fx.heat) { const g = Object.values(ctx.peace.db.gangs || {}).find(x => x.members?.includes(ctx.from));
+    const box = g || ctx.u; box.heat = Math.min(100, (box.heat || 0) + fx.heat);
+    gains.push(`🔥 ${g ? 'gang' : 'your'} heat ${box.heat}/100`); }
+  if (fx.gangRep) { const g = Object.values(ctx.peace.db.gangs || {}).find(x => x.members?.includes(ctx.from));
+    if (g) { g.rep = (g.rep || 0) + fx.gangRep; g.territoryPts = (g.territoryPts || 0) + fx.gangRep;
+      gains.push(`🏴 ${g.name} rep +${fx.gangRep}`); } else gains.push('🏴 gang rep waiting — join a gang (.gang)'); }
+  if (fx.injury) { j.injury = (j.injury || 0) + fx.injury; j.energy = Math.max(0, j.energy - fx.injury * 10);
+    gains.push(`🩹 injury +${fx.injury}, energy ${j.energy}/100`); }
+  if (fx.item) { ctx.u.items[fx.item] = (ctx.u.items[fx.item] || 0) + 1; gains.push(`🎒 item: ${fx.item}`); }
   j.story = choice.next; quest(ctx.u, 'story'); ctx.peace.gain(ctx.u, 60);
   const next = storyNode(j.story);
   return R(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}\n➡️ Next: *${next.title}* — .story`, ['.story', '.cultivate', '.galaxy']);

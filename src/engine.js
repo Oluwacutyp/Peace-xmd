@@ -14,6 +14,7 @@ import { ALL_COMMANDS } from './registry.js';
 import { antilinkMode } from './groupguards.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
+import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
@@ -217,9 +218,10 @@ export class Peace {
     let atk = 10, def = 10;
     for (const [id, q] of Object.entries(u.items)) { const i = findItem(id); if (i) { atk += (i.atk || 0) * q; def += (i.def || 0) * q; } }
     for (const [id, q] of Object.entries(u.units)) { const i = UNITS[id]; if (i) { atk += i.atk * q; def += i.def * q; } }
-    const mult = (1 + (u.armouryLv || 0) * 0.1) * (1 + (u.sfLv || 0) * 0.15);
-    atk = Math.ceil(atk * mult); def = Math.ceil(def * mult);
-    return { atk, def, total: atk + def, mult };
+    const cult = cultPower(u);
+    const mult = (1 + (u.armouryLv || 0) * 0.1) * (1 + (u.sfLv || 0) * 0.15) * cult.mult;
+    atk = Math.ceil(atk * mult) + cult.flat; def = Math.ceil(def * mult) + cult.flat;
+    return { atk, def, total: atk + def, mult, cult };
   }
   gain(u, xp) { u.xp += xp; while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++;
     if ([10,25,50,75,100,150,200].includes(u.level)) u._milestone = u.level; } }
@@ -612,9 +614,10 @@ export class Peace {
         const left = this.cool(u, 'work', H);
         if (left) return R(`⏳ Work again in ${Peace.wait(left)}.`);
         const [job, base] = JOBS[Math.floor(this.rng() * JOBS.length)];
-        const amt = Math.round(base * (0.7 + this.rng() * 0.8));
+        const wm = workMult(u);
+        const amt = Math.round(base * (0.7 + this.rng() * 0.8) * wm);
         u.wallet += amt; u.last.work = now(); this.gain(u, 40);
-        return R(`🧑‍💼 ${job}: earned ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
+        return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
       }
       case 'rob': {
         const t = target(); if (!t) return R('Usage: .rob @user [vault]');
@@ -642,7 +645,8 @@ export class Peace {
           if (insured) { net = Math.round(net * 0.2); t.insured = false; }
           net = Math.min(pool, net);
           if (vault) t.bank -= net; else t.wallet -= net;
-          u.wallet += net; u.wins++; t.losses++;
+          const tithe = gangTithe(this.db, from, net);
+          u.wallet += tithe.keep; u.wins++; t.losses++;
           u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
           this.gain(u, 60);
           const text = battleReport({ ...base,
@@ -650,7 +654,7 @@ export class Peace {
             loot: { label: vault ? 'Vault Breached' : 'Pocket Looted', gross, net, block, insured },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`] });
+            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           return { text, buttons: ['.hq', '.wallet', '.trainall'], mentions };
         }
@@ -968,13 +972,14 @@ export class Peace {
             Math.round(t.wallet * 0.15) + 10000));
           const block = blockMath([u], t);
           const net = Math.min(t.wallet, Math.round(gross * (100 - block.netPct) / 100));
-          t.wallet -= net; u.wallet += net; u.wins++; t.losses++; this.gain(u, 120);
+          t.wallet -= net; const tithe = gangTithe(this.db, from, net);
+          u.wallet += tithe.keep; u.wins++; t.losses++; this.gain(u, 120);
           u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
           const text = battleReport({ ...base, title: '⚔️ *CLASH — VICTORY!* ⚔️',
             loot: { label: 'Loot', gross, net, block },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`🏆 Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)} · Wallet ${fmt(u.wallet)}`] });
+            extra: [`🏆 Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)} · Wallet ${fmt(u.wallet)}`, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           const card = momentReply({ kicker: 'CLASH VICTORY', title: `${u.name} wins`, name: u.name,
             sect: u.jianghu?.sect, lines: [`Beat ${t.name} · roll ${rollA.toLocaleString()} vs ${rollD.toLocaleString()}`,
