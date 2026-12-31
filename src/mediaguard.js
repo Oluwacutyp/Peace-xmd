@@ -1,0 +1,102 @@
+// Media guard — the .imagine shape, fixed everywhere at once.
+// Live bug (2026-12-31): media replies carrying a URL (imagine, flux,
+// ttp2, screenshot, qr, wallpaper, movie, anime/reactions, play/video
+// downloads, tts/toptt audio, uploadurl/gitclone documents…) reached
+// the adapter, interactive buttons claimed the reply, the header only
+// accepts buffer image/video — so caption+buttons sent and the media
+// silently never existed. Provider failure (HTML queue page, JSON
+// error, 500) would have read as success the same way.
+// ensureMedia runs before ANY send path: url media is downloaded and
+// validated (status, content-type, magic bytes, size), buffer media
+// gets its real mimetype sniffed, and any failure becomes an honest
+// "didn't arrive" reply — never the caption posing as the deliverable.
+
+const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\]|169\.254\.)/i;
+const MAX = { image: 16, video: 64, audio: 32, document: 64, sticker: 4 };
+const MIN_BYTES = 100;
+
+export function sniffMime(buf) {
+  if (!buf || buf.length < 4) return null;
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (b.toString('ascii', 0, 6).startsWith('GIF8')) return 'image/gif';
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WAVE') return 'audio/wav';
+  if (b.toString('ascii', 4, 8) === 'ftyp') return 'video/mp4';
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';
+  if (b.toString('ascii', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  if (b.toString('ascii', 0, 4) === 'OggS') return 'audio/ogg';
+  if (b.toString('ascii', 0, 4) === '%PDF') return 'application/pdf';
+  if (b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) return 'application/zip';
+  return null;
+}
+
+function fail(reply, why) {
+  const caption = reply.media?.caption || '';
+  reply.media = null;
+  reply.nativeCard = false;
+  reply.text = `⚠️ That media didn't arrive — ${why}. Nothing was generated/downloaded; try again in a bit.` +
+    (caption ? `\n\nRequested: ${caption.slice(0, 200)}` : '');
+  if (!reply.buttons?.length) reply.buttons = ['.menu'];
+  return reply;
+}
+
+// Mutates + returns reply. fetchImpl injectable for tests.
+export async function ensureMedia(reply, fetchImpl = fetch) {
+  const m = reply?.media;
+  if (!m) return reply;
+  if (m.buffer) {
+    const buf = Buffer.isBuffer(m.buffer) ? m.buffer : Buffer.from(m.buffer);
+    if (buf.length < MIN_BYTES && m.mimetype !== 'image/svg+xml')
+      return fail(reply, 'the file came back empty');
+    m.buffer = buf;
+    if (!m.mimetype) m.mimetype = sniffMime(buf) ||
+      (m.type === 'image' ? 'image/jpeg' : m.type === 'video' ? 'video/mp4'
+        : m.type === 'audio' ? 'audio/mpeg' : 'application/octet-stream');
+    return reply;
+  }
+  if (!m.url) return fail(reply, 'no media source was produced');
+  let u;
+  try { u = new URL(m.url); } catch { return fail(reply, 'the media link was invalid'); }
+  if (!/^https?:$/.test(u.protocol) || PRIVATE_HOST.test(u.hostname))
+    return fail(reply, 'that media link was refused (private/invalid host)');
+  let res;
+  try {
+    res = await fetchImpl(m.url, { signal: AbortSignal.timeout(90000),
+      headers: { 'user-agent': 'Peace-xmd' } });
+  } catch (e) {
+    return fail(reply, `the provider didn't answer (${String(e.message || e).slice(0, 80)})`);
+  }
+  try {
+    const finalHost = new URL(res.url || m.url).hostname;
+    if (PRIVATE_HOST.test(finalHost)) return fail(reply, 'that media link redirected somewhere refused');
+  } catch { /* res.url may be empty in tests */ }
+  if (!res.ok) return fail(reply, `the provider returned ${res.status}`);
+  const ct = (res.headers?.get?.('content-type') || '').split(';')[0].trim().toLowerCase();
+  const max = (MAX[m.type] || 32) * 1024 * 1024;
+  const declared = Number(res.headers?.get?.('content-length') || 0);
+  if (declared > max) return fail(reply, `the file is too large for WhatsApp (${Math.round(declared / 1048576)}MB)`);
+  let buf;
+  try { buf = Buffer.from(await res.arrayBuffer()); }
+  catch { return fail(reply, 'the download broke mid-way'); }
+  if (buf.length < MIN_BYTES) return fail(reply, 'the provider sent an empty file');
+  if (buf.length > max) return fail(reply, `the file is too large for WhatsApp (${Math.round(buf.length / 1048576)}MB)`);
+  const sniffed = sniffMime(buf);
+  // HTML/JSON/text where media was promised = provider queue/error page.
+  if (['image', 'video', 'audio', 'sticker'].includes(m.type)) {
+    if (!sniffed || !sniffed.startsWith(m.type === 'sticker' ? 'image/' : m.type + '/'))
+      return fail(reply, `the provider sent ${ct || 'non-media'} instead of ${m.type} (busy or refused)`);
+    m.mimetype = sniffed;
+  } else { // document: real file, not an error page
+    if (/text\/html|application\/json/.test(ct) && !sniffed)
+      return fail(reply, `the provider sent ${ct} instead of a file`);
+    m.mimetype = m.mimetype || sniffed || ct || 'application/octet-stream';
+    if (!m.fileName) {
+      const ext = { 'application/zip': 'zip', 'application/pdf': 'pdf' }[m.mimetype] || 'bin';
+      m.fileName = `peace-file.${ext}`;
+    }
+  }
+  m.buffer = buf;
+  return reply;
+}

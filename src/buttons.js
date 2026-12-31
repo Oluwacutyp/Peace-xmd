@@ -31,6 +31,11 @@ export function interactivePayload(reply, mentions = []) {
   const btns = replyButtons(reply);
   if (!btns.length || !reply?.text) return null;
   const m = reply.media;
+  // Media that cannot ride the header (url media pre-guard, audio,
+  // document, sticker, mimetype-less buffer) must NOT be claimed by
+  // buttons — return null so the direct media path sends it. Claiming
+  // it sent caption+buttons with the media silently dropped (.imagine).
+  if (m && !(m.buffer && /^(image|video)\//.test(m.mimetype || ''))) return null;
   // hasMediaAttachment + title: without them WhatsApp clients treat
   // the header as a plain attachment (direct image / "can't verify
   // security, Download" prompt — Septorch's card shows that prompt,
@@ -111,6 +116,7 @@ export function nativeCardPayloads(reply, mentions = []) {
   if (!reply?.nativeCard || !reply.text) return null;
   const btns = replyButtons(reply);
   const m = reply.media;
+  if (m && !(m.buffer && /^(image|video)\//.test(m.mimetype || ''))) return null;
   const header = m?.buffer && m.mimetype?.startsWith('image/')
     ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, image: m.buffer }
     : m?.buffer && m.mimetype?.startsWith('video/')

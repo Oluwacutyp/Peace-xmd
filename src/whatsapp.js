@@ -25,6 +25,7 @@ import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
+import { ensureMedia, sniffMime } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
   PairingController, sanitizeUnpairedCreds } from './pairing.js';
@@ -623,7 +624,7 @@ async function runAction(action, msg, chat, replyText = '') {
           messages: [{ role: 'user', content: [{ type: 'text', text: action.prompt },
             { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }] }) });
       const j = await res.json().catch(() => ({}));
-      await sock.sendMessage(chat, { text: `👁️ ${j.choices?.[0]?.message?.content?.slice(0, 2000) || 'Vision failed — try again.'}` },
+      await sock.sendMessage(chat, { text: `👁️ ${j.choices?.[0]?.message?.content?.slice(0, 2000) || `Vision provider returned ${res.status} — try again.`}` },
         { quoted: msg });
       break; }
     case 'transcribe': {
@@ -637,7 +638,7 @@ async function runAction(action, msg, chat, replyText = '') {
       const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions',
         { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form });
       const j = await res.json().catch(() => ({}));
-      await sock.sendMessage(chat, { text: `🎙️ ${j.text || 'Transcription failed — try again.'}` }, { quoted: msg });
+      await sock.sendMessage(chat, { text: `🎙️ ${j.text || `Transcription provider returned ${res.status} — try again.`}` }, { quoted: msg });
       break; }
     case 'enhance': {
       const q = quotedOf(msg) || msg;
@@ -734,9 +735,11 @@ async function runAction(action, msg, chat, replyText = '') {
       if (!res.ok) { await sock.sendMessage(chat,
         { text: `⚠️ remove.bg returned ${res.status} — check the key/credits.` },
         { quoted: msg }); break; }
+      const outBuf = Buffer.from(await res.arrayBuffer());
+      if (!sniffMime(outBuf)?.startsWith('image/')) { await sock.sendMessage(chat,
+        { text: '⚠️ Background removal returned non-image data — try again.' }, { quoted: msg }); break; }
       await sock.sendMessage(chat,
-        { image: Buffer.from(await res.arrayBuffer()), caption: '🖼️ Background removed' },
-        { quoted: msg });
+        { image: outBuf, caption: '🖼️ Background removed' }, { quoted: msg });
       break; }
     case 'toGif': {
       const q = quotedOf(msg) || msg;
@@ -793,8 +796,10 @@ async function runAction(action, msg, chat, replyText = '') {
         `${api}/getFile?file_id=${encodeURIComponent(sticker.file_id)}`)).json();
       const path = file.result?.file_path;
       if (!path) throw new Error('telegram file lookup failed');
-      const buf = Buffer.from(await (await fetch(
-        `https://api.telegram.org/file/bot${token}/${path}`)).arrayBuffer());
+      const fileRes = await fetch(`https://api.telegram.org/file/bot${token}/${path}`);
+      if (!fileRes.ok) throw new Error(`telegram file download ${fileRes.status}`);
+      const buf = Buffer.from(await fileRes.arrayBuffer());
+      if (!sniffMime(buf)?.startsWith('image/')) throw new Error('telegram sticker was not an image');
       await sock.sendMessage(chat, { sticker: await toSticker(buf) }, { quoted: msg });
       break; }
     case 'clearSession': {
@@ -905,13 +910,20 @@ async function runAction(action, msg, chat, replyText = '') {
       const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) { await sock.sendMessage(chat,
         { text: '⚠️ Tweet card service refused — try again.' }, { quoted: msg }); break; }
-      await sock.sendMessage(chat, { image: Buffer.from(await res.arrayBuffer()),
+      const tweetBuf = Buffer.from(await res.arrayBuffer());
+      if (!sniffMime(tweetBuf)?.startsWith('image/')) { await sock.sendMessage(chat,
+        { text: '⚠️ Tweet card service returned non-image data — try again.' }, { quoted: msg }); break; }
+      await sock.sendMessage(chat, { image: tweetBuf,
         caption: '🐦 Tweet card' }, { quoted: msg });
       break; }
-    case 'sendMediaUrl':
-      await sock.sendMessage(chat, { image: { url: action.url },
-        caption: action.caption || '' }, { quoted: msg });
-      break;
+    case 'sendMediaUrl': {
+      const r = { text: action.caption || '', buttons: [],
+        media: { type: 'image', url: action.url, caption: action.caption || '' } };
+      await ensureMedia(r);
+      if (r.media) await sock.sendMessage(chat,
+        { image: r.media.buffer, caption: action.caption || '' }, { quoted: msg });
+      else await sock.sendMessage(chat, { text: r.text }, { quoted: msg });
+      break; }
     case 'chanPost': {
       try { await postToChannel(action);
         await sock.sendMessage(chat, { text: `📡 Posted to ${action.jid}` }, { quoted: msg });
@@ -962,6 +974,14 @@ async function sendReply(reply, msg, chat) {
   }), chat);
 }
 async function sendReplyNow(reply, msg, chat) {
+  // Media guard first: url media downloaded+validated, buffer mimetype
+  // sniffed, provider failure -> honest reply. Without this, buttons
+  // claimed url-media replies and dropped the media (.imagine live).
+  if (reply.media) await ensureMedia(reply).catch(e => {
+    console.error('mediaguard', e.message);
+    reply.media = null;
+    reply.text = "⚠️ That media didn't arrive — provider check failed. Try again in a bit.";
+  });
   const btns = replyButtons(reply);
   const footer = btns.length ? `\n\n${btns.map(b => b.id).join('  ·  ')}` : '';
   // Native tappable quick-reply buttons first — media rides as the
@@ -975,7 +995,8 @@ async function sendReplyNow(reply, msg, chat) {
   if (reply.media?.mimetype === 'image/svg+xml' && reply.media.buffer) {
     try { reply.media.buffer = await toPng(reply.media.buffer);
       reply.media.mimetype = 'image/png'; }
-    catch { reply.media = null; }
+    catch { reply.media = null;
+      reply.text = (reply.text || '') + '\n\n⚠️ Card image failed to render — text above is complete.'; }
   }
   // Native card flow (wallet/HQ/Forbes): interactive media-header card
   // message, then separate Quick Actions button message (Septorch
@@ -991,7 +1012,9 @@ async function sendReplyNow(reply, msg, chat) {
             owner: reply.choiceOwner || null });
         }
         for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-          await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
+          await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(async e => { console.error('action', a.type, e.message);
+            if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
+              await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
         return;
       } catch (e) { console.error('native card fallback:', e.message); }
     }
@@ -1004,7 +1027,9 @@ async function sendReplyNow(reply, msg, chat) {
       registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-        await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
+        await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(async e => { console.error('action', a.type, e.message);
+            if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
+              await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
       return;
     } catch (e) { console.error('native buttons fallback:', e.message); }
   }
@@ -1012,7 +1037,7 @@ async function sendReplyNow(reply, msg, chat) {
     const m = reply.media;
     if (m.mimetype === 'image/svg+xml' && m.buffer) {
       try { m.buffer = await toPng(m.buffer); m.mimetype = 'image/png'; }
-      catch { reply.media = null; } // ffmpeg without svg: caption text still sends below
+      catch { reply.media = null; reply.text = (reply.text || '') + '\n\n⚠️ Card image failed to render — text above is complete.'; }
     }
     const payload = !reply.media ? null : mediaPayload(reply, footer);
     if (payload) { const sent = await sock.sendMessage(chat, payload, { quoted: msg });
@@ -1038,7 +1063,9 @@ async function sendReplyNow(reply, msg, chat) {
         options: reply.poll.options }); }
   }
   for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-    await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
+    await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(async e => { console.error('action', a.type, e.message);
+            if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
+              await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
 }
 
 async function start() {
