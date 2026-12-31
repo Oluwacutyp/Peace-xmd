@@ -55,6 +55,8 @@ export const GOLD_PRICE = 5000000; // ₦5m identity tier
 export const goldName = x => x.gold ? `👑 ${x.name} ✨` : x.name;
 
 export const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+let _landArt=null;
+function landArt(){ if(_landArt===null){ try{_landArt=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards','land-market.jpg'));}catch{_landArt=Buffer.alloc(0);} } return _landArt; }
 const now = () => Date.now();
 const H = 3600e3, D = 24 * H;
 
@@ -660,14 +662,16 @@ export class Peace {
           : Math.max(1, parseInt(args[1]) || 1);
         const owned = item.cat === 'land' ? (u.land[item.id] || 0) : (u.items[item.id] || 0);
         const capLeft = item.cap ? item.cap - owned : Infinity;
-        qty = Math.min(qty, capLeft, Math.floor(u.wallet / price));
-        if (qty <= 0) return R(capLeft <= 0 ? `${item.name} at cap (${item.cap}).` : `Need ${fmt(price)}, wallet ${fmt(u.wallet)}.`);
+        qty = Math.min(qty, capLeft, Math.floor((u.wallet + u.bank) / price));
+        if (qty <= 0) return R(capLeft <= 0 ? `${item.name} at cap (${item.cap}).` : `Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
+        const pull = Math.max(0, price * qty - u.wallet);
+        if (pull > 0) { u.bank -= pull; u.wallet += pull; }
         u.wallet -= price * qty;
         if (item.cat === 'land') u.land[item.id] = owned + qty;
         else if (item.id === 'insurance') u.insured = true;
         else u.items[item.id] = owned + qty;
         this.gain(u, 20 * qty);
-        return R(`✅ Bought ${qty}× ${item.name} for ${fmt(price * qty)}. Wallet: ${fmt(u.wallet)}`, ['.inventory', '.quicktrade', '.hq']);
+        return R(`✅ Bought ${qty}× ${item.name} for ${fmt(price * qty)}.${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.land', '.rent', '.wallet']);
       }
       case 'sellall': {
         let total = 0, sold = [];
@@ -686,8 +690,23 @@ export class Peace {
         return R(`🎒 *${u.name}*\n${items.join('\n') || 'No items.'}${land.length ? '\n🏠 ' + land.join(', ') : ''}${u.insured ? '\n🛡️ Insured' : ''}\nSell everything: \`\`\`.sellall\`\`\``, ['.sellall', '.quicktrade', '.hq']);
       }
       case 'land': {
-        const rows = Object.entries(u.land).map(([id, q]) => `${findItem(id).name} ×${q} · rent ${fmt(findItem(id).rent * q)}/day`);
-        return R(rows.length ? `🏠 *Your land*\n${rows.join('\n')}\nCollect: .rent` : 'No land. .shop land', ['.rent', '.shop land']);
+        const ev = marketEvent();
+        const ownedPlots = Object.values(u.land).reduce((a,q)=>a+q,0);
+        const dailyRent = Object.entries(u.land).reduce((a,[id,q])=>a+(findItem(id)?.rent||0)*q,0);
+        const rows = SHOP.land.map(i=>{ const price=priceOf(i), own=u.land[i.id]||0;
+          return `│ ${price <= u.wallet+u.bank ? '✅':'❌'} *${i.name}* · ${fmt(price)} · owned ${own}\n│   rent ${fmt(i.rent)}/day · yield ${(i.rent/price*100).toFixed(1)}%/day · pays back ~${Math.ceil(price/i.rent)}d\n│   \`\`\`.buy ${i.id}\`\`\``; });
+        const text=[`┌─ム 🏙️ *LUXURY REAL ESTATE MARKET* · ₦ Naira`,
+          `│ 💰 Pocket ${fmt(u.wallet)} · 🏦 Bank ${fmt(u.bank)} · plots owned ${ownedPlots} · rent ${fmt(dailyRent)}/day`,
+          `│ 💸 All plots buy & earn daily rent in ₦ Naira!${ev?` Market: ${ev.name} ${ev.pct>0?'+':''}${ev.pct}%`:''}`,
+          ...rows,
+          `│ 🏦 Auto Bank Vault Fallback: low pocket cash? Balance pulls from bank automatically on buy — shown in receipt, never silent.`,
+          `│ Collect rent: \`\`\`.rent\`\`\` (10% tax, every 20h)`,
+          `╰──────────────────╯`].join('\n');
+        const cheapest = SHOP.land.find(i=>priceOf(i)<=u.wallet+u.bank) || SHOP.land[0];
+        const out = R(text, [{label:`🏠 Buy ${cheapest.name}`,id:`.buy ${cheapest.id}`},{label:'💸 Collect Rent',id:'.rent'},{label:'💰 Wallet',id:'.wallet'}]);
+        out.exactButtons=true; out.nativeCard=true; out.cardTitle='🏙️ Luxury Real Estate Market';
+        if (landArt().length) out.media={type:'image',buffer:landArt(),mimetype:'image/jpeg',caption:text};
+        return out;
       }
       case 'rent': {
         const left = this.cool(u, 'rent', 20 * H);
