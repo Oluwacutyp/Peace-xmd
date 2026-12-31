@@ -5,6 +5,7 @@
 // actions are executed in src/whatsapp.js.
 import { execFile } from 'node:child_process';
 import { aiDownReply } from './replyquality.js';
+import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import vm from 'node:vm';
 
@@ -217,10 +218,8 @@ cmd('privacy', 'owner', 'Show current WhatsApp privacy settings', () =>
   R('', { action: act('privacyShow') }), { ownerOnly: true });
 
 // ── AI ───────────────────────────────────────────────────────────────────
-cmd('imagine', 'ai', 'Generate an image from a prompt', ctx => ctx.arg
-  ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?width=1024&height=1024&nologo=true`,
-      `🎨 ${ctx.arg}`)
-  : R('Usage: .imagine <prompt>'), { usage: '.imagine <prompt>', aliases: ['draw', 'genimg'] });
+cmd('imagine', 'ai', 'Generate an image from a prompt', ctx => imagineReply(ctx),
+  { usage: '.imagine <prompt>', aliases: ['draw', 'genimg'] });
 cmd('vision', 'ai', 'Ask AI about a replied image', ctx =>
   R('', { action: act('vision', { prompt: ctx.arg || 'Describe this image briefly.' }) }),
   { usage: '.vision [question] (reply to image)' });

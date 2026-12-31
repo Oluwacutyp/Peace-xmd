@@ -4,6 +4,7 @@
 // (antilink, welcome, downloaders, sticker, vv, sudo, broadcast, define) Peace already covers.
 import { aiChat } from './feegaps.js';
 import { aiDownText } from './replyquality.js';
+import { imagineReply } from './imagine.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], mentions: [], ...extra });
 const cmd = (name, category, desc, run, opts = {}) => ({ name, aliases: [], category, desc, usage: `.${name}`, run, ownerOnly: !!opts.owner, groupOnly: !!opts.group, adminOnly: !!opts.admin });
@@ -82,8 +83,8 @@ export const AHMED_COMMANDS = [
   cmd('gemini2', 'ai', 'AI chat .gemini <question>', guarded('Gemini', async (ctx) => ctx.arg ? R(await ai(ctx, ctx.arg)) : R('Usage: .gemini <question>'))),
   cmd('blackbox', 'ai', 'Coding AI .blackbox <question>', guarded('Blackbox', async (ctx) => ctx.arg ? R(await ai(ctx, `Answer as a coding assistant with code where useful:\n${ctx.arg}`)) : R('Usage: .blackbox <coding question>'))),
   cmd('deepseek', 'ai', 'Reasoning AI .deepseek <question>', guarded('DeepSeek', async (ctx) => ctx.arg ? R(await ai(ctx, `Think step by step, then give the final answer:\n${ctx.arg}`)) : R('Usage: .deepseek <question>'))),
-  cmd('imagine2', 'ai', 'AI image .imagine <prompt>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?width=1024&height=1024&nologo=true`, `🎨 ${ctx.arg}`) : R('Usage: .imagine <prompt>')),
-  cmd('flux', 'ai', 'Flux AI image .flux <prompt>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(ctx.arg)}?model=flux&width=1024&height=1024&nologo=true`, `🎨 ${ctx.arg}`) : R('Usage: .flux <prompt>')),
+    cmd('imagine2', 'ai', 'AI image .imagine <prompt>', ctx => imagineReply(ctx)),
+    cmd('flux', 'ai', 'Flux AI image .flux <prompt>', ctx => imagineReply(ctx)),
   cmd('totalgc', 'group', 'Groups Peace knows / members here', (ctx) => {
     const groups = Object.keys(ctx.peace.db.groups || {}).length;
     const here = participants(ctx).length;

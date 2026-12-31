@@ -28,6 +28,8 @@ function fakeFetch(url) {
     { trackName: 'Song', artistName: 'Artist', collectionName: 'Album' }] });
   if (u.includes('is.gd')) return Promise.resolve({ ok: true, status: 200,
     text: async () => 'https://is.gd/abc', json: async () => ({}) });
+  if (u.includes('pollinations')) { const jpg = Buffer.concat([Buffer.from([0xff,0xd8,0xff]), Buffer.alloc(6000)]);
+    return Promise.resolve({ ok: true, status: 200, arrayBuffer: async () => jpg }); }
   if (u.includes('groq')) return json({ choices: [{ message: { content: 'AI answer' } }] });
   if (u.includes('example.com')) return Promise.resolve({ ok: true, status: 200,
     text: async () => '<html><body><h1>Hello</h1><script>x()</script></body></html>',
@@ -143,7 +145,7 @@ test('AI commands: imagine/vision/transcribe/code/gemini honest', async () => {
   const p = makePeace();
   const img = await say(p, '.imagine a gold city');
   assert.equal(img.media.type, 'image');
-  assert.match(img.media.url, /pollinations/);
+  assert.ok(Buffer.isBuffer(img.media.buffer) && img.media.buffer.length > 5000, 'real image bytes attached');
   assert.equal((await say(p, '.vision what is this')).action.type, 'vision');
   assert.equal((await say(p, '.transcribe')).action.type, 'transcribe');
   assert.equal((await say(p, '.hdimage')).action.type, 'enhance');
