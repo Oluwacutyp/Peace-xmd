@@ -9815,6 +9815,52 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  // Wave 234: partner palankas over wave-232 fraise skim pools
+  // Partner palankas cite the compound-auction-compound-
+  // wave-232 fraise skim pool by 15%, and that claim writes
+  // compound-auction-compound-auction palanka compounding
+  // marks the wave-232 fraise skim pool (+10% growth atop
+  // each new skim). Palanka-suffixed counters complement
+  // wave 233's first-in-pair half, closing the palanka
+  // count cites/marks on the older pools. (Palanka-family
+  // names complement wave 233's first-in-pair half; plain
+  // 'palanka'/'palankas'/'sectpalanka' stay free, and plain
+  n.forgeryCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionPalankaPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionPalankaPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionPalankaRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionPalankaMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -18480,6 +18526,41 @@ export const yieldCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 234 shared helpers (composed into wave 1–233 paths too) ────
+// Compound-auction-compound-auction palanka precedents stand
+// royalty claim on the wave-232 fraise skim pool by 15%,
+// compound-auction-compound-auction palanka compounding
+// marks that wave-232 fraise skim pool, so every new skim
+// grows it +10% atop (foldSkimPool). Palanka-suffixed names
+// complement wave 233's: the plain precedent royalty
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka-suffixed names already route to the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionPalankaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -54491,3 +54572,105 @@ cmd('sunsetpalanka', 'Heir-war sunset-compound-auction-compound-auction palanka 
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionPalankaPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionpalankalaw', 'panelcompoundauctioncompoundauctionpalankamark']);
+
+
+// ── Wave 234: forgery palankas, claim palankas, ultimate
+// palankas, endowment palankas, release palankas, graduation
+// palankas, dividend palankas, yield palankas, panel palankas.
+// compound-auction palanka precedents + buyback compounding,
+// claim palanka precedents + dissent compounding, ultimate
+// palanka precedents + lock compounding, endowment palanka
+// precedents + forfeit compounding, release palanka
+// precedents + reprieve compounding, graduation palanka
+// precedents + royalty compounding, dividend palanka
+// precedents + reunion compounding, yield palanka precedents
+// + resonance compounding, panel palanka precedents + sunset
+// All composed into wave 1–233 state: the palanka cites the
+// on the wave-232 fraise skim pool by 15%; first-in-pair
+// compounding marks that wave-232 fraise skim pool (+10%
+// precedent pool. Palanka-suffixed law/mark aliases and
+// counters complement wave 233's first-in-pair half,
+// closing the palanka family: the plain precedent/mark/
+// ledger/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka-suffixed law/mark aliases
+// 'palanka'/'palankas'/'sectpalanka' stay free; plain
+
+cmd('forgerypalanka', 'Provenance forgery-compound-auction-compound-auction palanka precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerypalanka', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'buybackCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionpalankalaw', 'buybackcompoundauctioncompoundauctionpalankamark']);
+
+cmd('claimpalanka', 'Precedent claim-compound-auction-compound-auction palanka precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimpalanka', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'dissentCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'claimCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionpalankalaw', 'dissentcompoundauctioncompoundauctionpalankamark']);
+
+cmd('ultimatepalanka', 'Raid ultimate-compound-auction-compound-auction palanka precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatepalanka', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'lockCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionpalankalaw', 'lockcompoundauctioncompoundauctionpalankamark']);
+
+cmd('endowmentpalanka', 'Regent endowment-compound-auction-compound-auction palanka precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentpalanka', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionpalankalaw', 'forfeitcompoundauctioncompoundauctionpalankamark']);
+
+cmd('releasepalanka', 'Stable league release-compound-auction-compound-auction palanka precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasepalanka', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'releaseCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionpalankalaw', 'reprievecompoundauctioncompoundauctionpalankamark']);
+
+cmd('graduationpalanka', 'Lineage graduation-compound-auction-compound-auction palanka precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationpalanka', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'graduationCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionpalankalaw', 'royaltycompoundauctioncompoundauctionpalankamark']);
+
+cmd('dividendpalanka', 'Pet syndicate dividend-compound-auction-compound-auction palanka precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendpalanka', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'reunionCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'dividendCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionpalankalaw', 'reunioncompoundauctioncompoundauctionpalankamark']);
+
+cmd('yieldpalanka', 'Hunter guild hall yield-compound-auction-compound-auction palanka precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldpalanka', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'yieldCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionpalankalaw', 'resonancecompoundauctioncompoundauctionpalankamark']);
+
+cmd('panelpalanka', 'Heir-war panel-compound-auction-compound-auction palanka precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelpalanka', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionPalankaMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionPalankaRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PALANKA', precedentCounter: 'panelCompoundAuctionCompoundAuctionPalankaPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PALANKA_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionpalankalaw', 'sunsetcompoundauctioncompoundauctionpalankamark']);
