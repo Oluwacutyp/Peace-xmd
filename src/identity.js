@@ -33,3 +33,35 @@ export function participantAdmin(participants, ids) {
 // Canonical display id for a participant: phone JID when known.
 export const participantCanonical = p =>
   participantIds(p).find(id => id.endsWith('@s.whatsapp.net')) || p?.id || '';
+
+// ── Crash fix 2026-12-31 ─────────────────────────────────────────────
+// group-participants.update from the offline queue delivered participant
+// OBJECTS ({id/lid/phoneNumber}), not JID strings; p.split('@') threw
+// TypeError and killed the process — bot down live. Rule: anything that
+// might be a participant/JID goes through jidOf() before .split('@').
+
+// Canonical JID string from a string JID or participant object; '' if none.
+export function jidOf(x) {
+  if (typeof x === 'string') return normalizeJid(x) || '';
+  if (x && typeof x === 'object') return participantCanonical(x) || '';
+  return '';
+}
+
+// '@2348…' display tag, never throws.
+export const tagOf = x => '@' + (jidOf(x).split('@')[0] || 'unknown');
+
+// Participant list (strings and/or objects) -> deduped canonical JID strings.
+export const normalizeParticipants = list =>
+  [...new Set((Array.isArray(list) ? list : []).map(jidOf).filter(Boolean))];
+
+// One bad event must never kill the bot: log and continue. Installed once.
+let guardsInstalled = false;
+export function installProcessGuards(proc = process, log = console.error) {
+  if (guardsInstalled) return false;
+  guardsInstalled = true;
+  proc.on('unhandledRejection', err =>
+    log(`[guard] unhandledRejection (continuing): ${err?.stack || err}`));
+  proc.on('uncaughtException', err =>
+    log(`[guard] uncaughtException (continuing): ${err?.stack || err}`));
+  return true;
+}

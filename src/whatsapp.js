@@ -39,7 +39,9 @@ import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids } from './selfchat.js';
-import { participantAdmin, participantIds, participantCanonical } from './identity.js';
+import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
+  normalizeParticipants, installProcessGuards } from './identity.js';
+installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
@@ -179,7 +181,7 @@ setInterval(async () => {
     try { await sock?.sendMessage(s.chat, { text: `🗓️ ${s.text}` }); } catch {}
   }
   for (const r of peace.dueReminders()) {
-    try { await sock?.sendMessage(r.chat, { text: `⏰ @${r.from.split('@')[0]} reminder: ${r.text}`,
+    try { await sock?.sendMessage(r.chat, { text: `⏰ ${tagOf(r.from)} reminder: ${r.text}`,
       mentions: [r.from] }); } catch {}
   }
 }, 15000).unref?.();
@@ -225,9 +227,11 @@ async function sendActionText(chat, text, { mentions = [], buttons = [] } = {}) 
 // WhatsApp lists one person twice (phone JID + LID) — count people, not rows.
 function dedupeParticipants(participants = []) {
   const byKey = new Map();
-  for (const p of participants) {
+  for (const raw of participants) {
+    const p = typeof raw === 'string' ? { id: raw } : (raw || {});
     const ids = participantIds(p);
     const key = participantCanonical(p) || p.id;
+    if (!key) continue;
     const prev = byKey.get(key);
     if (prev) { prev.admin = prev.admin || p.admin; prev.allIds.push(...ids); }
     else byKey.set(key, { ...p, canonical: key, allIds: ids });
@@ -261,7 +265,7 @@ async function runAction(action, msg, chat, replyText = '') {
       else if (g.antilink || g.deletelinks || g.antilinkkick) prot.unshift('antilink');
       await sendActionText(chat,
         `👥 *${meta.subject}*\nMembers: ${people.length} · Admins: ${admins.length}` +
-        (admins.length ? ` (${admins.map(a => '@' + a.canonical.split('@')[0]).join(' ')})` : '') +
+        (admins.length ? ` (${admins.map(a => tagOf(a.canonical)).join(' ')})` : '') +
         `\nCreated: ${new Date(meta.creation * 1000).toDateString()}` +
         (meta.desc ? `\n${meta.desc}` : '') +
         `\n🛡️ Protection: ${prot.length ? prot.join(', ') + ' ON' : 'all OFF — .gcsettings to toggle'}` +
@@ -272,12 +276,12 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'groupAdmins': {
       const admins = dedupeParticipants(meta?.participants).filter(p => p.admin).map(p => p.canonical);
-      await sendActionText(chat, `👑 *Admins (${admins.length})*\n${admins.map(a => '@' + a.split('@')[0]).join('\n') || 'None found.'}`,
+      await sendActionText(chat, `👑 *Admins (${admins.length})*\n${admins.map(a => tagOf(a)).join('\n') || 'None found.'}`,
         { mentions: admins, buttons: ['.groupinfo', '.gcsettings', '.tagadmins'] }); break; }
     case 'tagall': case 'hidetag': {
-      const all = (meta?.participants || []).map(p => p.id);
+      const all = normalizeParticipants(meta?.participants);
       await sock.sendMessage(chat, { text: action.type === 'tagall'
-        ? all.map(a => '@' + a.split('@')[0]).join(' ') : '👀', mentions: all }); break; }
+        ? all.map(a => tagOf(a)).join(' ') : '👀', mentions: all }); break; }
     case 'deleteQuoted': { const q = quotedOf(msg); if (q) await sock.sendMessage(chat, { delete: q.key }); break; }
     case 'deleteCurrent': await sock.sendMessage(chat, { delete: msg.key }); break;
     case 'poll':
@@ -355,7 +359,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'bizcard': {
       // Owner card (PEACE_OWNER) else the bot's own number; pills are DM-only.
-      const number = (peace.owner || sock.user?.id || '').split('@')[0].split(':')[0];
+      const number = jidOf(peace.owner || sock.user?.id || '').split('@')[0].split(':')[0];
       const card = buildBizCard({ number,
         name: action.name || process.env.PEACE_BIZ_NAME || 'Peace-xmd' });
       const target = cardTarget(msg.key);
@@ -383,18 +387,18 @@ async function runAction(action, msg, chat, replyText = '') {
         mentions: admins }); break; }
     case 'foreigners': {
       const bad = dedupeParticipants(meta?.participants).map(p => p.canonical)
-        .filter(id => id.endsWith('@s.whatsapp.net') && !id.split('@')[0].startsWith(action.code));
+        .filter(id => id.endsWith('@s.whatsapp.net') && !jidOf(id).split('@')[0].startsWith(action.code));
       await sock.sendMessage(chat, { text: bad.length
-        ? `🌍 Outside +${action.code}:\n${bad.map(a => '@' + a.split('@')[0]).join('\n')}`
+        ? `🌍 Outside +${action.code}:\n${bad.map(a => tagOf(a)).join('\n')}`
         : `✅ Everyone is +${action.code}.`, mentions: bad }); break; }
     case 'groupRequests': case 'groupRequestsApprove': case 'groupRequestsReject': {
       const reqs = await sock.groupRequestParticipantsList(chat).catch(() => []);
       if (action.type === 'groupRequests') {
         await sock.sendMessage(chat, { text: reqs.length
-          ? `📥 Join requests (${reqs.length}):\n${reqs.map(r => '@' + r.jid.split('@')[0]).join('\n')}`
-          : '📥 No pending join requests.', mentions: reqs.map(r => r.jid) });
+          ? `📥 Join requests (${reqs.length}):\n${reqs.map(r => tagOf(r.jid)).join('\n')}`
+          : '📥 No pending join requests.', mentions: normalizeParticipants(reqs.map(r => r.jid)) });
       } else if (reqs.length) {
-        await sock.groupRequestParticipantsUpdate(chat, reqs.map(r => r.jid),
+        await sock.groupRequestParticipantsUpdate(chat, normalizeParticipants(reqs.map(r => r.jid)),
           action.type === 'groupRequestsApprove' ? 'approve' : 'reject');
         await sock.sendMessage(chat, { text: `✅ ${reqs.length} request(s) ${action.type === 'groupRequestsApprove' ? 'approved' : 'rejected'}.` });
       } else await sock.sendMessage(chat, { text: '📥 No pending join requests.' });
@@ -411,7 +415,7 @@ async function runAction(action, msg, chat, replyText = '') {
         ['available', 'composing', 'recording'].includes(presenceCache.get(id))))
         .map(p => p.canonical);
       await sendActionText(chat, (online.length
-        ? `🟢 *Online now (${online.length}/${people.length})*\n${online.map(a => '@' + a.split('@')[0]).join('\n')}`
+        ? `🟢 *Online now (${online.length}/${people.length})*\n${online.map(a => tagOf(a)).join('\n')}`
         : `⚪ Nobody showing online right now (0/${people.length}).`) +
         '\nWhatsApp only shares presence for people recently active or typing — everyone else reads offline here even with the app open.',
         { mentions: online, buttons: ['.listonline', '.groupinfo', '.gcsettings'] });
@@ -477,7 +481,7 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'blocklist': {
       const list = await sock.fetchBlocklist().catch(() => []);
       await sock.sendMessage(chat, { text: list.length
-        ? `🚫 Blocked:\n${list.map(a => '@' + a.split('@')[0]).join('\n')}` : 'Nobody blocked.',
+        ? `🚫 Blocked:\n${list.map(a => tagOf(a)).join('\n')}` : 'Nobody blocked.',
         mentions: list });
       break; }
     case 'fullpp': {
@@ -715,7 +719,7 @@ async function runAction(action, msg, chat, replyText = '') {
         || 'https://i.ibb.co/4T7Y5qD/ab-tech-logo.jpg';
       const url = 'https://some-random-api.com/canvas/misc/tweet?' +
         new URLSearchParams({ displayname: action.name || 'peacethefirst',
-          username: from.split('@')[0], avatar, comment: action.text,
+          username: jidOf(from).split('@')[0], avatar, comment: action.text,
           replies: '0', retweets: '0', theme: 'dark' });
       const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) { await sock.sendMessage(chat,
@@ -927,7 +931,11 @@ async function start() {
       await sock.rejectCall(c.id, c.from).catch(() => {});
   });
 
-  sock.ev.on('group-participants.update', async ({ id, participants, action, author }) => {
+  sock.ev.on('group-participants.update', async ({ id, participants: rawParts, action, author: rawAuthor }) => {
+    // Baileys may deliver participant OBJECTS {id/lid/phoneNumber} here
+    // (offline queue) — normalize before any .split('@') (crash 2026-12-31).
+    const participants = normalizeParticipants(rawParts);
+    const author = jidOf(rawAuthor) || rawAuthor;
     const g = peace.db.groups[id] || {};
     const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
     // Anti-promote/demote: revert changes not made by owner/sudo/bot itself.
@@ -936,14 +944,14 @@ async function start() {
     if (!trusted && ((action === 'promote' && g.antipromote) || (action === 'demote' && g.antidemote))) {
       await sock.groupParticipantsUpdate(id, participants,
         action === 'promote' ? 'demote' : 'promote').catch(() => {});
-      await sock.sendMessage(id, { text: `🛡️ @${author.split('@')[0]} unauthorised ${action} reverted.`,
+      await sock.sendMessage(id, { text: `🛡️ ${tagOf(author)} unauthorised ${action} reverted.`,
         mentions: [author] }).catch(() => {});
       return;
     }
     if (peace.db.settings?.gcevents === false) return;
     for (const p of participants) {
-      const tag = '@' + p.split('@')[0];
-      if (action === 'add' && g.antiforeign && !p.split('@')[0].startsWith(g.antiforeign)) {
+      const tag = tagOf(p);
+      if (action === 'add' && g.antiforeign && !jidOf(p).split('@')[0].startsWith(g.antiforeign)) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
         await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${g.antiforeign} numbers allowed here.`,
           mentions: [p] }).catch(() => {});
@@ -983,7 +991,7 @@ async function start() {
               : msg.message.videoMessage ? 'video' : 'audio';
             const buf = await downloadMediaMessage(msg, 'buffer', {}).catch(() => null);
             if (buf) await sock.sendMessage(peace.owner, { [kind]: buf,
-              caption: `💾 Status from @${msg.key.participant.split('@')[0]}` +
+              caption: `💾 Status from ${tagOf(msg.key.participant)}` +
                 `${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption
                   ? `: ${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption}` : ''}`,
               mentions: [msg.key.participant] }).catch(() => {});
@@ -994,7 +1002,7 @@ async function start() {
             peace.save?.();
             console.log('status reaction', r.emoji, 'from', r.from);
             if (peace.owner) await sock.sendMessage(peace.owner,
-              { text: `${r.emoji} Status ${r.kind} reaction from @${r.from.split('@')[0]}`,
+              { text: `${r.emoji} Status ${r.kind} reaction from ${tagOf(r.from)}`,
                 mentions: [r.from] }).catch(() => {});
           }
           continue;
@@ -1031,13 +1039,13 @@ async function start() {
           const cached = targetId ? msgCache.get(`${chat}:${targetId}`) : null;
           if (protoMsg.type === 0 && g.antidelete && cached) // REVOKE
             await sock.sendMessage(chat, { text:
-              `🗑️ @${from.split('@')[0]} deleted a message:\n“${cached.text.slice(0, 500)}”`,
+              `🗑️ ${tagOf(from)} deleted a message:\n“${cached.text.slice(0, 500)}”`,
               mentions: [from] }).catch(() => {});
           if (protoMsg.type === 14 && g.antiedit) { // MESSAGE_EDIT
             const edited = protoMsg.editedMessage?.conversation ||
               protoMsg.editedMessage?.extendedTextMessage?.text || '';
             if (edited) await sock.sendMessage(chat, { text:
-              `✏️ @${from.split('@')[0]} edited:\nBefore: “${(cached?.text || '?').slice(0, 300)}”\nAfter: “${edited.slice(0, 300)}”`,
+              `✏️ ${tagOf(from)} edited:\nBefore: “${(cached?.text || '?').slice(0, 300)}”\nAfter: “${edited.slice(0, 300)}”`,
               mentions: [from] }).catch(() => {});
           }
           continue;
