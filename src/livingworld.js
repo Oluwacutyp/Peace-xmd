@@ -358,20 +358,24 @@ cmd('nextmove', 'Player hub: your 3 best next actions from live world state', ct
   const scarce = Object.entries(w.supply).sort((a, b) => a[1] - b[1])[0];
   const held = j.sect ? territoryHeld(w, j.sect) : [];
   const trickleReady = held.length && Date.now() - (j.territoryClaimAt || 0) >= 86400e3;
+  // Each move carries its button: label = the move itself (owner
+  // law), id = the command it runs. Top-3 buttons ARE the moves.
   const moves = [];
-  if (w.raid) moves.push(`🐲 Raid live: [${w.raid.tier}] ${w.raid.name} HP ${w.raid.hp}/${w.raid.maxHp} — .raid attack (shared random loot, MVP + final-blow bonus)`);
-  if (trickleReady) moves.push(`🏯 Treasury trickle ready from ${held.length} held region(s) — .territory claim`);
-  if (j.qi >= 100 && j.energy >= 10) moves.push(`⚡ Qi ${j.qi} banked toward breakthrough — check .trial / .breakthrough`);
-  if (mods.qi > 1) moves.push(`🧘 ${season(w).name}: cultivation qi +${Math.round((mods.qi-1)*100)}% — .cultivate while it lasts`);
-  if (mods.loot > 1) moves.push(`🌿 ${season(w).name}: explore loot +${Math.round((mods.loot-1)*100)}% in ${REGIONS[j.region].name} — .explore`);
-  if (mods.contract > 1) moves.push(`📋 ${season(w).name}: contracts pay +${Math.round((mods.contract-1)*100)}% — .contracts`);
-  moves.push(`📈 Scarcest good: ${GOODS[scarce[0]].name} supply ${scarce[1]}, price ${fmt(w.prices[scarce[0]])} — sell into it (.market sell ${scarce[0]} 1) or answer the GM (.gm)`);
-  if (j.energy < 20) moves.push(`⚡ Energy low (${j.energy}/100, regens 1/9min) — light moves: .market, .faction, .story`);
-  else moves.push(`⚔️ Energy ${j.energy}/100 — spend it: .explore (12) · .contracts (20) · .cultivate (10)`);
+  const mv=(text,label,id)=>moves.push({text,label,id});
+  if (w.raid) mv(`🐲 Raid live: [${w.raid.tier}] ${w.raid.name} HP ${w.raid.hp}/${w.raid.maxHp} — .raid attack (shared random loot, MVP + final-blow bonus)`,'⚔️ Attack raid','.raid attack');
+  if (trickleReady) mv(`🏯 Treasury trickle ready from ${held.length} held region(s) — .territory claim`,'🏯 Claim treasury','.territory claim');
+  if (j.qi >= 100 && j.energy >= 10) mv(`⚡ Qi ${j.qi} banked toward breakthrough — check .trial / .breakthrough`,'⚡ Breakthrough check','.breakthrough');
+  if (mods.qi > 1) mv(`🧘 ${season(w).name}: cultivation qi +${Math.round((mods.qi-1)*100)}% — .cultivate while it lasts`,'🧘 Cultivate now','.cultivate');
+  if (mods.loot > 1) mv(`🌿 ${season(w).name}: explore loot +${Math.round((mods.loot-1)*100)}% in ${REGIONS[j.region].name} — .explore`,'🌿 Explore now','.explore');
+  if (mods.contract > 1) mv(`📋 ${season(w).name}: contracts pay +${Math.round((mods.contract-1)*100)}% — .contracts`,'📋 Take contracts','.contracts');
+  mv(`📈 Scarcest good: ${GOODS[scarce[0]].name} supply ${scarce[1]}, price ${fmt(w.prices[scarce[0]])} — sell into it (.market sell ${scarce[0]} 1) or answer the GM (.gm)`,`📈 Sell ${GOODS[scarce[0]].name}`,`.market sell ${scarce[0]} 1`);
+  if (j.energy < 20) mv(`⚡ Energy low (${j.energy}/100, regens 1/9min) — light moves: .market, .faction, .story`,'📖 Play story','.story');
+  else mv(`⚔️ Energy ${j.energy}/100 — spend it: .explore (12) · .contracts (20) · .cultivate (10)`,'🌿 Explore (12⚡)','.explore');
   const top = moves.slice(0, 3);
   return R(`🧭 *NEXT MOVES* — ${season(w).name} · ${event(w).name} · energy ${j.energy}/100 · qi ${j.qi}\n` +
-    top.map((m, i) => `${i + 1}. ${m}`).join('\n') +
-    `\nFull world: .world · market: .market · quests: .gm`, ['.raid attack', '.gm', '.world']);
+    top.map((m, i) => `${i + 1}. ${m.text}`).join('\n') +
+    `\nFull world: .world · market: .market · quests: .gm`,
+    top.map(m=>({label:m.label,id:m.id})));
 }, ['today', 'hub', 'whatnext']);
 
 export const LIVING_COMMANDS = C;

@@ -8,11 +8,14 @@
 // Fallbacks stay honest: text footer lists the commands, registered
 // choices answer 1️⃣-4️⃣ reactions / poll votes when a client refuses
 // interactive rendering.
+import { buttonLabel } from './nextactions.js';
 export const MAX_BUTTONS = 10;
 export const BUTTON_FOOTER = '✦ Think Creativity · Think Peace ✦';
 
+// Label law: meaning, never raw command (payload id unchanged).
 export const normButtons = (buttons = []) => buttons.slice(0, MAX_BUTTONS).map(b =>
-  typeof b === 'string' ? { label: b, id: b } : { label: b.label || b.id, id: b.id })
+  typeof b === 'string' ? { label: buttonLabel(b), id: b }
+    : { label: b.label && !String(b.label).startsWith('.') ? b.label : buttonLabel(b.id), id: b.id })
   .filter(b => b.id);
 
 // Buttons a reply wants, from explicit buttons or its choices.

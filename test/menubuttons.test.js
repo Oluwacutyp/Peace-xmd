@@ -47,7 +47,7 @@ test('interactive payload: text-only reply has no media header; no buttons -> nu
   const p = interactivePayload({ text: 'hi', buttons: ['.ping'] });
   assert.equal(p.interactive.header, undefined);
   assert.deepEqual(p.interactive.nativeFlow.buttons,
-    [{ type: 'quick_reply', id: '.ping', text: '.ping' }]);
+    [{ type: 'quick_reply', id: '.ping', text: '🏓 Ping' }]);
   assert.equal(interactivePayload({ text: 'hi' }), null);
   assert.equal(interactivePayload({ text: 'hi', buttons: [] }), null);
   // choices alone also build buttons

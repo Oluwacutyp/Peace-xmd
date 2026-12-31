@@ -6,17 +6,74 @@
 // forget buttons again. Placeholders (<id>, @user, [bet]) never
 // become buttons. Moderation/AI/action-only replies stay clean.
 const B=(label,id)=>({label,id});
-const LABEL={menu:'🥷 Menu',house:'🏠 House',channel:'📡 Channel',daily:'🎁 Daily',
- shop:'🛒 Shop',wallet:'💰 Wallet',profile:'👤 Profile',nextmove:'🧭 Next move',
- today:'📅 Today',world:'🌍 World',raid:'⚔️ Raid',topgames:'🏆 Top games',
+// Button label law (owner 2026-12-31): a button shows its MEANING,
+// never the raw command. Payload id stays the command; label is
+// human. Exact-id map first, then arg-aware patterns, then a
+// title-cased command name — a leading '.' label is a bug.
+const LABEL={menu:'🥷 Menu',house:'🏠 House',channel:'📡 Channel',daily:'🎁 Daily reward',
+ shop:'🛒 Shop',wallet:'💰 Wallet',profile:'👤 Profile',nextmove:'🧭 Best next move',
+ today:"📅 Today's moves",world:'🌍 Living world',raid:'⚔️ Raid boss',topgames:'🏆 Top games',
  wordle:'🟩 Wordle',trivia:'❓ Trivia',careers:'💼 Careers',clockin:'▶ Clock in',
  paycheck:'💸 Paycheck',myaccounts:'🛂 My accounts',realm:'🌐 Realm',
  worldpulse:'💓 World pulse',pulse:'💓 Pulse',schedule:'📅 Schedule',
- airing:'📺 Airing',groupinfo:'👥 Group info',settings:'⚙️ Settings',
+ airing:'📺 Airing now',groupinfo:'👥 Group info',settings:'⚙️ Settings',
  gcsettings:'⚙️ Group settings',inventory:'🎒 Inventory',leaderboard:'🏆 Richest',
- help:'🥷 Help',ping:'🏓 Ping',register:'✅ Register'};
-const lab=id=>{const c=id.slice(1).split(/\s+/)[0];
- return LABEL[c]&&!id.includes(' ')?LABEL[c]:id.slice(0,40)};
+ help:'🥷 Help',ping:'🏓 Ping',register:'✅ Register',work:'💼 Work now',
+ galaxy:'🌌 Galaxy',cultivate:'🧘 Cultivate',breakthrough:'⚡ Breakthrough',
+ explore:'🌿 Explore',contracts:'📋 Contracts',story:'📖 Story',sect:'🏯 Sect',
+ skills:'📜 Skills',market:'📈 Market',faction:'🚩 Faction',gm:'🎲 Game master',
+ weekly:'🎁 Weekly reward',club:'🍾 Club',activeworks:'💼 Active jobs',
+ bring:'🎒 Bring account',importaccount:'📥 Import account',deposit:'🏦 Deposit',
+ withdraw:'💸 Withdraw',hire:'🪖 Hire units',trainall:'🎖️ Train all',hq:'🏰 HQ',
+ forbes:'👑 Forbes list',quicktrade:'⚡ Quick trade',land:'🏝️ Land market',
+ cars:'🏎️ Luxury cars',garage:'🚗 My garage',season:'🗺️ Season map',lore:'📜 Story lore',
+ heist:'💥 Heist',shards:'💎 My shards',pass:'🎟️ Galaxy Pass',shoot:'🔫 Shoot',
+ truth:'🤫 Truth',dare:'🔥 Dare',wyr:'🤔 Would you rather',joke:'😂 Joke',
+ hug:'🤗 Hug',kiss:'💋 Kiss',pat:'🖐️ Pat',ayat:'📿 Ayat',hadith:'📿 Hadith',
+ topanime:'🏆 Top anime',scramble:'🔤 Scramble',maths:'🧮 Maths',
+ hangman:'🪢 Hangman',riddle:'🧩 Riddle',emojiguess:'😀 Emoji guess',
+ hotpotato:'🥔 Hot potato',dice:'🎲 Dice',coinflip:'🪙 Coin flip',
+ squidgame:'🦑 Squid game',squidjoin:'🦑 Join squid',chanstats:'📊 Channel stats',
+ chansched:'🗓️ Channel schedule',chanauto:'📡 Channel auto',chanpost:'📣 Post to channel',
+ territory:'🏯 Territory',trial:'⚖️ Trial',auction:'🔨 Auction',arcade:'🎰 Arcade',
+ armoury:'🛡️ Armoury',sf:'🚀 Sci-fi arsenal',clash:'⚔️ Clash',joint:'🤝 Joint clash',
+ rob:'🥷 Rob',buy:'🛒 Buy',sellall:'💰 Sell all',adminpanel:'🛠️ Admin panel',
+ federation:'🤝 Federation',community:'🌌 Community',next:'➡ Next'};
+const EXACT={'.deposit all':'🏦 Deposit all','.withdraw all':'💸 Withdraw all',
+ '.raid attack':'⚔️ Attack raid','.territory claim':'🏯 Claim treasury',
+ '.pass claim':'🎟️ Claim pass reward','.menu galaxy':'🌌 Galaxy menu',
+ '.menu economy':'💰 Economy menu','.menu games':'🎮 Games menu',
+ '.menu anime':'📺 Anime menu','.menu reactions':'💞 Reactions menu',
+ '.menu downloaders':'⬇️ Downloaders','.menu makers':'🎨 Makers',
+ '.menu search':'🔎 Search menu','.menu tools':'🧰 Tools menu',
+ '.menu group':'👥 Group menu','.menu ai':'🤖 AI menu','.menu coding':'💻 Coding menu',
+ '.menu islamic':'📿 Islamic menu','.menu all':'📋 All commands',
+ '.shop weapons':'🔫 Weapons','.shop defence':'🛡️ Defence','.shop tools':'🧰 Tools',
+ '.shop land':'🏝️ Land','.buy ammo':'🔫 Buy ammo','.buy all':'🛒 Buy all',
+ '.hire all':'🪖 Hire all','.realm info':'🌐 Realm info',
+ '.worldpulse status':'💓 Pulse status','.worldpulse on':'💓 Pulse on',
+ '.worldpulse off':'🔇 Pulse off','.sect errand':'🏯 Sect errand',
+ '.charsave export':'🎒 Export character','.skills learn voidstep':'📜 Learn Void Step',
+ '.slots 10000':'🎰 Slots ₦10k','.adminbadge off':'🏷️ Badge off',
+ '.adminbadge on':'🏷️ Badge on','.adminbadge gold':'👑 Gold badge',
+ '.rps rock':'🪨 Rock','.rps paper':'📄 Paper','.rps scissors':'✂️ Scissors',
+ '.wyrvote 1':'1️⃣ First option','.wyrvote 2':'2️⃣ Second option'};
+const title=s=>s.replace(/[_-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+export const buttonLabel=id=>{
+ const key=String(id).trim().toLowerCase();
+ if(EXACT[key])return EXACT[key];
+ const [cmd,...args]=key.slice(1).split(/\s+/);
+ if(!args.length)return LABEL[cmd]||title(cmd);
+ if(cmd==='story'&&/^\d+$/.test(args[0]))return `📖 Choice ${args[0]}`;
+ if(cmd==='ttt')return `❌ Cell ${args[0]}`;
+ if(cmd==='connect4')return `🔴 Column ${args[0]}`;
+ if(cmd==='guess')return `🎯 Guess ${args[0]}`;
+ if(cmd==='careers')return `💼 Careers page ${args[0]}`;
+ if(args[0]==='all')return `${LABEL[cmd]||title(cmd)} — all`.slice(0,40);
+ if(['on','off','status','accept','decline','confirm'].includes(args[0]))
+  return `${LABEL[cmd]||title(cmd)}: ${title(args[0])}`.slice(0,40);
+ return `${LABEL[cmd]||title(cmd)} · ${title(args.join(' '))}`.slice(0,40)};
+const lab=buttonLabel;
 // Category doors: where a user naturally goes next from this reply.
 const DOORS={
  economy:['.daily','.shop','.wallet','.profile'],
@@ -158,8 +215,10 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  if(GATE.test(text.trim())){add(B('🥷 Menu','.menu'));add(B('🏠 House','.house'));}
  else if(reply.exactButtons&&(reply.buttons||[]).length){(reply.buttons||[]).forEach(add);}
  else{
-  (reply.buttons||[]).forEach(add);
+  // Choices first: they carry the meaning label for the same payload
+  // (story choice text beats the raw '.story 1' string button).
   (reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));
+  (reply.buttons||[]).forEach(add);
   (MOVES[name]||[]).forEach(add);
   // Pagination, preserving the category arg (.menu galaxy 3).
   const words=String(arg).trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -181,13 +240,15 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');
   if(!listing&&text.length<4000)mentioned(text,known).filter(id=>id!=='.'+name||MOVES[name]).forEach(add);
   if(!GRID.has(name)&&['fun','games','reactions','arcade'].includes(category)&&known.has(name)
-     &&!/usage:/i.test(text))add(B(`🔁 .${name}`,`.${name}`));
+     &&!/usage:/i.test(text))add(B(`🔁 ${lab('.'+name).replace(/^\S+ /,'')} again`,`.${name}`));
   for(const d of DOORS[category]||['.menu','.house'])add(d);
  }
  if(!btns.length)return reply;
  reply.text=text.replace(/\n*✦ Think Creativity · Think Peace ✦\s*$/,'');
  if(reply.media?.caption)reply.media.caption=reply.text;
- reply.buttons=btns;
- reply.choices=btns.slice(0,4).map(b=>typeof b==='string'?{label:lab(b),cmd:b}:{label:b.label,cmd:b.id});
+ // Normalize: every button leaves as {label,id} with a meaning label.
+ reply.buttons=btns.map(b=>typeof b==='string'?B(lab(b),b)
+   :{label:b.label&&!String(b.label).startsWith('.')?b.label:lab(b.id),id:b.id});
+ reply.choices=reply.buttons.slice(0,4).map(b=>({label:b.label,cmd:b.id}));
  return reply;
 }
