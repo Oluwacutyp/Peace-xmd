@@ -778,13 +778,15 @@ async function start() {
       lastQr = qr;
       const pair = resolvePairConfig(process.env);
       if (pair.mode === 'code' && pair.number && !sock.authState.creds.registered) {
-        // QR refreshes every ~20s; request at most once a minute.
-        if (Date.now() - lastPairRequestAt > 60000) {
+        // QR refreshes every ~20s; each pairing request invalidates the
+        // previous random code, so rotate slowly (custom: same string).
+        if (Date.now() - lastPairRequestAt > pair.rotateMs) {
           lastPairRequestAt = Date.now();
           try {
             const code = await requestPairingCodeWithRetry(sock, pair.number,
               { customCode: pair.customCode });
-            console.log(pairingInstructions(pair.number, code));
+            console.log(pairingInstructions(pair.number, code,
+              { customCode: pair.customCode, rotateMs: pair.rotateMs }));
             console.log('Pairing code:', formatPairingCode(code));
           } catch (e) {
             console.error('Pairing code failed:', e.message,

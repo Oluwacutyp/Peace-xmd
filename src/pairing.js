@@ -21,14 +21,25 @@ export function formatPairingCode(code) {
   return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 }
 
-export function pairingInstructions(number, code) {
-  return [
+export function pairingInstructions(number, code, opts = {}) {
+  const lines = [
     `📲 Pair Peace-xmd to +${number}`,
     code ? `Pairing code: *${formatPairingCode(code)}*` : 'Pairing code appears in the logs.',
     'On that phone: WhatsApp → Settings → Linked devices → Link a device →',
     '“Link with phone number instead” → enter the code.',
-    'Use a dedicated number, not your main SIM — automation can flag numbers.',
-  ].join('\n');
+  ];
+  // A fresh request invalidates the previous random code, and WhatsApp
+  // expires codes within minutes — relayed codes read "incorrect".
+  // A custom code is re-registered identically on every refresh, so it
+  // stays enterable; say so, and stamp when this one was issued.
+  if (opts.customCode) lines.push(
+    'Custom code: stable — re-registered on every refresh, enter it any time.');
+  else if (code) lines.push(
+    `Issued ${new Date(opts.now ?? Date.now()).toISOString()} — enter within ` +
+    `${Math.round((opts.rotateMs ?? 180000) / 1000)}s; a newer code in the ` +
+    'logs invalidates this one. Set PEACE_PAIR_CUSTOM_CODE=<8 chars> for a stable code.');
+  lines.push('Use a dedicated number, not your main SIM — automation can flag numbers.');
+  return lines.join('\n');
 }
 
 // Custom pairing code: Baileys accepts an optional 8-char code.
@@ -44,8 +55,17 @@ export function resolvePairConfig(env = {}) {
   const rawMode = String(env.PEACE_PAIR_MODE || '').toLowerCase();
   const mode = rawMode === 'qr' || rawMode === 'code' ? rawMode
     : (number ? 'code' : 'qr');
+  const customCode = normalizeCustomCode(env.PEACE_PAIR_CUSTOM_CODE);
+  // Rotation: every requestPairingCode invalidates the previous random
+  // code, so 60s rotation made relayed codes read "incorrect" live.
+  // Default 180s window; custom codes refresh at 60s (same string,
+  // re-registered before WhatsApp expiry). Clamp 30s..600s.
+  const rawRotate = Number(env.PEACE_PAIR_ROTATE_MS);
+  const rotateMs = Number.isFinite(rawRotate) && rawRotate > 0
+    ? Math.min(600000, Math.max(30000, rawRotate))
+    : (customCode ? 60000 : 180000);
   return { number, mode: mode === 'code' && !number ? 'qr' : mode,
-    customCode: normalizeCustomCode(env.PEACE_PAIR_CUSTOM_CODE) };
+    customCode, rotateMs };
 }
 
 // CLI: npm run pair -- <number> [--code|--qr] [--custom-code XXXXYYYY]

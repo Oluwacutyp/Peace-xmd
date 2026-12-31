@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvePairConfig, parsePairArgs, requestPairingCodeWithRetry,
-  normalizeCustomCode } from '../src/pairing.js';
+  normalizeCustomCode, pairingInstructions } from '../src/pairing.js';
 import { pairingPage } from '../src/webpair.js';
 
 test('env config: PEACE_PAIR_NUMBER + MODE=code', () => {
@@ -53,4 +53,22 @@ test('web page toggle QR | Pair code, token preserved', () => {
   const code = pairingPage({ connected: false, commands: 1, version: '2.3.0',
     paired: false, uptimeMin: 1, mode: 'code', token: 'tok123' });
   assert.match(code, /Get pairing code/); assert.match(code, /name="mode" value="code"/);
+});
+test('rotation: random 180s default, custom 60s same-string refresh', () => {
+  assert.equal(resolvePairConfig({ PEACE_PAIRING: '2348012345678' }).rotateMs, 180000);
+  const c = resolvePairConfig({ PEACE_PAIRING: '2348012345678',
+    PEACE_PAIR_CUSTOM_CODE: 'PEAC2026' });
+  assert.equal(c.customCode, 'PEAC2026'); assert.equal(c.rotateMs, 60000);
+  assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: '5000' }).rotateMs, 30000);
+  assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: '9999999' }).rotateMs, 600000);
+  assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: 'bogus' }).rotateMs, 180000);
+});
+test('instructions stamp expiry / stable custom', () => {
+  const r = pairingInstructions('2348012345678', 'ABCD1234',
+    { rotateMs: 180000, now: 0 });
+  assert.match(r, /ABCD-1234/); assert.match(r, /1970-01-01/);
+  assert.match(r, /within 180s/); assert.match(r, /PEACE_PAIR_CUSTOM_CODE/);
+  const c = pairingInstructions('2348012345678', 'PEAC2026',
+    { customCode: 'PEAC2026' });
+  assert.match(c, /PEAC-2026/); assert.match(c, /stable/);
 });
