@@ -16,7 +16,7 @@ test('unicode kit maps', () => {
 test('captions styled headline/labels/counts, body/footer/links plain', () => {
   const menu = menuCaption({ name: 'peace' });
   assert.ok(menu.includes(boldSans('PEACE-XMD')));
-  assert.ok(menu.includes(monoNum(3085) + ' commands'));
+  assert.ok(menu.includes(monoNum(3094) + ' commands'));
   assert.ok(menu.includes(smallCaps('galaxy')));
   assert.ok(menu.includes('https://t.me/mjhmtgrg')); // link unstyled
   assert.ok(menu.includes('✦ Think Creativity · Think Peace ✦')); // signature unstyled
