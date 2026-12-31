@@ -83,7 +83,7 @@ const pairFlow = async ({ cmd, source, sourceList, seed,
 };
 
 
-test('registry carries wave 24, 2892 commands, no alias collisions', () => {
+test('registry carries wave 24, 2901 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerycite', 'claimmark', 'ultimatemark',
     'endowmentmark', 'releasemark', 'graduationmark',
