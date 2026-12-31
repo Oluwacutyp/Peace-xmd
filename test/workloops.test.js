@@ -19,7 +19,7 @@ test('crafts hub, workplace scene card + unicode table + buttons', async () => {
   assert.match(scene.text, /[╭│╰]/); // unicode scene frame
   assert.equal(scene.media?.mimetype, 'image/svg+xml');
   assert.match(scene.media.buffer.toString(), /<svg/);
-  assert.ok(scene.buttons.some(b => b.includes('.jobs')));
+  assert.ok(scene.buttons.some(b => (b.id || b).includes('.jobs')));
   const mine = await say(p, '.workplace mine');
   assert.match(mine.text, /miner|mine/i);
   assert.equal(mine.media?.mimetype, 'image/svg+xml');

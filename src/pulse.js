@@ -11,7 +11,7 @@
 // expiry reveal carries the next-action button, boss announce respects a
 // quiet-hours window per group so a 3am Apex does not wake a school group.
 import { ensureWorld, seasonOf, eventOf } from './worldstate.js';
-import { webhookEvent, rssMbSafe } from './corepack.js';
+import { webhookEvent, rssMbSafe, scopeFor } from './corepack.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 export const optedGroups = db =>
@@ -28,43 +28,63 @@ export async function pulseTick(peace, send, now = Date.now()) {
   const p = db.pulse;
   p.last = now; p.ticks = (p.ticks || 0) + 1;
   const groups = optedGroups(db);
-  const announce = async text => {
-    for (const chat of groups) {
-      const g = db.groups[chat];
-      // Quiet hours: admin-set [start,end) WAT; recap/boss held, not lost —
-      // dedupe keys only advance when actually sent somewhere or no groups.
-      if (g?.pulseQuiet) {
-        const [a, b] = g.pulseQuiet, h = watHour(now);
-        if (a <= b ? (h >= a && h < b) : (h >= a || h < b)) continue;
+  // Per-realm tick (audit P0): group opted chats by their realm, tick
+  // each realm inside its explicit scope, announce only to that
+  // realm's groups. Dedupe keys are per-realm + stable event id.
+  const byRealm = new Map();
+  for (const chat of groups) {
+    const scope = scopeFor(db, chat, true);
+    if (!byRealm.has(scope)) byRealm.set(scope, []);
+    byRealm.get(scope).push(chat);
+  }
+  p.realms ??= {};
+  for (const [scope, chats] of byRealm) {
+    const rp = p.realms[scope] ??= {};
+    const announce = async (text, eventId) => {
+      for (const chat of chats) {
+        const g = db.groups[chat];
+        if (g?.pulseQuiet) {
+          const [a, b] = g.pulseQuiet, h = watHour(now);
+          if (a <= b ? (h >= a && h < b) : (h >= a || h < b)) continue;
+        }
+        try { await send(chat, text); } catch {}
       }
-      try { await send(chat, text); } catch {}
-    }
-  };
-
-  // 1) Season/event rotation turns (ensureWorld logs chronicle + effects).
-  const before = db.world ? `${db.world.season}:${db.world.event}` : null;
-  const w = ensureWorld(peace, now);
-  const after = `${w.season}:${w.event}`;
-  if (before && before !== after && p.lastTurn !== after) {
-    p.lastTurn = after;
-    await announce(`🌍 *WORLD TURN* — ${seasonOf(w).name} · ${eventOf(w).name}\n` +
-      `${seasonOf(w).mod}\n${eventOf(w).desc}\n.world · .nextmove`);
-    webhookEvent(db, 'world_turn', { season: seasonOf(w).name, event: eventOf(w).name }).catch(() => {});
+      if (eventId) rp.lastEventId = eventId;
+    };
+    await peace.withScope(scope, async () => {
+      const before = db.world ? `${db.world.season}:${db.world.event}` : null;
+      const w = ensureWorld(peace, now);
+      const after = `${w.season}:${w.event}`;
+      if (before && before !== after && rp.lastTurn !== after) {
+        rp.lastTurn = after;
+        await announce(`🌍 *WORLD TURN* — ${seasonOf(w).name} · ${eventOf(w).name}\n` +
+          `${seasonOf(w).mod}\n${eventOf(w).desc}\n.world · .nextmove`,
+          `turn:${scope}:${after}`);
+        webhookEvent(db, 'world_turn', { season: seasonOf(w).name, event: eventOf(w).name }).catch(() => {});
+      }
+      if (w.raid) {
+        const key = `${w.raid.name}:${w.raid.spawnedAt || ''}`;
+        if (rp.announcedBoss !== key) {
+          rp.announcedBoss = key;
+          await announce(`${w.raid.icon} *RAID BOSS RISEN* — [${w.raid.tier}] *${w.raid.name}* Lv.${w.raid.level} · ${w.raid.hp} HP\n` +
+            `Everyone: .raid attack — shared loot, random drops, final-blow bonus!`,
+            `boss:${scope}:${key}`);
+          if (['Apex', 'Calamity'].includes(w.raid.tier))
+            webhookEvent(db, 'boss_spawn', { boss: w.raid.name, tier: w.raid.tier, level: w.raid.level }).catch(() => {});
+        }
+      }
+      const day = watDay(now);
+      if (rp.lastRecapDay !== day) {
+        rp.lastRecapDay = day;
+        const prices = Object.entries(w.prices || {})
+          .map(([k, v]) => `${k} ₦${Math.round(v).toLocaleString()}`).join(' · ');
+        await announce(`📜 *CHRONICLE RECAP* — ${seasonOf(w).name} · ${eventOf(w).name}\n` +
+          (w.chronicle.slice(0, 5).join('\n') || 'The world is young. Make history.') +
+          `\n📈 ${prices}\n.nextmove · .world · .raid`, `recap:${scope}:${day}`);
+      }
+    });
   }
-
-  // 2) Boss spawn announce, once per spawn (restart-safe dedupe key).
-  if (w.raid) {
-    const key = `${w.raid.name}:${w.raid.spawnedAt || ''}`;
-    if (p.announcedBoss !== key) {
-      p.announcedBoss = key;
-      await announce(`${w.raid.icon} *RAID BOSS RISEN* — [${w.raid.tier}] *${w.raid.name}* Lv.${w.raid.level} · ${w.raid.hp} HP\n` +
-        `Everyone: .raid attack — shared loot, random drops, final-blow bonus!`);
-      if (['Apex', 'Calamity'].includes(w.raid.tier))
-        webhookEvent(db, 'boss_spawn', { boss: w.raid.name, tier: w.raid.tier, level: w.raid.level }).catch(() => {});
-    }
-  }
-
-  // 3) Auto-expire timed games with reveal — no next command needed.
+  // Timed-game expiry is per-chat already (keyed by chat).
   for (const [chat, g] of Object.entries(db.games || {})) {
     if (g?.scramble && typeof g.scramble === 'object' &&
         now - g.scramble.at > g.scramble.durationMs) {
@@ -77,8 +97,7 @@ export async function pulseTick(peace, send, now = Date.now()) {
     }
     if (g?.hotpotato?.state === 'live' && now >= g.hotpotato.expiresAt) {
       const hp = g.hotpotato; delete g.hotpotato;
-      try { await send(chat, `💥 *Hot potato exploded* on @${String(hp.holder).split('@')[0]}! New game: .hotpotato`,
-        ); } catch {}
+      try { await send(chat, `💥 *Hot potato exploded* on @${String(hp.holder).split('@')[0]}! New game: .hotpotato`); } catch {}
     }
   }
   for (const [chat, game] of Object.entries(db.math || {})) {
@@ -87,19 +106,6 @@ export async function pulseTick(peace, send, now = Date.now()) {
       try { await send(chat, `⌛ *Maths expired* — answer was *${game.ans}*. New: .maths ${game.tier || 'medium'}`); } catch {}
     }
   }
-
-  // 4) Daily chronicle recap, once per WAT day, opted groups only.
-  const day = watDay(now);
-  if (groups.length && p.lastRecapDay !== day) {
-    p.lastRecapDay = day;
-    const prices = Object.entries(w.prices || {})
-      .map(([k, v]) => `${k} ₦${Math.round(v).toLocaleString()}`).join(' · ');
-    await announce(`📜 *CHRONICLE RECAP* — ${seasonOf(w).name} · ${eventOf(w).name}\n` +
-      (w.chronicle.slice(0, 5).join('\n') || 'The world is young. Make history.') +
-      `\n📈 ${prices}\n.nextmove · .world · .raid`);
-  }
-
-  // 5) Memory trend sample (hourly ring, observability without bloat).
   p.rssTrend ??= [];
   if (!p.rssTrend.length || now - p.rssTrend[p.rssTrend.length - 1].at >= 3600e3) {
     p.rssTrend.push({ at: now, rssMb: rssMbSafe() });

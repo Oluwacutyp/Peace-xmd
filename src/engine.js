@@ -2,6 +2,7 @@
 // systems into a standalone, testable core. No WhatsApp imports here: the
 // adapter (src/whatsapp.js) feeds messages in and sends replies out.
 import fs from 'node:fs';
+import { compactReplacer, rehydrate } from './savecodec.js';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { fedBanHit } from './useful.js';
@@ -176,6 +177,12 @@ export class Peace {
     }
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
+    // Schema versioning (audit P1): ordered, idempotent migrations.
+    this.db.schemaVersion ??= 1;
+    if (this.db.schemaVersion < 2) { this.db.schemaVersion = 2;
+      this.db.migrations = [...(this.db.migrations || []),
+        { to: 2, at: Date.now(), note: 'explicit-scope pulse + ticket ids' }]; }
+    rehydrate(this.db);
     // db.users = current realm's users (non-enumerable: never serialized;
     // scopes are the persisted truth). Every legacy db.users access is
     // realm-scoped automatically inside handle().
@@ -188,7 +195,12 @@ export class Peace {
       get: () => (this.db.scopes[this.currentScope()] ??= { users: {} }).world,
       set: v => { (this.db.scopes[this.currentScope()] ??= { users: {} }).world = v; } });
   }
-  currentScope() { return scopeAls.getStore() || this._scope || ARENA; }
+  // Explicit scope only (audit P0): background work must name its realm
+  // via withScope/withChatScope; no mutable last-message fallback.
+  currentScope() { return scopeAls.getStore() || ARENA; }
+  withScope(scope, fn) { return scopeAls.run(scope || ARENA, fn); }
+  withChatScope(chat, isGroup, fn) {
+    return this.withScope(scopeFor(this.db, chat, isGroup), fn); }
   save() { // debounced async-path: bursts coalesce, disk stays calm
     if (!this.file || this._saveTimer) return;
     this._saveTimer = setTimeout(() => { this._saveTimer = null; this.saveNow(); }, 200);
@@ -199,7 +211,7 @@ export class Peace {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = this.file + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(this.db));
+      fs.writeFileSync(tmp, JSON.stringify(this.db, compactReplacer));
       if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak');
       fs.renameSync(tmp, this.file); // atomic + .bak recovery
       if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
@@ -269,7 +281,6 @@ export class Peace {
     const from = canonicalJid(this.db, opts.from);
     const mentions = (opts.mentions || []).map(id => canonicalJid(this.db, id));
     const scope = scopeFor(this.db, chat, isGroup);
-    this._scope = scope;
     const t0 = Date.now();
     const rawOut = scopeAls.run(scope, () =>
       this._handle({ ...opts, from, mentions }));
@@ -301,7 +312,7 @@ export class Peace {
       });
       // Level-milestone card moment: gain() flags crossing 10/25/50...;
       // the reply that earned it carries the card (caption = its text).
-      const mu = this.db.users?.[from];
+      const mu = scopeAls.run(scope, () => this.db.users?.[from]);
       if (r && !r.media && mu?._milestone) {
         const lv = mu._milestone; delete mu._milestone;
         r = momentReply({ kicker: 'LEVEL MILESTONE', title: `Level ${lv}`, name: mu.name,

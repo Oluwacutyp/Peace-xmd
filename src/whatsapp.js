@@ -157,12 +157,16 @@ http.createServer(async (req, res) => {
         antiban: (await antiBanGateP).stats() })));
   }
   if (req.url === '/healthz' || req.url === '/') {
+    // Public liveness only (audit P1); detail needs web token.
+    const detail = webAuthorized(req.url, process.env.PEACE_WEB_TOKEN);
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, connected, version: VERSION,
-      updateAvailable: updateInfo.updateAvailable, latestVersion: updateInfo.latest,
-      session: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
-      commands: ALL_COMMANDS.length,
-      users: Object.keys(peace.db.scopes?.arena?.users || {}).length }));
+    res.end(JSON.stringify(detail
+      ? { ok: true, connected, version: VERSION,
+          updateAvailable: updateInfo.updateAvailable, latestVersion: updateInfo.latest,
+          session: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
+          commands: ALL_COMMANDS.length,
+          users: Object.keys(peace.db.scopes?.arena?.users || {}).length }
+      : { ok: true, connected }));
   } else { res.writeHead(404); res.end(); }
 }).listen(process.env.PORT || 8080);
 
@@ -192,13 +196,12 @@ setInterval(async () => {
       catch (e) { console.error('chanpost', e.message); }
     }
   }
-  for (const s of peace.dueSchedules()) {
-    try { await sock?.sendMessage(s.chat, { text: `🗓️ ${s.text}` }); } catch {}
-  }
-  for (const r of peace.dueReminders()) {
-    try { await sock?.sendMessage(r.chat, { text: `⏰ ${tagOf(r.from)} reminder: ${r.text}`,
-      mentions: [r.from] }); } catch {}
-  }
+  // Outbox (audit P0 partial): background sends share queue/gate.
+  for (const s of peace.dueSchedules())
+    if (sock && connected) sendReply({ text: `🗓️ ${s.text}`, buttons: [] }, null, s.chat).catch(() => {});
+  for (const r of peace.dueReminders())
+    if (sock && connected) sendReply({ text: `⏰ ${tagOf(r.from)} reminder: ${r.text}`,
+      buttons: [], mentions: [r.from] }, null, r.chat).catch(() => {});
   if (sock && connected) {
     for (const d of dueInvent(peace.db)) {
       try {
@@ -1114,7 +1117,9 @@ async function start() {
     if (peace.db.settings?.gcevents === false) return;
     for (const p of participants) {
       const tag = tagOf(p);
-      if (action === 'add' && g.antiforeign && !jidOf(p).split('@')[0].startsWith(g.antiforeign)) {
+      // LID ids are not phone prefixes (audit): unknown identity skips.
+      if (action === 'add' && g.antiforeign && jidOf(p).endsWith('@s.whatsapp.net')
+          && !jidOf(p).split('@')[0].startsWith(g.antiforeign)) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
         await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${g.antiforeign} numbers allowed here.`,
           mentions: [p] }).catch(() => {});

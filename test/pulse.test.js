@@ -31,7 +31,7 @@ test('pulse announces boss spawn + season turn only to opted-in groups, once', a
   await pulseTick(p, send);
   assert.equal(sent.filter(([, t]) => /RAID BOSS/.test(t)).length, 1, 'no repeat announce');
   // season turn: force seasonAt back 8 days
-  p.db.world.seasonAt = Date.now() - 8 * 86400e3;
+  p.withChatScope(G, true, () => { p.db.world.seasonAt = Date.now() - 8 * 86400e3; });
   await pulseTick(p, send);
   assert.ok(sent.slice(n).some(([, t]) => /WORLD TURN/.test(t)), JSON.stringify(sent.slice(n)));
 });

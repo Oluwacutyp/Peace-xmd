@@ -16,9 +16,10 @@ test('cooldown card never suggests the command just ran', async () => {
   const r = await run('.daily');
   assert.match(r.text, /Ready ~.* WAT\. Meanwhile:/);
   assert.doesNotMatch(r.text, /Try: \.daily\b/);
-  assert.ok(!r.buttons.includes('.daily'), 'no .daily button');
+  const ids = r.buttons.map(x => x.id || x);
+  assert.ok(!ids.includes('.daily'), 'no .daily button');
   for (const d of ['.work', '.shop', '.galaxy', '.nextmove'])
-    assert.ok(r.buttons.includes(d), `meanwhile door ${d}`);
+    assert.ok(ids.includes(d), `meanwhile door ${d}`);
 });
 
 test('thin refusal never suggests same bare command', async () => {

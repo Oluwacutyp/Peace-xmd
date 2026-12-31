@@ -61,7 +61,17 @@ export function installProcessGuards(proc = process, log = console.error) {
   guardsInstalled = true;
   proc.on('unhandledRejection', err =>
     log(`[guard] unhandledRejection (continuing): ${err?.stack || err}`));
-  proc.on('uncaughtException', err =>
-    log(`[guard] uncaughtException (continuing): ${err?.stack || err}`));
+  proc.on('uncaughtException', err => {
+    log(`[guard] uncaughtException: ${err?.stack || err}`);
+    // Fatal: flush + exit for clean supervisor restart (audit P1).
+    // PEACE_FATAL_EXIT=off keeps legacy continue behaviour.
+    if (process.env.PEACE_FATAL_EXIT !== 'off') {
+      try { globalThis.__peaceFlush?.(); } catch {}
+      setTimeout(() => proc.exit?.(1), 250).unref?.();
+    }
+  });
+  for (const sig of ['SIGTERM', 'SIGINT'])
+    proc.on?.(sig, () => { try { globalThis.__peaceFlush?.(); } catch {}
+      setTimeout(() => proc.exit?.(0), 250).unref?.(); });
   return true;
 }

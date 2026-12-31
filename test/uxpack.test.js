@@ -39,7 +39,7 @@ test('trivia/story/fuzzy replies carry choices+buttons', async () => {
   assert.equal(t.choices.length, 4);
   assert.match(t.choices[0].cmd, /^\.trivia a$/);
   const f = await p.handle({ from: 'u@s.whatsapp.net', chat: 'g@g.us', isGroup: true, text: '.walet' });
-  assert.ok(f.buttons.includes('.wallet'));
+  assert.ok(f.buttons.some(x => (x.id || x) === '.wallet'));
   const s = await p.handle({ from: 'u@s.whatsapp.net', chat: 'g@g.us', isGroup: true, text: '.story' });
   assert.ok(s.choices?.length >= 2 && s.choiceOwner === 'u@s.whatsapp.net');
 });

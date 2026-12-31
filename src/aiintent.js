@@ -202,13 +202,20 @@ const supportCmd = (name, forced) => cmd(name,
     }
     const intent = cls.intent.startsWith('support') ? cls.intent : forced;
     const grade = gradeSupport(ctx.arg);
-    ctx.peace.db.supportQueue.push({ at: Date.now(), from: ctx.from, intent, grade,
+    ctx.peace.db.supportQueue.push({ id: 'T' + (++ctx.peace.db.ticketSeq || (ctx.peace.db.ticketSeq = 1)), status: 'open', at: Date.now(), from: ctx.from, intent, grade,
       text: ctx.arg.slice(0, 500), status: 'open' });
     if (ctx.peace.db.supportQueue.length > 500)
       ctx.peace.db.supportQueue = ctx.peace.db.supportQueue.slice(-500);
-    return R(`🛟 Queued: ${intent} · grade ${grade} · #${ctx.peace.db.supportQueue.length}. ` +
+    const t = ctx.peace.db.supportQueue[ctx.peace.db.supportQueue.length - 1];
+    return R(`🛟 Ticket *${t.id}* queued: ${intent} · grade ${grade} · status open. Track: .ticket ${t.id}. ` +
       'Support is reviewed and graded — suggestions never execute as commands.');
   }, { usage: `.${name} <text>` });
+cmd('ticket', 'Check support ticket status by id', ctx => {
+  const id = String(ctx.arg || '').trim().toUpperCase();
+  const t = (ctx.peace.db.supportQueue || []).find(x => x.id === id);
+  return R(t ? `🎫 *${t.id}* · ${t.intent} · grade ${t.grade} · status *${t.status || 'open'}*`
+    : `🎫 No ticket ${id || '(give an id, e.g. .ticket T1)'}.`);
+}, { usage: '.ticket <id>' });
 supportCmd('support', 'support_bug');
 supportCmd('suggest', 'support_suggestion');
 
