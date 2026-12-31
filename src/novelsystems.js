@@ -9493,6 +9493,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionFlankPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionFlankRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionFlankMarks ??= 0;
+  // Wave 227: first-in-pair gorges over wave-225 flank skim
+  // First-in-pair gorges cite the compound-auction-compound-
+  // next claim on the wave-225 flank skim pool 15%, and that
+  // compound-auction-compound-auction gorge compounding marks
+  // the wave-225 flank skim pool (+10% growth atop each new
+  // skim). Gorge-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge-suffixed names already
+  // count cites/marks on the older pools. (No gorge-family
+  // name existed before, complementing wave 226's flank
+  // close; plain 'gorge'/'gorges'/'sectgorge' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionGorgePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionGorgePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionGorgeRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionGorgeMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -17921,6 +17967,39 @@ export const resonanceCompoundAuctionCompoundAuctionFlankMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_FLANK_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionFlankMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 227 shared helpers (composed into wave 1–226 paths too) ────
+// Compound-auction-compound-auction gorge precedents stand in
+// on the wave-225 flank skim pool, which writes fresh law back
+// gorge compounding marks that flank skim pool, so every new
+// (foldSkimPool). Gorge-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionGorgeMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -53210,3 +53289,107 @@ cmd('panelflank', 'Heir-war panel-compound-auction-compound-auction flank preced
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FLANK', precedentCounter: 'panelCompoundAuctionCompoundAuctionFlankPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_FLANK_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionflanklaw', 'sunsetcompoundauctioncompoundauctionflankmark']);
+
+
+// ── Wave 227: buyback gorges, dissent gorges, lock
+// gorges, forfeit gorges, reprieve gorges, royalty
+// gorges, reunion gorges, resonance gorges, sunset
+// gorges.
+// Compound-auction-compound-auction gorge precedents /
+// compound-auction gorge precedents + forgery compounding,
+// dissent gorge precedents + claim compounding, lock gorge
+// precedents + ultimate compounding, forfeit gorge precedents
+// + endowment compounding, reprieve gorge precedents +
+// release compounding, royalty gorge precedents + graduation
+// compounding, reunion gorge precedents + dividend
+// compounding, resonance gorge precedents + yield
+// compounding, sunset gorge precedents + panel compounding.
+// All composed into wave 1–226 state: the gorge cites the
+// wave-225 flank skim pool by 15%), partner compounding marks
+// that flank skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-225
+// flank skim pools. Gorge-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge law/mark aliases already
+// route to the older commands. No gorge-family name existed
+// before; plain 'gorge'/'gorges'/'sectgorge' stay free.
+
+cmd('buybackgorge', 'Provenance buyback-compound-auction-compound-auction gorge precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackgorge', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctiongorgelaw', 'forgerycompoundauctioncompoundauctiongorgemark']);
+
+cmd('dissentgorge', 'Precedent dissent-compound-auction-compound-auction gorge precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentgorge', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'claimCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctiongorgelaw', 'claimcompoundauctioncompoundauctiongorgemark']);
+
+cmd('lockgorge', 'Raid lock-compound-auction-compound-auction gorge precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockgorge', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'lockCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctiongorgelaw', 'ultimatecompoundauctioncompoundauctiongorgemark']);
+
+cmd('forfeitgorge', 'Regent forfeit-compound-auction-compound-auction gorge precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitgorge', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctiongorgelaw', 'endowmentcompoundauctioncompoundauctiongorgemark']);
+
+cmd('reprievegorge', 'Stable league reprieve-compound-auction-compound-auction gorge precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievegorge', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctiongorgelaw', 'releasecompoundauctioncompoundauctiongorgemark']);
+
+cmd('royaltygorge', 'Patent royalty-compound-auction-compound-auction gorge precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltygorge', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctiongorgelaw', 'graduationcompoundauctioncompoundauctiongorgemark']);
+
+cmd('reuniongorge', 'Pet syndicate reunion-compound-auction-compound-auction gorge precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reuniongorge', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctiongorgelaw', 'dividendcompoundauctioncompoundauctiongorgemark']);
+
+cmd('resonancegorge', 'Hunter guild hall resonance-compound-auction-compound-auction gorge precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancegorge', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctiongorgelaw', 'yieldcompoundauctioncompoundauctiongorgemark']);
+
+cmd('sunsetgorge', 'Heir-war sunset-compound-auction-compound-auction gorge precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetgorge', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', compoundCounter: 'panelCompoundAuctionCompoundAuctionGorgeMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionGorgeRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GORGE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionGorgePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_GORGE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctiongorgelaw', 'panelcompoundauctioncompoundauctiongorgemark']);
