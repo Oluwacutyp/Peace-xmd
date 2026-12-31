@@ -10643,6 +10643,52 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  // Wave 252: partner castellums over wave-250 oppidum skim pools
+  // Partner castellums cite the compound-auction-compound-
+  // wave-250 oppidum skim pool by 15%, and that claim writes
+  // compound-auction-compound-auction castellum compounding
+  // marks the wave-250 oppidum skim pool (+10% growth atop
+  // each new skim). Castellum-suffixed counters complement
+  // wave 251's first-in-pair half, closing the castellum
+  // count cites/marks on the older pools. (Castellum-family
+  // names complement wave 251's first-in-pair half; plain
+  // 'castellum'/'castellums'/'sectcastellum' stay free, and plain
+  n.forgeryCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionCastellumPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionCastellumPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionCastellumRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionCastellumMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -19920,6 +19966,41 @@ export const yieldCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 252 shared helpers (composed into wave 1–251 paths too) ────
+// Compound-auction-compound-auction castellum precedents stand
+// royalty claim on the wave-250 oppidum skim pool by 15%,
+// compound-auction-compound-auction castellum compounding
+// marks that wave-250 oppidum skim pool, so every new skim
+// grows it +10% atop (foldSkimPool). Castellum-suffixed names
+// complement wave 251's: the plain precedent royalty
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum-suffixed names already route to the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionCastellumMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -57794,3 +57875,107 @@ cmd('sunsetcastellum', 'Heir-war sunset-compound-auction-compound-auction castel
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionCastellumPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctioncastellumlaw', 'panelcompoundauctioncompoundauctioncastellummark']);
+
+
+
+// ── Wave 252: forgery castellums, claim castellums,
+// ultimate castellums, endowment castellums, release
+// castellums, graduation castellums, dividend castellums,
+// yield castellums, panel castellums.
+// compound-auction castellum precedents + buyback compounding,
+// claim castellum precedents + dissent compounding, ultimate
+// castellum precedents + lock compounding, endowment castellum
+// precedents + forfeit compounding, release castellum
+// precedents + reprieve compounding, graduation castellum
+// precedents + royalty compounding, dividend castellum
+// precedents + reunion compounding, yield castellum precedents
+// + resonance compounding, panel castellum precedents + sunset
+// All composed into wave 1–251 state: the castellum cites the
+// on the wave-250 oppidum skim pool by 15%; first-in-pair
+// compounding marks that wave-250 oppidum skim pool (+10%
+// precedent pool. Castellum-suffixed law/mark aliases and
+// counters complement wave 251's first-in-pair half,
+// closing the castellum family: the plain precedent/mark/
+// ledger/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum-suffixed law/mark aliases
+// 'castellum'/'castellums'/'sectcastellum' stay free; plain
+
+cmd('forgerycastellum', 'Provenance forgery-compound-auction-compound-auction castellum precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerycastellum', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'buybackCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctioncastellumlaw', 'buybackcompoundauctioncompoundauctioncastellummark']);
+
+cmd('claimcastellum', 'Precedent claim-compound-auction-compound-auction castellum precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimcastellum', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'dissentCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'claimCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctioncastellumlaw', 'dissentcompoundauctioncompoundauctioncastellummark']);
+
+cmd('ultimatecastellum', 'Raid ultimate-compound-auction-compound-auction castellum precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatecastellum', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'lockCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctioncastellumlaw', 'lockcompoundauctioncompoundauctioncastellummark']);
+
+cmd('endowmentcastellum', 'Regent endowment-compound-auction-compound-auction castellum precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentcastellum', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctioncastellumlaw', 'forfeitcompoundauctioncompoundauctioncastellummark']);
+
+cmd('releasecastellum', 'Stable league release-compound-auction-compound-auction castellum precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasecastellum', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'releaseCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctioncastellumlaw', 'reprievecompoundauctioncompoundauctioncastellummark']);
+
+cmd('graduationcastellum', 'Lineage graduation-compound-auction-compound-auction castellum precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationcastellum', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'graduationCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctioncastellumlaw', 'royaltycompoundauctioncompoundauctioncastellummark']);
+
+cmd('dividendcastellum', 'Pet syndicate dividend-compound-auction-compound-auction castellum precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendcastellum', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'reunionCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'dividendCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctioncastellumlaw', 'reunioncompoundauctioncompoundauctioncastellummark']);
+
+cmd('yieldcastellum', 'Hunter guild hall yield-compound-auction-compound-auction castellum precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldcastellum', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'yieldCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctioncastellumlaw', 'resonancecompoundauctioncompoundauctioncastellummark']);
+
+cmd('panelcastellum', 'Heir-war panel-compound-auction-compound-auction castellum precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelcastellum', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionCastellumMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionCastellumRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTELLUM', precedentCounter: 'panelCompoundAuctionCompoundAuctionCastellumPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTELLUM_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctioncastellumlaw', 'sunsetcompoundauctioncompoundauctioncastellummark']);
