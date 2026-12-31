@@ -50,6 +50,8 @@ import { registerChoices, resolveReaction, resolvePollVote } from './choices.js'
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
 import { sendPollV6 } from './pollv6.js';
+import { dueInvent, ghostCloseCard, store as inventStore } from './invent.js';
+import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -197,6 +199,25 @@ setInterval(async () => {
     try { await sock?.sendMessage(r.chat, { text: `⏰ ${tagOf(r.from)} reminder: ${r.text}`,
       mentions: [r.from] }); } catch {}
   }
+  if (sock && connected) {
+    for (const d of dueInvent(peace.db)) {
+      try {
+        if (d.kind === 'announce')
+          await sendReply({ text: `📣 ${d.text}`,
+            buttons: (d.buttons || []).map(b => ({ id: b.id, label: b.label })),
+            exactButtons: true }, null, d.chat);
+        else { // ghost poll close: delete itself, then closing card
+          if (d.msgId) await sock.sendMessage(d.chat,
+            { delete: { remoteJid: d.chat, id: d.msgId, fromMe: true } })
+            .catch(() => {});
+          await sendActionText(d.chat, ghostCloseCard(d),
+            { buttons: [{ id: '.ghostpoll Best? | Yes | No --for 10m', label: '👻 New ghost poll' },
+              { id: '.menu group', label: '👥 Group tools' }] });
+        }
+      } catch (e) { console.error('invent due', e.message); }
+    }
+    peace.save();
+  }
 }, 15000).unref?.();
 setInterval(async () => {
   const bio = peace.db.settings?.autobio;
@@ -322,6 +343,12 @@ async function runAction(action, msg, chat, replyText = '') {
           { upload: sock.waUploadToServer });
         return media.imageMessage;
       } });
+      break; }
+    case 'ghostpoll': {
+      const messageId = '3EB0' + inventRandom(18).toString('hex').toUpperCase();
+      const r = await sendPollV6({ sock, chat, poll: action.poll, messageId });
+      const rec = inventStore(peace.db).ghosts.find(g => g.id === action.recId);
+      if (rec) { rec.msgId = r.msgId || messageId; peace.save(); }
       break; }
     case 'broadcast': {
       const groups = await sock.groupFetchAllParticipating();

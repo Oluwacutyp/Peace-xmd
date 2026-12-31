@@ -43,7 +43,7 @@ export function buildPollV6({ question, options, hide, add, selectable = 1,
     messageContextInfo: { messageSecret: randomBytes(32) } };
 }
 
-export async function sendPollV6({ sock, chat, poll, prepareImage,
+export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
   now = Date.now(), timeoutMs = 15000 } = {}) {
   try {
     if (typeof sock?.relayMessage !== 'function') throw new Error('relayMessage missing');
@@ -54,13 +54,15 @@ export async function sendPollV6({ sock, chat, poll, prepareImage,
     const content = buildPollV6({ ...poll, chat, botJid, quotedImage,
       endTime: poll.endsMs ? now + poll.endsMs : undefined });
     await withTimeout(sock.relayMessage(chat, content,
-      { additionalNodes: [{ tag: 'meta', attrs: { polltype: 'creation' } }] }),
+      { messageId,
+        additionalNodes: [{ tag: 'meta', attrs: { polltype: 'creation' } }] }),
       timeoutMs, { label: 'poll-v6' });
-    return { ok: true, v6: true };
+    return { ok: true, v6: true, msgId: messageId || null };
   } catch (e) {
     console.error('poll v6 fallback:', e.message);
-    await sock.sendMessage(chat, { poll: { name: poll.question,
+    const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
       values: poll.options, selectableCount: poll.selectable || 1 } });
-    return { ok: false, fallback: true, error: e.message };
+    return { ok: false, fallback: true, error: e.message,
+      msgId: sent?.key?.id || null };
   }
 }

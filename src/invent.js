@@ -1,0 +1,247 @@
+// Originated WhatsApp-native mechanisms (owner 2026-12-31: invent, don't
+// wait to be shown). Registry audit first: antidelete/viewonce/transcribe/
+// schedule/welcome/remind already exist — these five did not:
+//  .ghostpoll   poll that deletes itself at close + closing card
+//  .announceat  scheduled group announcement with real buttons
+//  .rsvp        event RSVP, buttons, change-your-mind, tally, close
+//  .countdown   named countdowns saved per chat, exact remaining, refresh
+//  .rollcall    attendance check-in, one tap, list, close
+// State in db.invent (persisted by engine save); the adapter's 15s tick
+// fires dueInvent() so schedules survive restarts.
+import { randomBytes } from 'node:crypto';
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) =>
+  C.push({ name, category, desc, run, usage: opts.usage || `.${name}`,
+    aliases: opts.aliases || [], ownerOnly: !!opts.ownerOnly,
+    groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+const tag = jid => '@' + String(jid).split('@')[0];
+const id6 = () => randomBytes(3).toString('hex');
+export const store = db => (db.invent ??= { announces: [], ghosts: [],
+  rsvps: {}, rollcalls: {}, countdowns: {} });
+
+const DUR = { s: 1e3, m: 6e4, h: 36e5, d: 864e5 };
+export function parseDuration(s = '') {
+  const m = String(s).trim().match(/^(\d+)([smhd])$/i);
+  return m ? +m[1] * DUR[m[2].toLowerCase()] : null;
+}
+const fmtDur = ms => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
+    m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return [d && `${d}d`, (d || h) && `${h}h`, `${m}m`, !d && !h && `${sec}s`]
+    .filter(Boolean).join(' ');
+};
+
+// ── .ghostpoll ───────────────────────────────────────────────────────────
+export function parseGhostPoll(arg = '') {
+  let forMs = 10 * 6e4;
+  const s = String(arg).replace(/--for\s+(\d+[smhd])\b/i,
+    (_, d) => (forMs = parseDuration(d), ''));
+  const [question, ...options] = s.split('|').map(x => x.trim()).filter(Boolean);
+  if (!question || options.length < 2)
+    return { error: '👻 *Ghost poll* — a poll that deletes itself when it closes.\n' +
+      '▶ .ghostpoll Best food? | Jollof | Suya --for 10m\n' +
+      'Vote in the poll; at close it vanishes and a closing card lands.' };
+  return { question, options: options.slice(0, 12), forMs:
+    Math.min(Math.max(forMs, 3e4), 7 * 864e5) };
+}
+cmd('ghostpoll', 'group', 'Disappearing poll: deletes itself at close + closing card',
+  ctx => {
+    const p = parseGhostPoll(ctx.arg);
+    if (p.error) return R(p.error);
+    const rec = { id: id6(), chat: ctx.chat, question: p.question,
+      options: p.options, at: Date.now() + p.forMs, done: false, msgId: null };
+    store(ctx.peace.db).ghosts.push(rec);
+    return R(`👻 *Ghost poll* closes in ${fmtDur(p.forMs)} — then it deletes itself. Vote now 👇`,
+      { action: { type: 'ghostpoll', recId: rec.id, poll:
+        { question: p.question, options: p.options, selectable: 1,
+          endsMs: p.forMs } } });
+  }, { usage: '.ghostpoll Question? | A | B [--for 10m]' });
+
+// ── .announceat ──────────────────────────────────────────────────────────
+export function parseAnnounceAt(arg = '') {
+  const [head, ...btnParts] = String(arg).split('|').map(x => x.trim());
+  const m = head.match(/^(\d+[smhd])\s+(.+)$/i);
+  if (!m) return { error: '📣 *Scheduled announcement* with buttons.\n' +
+    '▶ .announceat 10m Game night starts! | Join game:.season | Menu:.menu\n' +
+    '▶ .announceat list · .announceat cancel <id>' };
+  const buttons = btnParts.slice(0, 3).map(part => {
+    const i = part.lastIndexOf(':');
+    return i > 0 ? { label: part.slice(0, i).trim(), id: part.slice(i + 1).trim() }
+      : { label: part, id: '.menu' };
+  }).filter(b => b.label && b.id.startsWith('.'));
+  return { forMs: Math.min(Math.max(parseDuration(m[1]), 1e4), 30 * 864e5),
+    text: m[2], buttons };
+}
+cmd('announceat', 'group', 'Schedule a group announcement with buttons (.announceat 10m text | Label:.cmd)',
+  ctx => {
+    const st = store(ctx.peace.db);
+    const sub = (ctx.args[0] || '').toLowerCase();
+    if (sub === 'list') {
+      const mine = st.announces.filter(a => a.chat === ctx.chat && !a.done);
+      return R(mine.length ? '📣 *Scheduled here*\n' + mine.map(a =>
+        `• ${a.id} in ${fmtDur(a.at - Date.now())} — ${a.text.slice(0, 60)}`).join('\n') +
+        '\nCancel: .announceat cancel <id>'
+        : '📣 Nothing scheduled here. ▶ .announceat 10m Game night! | Join:.season');
+    }
+    if (sub === 'cancel') {
+      const a = st.announces.find(x => x.id === ctx.args[1] && x.chat === ctx.chat);
+      if (!a || a.done) return R('📣 No pending announcement with that id here. .announceat list');
+      a.done = true;
+      return R(`🗑️ Cancelled: “${a.text.slice(0, 60)}”`);
+    }
+    if (ctx.isGroup && !ctx.isAdmin && !ctx.isOwner)
+      return R('🛡️ Group admins schedule announcements here — ask an admin, or use it in my DM.');
+    const p = parseAnnounceAt(ctx.arg);
+    if (p.error) return R(p.error);
+    const rec = { id: id6(), chat: ctx.chat, text: p.text, buttons: p.buttons,
+      at: Date.now() + p.forMs, done: false, by: ctx.from };
+    st.announces.push(rec);
+    return R(`📣 Scheduled in ${fmtDur(p.forMs)}: “${p.text.slice(0, 80)}”` +
+      (p.buttons.length ? `\nButtons: ${p.buttons.map(b => b.label).join(' · ')}` : '') +
+      `\nId ${rec.id} — .announceat list · cancel ${rec.id}`,
+      { buttons: [{ id: '.announceat list', label: '📣 Scheduled' }] });
+  }, { usage: '.announceat <10m|2h> <text> [| Label:.command] · list · cancel <id>' });
+
+// ── .rsvp ────────────────────────────────────────────────────────────────
+export function rsvpCard(ev) {
+  const v = Object.values(ev.votes || {});
+  const n = k => v.filter(x => x === k).length;
+  const names = k => Object.entries(ev.votes || {})
+    .filter(([, x]) => x === k).map(([j]) => tag(j)).join(' ');
+  return `🎟️ *RSVP — ${ev.title}*${ev.closed ? ' (closed)' : ''}\n` +
+    `✅ Going ${n('going')} · 🤔 Maybe ${n('maybe')} · ❌ No ${n('no')}` +
+    (names('going') ? `\nGoing: ${names('going')}` : '') +
+    `\nTap below, or .rsvp vote ${ev.id} going|maybe|no` +
+    (ev.closed ? '' : `\nHost closes: .rsvp close ${ev.id}`);
+}
+const rsvpButtons = id => [
+  { id: `.rsvp vote ${id} going`, label: '✅ Going' },
+  { id: `.rsvp vote ${id} maybe`, label: '🤔 Maybe' },
+  { id: `.rsvp vote ${id} no`, label: '❌ No' }];
+cmd('rsvp', 'group', 'Event RSVP with buttons: going/maybe/no, tally, close',
+  ctx => {
+    const st = store(ctx.peace.db);
+    const [sub, a, b] = ctx.args;
+    if (sub === 'vote' || sub === 'close' || sub === 'show') {
+      const ev = st.rsvps[a];
+      if (!ev || ev.chat !== ctx.chat)
+        return R('🎟️ No RSVP with that id here. Start one: .rsvp Game night Friday');
+      if (sub === 'close') {
+        if (ev.host !== ctx.from && !ctx.isAdmin && !ctx.isOwner)
+          return R('👑 Only the host or an admin closes this RSVP.');
+        ev.closed = true;
+        return R(rsvpCard(ev) + '\n🔒 RSVP closed — final list above.',
+          { mentions: Object.keys(ev.votes) });
+      }
+      if (sub === 'vote') {
+        if (ev.closed) return R(rsvpCard(ev) + '\n🔒 This RSVP is closed.');
+        if (!['going', 'maybe', 'no'].includes(b))
+          return R(`🎟️ Pick one: .rsvp vote ${ev.id} going|maybe|no`,
+            { buttons: rsvpButtons(ev.id) });
+        ev.votes[ctx.from] = b;
+      }
+      return R(rsvpCard(ev), { buttons: ev.closed ? [] : rsvpButtons(ev.id),
+        mentions: Object.keys(ev.votes) });
+    }
+    if (!ctx.arg) return R('🎟️ *RSVP* — who is actually coming?\n' +
+      '▶ .rsvp Game night Friday 8pm\nButtons land for Going / Maybe / No; ' +
+      'tap again to change your mind.');
+    const ev = { id: id6(), chat: ctx.chat, title: ctx.arg.slice(0, 120),
+      host: ctx.from, votes: {}, closed: false, created: Date.now() };
+    st.rsvps[ev.id] = ev;
+    return R(rsvpCard(ev), { buttons: rsvpButtons(ev.id) });
+  }, { usage: '.rsvp <event> · vote <id> going|maybe|no · close <id>' });
+
+// ── .rollcall ────────────────────────────────────────────────────────────
+export function rollcallCard(rc) {
+  const here = Object.keys(rc.here || {});
+  return `🙋 *Roll call — ${rc.title}*${rc.closed ? ' (closed)' : ''}\n` +
+    `${here.length} checked in` +
+    (here.length ? `: ${here.map(tag).join(' ')}` : ' — be first') +
+    (rc.closed ? '' : `\nTap below or .rollcall here ${rc.id}` +
+      `\nHost closes: .rollcall close ${rc.id}`);
+}
+cmd('rollcall', 'group', 'Attendance check-in: tap I am here, list, close',
+  ctx => {
+    const st = store(ctx.peace.db);
+    const [sub, a] = ctx.args;
+    if (sub === 'here' || sub === 'close' || sub === 'show') {
+      const rc = st.rollcalls[a];
+      if (!rc || rc.chat !== ctx.chat)
+        return R('🙋 No roll call with that id here. Start: .rollcall Morning check');
+      if (sub === 'close') {
+        if (rc.host !== ctx.from && !ctx.isAdmin && !ctx.isOwner)
+          return R('👑 Only the host or an admin closes this roll call.');
+        rc.closed = true;
+        return R(rollcallCard(rc) + '\n🔒 Roll call closed.',
+          { mentions: Object.keys(rc.here) });
+      }
+      if (sub === 'here') {
+        if (rc.closed) return R(rollcallCard(rc) + '\n🔒 This roll call is closed.');
+        if (rc.here[ctx.from])
+          return R(`🙋 ${tag(ctx.from)} already checked in.\n` + rollcallCard(rc),
+            { mentions: [ctx.from] });
+        rc.here[ctx.from] = Date.now();
+      }
+      return R(rollcallCard(rc), { mentions: Object.keys(rc.here),
+        buttons: rc.closed ? [] :
+          [{ id: `.rollcall here ${rc.id}`, label: '🙋 I am here' }] });
+    }
+    if (!ctx.arg) return R('🙋 *Roll call* — who is present, one tap.\n' +
+      '▶ .rollcall Morning check\nMembers tap “I am here”; host closes for the final list.');
+    const rc = { id: id6(), chat: ctx.chat, title: ctx.arg.slice(0, 120),
+      host: ctx.from, here: {}, closed: false, created: Date.now() };
+    st.rollcalls[rc.id] = rc;
+    return R(rollcallCard(rc),
+      { buttons: [{ id: `.rollcall here ${rc.id}`, label: '🙋 I am here' }] });
+  }, { usage: '.rollcall <title> · here <id> · close <id>' });
+
+// ── .countdown ───────────────────────────────────────────────────────────
+export function countdownCard(cd, now = Date.now()) {
+  const left = cd.at - now;
+  return left <= 0
+    ? `⏳ *${cd.title}* — time reached! 🎉`
+    : `⏳ *${cd.title}*\n${fmtDur(left)} to go · ` +
+      `${new Date(cd.at).toLocaleString('en-GB', { timeZone: 'Africa/Lagos' })} WAT`;
+}
+cmd('countdown', 'tools', 'Named countdowns saved per chat (.countdown 2027-01-01 New Year)',
+  ctx => {
+    const st = store(ctx.peace.db);
+    const mine = st.countdowns[ctx.chat] ??= [];
+    if ((ctx.args[0] || '').toLowerCase() === 'list' || !ctx.arg)
+      return R(mine.length ? '⏳ *Countdowns here*\n' +
+          mine.map(cd => countdownCard(cd)).join('\n\n') +
+          '\nAdd: .countdown 2027-01-01 New Year'
+        : '⏳ *Countdown* — saved here, refresh any time.\n' +
+          '▶ .countdown 2027-01-01 New Year\n▶ .countdown 2026-12-31 23:59 Crossover');
+    const m = ctx.arg.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s+(.+)$/);
+    if (!m) return R('⏳ Give a date and a name:\n▶ .countdown 2027-01-01 New Year\n' +
+      '▶ .countdown 2026-12-31 23:59 Crossover · .countdown list');
+    const at = Date.parse(`${m[1]}T${m[2] || '00:00'}:00+01:00`); // WAT
+    if (!Number.isFinite(at)) return R('⏳ That date did not parse — use YYYY-MM-DD.');
+    const cd = { title: m[3].slice(0, 80), at, by: ctx.from };
+    mine.push(cd); if (mine.length > 10) mine.splice(0, mine.length - 10);
+    return R(countdownCard(cd),
+      { buttons: [{ id: '.countdown list', label: '⏳ All countdowns' }] });
+  }, { usage: '.countdown YYYY-MM-DD [HH:MM] <title> · list' });
+
+// ── Adapter tick: due announces + ghost closures, each fires once ───────
+export function dueInvent(db, now = Date.now()) {
+  const st = store(db), out = [];
+  for (const a of st.announces)
+    if (!a.done && a.at <= now) { a.done = true; out.push({ kind: 'announce', ...a }); }
+  for (const g of st.ghosts)
+    if (!g.done && g.at <= now) { g.done = true; out.push({ kind: 'ghost', ...g }); }
+  // Prune long-dead records so the save file stays lean.
+  st.announces = st.announces.filter(a => !a.done || now - a.at < 864e5);
+  st.ghosts = st.ghosts.filter(g => !g.done || now - g.at < 864e5);
+  return out;
+}
+export const ghostCloseCard = g =>
+  `👻 *Ghost poll closed* — “${g.question}”\nOptions were: ${g.options.join(' · ')}\n` +
+  'The poll deleted itself as promised. New one: .ghostpoll Question? | A | B --for 10m';
+
+export const INVENT_COMMANDS = C;
