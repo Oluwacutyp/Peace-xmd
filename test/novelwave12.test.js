@@ -34,13 +34,13 @@ const electMayor = async (p, a, b) => {
   await say(p, '.mayor close');
 };
 
-test('registry carries wave 12, 2444 commands, no alias collisions', () => {
+test('registry carries wave 12, 2451 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['relicprovenance', 'precedentdissent', 'curseoverride',
     'regentappeal', 'leagueplayoff', 'royaltyaudit', 'gen10syndicate',
     'hallcapstone', 'treatyrenewal'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2444);
+  assert.equal(ALL_COMMANDS.length, 2451);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
@@ -132,7 +132,7 @@ test('dissent discounts appeal bond, chain-of-appeals flips precedent', async ()
 test('curse veto override restores pick and seal, combo rides fusion ultimate', async () => {
   assert.equal(CURSE_OVERRIDE_VOTES, 2);
   assert.equal(comboUltimateDamage(fusionUltimateDamage(
-    ultimateDamage(3, 6))), 2444);
+    ultimateDamage(3, 6))), 2451);
   const p = mk(); const a = rich(p);
   const b = rich(p, 'v@s.whatsapp.net', 'Shield');
   const c = rich(p, 'w@s.whatsapp.net', 'Brain');
@@ -168,8 +168,8 @@ test('curse veto override restores pick and seal, combo rides fusion ultimate', 
   const hpBefore = raid.hp;
   const ult = await say(p, '.raiddraft ultimate');
   assert.match(ult.text, /FUSION COMBO ULTIMATE — Bulwark Slam/);
-  assert.match(ult.text, /2444 damage/);
-  assert.equal(raid.hp, hpBefore - 2444);
+  assert.match(ult.text, /2451 damage/);
+  assert.equal(raid.hp, hpBefore - 2451);
   assert.equal(raid.draft.fusedCurse, null);
   assert.equal(raid.ultimateCombo, null);
   assert.equal(a.n.ultimateCombos, 1);

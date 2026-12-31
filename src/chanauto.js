@@ -4,8 +4,9 @@
 // Lightweight by design for free hosts: no deps, one persisted JSON blob in
 // peace.json, scheduler rides the adapter's existing 15s tick, art is the
 // already-shipped galaxy menu set. AI caption drafting is an optional rung:
-// GROQ_API_KEY/GEMINI_API_KEY env -> draft, else house templates. No fake AI.
+// GROQ/GEMINI/OPENROUTER env ladder -> draft, else house templates. No fake AI.
 import { HOUSE } from './house.js';
+import { aiComplete } from './aiintent.js';
 
 export const CHAN_MIN_GAP_MS = 5 * 60e3;      // anti-spam floor between posts
 export const CHAN_MAX_SCHEDULES = 20;
@@ -34,32 +35,13 @@ export function templateCaption(topic = '', pillar = '') {
     `\nTelegram ${HOUSE.links.telegram} · WhatsApp ${HOUSE.links.whatsapp}`;
 }
 
-// Optional AI rung. Returns {caption, source:'groq'|'gemini'|'template'}.
-export async function draftCaption(topic, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
+// Optional AI rung via provider ladder. Returns {caption, source}.
+export async function draftCaption(topic, { env = process.env, fetchImpl = globalThis.fetch, order } = {}) {
   const prompt = `Write a short WhatsApp channel post (max 400 chars) for peacethefirst ` +
     `(Devon, GoldenSwing, Peace-xmd; Think Creativity Think Peace) about: ${topic}. ` +
     `No profit/signal claims, end with a question.`;
-  try {
-    if (env.GROQ_API_KEY) {
-      const res = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST', signal: AbortSignal.timeout(20000),
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${env.GROQ_API_KEY}` },
-        body: JSON.stringify({ model: env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-          messages: [{ role: 'user', content: prompt }] }) });
-      const j = await res.json().catch(() => ({}));
-      const text = j.choices?.[0]?.message?.content?.trim();
-      if (res.ok && text) return { caption: text.slice(0, 900), source: 'groq' };
-    } else if (env.GEMINI_API_KEY) {
-      const res = await fetchImpl(
-        `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-2.0-flash'}:generateContent`,
-        { method: 'POST', signal: AbortSignal.timeout(20000),
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
-      const j = await res.json().catch(() => ({}));
-      const text = j.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-      if (res.ok && text) return { caption: text.slice(0, 900), source: 'gemini' };
-    }
-  } catch { /* fall through to template — honest fallback */ }
+  const out = await aiComplete(prompt, { env, fetchImpl, order, maxTokens: 300 });
+  if (out) return { caption: out.text.slice(0, 900), source: out.provider };
   return { caption: templateCaption(topic), source: 'template' };
 }
 

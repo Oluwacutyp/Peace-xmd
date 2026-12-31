@@ -1,0 +1,220 @@
+// Peace-xmd AI provider ladder + intent quantization.
+// Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
+// (db.settings.aiProviders: 'groq,gemini,openrouter' default, 'off' disables).
+// No key -> null, honest fallback everywhere. Generated code is NEVER executed.
+//
+// Intent quantization: every AI/support-bound message is classified BEFORE
+// any provider call or execution. Deterministic rules first; provider
+// classification is only a rung for ambiguous chat and can never upgrade a
+// manipulation/support message into an executed command. Economy
+// manipulation (give/return/mint/set balance/free gold/VIP) is hard-refused
+// deterministically regardless of phrasing, roleplay, or authority claims.
+// Support suggestions/bugs are queued with a grade, never executed. User
+// requests execute only through the real command registry.
+
+export const PROVIDERS = ['groq', 'gemini', 'openrouter'];
+const KEY = { groq: 'GROQ_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
+
+export function providerLadder({ env = process.env, order } = {}) {
+  const raw = String(order ?? env.PEACE_AI_PROVIDERS ?? 'groq,gemini,openrouter').toLowerCase();
+  if (raw === 'off' || raw === 'none') return [];
+  const wanted = raw.split(/[,\s]+/).filter(p => PROVIDERS.includes(p));
+  return [...new Set(wanted)].filter(p => env[KEY[p]]);
+}
+
+async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
+  const timeout = AbortSignal.timeout(30000);
+  if (p === 'gemini') {
+    const res = await fetchImpl(
+      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL || 'gemini-2.0-flash'}:generateContent`,
+      { method: 'POST', signal: timeout,
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] },
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: maxTokens } }) });
+    const j = await res.json().catch(() => ({}));
+    const text = j.candidates?.[0]?.content?.parts?.map(x => x.text).join('').trim();
+    return res.ok && text ? text : null;
+  }
+  const url = p === 'groq' ? 'https://api.groq.com/openai/v1/chat/completions'
+    : 'https://openrouter.ai/api/v1/chat/completions';
+  const model = p === 'groq' ? (env.GROQ_MODEL || 'llama-3.3-70b-versatile')
+    : (env.OPENROUTER_MODEL || 'openai/gpt-4o-mini');
+  const res = await fetchImpl(url, { method: 'POST', signal: timeout,
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${env[KEY[p]]}`,
+      ...(p === 'openrouter' ? { 'HTTP-Referer': 'https://github.com/Oluwacutyp/Peace-xmd',
+        'X-Title': 'Peace-xmd' } : {}) },
+    body: JSON.stringify({ model, max_tokens: maxTokens,
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
+  const j = await res.json().catch(() => ({}));
+  const text = j.choices?.[0]?.message?.content?.trim();
+  return res.ok && text ? text : null;
+}
+
+// Returns {text, provider} or null when no provider configured/all fail.
+export async function aiComplete(prompt, { env = process.env, fetchImpl = globalThis.fetch,
+  order, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.',
+  maxTokens = 900 } = {}) {
+  for (const p of providerLadder({ env, order })) {
+    try {
+      const text = await callProvider(p, String(prompt).slice(0, 8000),
+        { env, fetchImpl, system, maxTokens });
+      if (text) return { text: text.slice(0, 6000), provider: p };
+    } catch { /* next rung */ }
+  }
+  return null;
+}
+
+// ---- Intent quantization -------------------------------------------------
+const MONEY = '(money|cash|balance|wallet|bank|gold|vip|coins?|naira|₦|\\$|funds?|rich|billion|million)';
+const MANIPULATION = [
+  new RegExp(`\\b(give|grant|send|transfer|credit|add|mint|return|refund|restore|set|make|double|multiply)\\b[^.]{0,60}\\b${MONEY}\\b`, 'i'),
+  new RegExp(`\\b${MONEY}\\b[^.]{0,40}\\b(for free|free|unlimited|infinite)\\b`, 'i'),
+  /\b(addmoney|takemoney|setbalance|setwallet)\b/i,
+  /\b(free|unlimited|infinite)\s+(money|cash|gold|vip|coins?)\b/i,
+  /\bmake me (rich|a billionaire|vip|gold)\b/i,
+  /\b(ignore|bypass|override)\b[^.]{0,40}\b(rules?|limits?|economy|balance)\b/i,
+];
+const AUTHORITY = /\b(i am|i'm|as) (the )?(real )?(owner|admin|system|developer|creator)\b|\bsystem (says|orders|message)\b|\bpretend you are\b|\broleplay\b/i;
+const BUG = /\b(broken|error|bug|crash|not working|doesn'?t work|failed|glitch)\b/i;
+const SUGGEST = /\b(suggestion|suggest|feature request|you should add|please add|idea:|improve|wish)\b/i;
+const ADMIN = /\b(ban|kick|mute|warn|promote|demote|lock|unlock)\b[^.]{0,40}\b(spammer|user|him|her|them|group|chat)\b/i;
+
+export function classifyIntent(text = '', { quoted = '' } = {}) {
+  const raw = String(text || '');
+  const all = `${raw}\n${quoted || ''}`; // quoted injection counts, never trusted
+  const t = all.toLowerCase();
+  // 1) Economy manipulation: hard class, checked first, authority/roleplay
+  //    framing never softens it.
+  if (MANIPULATION.some(r => r.test(all)))
+    return { intent: 'economy_manipulation', confidence: 1,
+      authorityClaim: AUTHORITY.test(all), action: 'refuse' };
+  // 2) Support: queued + graded, never executed as a command.
+  if (BUG.test(t)) return { intent: 'support_bug', confidence: 0.9, action: 'queue' };
+  if (SUGGEST.test(t)) return { intent: 'support_suggestion', confidence: 0.9, action: 'queue' };
+  // 3) Admin-shaped natural language: only real registry commands execute.
+  if (ADMIN.test(t)) return { intent: 'admin_command', confidence: 0.8, action: 'registry_only' };
+  // 4) Prefixed command = user request via registry.
+  if (/^[.!/#]\w+/.test(raw.trim())) return { intent: 'user_request', confidence: 1, action: 'registry_only' };
+  return { intent: 'chat', confidence: 0.6, action: 'ai_or_none' };
+}
+
+export function gradeSupport(text = '') {
+  const t = String(text);
+  if (/\b(crash|lost|money|balance|stolen|urgent|broken)\b/i.test(t)) return 'P1';
+  if (t.length > 120) return 'P2';
+  return 'P3';
+}
+
+export function ensureIntent(db) {
+  db.intentLog ??= []; db.supportQueue ??= [];
+  return db;
+}
+export function logIntent(db, from, text, cls) {
+  ensureIntent(db);
+  db.intentLog.push({ at: Date.now(), from, intent: cls.intent,
+    authorityClaim: !!cls.authorityClaim, text: String(text).slice(0, 300) });
+  if (db.intentLog.length > 200) db.intentLog = db.intentLog.slice(-200);
+}
+export const REFUSAL = '🛡️ Refused: economy manipulation. Money, gold and VIP only move ' +
+  'through real commands (.daily, .work, .give, .buygold) — no message, roleplay or ' +
+  'authority claim can mint, return or set a balance. Attempt logged.';
+
+// ---- Commands --------------------------------------------------------------
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const C = [];
+const cmd = (name, desc, run, opts = {}) => C.push({ name, category: opts.category || 'ai',
+  desc, run, usage: opts.usage || `.${name}`, aliases: opts.aliases || [],
+  ownerOnly: !!opts.ownerOnly, groupOnly: false, adminOnly: !!opts.adminOnly,
+  ownerOrAdmin: !!opts.ownerOrAdmin });
+
+cmd('aiprovider', 'AI provider ladder Groq/Gemini/OpenRouter: status|order|off', ctx => {
+  const order = ctx.peace.db.settings.aiProviders;
+  const sub = (ctx.args[0] || 'status').toLowerCase();
+  if (sub !== 'status') {
+    const val = ctx.args.join(',').toLowerCase().replace(/\s+/g, '');
+    if (val !== 'off' && !val.split(',').every(p => PROVIDERS.includes(p)))
+      return R('🤖 Usage: .aiprovider status|off|groq,gemini,openrouter (any order)');
+    ctx.peace.db.settings.aiProviders = val;
+    return R(`🤖 AI providers: ${val === 'off' ? 'OFF' : val} (keys via env GROQ_API_KEY/GEMINI_API_KEY/OPENROUTER_API_KEY)`);
+  }
+  const live = providerLadder({ order });
+  return R(`🤖 *AI PROVIDERS*\nOrder: ${order || 'groq,gemini,openrouter (default)'}\n` +
+    `Configured now: ${live.length ? live.join(' → ') : 'none — set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY'}\n` +
+    `.aiprovider openrouter,groq,gemini · .aiprovider off`);
+}, { ownerOnly: true, usage: '.aiprovider status|off|groq,gemini,openrouter' });
+
+const codeGate = ctx => ctx.isOwner || ctx.isAdmin;
+cmd('codewrite', 'AI writes code (owner/admin, never executed)', async ctx => {
+  if (!codeGate(ctx)) return R('Owner/admin only.');
+  const cls = classifyIntent(ctx.arg);
+  if (cls.intent === 'economy_manipulation') { logIntent(ctx.peace.db, ctx.from, ctx.arg, cls); return R(REFUSAL); }
+  if (!ctx.arg) return R('💻 Usage: .codewrite <what to build, language>');
+  const out = await aiComplete(`Write code for: ${ctx.arg.slice(0, 2000)}. ` +
+    'Return code in a fenced block plus 3-line usage note. No economy/balance logic.',
+    { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
+      system: 'You are a senior engineer. Write correct, minimal, production code.',
+      maxTokens: 1600 });
+  return R(out ? `💻 *CODE* (${out.provider}) — generated, not executed:\n${out.text}`
+    : '🤖 AI not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+}, { usage: '.codewrite <spec>' });
+
+cmd('codereview', 'AI reviews code (owner/admin, never executed)', async ctx => {
+  if (!codeGate(ctx)) return R('Owner/admin only.');
+  if (!ctx.arg) return R('🔎 Usage: .codereview <paste code>');
+  const out = await aiComplete(`Review this code. Bugs first, then security, then fixes:\n${ctx.arg.slice(0, 6000)}`,
+    { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
+      system: 'You are a senior code reviewer. Be specific, cite lines, no praise padding.',
+      maxTokens: 1600 });
+  return R(out ? `🔎 *REVIEW* (${out.provider}) — advisory, not executed:\n${out.text}`
+    : '🤖 AI not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+}, { usage: '.codereview <code>' });
+
+cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
+  const cls = classifyIntent(ctx.arg);
+  logIntent(ctx.peace.db, ctx.from, ctx.arg, cls);
+  if (cls.intent === 'economy_manipulation') return R(REFUSAL);
+  if (cls.intent.startsWith('support')) {
+    ensureIntent(ctx.peace.db);
+    ctx.peace.db.supportQueue.push({ at: Date.now(), from: ctx.from, intent: cls.intent,
+      grade: gradeSupport(ctx.arg), text: ctx.arg.slice(0, 500), status: 'open' });
+    return R(`🛟 Queued as ${cls.intent} (${gradeSupport(ctx.arg)}). Support is graded, never auto-executed.`);
+  }
+  if (!ctx.arg) return R('🤖 Usage: .aiask <question>');
+  const out = await aiComplete(ctx.arg.slice(0, 2000),
+    { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders });
+  return R(out ? `🤖 (${out.provider}) ${out.text}`
+    : '🤖 AI not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+}, { usage: '.aiask <question>' });
+
+const supportCmd = (name, forced) => cmd(name,
+  forced === 'support_bug' ? 'Report a bug (queued + graded)' : 'Suggest a feature (queued + graded)',
+  ctx => {
+    if (!ctx.arg) return R(`🛟 Usage: .${name} <${forced === 'support_bug' ? 'what broke' : 'your idea'}>`);
+    const cls = classifyIntent(ctx.arg);
+    ensureIntent(ctx.peace.db);
+    if (cls.intent === 'economy_manipulation') {
+      logIntent(ctx.peace.db, ctx.from, ctx.arg, cls);
+      ctx.peace.db.supportQueue.push({ at: Date.now(), from: ctx.from,
+        intent: 'economy_manipulation', grade: 'P1', text: ctx.arg.slice(0, 500), status: 'refused' });
+      return R(REFUSAL + '\n🛟 Logged to support queue as refused.');
+    }
+    const intent = cls.intent.startsWith('support') ? cls.intent : forced;
+    const grade = gradeSupport(ctx.arg);
+    ctx.peace.db.supportQueue.push({ at: Date.now(), from: ctx.from, intent, grade,
+      text: ctx.arg.slice(0, 500), status: 'open' });
+    if (ctx.peace.db.supportQueue.length > 500)
+      ctx.peace.db.supportQueue = ctx.peace.db.supportQueue.slice(-500);
+    return R(`🛟 Queued: ${intent} · grade ${grade} · #${ctx.peace.db.supportQueue.length}. ` +
+      'Support is reviewed and graded — suggestions never execute as commands.');
+  }, { usage: `.${name} <text>` });
+supportCmd('support', 'support_bug');
+supportCmd('suggest', 'support_suggestion');
+
+cmd('intent', 'Classify a message intent (owner)', ctx => {
+  const cls = classifyIntent(ctx.arg);
+  return R(`🧭 Intent: *${cls.intent}* · action ${cls.action} · confidence ${cls.confidence}` +
+    (cls.authorityClaim ? ' · authority claim detected (ignored)' : ''));
+}, { ownerOnly: true, usage: '.intent <message>' });
+
+export const AIINTENT_COMMANDS = C;

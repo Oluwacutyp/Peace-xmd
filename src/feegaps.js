@@ -28,23 +28,18 @@ const media = (type, url, caption) => R(caption || '', { media: { type, url, cap
 const act = (type, extra = {}) => ({ type, ...extra });
 
 // ── AI brain shared with engine auto-reply ───────────────────────────────
+// Provider ladder Groq/Gemini/OpenRouter (src/aiintent.js), order from
+// db.settings.aiProviders, honest null when no key configured.
+import { aiComplete } from './aiintent.js';
 export async function aiChat(peace, prompt, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.') {
-  const key = process.env.GROQ_API_KEY;
-  if (!key) return null;
-  const res = await peace.fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST', signal: AbortSignal.timeout(30000),
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
-  });
-  if (!res.ok) throw new Error(`AI source returned ${res.status}`);
-  const j = await res.json();
-  return j.choices?.[0]?.message?.content?.slice(0, 3000) || null;
+  const out = await aiComplete(prompt, { fetchImpl: peace.fetch,
+    order: peace.db?.settings?.aiProviders, system });
+  return out ? out.text.slice(0, 3000) : null;
 }
 const aiCmd = (system, label) => guarded(async ctx => {
   if (!ctx.arg) return R(`Usage: .${label} <prompt>`);
   const out = await aiChat(ctx.peace, ctx.arg, system);
-  return R(out ? `🤖 ${out}` : '🤖 AI brain not configured on this host (owner: set GROQ_API_KEY).');
+  return R(out ? `🤖 ${out}` : '🤖 AI brain not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
 });
 
 // ── Group protection toggles ─────────────────────────────────────────────

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { aiChat } from './feegaps.js';
+import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
@@ -201,10 +202,24 @@ export class Peace {
       if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${afkHit.afk}`, buttons: [], mentions };
       const wantAI = raw.length > 1 && ((this.db.settings.chatbotpm && !isGroup) ||
         (this.db.settings.autoai && isGroup && botJid && mentions.includes(botJid)));
-      if (wantAI && !isOwnerEarly)
+      if (wantAI && !isOwnerEarly) {
+        // Intent quantization gate: manipulation hard-refused + logged before
+        // any provider call; support queued + graded, never executed.
+        const cls = classifyIntent(raw);
+        logIntent(this.db, from, raw, cls); this.save();
+        if (cls.intent === 'economy_manipulation')
+          return { text: REFUSAL, buttons: [], mentions: [] };
+        if (cls.intent.startsWith('support')) {
+          ensureIntent(this.db);
+          this.db.supportQueue.push({ at: Date.now(), from, intent: cls.intent,
+            grade: gradeSupport(raw), text: raw.slice(0, 500), status: 'open' });
+          this.save();
+          return { text: `🛟 Queued as ${cls.intent} (${gradeSupport(raw)}). Support is graded, never auto-executed.`, buttons: [], mentions: [] };
+        }
         return aiChat(this, raw.replace(/@\d+/g, '').trim() || raw)
           .then(out => out ? { text: `🤖 ${out}`, buttons: [], mentions: [] } : null)
           .catch(() => null);
+      }
       return null;
     }
     const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
