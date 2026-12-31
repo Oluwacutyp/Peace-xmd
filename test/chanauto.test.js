@@ -11,11 +11,11 @@ const own = async (p, text) => p.handle({ from: 'owner@s.whatsapp.net',
   name: 'Peace', chat: 'owner@s.whatsapp.net', text });
 const JID = '120363123456789012@newsletter';
 
-test('registry 2513, chanauto commands present, no collisions', () => {
+test('registry 2522, chanauto commands present, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['chanpost','chansched','chanstats','chanauto','chanpin','chanfollow'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2513);
+  assert.equal(ALL_COMMANDS.length, 2522);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
