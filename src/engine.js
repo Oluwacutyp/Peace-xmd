@@ -10,6 +10,7 @@ import { menuReply } from './menucard.js';
 import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS } from './registry.js';
+import { antilinkMode } from './groupguards.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
@@ -245,7 +246,9 @@ export class Peace {
     const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
     if (!m) {
       const g = this.db.groups[chat];
-      if (isGroup && g?.antilinkkick && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw)) {
+      const linkMode = isGroup && g && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw)
+        ? antilinkMode(g) : 'off';
+      if (linkMode === 'kick') {
         const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1;
         const limit = g.warnLimit || 3; this.save();
         if (warns[from] >= limit) { warns[from] = 0; this.save();
@@ -255,9 +258,9 @@ export class Peace {
         return { text: `🚫 @${from.split('@')[0]} links are not allowed here. Warning ${warns[from]}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
-      if (isGroup && g?.deletelinks && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw))
+      if (linkMode === 'delete')
         return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antilink && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw))
+      if (linkMode === 'warn')
         return { text: `🚫 @${from.split('@')[0]} links are not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
       if (isGroup && g?.antibadword && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw))
@@ -382,7 +385,7 @@ export class Peace {
         return R('🌆 This group is Real World mode — Jianghu locked. Admin: .worldmode blend|cultivation');
       if (wmode === 'cultivation' && ['rob','clash','heist'].includes(cmd))
         return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
-      const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args,
+      const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args, cmd,
         mentions, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin });
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }

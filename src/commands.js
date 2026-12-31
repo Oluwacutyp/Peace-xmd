@@ -27,6 +27,7 @@ import {
   MATH_TIERS, generateMathQuestion,
 } from './gamepools.js';
 import { houseReply } from './house.js';
+import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache } from './corepack.js';
@@ -563,7 +564,7 @@ cmd('setdesc', 'group', 'Set group description', ctx => ctx.arg
   : R('Usage: .setdesc <text>'), { groupOnly: true, adminOnly: true, usage: '.setdesc <text>' });
 cmd('grouplink', 'group', 'Get invite link', () => R('', { action: act('groupLink') }),
   { groupOnly: true, adminOnly: true, aliases: ['link'] });
-cmd('revoke', 'group', 'Reset invite link', () => R('♻️ Invite link reset.', { action: act('groupRevoke') }),
+cmd('revoke', 'group', 'Reset invite link', () => R('♻️ Invite link reset — old link is dead. New one: .grouplink', { action: act('groupRevoke') }),
   { groupOnly: true, adminOnly: true });
 cmd('delete', 'group', 'Delete replied message', () => R('', { action: act('deleteQuoted') }),
   { groupOnly: true, adminOnly: true, aliases: ['del'] });
@@ -587,7 +588,41 @@ cmd('resetwarn', 'group', 'Clear warnings', ctx => {
   if (gset(ctx).warns) gset(ctx).warns[t] = 0;
   return R(`✅ Warnings cleared for @${t.split('@')[0]}`, { mentions: [t] });
 }, { groupOnly: true, adminOnly: true });
-for (const [name, label] of [['antilink','Anti-link'],['antibadword','Anti-badword'],
+// Anti-link: ONE control, four modes. .deletelinks/.antilinkkick are
+// aliases onto modes (see consolidation below) with old semantics kept.
+cmd('antilink', 'group', 'Anti-link mode: off|warn|delete|kick', ctx => {
+  const g = gset(ctx), invoked = ctx.cmd || 'antilink';
+  const a = (ctx.args[0] || '').toLowerCase();
+  const modeNow = antilinkMode(g);
+  const card = head => { const cur = antilinkMode(g); return R(`${head}\n🛡️ Anti-link mode: *${cur}* — ${ANTILINK_MODE_DESC[cur]}` +
+    `\nModes: ${ANTILINK_MODES.map(m => `.antilink ${m}`).join(' · ')}` +
+    (cur === 'kick' ? `\nKick at ${g.warnLimit || 3} warnings (.setwarncount)` : ''),
+    { buttons: ANTILINK_MODES.map(m => ({ label: `${m === cur ? '●' : '○'} ${m}`, id: `.antilink ${m}` })),
+      exactButtons: true }); };
+  if (invoked === 'deletelinks') {
+    if (!['on', 'off'].includes(a))
+      return R(`Usage: .deletelinks on|off (now: ${modeNow === 'delete' ? 'on' : 'off'} — anti-link mode ${modeNow})`);
+    if (a === 'on') { setAntilinkMode(g, 'delete');
+      return R('🛡️ Delete-links on — links are removed silently (anti-link mode: delete).'); }
+    if (modeNow === 'delete') setAntilinkMode(g, 'warn');
+    return R('⚪ Delete-links off — anti-link warning mode stays as set (.antilink).');
+  }
+  if (invoked === 'antilinkkick') {
+    if (!['on', 'off'].includes(a))
+      return R(`Usage: .antilinkkick on|off (now: ${modeNow === 'kick' ? 'on' : 'off'}, kick at ${g.warnLimit || 3} warnings)`);
+    if (a === 'on') { setAntilinkMode(g, 'kick');
+      return R(`🛡️ Anti-link-kick on — link posters are warned, kicked at ${g.warnLimit || 3} warnings.`); }
+    if (modeNow === 'kick') setAntilinkMode(g, g.antilink ? 'warn' : 'off');
+    return R('⚪ Anti-link-kick off.');
+  }
+  if (!a) return card('🛡️ *Anti-link*');
+  const mode = a === 'on' ? 'warn' : a; // legacy .antilink on = warn
+  if (!ANTILINK_MODES.includes(mode))
+    return R(`Usage: .antilink off|warn|delete|kick (now: ${modeNow})`);
+  setAntilinkMode(g, mode);
+  return card(mode === 'off' ? '⚪ Anti-link off.' : `🛡️ Anti-link ${mode} mode on.`);
+}, { groupOnly: true, adminOnly: true, usage: '.antilink off|warn|delete|kick' });
+for (const [name, label] of [['antibadword','Anti-badword'],
   ['welcome','Welcome messages'],['goodbye','Goodbye messages']]) {
   cmd(name, 'group', `${label} on/off`, ctx => {
     const on = (ctx.args[0] || '').toLowerCase();
@@ -681,8 +716,28 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 
 cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => houseReply('house', parseInt(ctx.args[0]) || 1), { aliases: ['peacethefirst'], usage: '.house [1|2]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
-cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
 C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS);
+// ── Consolidation: duplicate mechanisms are aliases, not commands ─────
+// Each merged name keeps working (same handler, ctx.cmd = invoked name
+// where semantics differ) but leaves the registry/menu/count. Adding a
+// variant of an existing mechanism means a mode or an alias — never a
+// new primary command.
+const MERGED = {
+  deletelinks: 'antilink', antilinkkick: 'antilink',
+  antivv: 'antiviewonce', antionce: 'antiviewonce', antibad: 'antibadword',
+  warncount: 'warnings', simage: 'toimg', img: 'imagesearch',
+  checkupdate: 'update', alldl: 'download', resetlink: 'revoke',
+  groupunmute: 'unmute', getpair: 'pair',
+};
+for (const [alias, primary] of Object.entries(MERGED)) {
+  const dup = C.findIndex(c => c.name === alias);
+  const host = C.find(c => c.name === primary);
+  if (dup < 0 || !host) throw new Error(`consolidation: ${alias} -> ${primary} missing`);
+  const [gone] = C.splice(dup, 1);
+  host.aliases = [...new Set([...host.aliases, alias, ...gone.aliases])];
+}
+{ const host = C.find(c => c.name === 'channel');
+  host.aliases = [...new Set([...host.aliases, 'links', 'socials'])]; }
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

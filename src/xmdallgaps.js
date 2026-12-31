@@ -50,10 +50,10 @@ cmd('pair', 'owner', 'Pairing status + how to pair a number', ctx => {
     : `📲 No paired session yet (${st.reason}).`;
   const number = ctx.args[0] ? normalizePhone(ctx.args[0]) : null;
   if (ctx.args[0] && !number)
-    return R(`${head}\nUsage: .pair <number with country code, e.g. 2348xxxxxxxxx>`);
+    return R(`${head}\nUsage: .${ctx.cmd || 'pair'} <number with country code, e.g. 2348xxxxxxxxx>`);
   return R(number
     ? `${head}\n\n${pairingInstructions(number, null)}\nStart with PEACE_PAIRING=${number} — the code prints in the logs.`
-    : `${head}\nPair a number: .pair <2348xxxxxxxxx> for steps, or set PEACE_PAIRING and restart.`);
+    : `${head}\nPair a number: .${ctx.cmd || 'pair'} <2348xxxxxxxxx> for steps, or set PEACE_PAIRING and restart.`);
 }, { ownerOnly: true, usage: '.pair [number]' });
 cmd('update', 'owner', 'Check for a newer Peace-xmd release', guarded(async ctx => {
   const version = JSON.parse(fs.readFileSync(

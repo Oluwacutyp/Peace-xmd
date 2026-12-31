@@ -49,7 +49,7 @@ test('xmdall gaps: 29 commands, zero name/alias collisions', () => {
     'removebg', 'autostatus', 'emojimix', 'tempmail', 'antivv', 'fbdl',
     'stickertelegram', 'eightball', 'clearsession', 'simage', 'gif', 'forward',
     'url', 'setpp'])
-    assert.ok(COMMANDS.some(c => c.name === n), n);
+    assert.ok(COMMANDS.some(c => c.name === n || (c.aliases || []).includes(n)), n); // primaries + merged aliases
 });
 
 test('pair/update/env/clearsession are owner-gated and real', async () => {
@@ -73,7 +73,7 @@ test('chatbot/autostatus/antivv toggles drive existing machinery', async () => {
   assert.equal(p.db.settings.autoai, true);
   assert.match((await ownerSay(p, '.autostatus on')).text, /Auto-status/);
   assert.equal(p.db.settings.autostatus, true);
-  assert.match((await say(p, '.antivv on')).text, /Anti view-once on/);
+  assert.match((await say(p, '.antivv on')).text, /Anti view-once.* on\./);
   assert.equal(p.db.groups['g@g.us'].antiviewonce, true);
   assert.match((await say(p, '.antivv off', { isAdmin: false })).text, /Admins only/);
 });

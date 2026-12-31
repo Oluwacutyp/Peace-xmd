@@ -37,7 +37,7 @@ const say = (p, text, extra = {}) => p.handle({ from: 'a@s.whatsapp.net', name: 
   chat: 'g@g.us', text, isGroup: true, isAdmin: true, botAdmin: true, ...extra });
 const ownerSay = (p, text, extra = {}) => say(p, text, { from: OWNER, ...extra });
 
-test('xmdall wave2: 30 commands, zero collisions, 2785 total', () => {
+test('xmdall wave2: 30 commands, zero collisions, 2771 total', () => {
   assert.equal(XMDALL2_COMMANDS.length, 30);
   assert.ok(ALL_COMMANDS.length >= 2549, 'registry shrank below 2549');
   const names = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
@@ -48,7 +48,7 @@ test('xmdall wave2: 30 commands, zero collisions, 2785 total', () => {
     'fancytext', 'statussaver', 'antionce', 'antibad', 'grouplock',
     'autosticker', 'dlimg', 'groupunmute', 'aichat', 'antilinkkick',
     'ytdl', 'igs', 'getpair', 'groupunlock'])
-    assert.ok(COMMANDS.some(c => c.name === n), n);
+    assert.ok(COMMANDS.some(c => c.name === n || (c.aliases || []).includes(n)), n); // primaries + merged aliases
   // Category words are menu labels, not commands.
   for (const n of ['misc', 'staff', 'extrafun', 'ownersetting', 'mainmenu'])
     assert.ok(!COMMANDS.some(c => c.name === n), n);
@@ -159,7 +159,7 @@ test('statussaver owner toggle', async () => {
 
 test('group guards: antionce/antibad/deletelinks/antilinkkick', async () => {
   const p = makePeace();
-  assert.match((await say(p, '.antionce on')).text, /Anti view-once on/);
+  assert.match((await say(p, '.antionce on')).text, /Anti view-once.* on\./);
   assert.equal(p.db.groups['g@g.us'].antiviewonce, true);
   assert.match((await say(p, '.antibad on')).text, /Anti-badword on/);
   assert.equal(p.db.groups['g@g.us'].antibadword, true);

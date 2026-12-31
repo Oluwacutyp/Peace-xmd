@@ -32,6 +32,7 @@ const act = (type, extra = {}) => ({ type, ...extra });
 // Provider ladder Groq/Gemini/OpenRouter (src/aiintent.js), order from
 // db.settings.aiProviders, honest null when no key configured.
 import { aiComplete } from './aiintent.js';
+import { antilinkMode } from './groupguards.js';
 export async function aiChat(peace, prompt, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.') {
   const out = await aiComplete(prompt, { fetchImpl: peace.fetch,
     order: peace.db?.settings?.aiProviders, system });
@@ -114,7 +115,7 @@ cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
   const g = gset(ctx); g.goodbye = true; g.goodbyeText = ctx.arg.slice(0, 500);
   return R('👋 Goodbye text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
-const GC_KEYS = ['antilink', 'deletelinks', 'antilinkkick', 'antibadword', 'antitag',
+const GC_KEYS = ['antilink', 'antibadword', 'antitag',
   'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
   'antiviewonce', 'autosticker', 'welcome', 'goodbye'];
 cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx => {
@@ -122,9 +123,13 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
   const PER = 5, pages = Math.ceil(GC_KEYS.length / PER);
   const page = Math.min(pages, Math.max(1, parseInt(ctx.args[0]) || 1));
   const slice = GC_KEYS.slice((page - 1) * PER, page * PER);
-  const rows = GC_KEYS.map(k => `${g[k] ? '🟢' : '⚪'} ${k} — ${g[k] ? 'ON' : 'OFF'}`);
-  const buttons = slice.map(k => ({ label: `${g[k] ? '🔇' : '✅'} ${k} ${g[k] ? 'OFF' : 'ON'}`,
-    id: `.${k} ${g[k] ? 'off' : 'on'}` }));
+  const rows = GC_KEYS.map(k => k === 'antilink'
+    ? `${antilinkMode(g) === 'off' ? '⚪' : '🟢'} antilink — ${antilinkMode(g).toUpperCase()}`
+    : `${g[k] ? '🟢' : '⚪'} ${k} — ${g[k] ? 'ON' : 'OFF'}`);
+  const buttons = slice.map(k => k === 'antilink'
+    ? { label: `🛡️ antilink: ${antilinkMode(g)}`, id: '.antilink' }
+    : { label: `${g[k] ? '🔇' : '✅'} ${k} ${g[k] ? 'OFF' : 'ON'}`,
+        id: `.${k} ${g[k] ? 'off' : 'on'}` });
   if (page < pages) buttons.push({ label: `➡ Toggles ${page + 1}/${pages}`, id: `.gcsettings ${page + 1}` });
   else if (pages > 1) buttons.push({ label: '⬅ Toggles 1/' + pages, id: '.gcsettings 1' });
   return R(`🛡️ *Group settings* · page ${page}/${pages} (tap a toggle below)\n${rows.join('\n')}` +
@@ -284,8 +289,10 @@ cmd('wallpaper', 'search', 'Wallpaper search', guarded(async ctx => {
 cmd('imagesearch', 'search', 'Image search (Openverse)', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .imagesearch <query>');
   const j = await getJSON(ctx,
-    `https://api.openverse.org/v1/images/?q=${encodeURIComponent(ctx.arg)}&page_size=1&license_type=all`);
-  const img = j.results?.[0]; if (!img) return R('No image found.');
+    `https://api.openverse.org/v1/images/?q=${encodeURIComponent(ctx.arg)}&page_size=5&license_type=all`);
+  const results = (j.results || []).filter(r => r.url);
+  if (!results.length) return R(`🖼️ No image found for *${ctx.arg}*.`);
+  const img = results[Math.floor(ctx.peace.rng() * results.length)];
   return media('image', img.url, `🖼️ ${img.title || ctx.arg}`);
 }), { usage: '.imagesearch <query>', aliases: ['imgsearch'] });
 cmd('songsearch', 'search', 'Search songs (iTunes)', guarded(async ctx => {

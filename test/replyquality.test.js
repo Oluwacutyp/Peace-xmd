@@ -96,7 +96,7 @@ test('live3: adminbadge reply carries OFF toggle + state',async()=>{
 test('live4: gcsettings explicit ON/OFF + paginated toggle buttons',async()=>{
  const p=mk(); const r=await H(p,'.gcsettings',G);
  assert.match(r.text,/antilink — OFF/); assert.match(r.text,/page 1\/3/);
- assert.ok(ids(r).includes('.antilink on'),ids(r).join());
+ assert.ok(ids(r).includes('.antilink'),ids(r).join()); // mode picker, not a bare toggle
  assert.ok(ids(r).includes('.gcsettings 2'),ids(r).join());
  assert.ok(ids(r).length<=6,ids(r).join());
  const r2=await H(p,'.gcsettings 2',G); assert.match(r2.text,/page 2\/3/);

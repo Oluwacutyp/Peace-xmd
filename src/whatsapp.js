@@ -254,9 +254,10 @@ async function runAction(action, msg, chat, replyText = '') {
       const admins = people.filter(p => p.admin);
       const g = (peace.db.groups[chat] ??= {});
       g.name = meta.subject; peace.save();
-      const prot = ['antilink','deletelinks','antilinkkick','antibadword','antitag',
-        'antistatusmention','antidelete','antiedit','antiviewonce','welcome','goodbye']
-        .filter(k => g[k]);
+      const prot = ['antibadword','antitag','antistatusmention','antidelete',
+        'antiedit','antiviewonce','welcome','goodbye'].filter(k => g[k]);
+      if (g.antilinkMode && g.antilinkMode !== 'off') prot.unshift(`antilink (${g.antilinkMode})`);
+      else if (g.antilink || g.deletelinks || g.antilinkkick) prot.unshift('antilink');
       await sendActionText(chat,
         `👥 *${meta.subject}*\nMembers: ${people.length} · Admins: ${admins.length}` +
         (admins.length ? ` (${admins.map(a => '@' + a.canonical.split('@')[0]).join(' ')})` : '') +
