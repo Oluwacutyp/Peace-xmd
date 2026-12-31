@@ -1138,7 +1138,7 @@ async function start() {
         const rawBody = msg.message?.conversation
           || msg.message?.extendedTextMessage?.text || buttonTapId(msg.message) || '';
         if (chatJid && chatJid !== 'status@broadcast' && !msg.key?.fromMe
-            && /^[.!/#]\w+/.test(rawBody.trim()))
+            && /^[.!/#]\s*\w+/.test(rawBody.trim()))
           await sock.sendMessage(chatJid, { text:
             '⚠️ That hit a snag on my side — try again, or .menu for another route.' })
             .catch(() => {});

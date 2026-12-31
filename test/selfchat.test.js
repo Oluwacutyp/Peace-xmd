@@ -36,7 +36,7 @@ test('guard admits dot commands only', () => {
   assert.equal(g.admit({ id: 'A2', body: '  .house  ' }).ok, true);
   assert.equal(g.admit({ id: 'A3', body: 'hello' }).ok, false);
   assert.equal(g.admit({ id: 'A4', body: '!menu' }).ok, false);
-  assert.equal(g.admit({ id: 'A5', body: '. menu' }).ok, false);
+  assert.equal(g.admit({ id: 'A5', body: '. menu' }).ok, true); // dot+space tolerated (owner 2026-12-31), engine known-check gates
   assert.equal(g.admit({ id: 'A6', body: '' }).ok, false);
 });
 

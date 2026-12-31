@@ -15,6 +15,24 @@ const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
 const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
+// Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
+// dot + space(s) before a KNOWN command/alias (or two-word form like
+// ". list online") normalizes to ".cmd rest". ". some sentence" where
+// the next word is not a command stays chat — never false-triggers.
+export function normalizeCommandText(text) {
+  const raw = String(text || '');
+  const m = raw.trim().match(/^\.\s+(\w+)(?:\s+(\w+))?([\s\S]*)$/);
+  if (!m) return raw;
+  const word = m[1].toLowerCase();
+  const joined = m[2] ? word + m[2].toLowerCase() : '';
+  const known = w => KNOWN.has(w) || META_ALL.has(w) ||
+    w === 'admin' || w === 'adminpanel';
+  if (known(word))
+    return '.' + word + (m[2] ? ' ' + m[2] : '') + (m[3] || '');
+  if (joined && known(joined))
+    return '.' + joined + (m[3] || '');
+  return raw;
+}
 const META=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c])));
 import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
@@ -175,6 +193,7 @@ export class Peace {
   // on a dot command answers gracefully instead of vanishing into the
   // adapter's catch (live 2026-12-31: ".antilink on" → silence).
   handle(opts) {
+    if (opts?.text) opts = { ...opts, text: normalizeCommandText(opts.text) };
     const fail = e => {
       console.error('handle error', String(opts?.text || '').slice(0, 60), e?.message);
       return /^[.!/#]\w+/.test(String(opts?.text || '').trim())
