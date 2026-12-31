@@ -10781,6 +10781,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionCastrumPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionCastrumRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionCastrumMarks ??= 0;
+  // Wave 255: first-in-pair ringworks over wave-253 castrum skim
+  // First-in-pair ringworks cite the compound-auction-compound-
+  // next claim on the wave-253 castrum skim pool 15%, and that
+  // compound-auction-compound-auction ringwork compounding marks
+  // the wave-253 castrum skim pool (+10% growth atop each new
+  // skim). Ringwork-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork-suffixed names already
+  // count cites/marks on the older pools. (No ringwork-family
+  // name existed before, complementing wave 254's castrum
+  // close; plain 'ringwork'/'ringworks'/'sectringwork' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionRingworkPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionRingworkPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionRingworkRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionRingworkMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -20161,6 +20207,39 @@ export const resonanceCompoundAuctionCompoundAuctionCastrumMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTRUM_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionCastrumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 255 shared helpers (composed into wave 1–254 paths too) ────
+// Compound-auction-compound-auction ringwork precedents stand in
+// on the wave-253 castrum skim pool, which writes fresh law back
+// ringwork compounding marks that castrum skim pool, so every new
+// (foldSkimPool). Ringwork-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionRingworkMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -58346,3 +58425,108 @@ cmd('panelcastrum', 'Heir-war panel-compound-auction-compound-auction castrum pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CASTRUM', precedentCounter: 'panelCompoundAuctionCompoundAuctionCastrumPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_CASTRUM_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctioncastrumlaw', 'sunsetcompoundauctioncompoundauctioncastrummark']);
+
+
+
+// ── Wave 255: buyback ringworks, dissent ringworks, lock
+// ringworks, forfeit ringworks, reprieve ringworks, royalty
+// ringworks, reunion ringworks, resonance ringworks, sunset
+// ringworks.
+// Compound-auction-compound-auction ringwork precedents /
+// compound-auction ringwork precedents + forgery compounding,
+// dissent ringwork precedents + claim compounding, lock ringwork
+// precedents + ultimate compounding, forfeit ringwork precedents
+// + endowment compounding, reprieve ringwork precedents +
+// release compounding, royalty ringwork precedents + graduation
+// compounding, reunion ringwork precedents + dividend
+// compounding, resonance ringwork precedents + yield
+// compounding, sunset ringwork precedents + panel compounding.
+// All composed into wave 1–254 state: the ringwork cites the
+// wave-253 castrum skim pool by 15%), partner compounding marks
+// that castrum skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-253
+// castrum skim pools. Ringwork-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork law/mark aliases already
+// route to the older commands. No ringwork-family name existed
+// before; plain 'ringwork'/'ringworks'/'sectringwork' stay free.
+
+cmd('buybackringwork', 'Provenance buyback-compound-auction-compound-auction ringwork precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackringwork', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'buybackCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionringworklaw', 'forgerycompoundauctioncompoundauctionringworkmark']);
+
+cmd('dissentringwork', 'Precedent dissent-compound-auction-compound-auction ringwork precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentringwork', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'claimCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'dissentCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionringworklaw', 'claimcompoundauctioncompoundauctionringworkmark']);
+
+cmd('lockringwork', 'Raid lock-compound-auction-compound-auction ringwork precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockringwork', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'lockCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionringworklaw', 'ultimatecompoundauctioncompoundauctionringworkmark']);
+
+cmd('forfeitringwork', 'Regent forfeit-compound-auction-compound-auction ringwork precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitringwork', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionringworklaw', 'endowmentcompoundauctioncompoundauctionringworkmark']);
+
+cmd('reprieveringwork', 'Stable league reprieve-compound-auction-compound-auction ringwork precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveringwork', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'releaseCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionringworklaw', 'releasecompoundauctioncompoundauctionringworkmark']);
+
+cmd('royaltyringwork', 'Patent royalty-compound-auction-compound-auction ringwork precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyringwork', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'graduationCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionringworklaw', 'graduationcompoundauctioncompoundauctionringworkmark']);
+
+cmd('reunionringwork', 'Pet syndicate reunion-compound-auction-compound-auction ringwork precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionringwork', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'dividendCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'reunionCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionringworklaw', 'dividendcompoundauctioncompoundauctionringworkmark']);
+
+cmd('resonanceringwork', 'Hunter guild hall resonance-compound-auction-compound-auction ringwork precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceringwork', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'yieldCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionringworklaw', 'yieldcompoundauctioncompoundauctionringworkmark']);
+
+cmd('sunsetringwork', 'Heir-war sunset-compound-auction-compound-auction ringwork precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetringwork', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', compoundCounter: 'panelCompoundAuctionCompoundAuctionRingworkMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionRingworkRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-RINGWORK', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionRingworkPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_RINGWORK_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionringworklaw', 'panelcompoundauctioncompoundauctionringworkmark']);
