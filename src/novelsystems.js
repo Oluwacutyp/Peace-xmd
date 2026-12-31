@@ -10045,6 +10045,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionWagenburgPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionWagenburgRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionWagenburgMarks ??= 0;
+  // Wave 239: first-in-pair laagers over wave-237 wagenburg skim
+  // First-in-pair laagers cite the compound-auction-compound-
+  // next claim on the wave-237 wagenburg skim pool 15%, and that
+  // compound-auction-compound-auction laager compounding marks
+  // the wave-237 wagenburg skim pool (+10% growth atop each new
+  // skim). Laager-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager-suffixed names already
+  // count cites/marks on the older pools. (No laager-family
+  // name existed before, complementing wave 238's wagenburg
+  // close; plain 'laager'/'laagers'/'sectlaager' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionLaagerPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionLaagerPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionLaagerRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionLaagerMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -18881,6 +18927,39 @@ export const resonanceCompoundAuctionCompoundAuctionWagenburgMarkGrowth = pool =
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_WAGENBURG_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionWagenburgMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 239 shared helpers (composed into wave 1–238 paths too) ────
+// Compound-auction-compound-auction laager precedents stand in
+// on the wave-237 wagenburg skim pool, which writes fresh law back
+// laager compounding marks that wagenburg skim pool, so every new
+// (foldSkimPool). Laager-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionLaagerMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -55407,3 +55486,106 @@ cmd('panelwagenburg', 'Heir-war panel-compound-auction-compound-auction wagenbur
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-WAGENBURG', precedentCounter: 'panelCompoundAuctionCompoundAuctionWagenburgPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_WAGENBURG_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionwagenburglaw', 'sunsetcompoundauctioncompoundauctionwagenburgmark']);
+
+// ── Wave 239: buyback laagers, dissent laagers, lock
+// laagers, forfeit laagers, reprieve laagers, royalty
+// laagers, reunion laagers, resonance laagers, sunset
+// laagers.
+// Compound-auction-compound-auction laager precedents /
+// compound-auction laager precedents + forgery compounding,
+// dissent laager precedents + claim compounding, lock laager
+// precedents + ultimate compounding, forfeit laager precedents
+// + endowment compounding, reprieve laager precedents +
+// release compounding, royalty laager precedents + graduation
+// compounding, reunion laager precedents + dividend
+// compounding, resonance laager precedents + yield
+// compounding, sunset laager precedents + panel compounding.
+// All composed into wave 1–238 state: the laager cites the
+// wave-237 wagenburg skim pool by 15%), partner compounding marks
+// that wagenburg skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-237
+// wagenburg skim pools. Laager-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager law/mark aliases already
+// route to the older commands. No laager-family name existed
+// before; plain 'laager'/'laagers'/'sectlaager' stay free.
+
+cmd('buybacklaager', 'Provenance buyback-compound-auction-compound-auction laager precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybacklaager', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'buybackCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionlaagerlaw', 'forgerycompoundauctioncompoundauctionlaagermark']);
+
+cmd('dissentlaager', 'Precedent dissent-compound-auction-compound-auction laager precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentlaager', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'claimCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'dissentCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionlaagerlaw', 'claimcompoundauctioncompoundauctionlaagermark']);
+
+cmd('locklaager', 'Raid lock-compound-auction-compound-auction laager precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'locklaager', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'lockCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionlaagerlaw', 'ultimatecompoundauctioncompoundauctionlaagermark']);
+
+cmd('forfeitlaager', 'Regent forfeit-compound-auction-compound-auction laager precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitlaager', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionlaagerlaw', 'endowmentcompoundauctioncompoundauctionlaagermark']);
+
+cmd('reprievelaager', 'Stable league reprieve-compound-auction-compound-auction laager precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievelaager', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'releaseCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionlaagerlaw', 'releasecompoundauctioncompoundauctionlaagermark']);
+
+cmd('royaltylaager', 'Patent royalty-compound-auction-compound-auction laager precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltylaager', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'graduationCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionlaagerlaw', 'graduationcompoundauctioncompoundauctionlaagermark']);
+
+cmd('reunionlaager', 'Pet syndicate reunion-compound-auction-compound-auction laager precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionlaager', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'dividendCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'reunionCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionlaagerlaw', 'dividendcompoundauctioncompoundauctionlaagermark']);
+
+cmd('resonancelaager', 'Hunter guild hall resonance-compound-auction-compound-auction laager precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancelaager', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'yieldCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionlaagerlaw', 'yieldcompoundauctioncompoundauctionlaagermark']);
+
+cmd('sunsetlaager', 'Heir-war sunset-compound-auction-compound-auction laager precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetlaager', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', compoundCounter: 'panelCompoundAuctionCompoundAuctionLaagerMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionLaagerRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-LAAGER', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionLaagerPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_LAAGER_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionlaagerlaw', 'panelcompoundauctioncompoundauctionlaagermark']);
