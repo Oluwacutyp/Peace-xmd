@@ -4,7 +4,7 @@ import { Peace } from '../src/engine.js';
 import { ensureJ, attributes, questBoard, resolveQuest } from '../src/jianghu.js';
 import { ensureConstitution, stress, temper, rollDilemma, chooseDecision,
   tickConsequences, breakthroughBonus, constitutionPowerMult, DILEMMAS } from '../src/constitution.js';
-const mk=(rng=()=>0.5)=>new Peace({rng,owner:'owner@s.whatsapp.net'});
+const mk=(rng=()=>0.5)=> { const p = new Peace({rng,owner:'owner@s.whatsapp.net'}); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say=async(p,text)=>p.handle({from:'u@s.whatsapp.net',name:'Peace',chat:'g@g.us',text,isGroup:true});
 
 test('constitution defaults, physique by path, strain feeds heart demon',()=>{

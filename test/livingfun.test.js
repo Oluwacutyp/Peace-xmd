@@ -7,7 +7,7 @@ import { ensureWorld, worldMods, SEASONS } from '../src/worldstate.js';
 import { TRIVIA_BANK, TRUTH_BANK, DARE_BANK, WYR_BANK, FACTS_BANK, HANG_WORDS,
   PICKUP_BANK, ROAST_BANK, COMPLIMENT_BANK, WORDLE_WORDS, RIDDLE_BANK, EMOJI_BANK } from '../src/gamepools.js';
 
-const mk = (rng = () => 0.5) => new Peace({ owner: 'owner@s.whatsapp.net', rng });
+const mk = (rng = () => 0.5) => { const p = new Peace({ owner: 'owner@s.whatsapp.net', rng }); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const sayAs = (p, from, name, text, extra = {}) => p.handle({ from, name, chat: 'g@g.us', text, isGroup: true, ...extra });
 const say = (p, text, extra = {}) => sayAs(p, 'a@s.whatsapp.net', 'Ada', text, extra);
 const B = 'b@s.whatsapp.net';

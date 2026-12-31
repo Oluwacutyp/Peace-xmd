@@ -11025,6 +11025,64 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  // Wave 218: partner gabions over wave-216 abatis skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner gabions cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-216 abatis skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction gabion compounding marks
+  // the wave-216 abatis skim pool (+10% growth atop each new
+  // skim). Gabion-suffixed counters complement wave 217's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion-suffixed names already
+  // count cites/marks on the older pools. (Gabion-family
+  // names complement wave 217's first-in-pair half, closing
+  // the gabion family; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'gabion'/'gabions'/'sectgabion' stay
+  // free.)
+  n.forgeryCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionGabionPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionGabionMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -20451,6 +20509,47 @@ export const yieldCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 218 shared helpers (composed into wave 1–217 paths too) ────
+// Compound-auction-compound-auction gabion precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-216 abatis skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction gabion compounding marks that abatis skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Gabion-suffixed names complement wave
+// 217's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -57264,4 +57363,120 @@ cmd('sunsetgabion', 'Heir-war sunset-compound-auction-compound-auction gabion pr
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionGabionPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctiongabionlaw', 'panelcompoundauctioncompoundauctiongabionmark']);
+
+// ── Wave 218: forgery gabions, claim gabions, ultimate
+// gabions, endowment gabions, release gabions, graduation
+// gabions, dividend gabions, yield gabions, panel gabions.
+// Compound-auction-compound-auction gabion precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction gabion precedents + buyback compounding,
+// claim gabion precedents + dissent compounding, ultimate
+// gabion precedents + lock compounding, endowment gabion
+// precedents + forfeit compounding, release gabion precedents
+// + reprieve compounding, graduation gabion precedents +
+// royalty compounding, dividend gabion precedents + reunion
+// compounding, yield gabion precedents + resonance
+// compounding, panel gabion precedents + sunset compounding.
+// All composed into wave 1–217 state: the gabion cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-216 abatis skim pool by 15%), first-in-pair compounding
+// marks that abatis skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave-216 abatis skim pools. Gabion-suffixed law/mark aliases
+// and counters complement wave 217's first-in-pair half: the
+// plain compound-auction-compound-auction law/mark aliases and
+// the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion law/mark aliases already
+// route to the older commands. Gabion-family names complement
+// wave 217's first-in-pair half, closing the gabion family
+// (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'gabion'/'gabions'/'sectgabion' stay free.
+
+cmd('forgerygabion', 'Provenance forgery-compound-auction-compound-auction gabion precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerygabion', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'buybackCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctiongabionlaw', 'buybackcompoundauctioncompoundauctiongabionmark']);
+
+cmd('claimgabion', 'Precedent claim-compound-auction-compound-auction gabion precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimgabion', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'dissentCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'claimCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctiongabionlaw', 'dissentcompoundauctioncompoundauctiongabionmark']);
+
+cmd('ultimategabion', 'Raid ultimate-compound-auction-compound-auction gabion precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimategabion', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'lockCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctiongabionlaw', 'lockcompoundauctioncompoundauctiongabionmark']);
+
+cmd('endowmentgabion', 'Regent endowment-compound-auction-compound-auction gabion precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentgabion', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctiongabionlaw', 'forfeitcompoundauctioncompoundauctiongabionmark']);
+
+cmd('releasegabion', 'Stable league release-compound-auction-compound-auction gabion precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasegabion', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'releaseCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctiongabionlaw', 'reprievecompoundauctioncompoundauctiongabionmark']);
+
+cmd('graduationgabion', 'Lineage graduation-compound-auction-compound-auction gabion precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationgabion', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'graduationCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctiongabionlaw', 'royaltycompoundauctioncompoundauctiongabionmark']);
+
+cmd('dividendgabion', 'Pet syndicate dividend-compound-auction-compound-auction gabion precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendgabion', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'reunionCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'dividendCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctiongabionlaw', 'reunioncompoundauctioncompoundauctiongabionmark']);
+
+cmd('yieldgabion', 'Hunter guild hall yield-compound-auction-compound-auction gabion precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldgabion', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'yieldCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctiongabionlaw', 'resonancecompoundauctioncompoundauctiongabionmark']);
+
+cmd('panelgabion', 'Heir-war panel-compound-auction-compound-auction gabion precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelgabion', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionGabionMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionGabionRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'panelCompoundAuctionCompoundAuctionGabionPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctiongabionlaw', 'sunsetcompoundauctioncompoundauctiongabionmark']);
 

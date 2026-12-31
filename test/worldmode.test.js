@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Peace } from '../src/engine.js';
 import { ensureJ, REALMS, VIP_LIVE } from '../src/jianghu.js';
 import { ALL_COMMANDS } from '../src/registry.js';
-const mk=(rng=()=>0.5)=>new Peace({rng,owner:'owner@s.whatsapp.net'});
+const mk=(rng=()=>0.5)=> { const p = new Peace({rng,owner:'owner@s.whatsapp.net'}); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say=async(p,text,extra={})=>p.handle({from:'u@s.whatsapp.net',name:'Peace',chat:'g@g.us',text,isGroup:true,...extra});
 test('realms beyond 9, VIP dormant',async()=>{assert.ok(REALMS.length>=16);assert.equal(VIP_LIVE,false);
  const p=mk();p.user('u@s.whatsapp.net').wallet=99999999;

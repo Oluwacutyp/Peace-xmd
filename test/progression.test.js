@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Peace } from '../src/engine.js';
 import { ensureJ, qiNeed, gainQi, bodyPower, jPower, breakthroughChance, tempering } from '../src/jianghu.js';
-const mk = (rng = () => 0.1) => new Peace({ rng, owner: 'owner@s.whatsapp.net' });
+const mk = (rng = () => 0.1) => { const p = new Peace({ rng, owner: 'owner@s.whatsapp.net' }); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say = async (p, text, extra = {}) => p.handle({ from: 'u@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text, isGroup: true, ...extra });
 
 test('XP overflow banks at bottleneck, tempers body, fights above level', async () => {
