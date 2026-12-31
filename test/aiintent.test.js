@@ -15,7 +15,7 @@ test('registry +7 commands, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['aiprovider','codewrite','codereview','support','suggest','intent','aiask'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2478);
+  assert.equal(ALL_COMMANDS.length, 2487);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
