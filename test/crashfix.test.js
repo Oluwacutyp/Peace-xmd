@@ -8,13 +8,13 @@ import { jidOf, tagOf, normalizeParticipants, installProcessGuards } from '../sr
 test('object-shaped participants normalize to canonical JID strings', () => {
   const parts = normalizeParticipants([
     { id: '123456@lid', phoneNumber: '2348012345678@s.whatsapp.net', admin: 'admin' },
-    { id: '2348098765432:4@s.whatsapp.net', lid: '999@lid' },
+    { id: '2348129765432:4@s.whatsapp.net', lid: '999@lid' },
     '2348055555555@s.whatsapp.net',
     null, undefined, {}, 42,
   ]);
   assert.deepEqual(parts, [
     '2348012345678@s.whatsapp.net',
-    '2348098765432@s.whatsapp.net',
+    '2348129765432@s.whatsapp.net',
     '2348055555555@s.whatsapp.net',
   ]);
   for (const p of parts) assert.equal(typeof p.split('@')[0], 'string');

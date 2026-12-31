@@ -81,13 +81,13 @@ test('chatbot/autostatus/antivv toggles drive existing machinery', async () => {
 test('vcf export builds real cards, skips LID-only members', async () => {
   const { vcf, count } = buildVcf([
     { id: '2348012345678@s.whatsapp.net', name: 'Ada' },
-    { id: '123456@lid', phoneNumber: '2348098765432@s.whatsapp.net' },
+    { id: '123456@lid', phoneNumber: '2348129765432@s.whatsapp.net' },
     { id: '999@lid' },
   ], 'Family; Group');
   assert.equal(count, 2);
   assert.match(vcf, /BEGIN:VCARD\r\nVERSION:3\.0\r\nFN:Ada/);
   assert.match(vcf, /TEL;TYPE=CELL:\+2348012345678/);
-  assert.match(vcf, /waid=2348098765432/);
+  assert.match(vcf, /waid=2348129765432/);
   assert.match(vcf, /ORG:Family\\; Group/);
   const p = makePeace();
   assert.equal((await say(p, '.vcf')).action.type, 'vcfExport');
