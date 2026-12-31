@@ -10172,6 +10172,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionParadosPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionParadosRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionParadosMarks ??= 0;
+  // Wave 203: first-in-pair sallyportes over wave-201 parados skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair sallyportes cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-201 parados skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction sallyport compounding marks
+  // the wave-201 parados skim pool (+10% growth atop each new
+  // skim). Sallyport-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport-suffixed names already
+  // count cites/marks on the older pools. (No sallyport-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'sallyport'/'sallyportes'/'sectsallyport' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionSallyportPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionSallyportPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionSallyportRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionSallyportMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -18991,6 +19047,46 @@ export const resonanceCompoundAuctionCompoundAuctionParadosMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PARADOS_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionParadosMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 203 shared helpers (composed into wave 1–202 paths too) ────
+// Compound-auction-compound-auction sallyport precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-201 parados skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// sallyport compounding marks that parados skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Sallyport-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionSallyportMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -54069,4 +54165,120 @@ cmd('panelparados', 'Heir-war panel-compound-auction-compound-auction parados pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-PARADOS', precedentCounter: 'panelCompoundAuctionCompoundAuctionParadosPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PARADOS_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionparadoslaw', 'sunsetcompoundauctioncompoundauctionparadosmark']);
+
+// ── Wave 203: buyback sallyportes, dissent sallyportes, lock
+// sallyportes, forfeit sallyportes, reprieve sallyportes, royalty
+// sallyportes, reunion sallyportes, resonance sallyportes, sunset
+// sallyportes.
+// Compound-auction-compound-auction sallyport precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction sallyport precedents + forgery compounding,
+// dissent sallyport precedents + claim compounding, lock sallyport
+// precedents + ultimate compounding, forfeit sallyport precedents
+// + endowment compounding, reprieve sallyport precedents +
+// release compounding, royalty sallyport precedents + graduation
+// compounding, reunion sallyport precedents + dividend
+// compounding, resonance sallyport precedents + yield
+// compounding, sunset sallyport precedents + panel compounding.
+// All composed into wave 1–202 state: the sallyport cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-201 parados skim pool by 15%), partner compounding marks
+// that parados skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-201
+// parados skim pools. Sallyport-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport law/mark aliases already
+// route to the older commands. No sallyport-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'sallyport'/'sallyportes'/'sectsallyport' stay free.
+
+cmd('buybacksallyport', 'Provenance buyback-compound-auction-compound-auction sallyport precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybacksallyport', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'buybackCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionsallyportlaw', 'forgerycompoundauctioncompoundauctionsallyportmark']);
+
+cmd('dissentsallyport', 'Precedent dissent-compound-auction-compound-auction sallyport precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentsallyport', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'claimCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'dissentCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionsallyportlaw', 'claimcompoundauctioncompoundauctionsallyportmark']);
+
+cmd('locksallyport', 'Raid lock-compound-auction-compound-auction sallyport precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'locksallyport', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'lockCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionsallyportlaw', 'ultimatecompoundauctioncompoundauctionsallyportmark']);
+
+cmd('forfeitsallyport', 'Regent forfeit-compound-auction-compound-auction sallyport precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitsallyport', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionsallyportlaw', 'endowmentcompoundauctioncompoundauctionsallyportmark']);
+
+cmd('reprievesallyport', 'Stable league reprieve-compound-auction-compound-auction sallyport precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievesallyport', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'releaseCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionsallyportlaw', 'releasecompoundauctioncompoundauctionsallyportmark']);
+
+cmd('royaltysallyport', 'Patent royalty-compound-auction-compound-auction sallyport precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltysallyport', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'graduationCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionsallyportlaw', 'graduationcompoundauctioncompoundauctionsallyportmark']);
+
+cmd('reunionsallyport', 'Pet syndicate reunion-compound-auction-compound-auction sallyport precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionsallyport', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'dividendCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'reunionCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionsallyportlaw', 'dividendcompoundauctioncompoundauctionsallyportmark']);
+
+cmd('resonancesallyport', 'Hunter guild hall resonance-compound-auction-compound-auction sallyport precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancesallyport', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'yieldCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionsallyportlaw', 'yieldcompoundauctioncompoundauctionsallyportmark']);
+
+cmd('sunsetsallyport', 'Heir-war sunset-compound-auction-compound-auction sallyport precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetsallyport', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', compoundCounter: 'panelCompoundAuctionCompoundAuctionSallyportMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionSallyportRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-SALLYPORT', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionSallyportPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_SALLYPORT_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionsallyportlaw', 'panelcompoundauctioncompoundauctionsallyportmark']);
+
 
