@@ -69,9 +69,5 @@ test('registry: 5 new primaries, no collisions', () => {
   for (const n of ['ghostpoll', 'announceat', 'rsvp', 'countdown', 'rollcall'])
     assert.ok(names.includes(n), n);
   assert.equal(new Set(names).size, names.length);
-<<<<<<< Updated upstream
-  assert.equal(names.length, 3019);
-=======
-  assert.equal(names.length, 3022);
->>>>>>> Stashed changes
+  assert.equal(names.length, 3031);
 });
