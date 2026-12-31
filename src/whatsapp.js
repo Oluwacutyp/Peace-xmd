@@ -163,7 +163,8 @@ setInterval(async () => {
   pulseTick(peace, async (chat, text) => {
     // Pulse announces carry next-action buttons too (raid/world/nextmove).
     if (sock && connected) await sendReply(
-      decorateReply({ text, buttons: [] }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS }),
+      decorateReply({ text, buttons: [] }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS, isGroup: true,
+        meta: new Map(COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])].map(n => [n, c]))) }),
       null, chat);
   }).then(() => peace.save()).catch(() => {});
   if (sock && connected) {

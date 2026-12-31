@@ -50,3 +50,26 @@ test('live bugs: no self button, no dup footer, pulse grammar, jianghu paginated
  const ma=await H(p,'.myaccounts');
  assert.ok(ids(ma).length>=2&&!ids(ma).some(x=>x.includes('confirm')),ids(ma).join());
 });
+test('live button bugs: semantic pagination dedupe, DM context, refusal, cap6',async()=>{
+ const p=mk();
+ const j=await H(p,'.menu jianghu 2');
+ const pageBtns=ids(j).filter(x=>/^\.menu( jianghu)? \d+$/.test(x));
+ assert.equal(new Set(pageBtns.map(x=>x.split(' ').at(-1))).size,pageBtns.length,'dup page '+ids(j));
+ assert.ok(!ids(j).includes('.menu 3')&&!ids(j).includes('.menu 1'),ids(j).join());
+ assert.ok(ids(j).length<=6,ids(j).join());
+ const wp=await H(p,'.worldpulse'); // DM refusal
+ assert.ok(!ids(wp).some(x=>x.startsWith('.worldpulse')||x==='.groupinfo'||x==='.gcsettings'),ids(wp).join());
+ assert.ok(ids(wp).includes('.menu')&&ids(wp).length<=3,ids(wp).join());
+ const gi=await H(p,'.groupinfo');
+ assert.ok(!ids(gi).some(x=>['.groupinfo','.gcsettings','.worldpulse status'].includes(x)),ids(gi).join());
+ const mg=await H(p,'.menu group'); // DM: no group-only command buttons from listing
+ assert.ok(!ids(mg).some(x=>['.tagall','.hidetag','.kick','.adminbadge'].includes(x)),ids(mg).join());
+ for(const c of ['.shop','.careers','.menu','.house']){const r=await H(p,c);assert.ok(ids(r).length<=6,c+' '+ids(r))}
+ const t=await H(p,'.ttt'); assert.ok(!ids(t).includes('.ttt'),'no repeat on grid '+ids(t));
+ // group context keeps group buttons
+ const g=await H(p,'.worldpulse status',{isGroup:true,chat:'1@g.us',isAdmin:true,botAdmin:true});
+ assert.ok(ids(g).some(x=>x.startsWith('.worldpulse')),ids(g).join());
+ // non-owner refusal: no owner-only buttons
+ const p2=mk(); const r2=await p2.handle({from:'2348000000000@s.whatsapp.net',chat:'2348000000000@s.whatsapp.net',text:'.pulse'});
+ assert.ok(!ids(r2).includes('.pulse')&&ids(r2).length<=3,ids(r2).join());
+});

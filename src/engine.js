@@ -10,6 +10,7 @@ import { menuReply } from './menucard.js';
 import { decorateReply } from './nextactions.js';
 const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
 const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
+const META=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c])));
 import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
@@ -180,8 +181,11 @@ export class Peace {
     // next-action decorator (explicit preserved, moves/toggles/
     // pagination/mentioned/category doors inferred, cap 10).
     const cm = String(opts.text || '').trim().match(/^[.!/#](\w+)\s*(.*)$/s);
+    const isTrueOwner = !!(this.owner && from === this.owner);
     const decorate = r => cm ? decorateReply(r, { cmd: cm[1].toLowerCase(),
-      arg: (cm[2] || '').trim(), known: KNOWN,
+      arg: (cm[2] || '').trim(), known: KNOWN, meta: META,
+      isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
+      isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
       category: findCommand(cm[1].toLowerCase())?.category || 'economy' }) : r;
     const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)

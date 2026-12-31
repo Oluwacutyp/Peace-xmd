@@ -108,53 +108,78 @@ function mentioned(text,known){
  }
  return out;
 }
-export function decorateReply(reply,{cmd='',category='',known=new Set(),arg=''}={}){
+const GATE=/^(group only|admins only|owner only|true owner only|make peace-xmd an admin|.*\blocked\b.*|🐢 heavy-command limit)/i;
+const GRID=new Set(['ttt','connect4']);
+export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
+  isGroup=false,isAdmin=false,isOwner=false,isTrueOwner=false,meta=new Map()}={}){
  if(!reply||typeof reply!=='object'||!reply.text)return reply;
  const acts=[reply.action,...(reply.actions||[])].filter(Boolean);
  if(acts.some(a=>['deleteCurrent','participants'].includes(a.type)))return reply;
  if(reply.noButtons)return reply;
  const text=String(reply.text);
  if(/^(🤖|🛟)/.test(text))return reply; // AI/support
- const seen=new Set(),btns=[];
- const name0=String(cmd).toLowerCase();
- const add=b=>{const id=typeof b==='string'?b:b?.id;
-  if(!id||seen.has(id)||btns.length>=10)return;
-  if(id==='.'+name0&&!['fun','games','reactions','arcade'].includes(category))return; // no self button
-  if(/[<>[\]@|]/.test(id))return;
-  seen.add(id);btns.push(b)}; // preserve explicit shape (string|{label,id})
- (reply.buttons||[]).forEach(add);
- (reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));
  const name=String(cmd).toLowerCase();
- // Game moves / per-command sets first (the actual next action).
- (MOVES[name]||[]).forEach(add);
- // Pagination: "page 2/5" or a paged command invoked with a number.
- const page=text.match(/page\s+(\d+)\s*(?:\/|of)\s*(\d+)/i);
- if(page&&name){const cur=+page[1],tot=+page[2];
-  if(cur<tot)add(B(`➡ Page ${cur+1}`,`.${name} ${cur+1}`));
-  if(cur>1)add(B(`⬅ Page ${cur-1}`,`.${name} ${cur-1}`));}
- else if(name&&/^\d+$/.test(String(arg).trim())&&['airing','seasonal','careers','topanime','menu'].includes(name)){
-  const cur=+arg;add(B(`➡ Page ${cur+1}`,`.${name} ${cur+1}`));
-  if(cur>1)add(B(`⬅ Page ${cur-1}`,`.${name} ${cur-1}`));}
- // Confirm / accept-decline pairs mentioned in text.
- if(new RegExp(`\\.${name} accept\\b`).test(text))add(B('✅ Accept',`.${name} accept`));
- if(new RegExp(`\\.${name} decline\\b`).test(text))add(B('❌ Decline',`.${name} decline`));
- if(new RegExp(`\\.${name} confirm\\b`).test(text))add(B('✅ Confirm',`.${name} confirm`));
- // Toggles get on/off/status.
- if(TOGGLE.test(name)){add(B('✅ On',`.${name} on`));add(B('🔇 Off',`.${name} off`));
-  add(B('📊 Status',`.${name} status`));}
- // Concrete next commands the reply itself suggests.
- if(text.length<4000)mentioned(text,known).filter(id=>id!=='.'+name||MOVES[name]).forEach(add);
- // Repeat-this-command for fun/game/reaction one-shots.
- if(['fun','games','reactions','arcade'].includes(category)&&known.has(name)
-    &&!/usage:/i.test(text))add(B(`🔁 .${name}`,`.${name}`));
- // Category doors fill remaining slots (max ~6 total inferred feel).
- for(const d of DOORS[category]||['.menu','.house'])add(d);
+ const cap=GRID.has(name)?(MOVES[name]||[]).length:6; // primary+doors, never a tall wall
+ const usable=id=>{const m=meta.get(id.slice(1).split(/\s+/)[0].toLowerCase());
+  if(!m)return true;
+  if(m.groupOnly&&!isGroup)return false;
+  if(m.adminOnly&&!isAdmin&&!isOwner)return false;
+  if(m.ownerOnly&&!isOwner)return false;
+  if(m.trueOwnerOnly&&!isTrueOwner)return false;
+  return true};
+ // Semantic dedupe: exact id, label core (Page 2/44 == Page 2),
+ // and pagination target (.menu 3 == .menu jianghu 3).
+ const keysOf=b=>{const id=(typeof b==='string'?b:b.id).toLowerCase();
+  const label=(typeof b==='string'?lab(b):(b.label||'')).toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim()
+    .replace(/^(page \d+) \d+$/,'$1');
+  const ks=['id:'+id]; if(label)ks.push('label:'+label);
+  const pg=id.match(/^\.(\w+)(?: \w+)? (\d+)$/);
+  if(pg&&/page|last/.test(label))ks.push(`page:${pg[1]}:${pg[2]}`);
+  return ks};
+ const seen=new Set(),btns=[];
+ const current='.'+name+(arg?' '+String(arg).trim().toLowerCase():'');
+ const add=b=>{const id=typeof b==='string'?b:b?.id;
+  if(!id||btns.length>=cap||/[<>[\]@|]/.test(id))return;
+  if(id.toLowerCase()===current&&!GRID.has(name))return; // already here
+  if(id==='.'+name&&!['fun','games','reactions','arcade'].includes(category))return;
+  if(!usable(id))return; // DM never gets group/admin/owner buttons
+  const ks=keysOf(b); if(ks.some(k=>seen.has(k)))return;
+  ks.forEach(k=>seen.add(k));btns.push(b)};
+ // Gate refusal: only valid next steps, never buttons that fail the
+ // same gate (worldpulse DM offered on/off/status that all refuse).
+ if(GATE.test(text.trim())){add(B('🥷 Menu','.menu'));add(B('🏠 House','.house'));}
+ else{
+  (reply.buttons||[]).forEach(add);
+  (reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));
+  (MOVES[name]||[]).forEach(add);
+  // Pagination, preserving the category arg (.menu jianghu 3).
+  const words=String(arg).trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const base='.'+name+(words[0]&&!/^\d+$/.test(words[0])?' '+words[0]:'');
+  const page=text.match(/page\s+(\d+)\s*(?:\/|of)\s*(\d+)/i);
+  if(page&&name){const cur=+page[1],tot=+page[2];
+   if(cur<tot)add(B(`➡ Page ${cur+1}/${tot}`,`${base} ${cur+1}`));
+   if(cur>1)add(B(`⬅ Page ${cur-1}`,`${base} ${cur-1}`));}
+  else if(name&&/^\d+$/.test(words.at(-1)||'')&&['airing','seasonal','careers','topanime','menu'].includes(name)){
+   const cur=+words.at(-1);add(B(`➡ Page ${cur+1}`,`${base} ${cur+1}`));
+   if(cur>1)add(B(`⬅ Page ${cur-1}`,`${base} ${cur-1}`));}
+  if(new RegExp(`\\.${name} accept\\b`).test(text))add(B('✅ Accept',`.${name} accept`));
+  if(new RegExp(`\\.${name} decline\\b`).test(text))add(B('❌ Decline',`.${name} decline`));
+  if(new RegExp(`\\.${name} confirm\\b`).test(text))add(B('✅ Confirm',`.${name} confirm`));
+  if(TOGGLE.test(name)){add(B('✅ On',`.${name} on`));add(B('🔇 Off',`.${name} off`));
+   add(B('📊 Status',`.${name} status`));}
+  // Menu listings mention hundreds of commands as rows, not next
+  // actions — pagination + doors only there.
+  const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');
+  if(!listing&&text.length<4000)mentioned(text,known).filter(id=>id!=='.'+name||MOVES[name]).forEach(add);
+  if(!GRID.has(name)&&['fun','games','reactions','arcade'].includes(category)&&known.has(name)
+     &&!/usage:/i.test(text))add(B(`🔁 .${name}`,`.${name}`));
+  for(const d of DOORS[category]||['.menu','.house'])add(d);
+ }
  if(!btns.length)return reply;
- // Interactive footer already carries the signature; don't duplicate.
  reply.text=text.replace(/\n*✦ Think Creativity · Think Peace ✦\s*$/,'');
  if(reply.media?.caption)reply.media.caption=reply.text;
- reply.buttons=btns.slice(0,10);
- if(!reply.choices?.length)
-  reply.choices=reply.buttons.slice(0,4).map(b=>typeof b==='string'?{label:lab(b),cmd:b}:{label:b.label,cmd:b.id});
+ reply.buttons=btns;
+ reply.choices=btns.slice(0,4).map(b=>typeof b==='string'?{label:lab(b),cmd:b}:{label:b.label,cmd:b.id});
  return reply;
 }
