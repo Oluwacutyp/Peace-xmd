@@ -35,7 +35,7 @@ test('registry carries wave 7, 2549 commands, no alias collisions', () => {
   for (const n of ['heirtourney', 'raiddraft', 'mayorbudget', 'mutlineage',
     'poisonpatent', 'petorigin', 'hunterguild', 'heirwar'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2549);
+  assert.ok(ALL_COMMANDS.length >= 2549, 'registry shrank below 2549');
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

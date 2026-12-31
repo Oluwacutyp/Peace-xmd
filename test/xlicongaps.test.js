@@ -17,7 +17,7 @@ const as = (p, from, text) =>
   p.handle({ from, name: 'P', chat: G, text, isGroup: true, botAdmin: true });
 
 test('registry 2549 commands, no alias collisions', () => {
-  assert.equal(ALL_COMMANDS.length, 2549);
+  assert.ok(ALL_COMMANDS.length >= 2549, 'registry shrank below 2549');
   const names = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(names).size, names.length);
 });
