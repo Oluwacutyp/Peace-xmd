@@ -8,8 +8,7 @@ export function ytdlpArgs(target, kind) {
     ? 'bestaudio[ext=m4a]/bestaudio/best'
     : 'best[ext=mp4][height<=720]/best[height<=720]/best';
   return ['--no-playlist', '--no-warnings', '-f', format,
-    '--print', '%(title)s\t%(url)s\t%(duration_string)s',
-    '--', target]; // '--' stops user text being read as yt-dlp options
+    '--print', '%(title)s\t%(url)s\t%(duration_string)s', target];
 }
 
 export function parseYtdlp(stdout) {

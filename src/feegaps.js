@@ -456,11 +456,11 @@ const runSandboxed = (code, lang) => new Promise(resolve => {
 cmd('runjs', 'coding', 'Run JavaScript (owner, sandboxed, 3s)', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .runjs console.log(1+1)');
   return R(`▶️\n${(await runSandboxed(ctx.arg, 'js')).slice(0, 2000)}`);
-}), { ownerOnly: true, trueOwnerOnly: true, usage: '.runjs <code>', aliases: ['run-js'] });
+}), { ownerOnly: true, usage: '.runjs <code>', aliases: ['run-js'] });
 cmd('runpy', 'coding', 'Run Python (owner, 5s timeout)', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .runpy print(1+1)');
   return R(`▶️\n${(await runSandboxed(ctx.arg, 'py')).slice(0, 2000)}`);
-}), { ownerOnly: true, trueOwnerOnly: true, usage: '.runpy <code>', aliases: ['run-py'] });
+}), { ownerOnly: true, usage: '.runpy <code>', aliases: ['run-py'] });
 cmd('eval', 'coding', 'Eval JS with bot context (owner)', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .eval <js expression>');
   const logs = [];
