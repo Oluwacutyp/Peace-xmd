@@ -16,7 +16,7 @@ import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, F
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
-const CORE_CMDS=['quicktrade','sellall','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
+const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
 const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
@@ -97,6 +97,18 @@ export const UNITS = {
   mechpilot: { name: 'Mech Pilot 🤖', price: 900000, atk: 300, def: 220, cap: 10 },
   assassin: { name: 'Assassin 🥷', price: 2000000, atk: 520, def: 200, cap: 10 },
 };
+export const CARS=[
+ {id:'camry',name:'Toyota Camry',price:350000,upkeep:3000,clout:10},
+ {id:'benz',name:'Mercedes-Benz C300',price:2500000,upkeep:18000,clout:60},
+ {id:'range',name:'Range Rover Autobiography',price:9000000,upkeep:55000,clout:150},
+ {id:'g63',name:'Mercedes-AMG G63',price:25000000,upkeep:140000,clout:320},
+ {id:'rolls',name:'Rolls-Royce Cullinan',price:90000000,upkeep:450000,clout:900},
+ {id:'bugatti',name:'Bugatti Chiron',price:450000000,upkeep:2000000,clout:3000}];
+export const findCar=id=>CARS.find(c=>c.id===String(id||'').toLowerCase());
+export const cloutOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*q,0);
+export const upkeepOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*q,0);
+const _art={};
+function cardArt(file){ if(!(file in _art)){ try{_art[file]=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards',file));}catch{_art[file]=Buffer.alloc(0);} } return _art[file]; }
 const JOBS = [['Okada rider', 8000], ['POS agent', 15000], ['Tailor', 22000], ['Crypto trader', 60000], ['Landlord', 120000]];
 const allItems = () => Object.entries(SHOP).flatMap(([cat, items]) => items.map(i => ({ ...i, cat })));
 export const findItem = id => allItems().find(i => i.id === String(id).toLowerCase());
@@ -130,7 +142,7 @@ export const ladderCost = lv => 250000 * (lv + 1) * (lv + 1);
 
 function freshUser(name) {
   return { name: name || 'Player', wallet: 500000, bank: 0, safe: 0, xp: 0, level: 1,
-    items: {}, units: {}, land: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
+    items: {}, units: {}, land: {}, cars: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
 }
 
 export class Peace {
@@ -543,7 +555,8 @@ export class Peace {
           `│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`,
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
           `│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''}`,
-          '│ ▶ .work .daily .galaxy .shop .rent .nextmove',
+          `│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`,
+          '│ ▶ .work .daily .galaxy .shop .rent .cars .nextmove',
           '╰──────────────────╯',
         ].join('\n');
         const out = R(text, btns.slice(0, 6));
@@ -575,7 +588,10 @@ export class Peace {
         const left = this.cool(u, 'daily', 20 * H);
         if (left) return R(`⏳ Daily in ${Peace.wait(left)}.`);
         const amt = 100000 + u.level * 10000; u.wallet += amt; u.last.daily = now(); this.gain(u, 100);
-        return R(`🎁 Daily ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`, ['.work', '.slots 10000', '.shop']);
+        const up = upkeepOf(u); let upNote='';
+        if (up>0){ const paid=Math.min(up,u.wallet+u.bank); const fromPocket=Math.min(paid,u.wallet); u.wallet-=fromPocket; u.bank-=paid-fromPocket;
+          upNote=` 🚗 Car upkeep ${fmt(up)} — paid ${fmt(paid)}${paid<up?` · unpaid ${fmt(up-paid)} (clout at risk, sell a car: .sellcar)`:''}.`; }
+        return R(`🎁 Daily ${fmt(amt)}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.work', '.cars', '.shop']);
       }
       case 'weekly': {
         const left = this.cool(u, 'weekly', 7 * D);
@@ -671,7 +687,50 @@ export class Peace {
         else if (item.id === 'insurance') u.insured = true;
         else u.items[item.id] = owned + qty;
         this.gain(u, 20 * qty);
-        return R(`✅ Bought ${qty}× ${item.name} for ${fmt(price * qty)}.${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.land', '.rent', '.wallet']);
+        const receipt=`✅ Bought ${qty}× ${item.name} for ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
+        const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
+        if(artFile&&cardArt(artFile).length){out.exactButtons=true;out.nativeCard=true;out.cardTitle=`✅ ${item.name}`;out.media={type:'image',buffer:cardArt(artFile),mimetype:'image/jpeg',caption:receipt};}
+        return out;
+      }
+      case 'cars': case 'garage': {
+        u.cars ??= {};
+        const ev=marketEvent();
+        const rows=CARS.map(c=>{const price=priceOf(c),own=u.cars[c.id]||0;
+          return `│ ${price<=u.wallet+u.bank?'✅':'❌'} *${c.name}* · ${fmt(price)}${own?` · owned ${own}`:''}\n│   upkeep ${fmt(c.upkeep)}/day · clout +${c.clout}\n│   \`\`\`.buycar ${c.id}\`\`\``;});
+        const owned=Object.entries(u.cars).filter(([,q])=>q).map(([id,q])=>`${findCar(id).name} ×${q}`);
+        const text=[`┌─ム 🚗 *LUXURY CARS DEALERSHIP* · ₦ Naira`,
+          `│ 💰 Pocket ${fmt(u.wallet)} · 🏦 Bank ${fmt(u.bank)} · 🚗 Clout ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day`,
+          `│ ${ev?`📉 FX event: ${ev.name} ${ev.pct>0?'+':''}${ev.pct}% — shown price = applied price`:'📊 Market stable today'}`,
+          `│ ⚠️ Status-flex only: cars earn nothing, upkeep drains daily on .daily. Flex responsibly.`,
+          ...rows,
+          `│ 🏎️ Garage: ${owned.join(', ')||'empty — your first flex awaits'}`,
+          `│ Sell back 60%: \`\`\`.sellcar <id>\`\`\` · 🏦 bank fallback on buy, shown in receipt`,
+          `╰──────────────────╯`].join('\n');
+        const cheapest=CARS.find(c=>priceOf(c)<=u.wallet+u.bank)||CARS[0];
+        const out=R(text,[{label:`🚗 Buy ${cheapest.name}`,id:`.buycar ${cheapest.id}`},{label:'🏎️ Garage',id:'.garage'},{label:'💰 Wallet',id:'.wallet'}]);
+        out.exactButtons=true;out.nativeCard=true;out.cardTitle='🚗 Luxury Cars Dealership';
+        if(cardArt('cars-dealership.jpg').length)out.media={type:'image',buffer:cardArt('cars-dealership.jpg'),mimetype:'image/jpeg',caption:text};
+        return out;
+      }
+      case 'buycar': {
+        u.cars ??= {}; const car=findCar(args[0]);
+        if(!car) return this._handle({from,name,chat,text:'.cars',mentions,isGroup,isAdmin,botAdmin,botJid});
+        const price=priceOf(car);
+        if(price>u.wallet+u.bank) return R(`Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`,['.cars','.daily','.wallet']);
+        const pull=Math.max(0,price-u.wallet); if(pull>0){u.bank-=pull;u.wallet+=pull;} u.wallet-=price;
+        u.cars[car.id]=(u.cars[car.id]||0)+1; this.gain(u,50);
+        const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}! Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const out=R(receipt,[{label:'🏎️ Garage',id:'.garage'},{label:'🚗 Dealership',id:'.cars'},{label:'💰 Wallet',id:'.wallet'}]);
+        out.exactButtons=true;out.nativeCard=true;out.cardTitle=`🚗 ${car.name}`;
+        if(cardArt('cars-dealership.jpg').length)out.media={type:'image',buffer:cardArt('cars-dealership.jpg'),mimetype:'image/jpeg',caption:receipt};
+        return out;
+      }
+      case 'sellcar': {
+        u.cars ??= {}; const car=findCar(args[0]);
+        if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
+        const val=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; u.wallet+=val;
+        return R(`💸 Sold ${car.name} for ${fmt(val)} (60% market). Clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day. Wallet: ${fmt(u.wallet)}`,['.garage','.cars','.wallet']);
       }
       case 'sellall': {
         let total = 0, sold = [];
@@ -1056,7 +1115,7 @@ export class Peace {
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)} · ${tierOf(t.wallet + t.bank + t.safe)}${titleOf(t.wallet + t.bank + t.safe) ? ' · ' + titleOf(t.wallet + t.bank + t.safe) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
+        const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)} · ${tierOf(t.wallet + t.bank + t.safe)}${titleOf(t.wallet + t.bank + t.safe) ? ' · ' + titleOf(t.wallet + t.bank + t.safe) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
         const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
         pr.exactButtons = true;
         pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,
