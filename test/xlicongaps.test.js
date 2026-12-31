@@ -16,8 +16,8 @@ const say = (p, text, extra = {}) =>
 const as = (p, from, text) =>
   p.handle({ from, name: 'P', chat: G, text, isGroup: true, botAdmin: true });
 
-test('registry 2250 commands, no alias collisions', () => {
-  assert.equal(ALL_COMMANDS.length, 2250);
+test('registry 2259 commands, no alias collisions', () => {
+  assert.equal(ALL_COMMANDS.length, 2259);
   const names = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(names).size, names.length);
 });
@@ -115,7 +115,7 @@ test('tagme/retag/rules/guide/menu2/creator', async () => {
   assert.deepEqual((await say(p, '.retag', { mentions: [B] })).mentions, [B]);
   await say(p, '.rules set No spam. Be kind.');
   assert.match((await as(p, B, '.rules')).text, /No spam/);
-  assert.match((await say(p, '.guide')).text, /2250 commands/);
+  assert.match((await say(p, '.guide')).text, /2259 commands/);
   assert.match((await say(p, '.menu2')).text, /PEACE-XMD/);
   assert.match((await say(p, '.creator')).text, /t\.me\/mjhmtgrg/);
 });
@@ -182,15 +182,15 @@ test('web pairing page is token-gated (XLICON hole closed)', () => {
   assert.equal(webAuthorized('/pair?token=wrong', 'secret'), false);
   assert.equal(webAuthorized('/pair?token=secret', 'secret'), true);
   assert.equal(webAuthorized('/pair?token=secret', ''), false);
-  assert.match(pairingPage({ connected: true, commands: 2250, version: '2.3.0',
-    paired: true, uptimeMin: 5 }), /2250 commands/);
+  assert.match(pairingPage({ connected: true, commands: 2259, version: '2.3.0',
+    paired: true, uptimeMin: 5 }), /2259 commands/);
 });
 
 test('menu framed header, registry-derived, user/date/time', () => {
   const m = menu('', '.', 'Ada');
   assert.match(m.text, /PEACE-XMD/);
   assert.match(m.text, /ᴜsᴇʀ:\* Ada/);
-  assert.match(m.text, /2250 commands/);
+  assert.match(m.text, /2259 commands/);
   assert.match(m.text, /squidgame/);
   assert.match(menu('games').text, /SQUID|games/i);
 });
