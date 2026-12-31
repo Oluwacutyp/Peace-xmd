@@ -12,12 +12,12 @@ const dl = async env => {
   return Buffer.from(m.node.url || Buffer.from(m.node.mediaKey).toString());
 };
 
-test('voalbum registered with aliases, count 2151', () => {
+test('voalbum registered with aliases, count 2160', () => {
   const c = ALL_COMMANDS.find(x => x.name === 'voalbum');
   assert.ok(c); assert.deepEqual(c.aliases, ['viewoncealbum', 'voa']);
-  assert.equal(ALL_COMMANDS.length, 2151);
+  assert.equal(ALL_COMMANDS.length, 2160);
   const names = ALL_COMMANDS.flatMap(x => [x.name, ...(x.aliases || [])]);
-  assert.equal(names.length, 5619);
+  assert.equal(names.length, 5646);
   assert.equal(new Set(names).size, names.length, 'no collisions');
 });
 
