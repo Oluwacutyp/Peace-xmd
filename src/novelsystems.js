@@ -9309,6 +9309,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionBlockhousePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionBlockhouseRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionBlockhouseMarks ??= 0;
+  // Wave 223: first-in-pair citadels over wave-221 blockhouse skim
+  // First-in-pair citadels cite the compound-auction-compound-
+  // next claim on the wave-221 blockhouse skim pool 15%, and that
+  // compound-auction-compound-auction citadel compounding marks
+  // the wave-221 blockhouse skim pool (+10% growth atop each new
+  // skim). Citadel-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel-suffixed names already
+  // count cites/marks on the older pools. (No citadel-family
+  // name, and plain 'citadel'/'citadels'/'sectcitadel' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionCitadelPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionCitadelPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionCitadelRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionCitadelMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -17601,6 +17647,39 @@ export const resonanceCompoundAuctionCompoundAuctionBlockhouseMarkGrowth = pool 
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_BLOCKHOUSE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionBlockhouseMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 223 shared helpers (composed into wave 1–222 paths too) ────
+// Compound-auction-compound-auction citadel precedents stand in
+// on the wave-221 blockhouse skim pool, which writes fresh law back
+// citadel compounding marks that blockhouse skim pool, so every new
+// (foldSkimPool). Citadel-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionCitadelMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -52478,3 +52557,107 @@ cmd('panelblockhouse', 'Heir-war panel-compound-auction-compound-auction blockho
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BLOCKHOUSE', precedentCounter: 'panelCompoundAuctionCompoundAuctionBlockhousePrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_BLOCKHOUSE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionblockhouselaw', 'sunsetcompoundauctioncompoundauctionblockhousemark']);
+
+
+// ── Wave 223: buyback citadels, dissent citadels, lock
+// citadels, forfeit citadels, reprieve citadels, royalty
+// citadels, reunion citadels, resonance citadels, sunset
+// citadels.
+// Compound-auction-compound-auction citadel precedents /
+// compound-auction citadel precedents + forgery compounding,
+// dissent citadel precedents + claim compounding, lock citadel
+// precedents + ultimate compounding, forfeit citadel precedents
+// + endowment compounding, reprieve citadel precedents +
+// release compounding, royalty citadel precedents + graduation
+// compounding, reunion citadel precedents + dividend
+// compounding, resonance citadel precedents + yield
+// compounding, sunset citadel precedents + panel compounding.
+// All composed into wave 1–222 state: the citadel cites the
+// wave-221 blockhouse skim pool by 15%), partner compounding marks
+// that blockhouse skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-221
+// blockhouse skim pools. Citadel-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel law/mark aliases already
+// route to the older commands. No citadel-family name existed
+// 'citadel'/'citadels'/'sectcitadel' stay free.
+
+cmd('buybackcitadel', 'Provenance buyback-compound-auction-compound-auction citadel precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackcitadel', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'buybackCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctioncitadellaw', 'forgerycompoundauctioncompoundauctioncitadelmark']);
+
+cmd('dissentcitadel', 'Precedent dissent-compound-auction-compound-auction citadel precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentcitadel', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'claimCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'dissentCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctioncitadellaw', 'claimcompoundauctioncompoundauctioncitadelmark']);
+
+cmd('lockcitadel', 'Raid lock-compound-auction-compound-auction citadel precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockcitadel', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'lockCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctioncitadellaw', 'ultimatecompoundauctioncompoundauctioncitadelmark']);
+
+cmd('forfeitcitadel', 'Regent forfeit-compound-auction-compound-auction citadel precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitcitadel', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctioncitadellaw', 'endowmentcompoundauctioncompoundauctioncitadelmark']);
+
+cmd('reprievecitadel', 'Stable league reprieve-compound-auction-compound-auction citadel precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievecitadel', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'releaseCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctioncitadellaw', 'releasecompoundauctioncompoundauctioncitadelmark']);
+
+cmd('royaltycitadel', 'Patent royalty-compound-auction-compound-auction citadel precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltycitadel', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'graduationCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctioncitadellaw', 'graduationcompoundauctioncompoundauctioncitadelmark']);
+
+cmd('reunioncitadel', 'Pet syndicate reunion-compound-auction-compound-auction citadel precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunioncitadel', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'dividendCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'reunionCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctioncitadellaw', 'dividendcompoundauctioncompoundauctioncitadelmark']);
+
+cmd('resonancecitadel', 'Hunter guild hall resonance-compound-auction-compound-auction citadel precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancecitadel', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'yieldCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctioncitadellaw', 'yieldcompoundauctioncompoundauctioncitadelmark']);
+
+cmd('sunsetcitadel', 'Heir-war sunset-compound-auction-compound-auction citadel precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetcitadel', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', compoundCounter: 'panelCompoundAuctionCompoundAuctionCitadelMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionCitadelRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-CITADEL', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionCitadelPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_CITADEL_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctioncitadellaw', 'panelcompoundauctioncompoundauctioncitadelmark']);
