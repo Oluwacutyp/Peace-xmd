@@ -37,9 +37,9 @@ const say = (p, text, extra = {}) => p.handle({ from: 'a@s.whatsapp.net', name: 
   chat: 'g@g.us', text, isGroup: true, isAdmin: true, botAdmin: true, ...extra });
 const ownerSay = (p, text, extra = {}) => say(p, text, { from: OWNER, ...extra });
 
-test('xmdall wave2: 30 commands, zero collisions, 2331 total', () => {
+test('xmdall wave2: 30 commands, zero collisions, 2340 total', () => {
   assert.equal(XMDALL2_COMMANDS.length, 30);
-  assert.equal(ALL_COMMANDS.length, 2331);
+  assert.equal(ALL_COMMANDS.length, 2340);
   const names = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(names).size, names.length, 'duplicate name/alias');
   for (const n of ['flirt', 'sudo', 'dltiktok', 'gitstalk', 'autoreply',
