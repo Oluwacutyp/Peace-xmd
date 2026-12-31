@@ -10513,6 +10513,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionRampartPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionRampartRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionRampartMarks ??= 0;
+  // Wave 209: first-in-pair bulwarks over wave-207 rampart skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair bulwarks cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-207 rampart skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction bulwark compounding marks
+  // the wave-207 rampart skim pool (+10% growth atop each new
+  // skim). Bulwark-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark-suffixed names already
+  // count cites/marks on the older pools. (No bulwark-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'bulwark'/'bulwarks'/'sectbulwark' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBulwarkPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionBulwarkPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionBulwarkRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionBulwarkMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -19575,6 +19631,46 @@ export const resonanceCompoundAuctionCompoundAuctionRampartMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_RAMPART_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionRampartMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 209 shared helpers (composed into wave 1–208 paths too) ────
+// Compound-auction-compound-auction bulwark precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-207 rampart skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// bulwark compounding marks that rampart skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Bulwark-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionBulwarkMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -55345,4 +55441,119 @@ cmd('panelrampart', 'Heir-war panel-compound-auction-compound-auction rampart pr
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-RAMPART', precedentCounter: 'panelCompoundAuctionCompoundAuctionRampartPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_RAMPART_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionrampartlaw', 'sunsetcompoundauctioncompoundauctionrampartmark']);
+
+// ── Wave 209: buyback bulwarks, dissent bulwarks, lock
+// bulwarks, forfeit bulwarks, reprieve bulwarks, royalty
+// bulwarks, reunion bulwarks, resonance bulwarks, sunset
+// bulwarks.
+// Compound-auction-compound-auction bulwark precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction bulwark precedents + forgery compounding,
+// dissent bulwark precedents + claim compounding, lock bulwark
+// precedents + ultimate compounding, forfeit bulwark precedents
+// + endowment compounding, reprieve bulwark precedents +
+// release compounding, royalty bulwark precedents + graduation
+// compounding, reunion bulwark precedents + dividend
+// compounding, resonance bulwark precedents + yield
+// compounding, sunset bulwark precedents + panel compounding.
+// All composed into wave 1–208 state: the bulwark cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-207 rampart skim pool by 15%), partner compounding marks
+// that rampart skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-207
+// rampart skim pools. Bulwark-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark law/mark aliases already
+// route to the older commands. No bulwark-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'bulwark'/'bulwarks'/'sectbulwark' stay free.
+
+cmd('buybackbulwark', 'Provenance buyback-compound-auction-compound-auction bulwark precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackbulwark', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'buybackCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionbulwarklaw', 'forgerycompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('dissentbulwark', 'Precedent dissent-compound-auction-compound-auction bulwark precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentbulwark', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'claimCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'dissentCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionbulwarklaw', 'claimcompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('lockbulwark', 'Raid lock-compound-auction-compound-auction bulwark precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockbulwark', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'lockCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionbulwarklaw', 'ultimatecompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('forfeitbulwark', 'Regent forfeit-compound-auction-compound-auction bulwark precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitbulwark', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionbulwarklaw', 'endowmentcompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('reprievebulwark', 'Stable league reprieve-compound-auction-compound-auction bulwark precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievebulwark', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'releaseCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionbulwarklaw', 'releasecompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('royaltybulwark', 'Patent royalty-compound-auction-compound-auction bulwark precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltybulwark', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'graduationCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionbulwarklaw', 'graduationcompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('reunionbulwark', 'Pet syndicate reunion-compound-auction-compound-auction bulwark precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionbulwark', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'dividendCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'reunionCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionbulwarklaw', 'dividendcompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('resonancebulwark', 'Hunter guild hall resonance-compound-auction-compound-auction bulwark precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancebulwark', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'yieldCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionbulwarklaw', 'yieldcompoundauctioncompoundauctionbulwarkmark']);
+
+cmd('sunsetbulwark', 'Heir-war sunset-compound-auction-compound-auction bulwark precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetbulwark', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', compoundCounter: 'panelCompoundAuctionCompoundAuctionBulwarkMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionBulwarkRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-BULWARK', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionBulwarkPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_BULWARK_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionbulwarklaw', 'panelcompoundauctioncompoundauctionbulwarkmark']);
 
