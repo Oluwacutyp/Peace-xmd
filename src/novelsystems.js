@@ -11149,6 +11149,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionPeletowerPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionPeletowerRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionPeletowerMarks ??= 0;
+  // Wave 263: first-in-pair fortalices over wave-261 peletower skim
+  // First-in-pair fortalices cite the compound-auction-compound-
+  // next claim on the wave-261 peletower skim pool 15%, and that
+  // compound-auction-compound-auction fortalice compounding marks
+  // the wave-261 peletower skim pool (+10% growth atop each new
+  // skim). Fortalice-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork/shellkeep/towerhouse/peletower/fortalice-suffixed names already
+  // count cites/marks on the older pools. (No fortalice-family
+  // name existed before, complementing wave 262's peletower
+  // close; plain 'fortalice'/'fortalices'/'sectfortalice' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionFortalicePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionFortalicePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionFortaliceRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionFortaliceMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -20801,6 +20847,39 @@ export const resonanceCompoundAuctionCompoundAuctionPeletowerMarkGrowth = pool =
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PELETOWER_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionPeletowerMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 263 shared helpers (composed into wave 1–262 paths too) ────
+// Compound-auction-compound-auction fortalice precedents stand in
+// on the wave-261 peletower skim pool, which writes fresh law back
+// fortalice compounding marks that peletower skim pool, so every new
+// (foldSkimPool). Fortalice-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork/shellkeep/towerhouse/peletower/fortalice-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionFortaliceMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -59814,4 +59893,105 @@ cmd('panelpeletower', 'Heir-war panel-compound-auction-compound-auction peletowe
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_PELETOWER_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionpeletowerlaw', 'sunsetcompoundauctioncompoundauctionpeletowermark']);
 
+// ── Wave 263: buyback fortalices, dissent fortalices, lock
+// fortalices, forfeit fortalices, reprieve fortalices, royalty
+// fortalices, reunion fortalices, resonance fortalices, sunset
+// fortalices.
+// Compound-auction-compound-auction fortalice precedents /
+// compound-auction fortalice precedents + forgery compounding,
+// dissent fortalice precedents + claim compounding, lock fortalice
+// precedents + ultimate compounding, forfeit fortalice precedents
+// + endowment compounding, reprieve fortalice precedents +
+// release compounding, royalty fortalice precedents + graduation
+// compounding, reunion fortalice precedents + dividend
+// compounding, resonance fortalice precedents + yield
+// compounding, sunset fortalice precedents + panel compounding.
+// All composed into wave 1–262 state: the fortalice cites the
+// wave-261 peletower skim pool by 15%), partner compounding marks
+// that peletower skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-261
+// peletower skim pools. Fortalice-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork/shellkeep/towerhouse/peletower/fortalice law/mark aliases already
+// route to the older commands. No fortalice-family name existed
+// before; plain 'fortalice'/'fortalices'/'sectfortalice' stay free.
 
+cmd('buybackfortalice', 'Provenance buyback-compound-auction-compound-auction fortalice precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackfortalice', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionfortalicelaw', 'forgerycompoundauctioncompoundauctionfortalicemark']);
+
+cmd('dissentfortalice', 'Precedent dissent-compound-auction-compound-auction fortalice precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentfortalice', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'claimCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionfortalicelaw', 'claimcompoundauctioncompoundauctionfortalicemark']);
+
+cmd('lockfortalice', 'Raid lock-compound-auction-compound-auction fortalice precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockfortalice', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'lockCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionfortalicelaw', 'ultimatecompoundauctioncompoundauctionfortalicemark']);
+
+cmd('forfeitfortalice', 'Regent forfeit-compound-auction-compound-auction fortalice precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitfortalice', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionfortalicelaw', 'endowmentcompoundauctioncompoundauctionfortalicemark']);
+
+cmd('reprievefortalice', 'Stable league reprieve-compound-auction-compound-auction fortalice precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievefortalice', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionfortalicelaw', 'releasecompoundauctioncompoundauctionfortalicemark']);
+
+cmd('royaltyfortalice', 'Patent royalty-compound-auction-compound-auction fortalice precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyfortalice', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionfortalicelaw', 'graduationcompoundauctioncompoundauctionfortalicemark']);
+
+cmd('reunionfortalice', 'Pet syndicate reunion-compound-auction-compound-auction fortalice precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionfortalice', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionfortalicelaw', 'dividendcompoundauctioncompoundauctionfortalicemark']);
+
+cmd('resonancefortalice', 'Hunter guild hall resonance-compound-auction-compound-auction fortalice precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancefortalice', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionfortalicelaw', 'yieldcompoundauctioncompoundauctionfortalicemark']);
+
+cmd('sunsetfortalice', 'Heir-war sunset-compound-auction-compound-auction fortalice precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetfortalice', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', compoundCounter: 'panelCompoundAuctionCompoundAuctionFortaliceMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionFortaliceRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-FORTALICE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionFortalicePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_FORTALICE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionfortalicelaw', 'panelcompoundauctioncompoundauctionfortalicemark']);
