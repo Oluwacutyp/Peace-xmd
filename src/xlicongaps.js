@@ -351,7 +351,7 @@ cmd('guide', 'tools', 'Complete bot guide: categories, counts, house links', ctx
   const rows = Object.entries(cats).sort((a, b) => b[1] - a[1])
     .map(([c, n]) => `• .menu ${c} — ${n} commands`);
   return R(frame('PEACE-XMD GUIDE', [
-    `${all.length + 32} commands · prefix . · every command a real handler`, // +32 economy registry
+    `${all.length + 39} commands · prefix . · every command a real handler`, // +39 economy registry
     '', ...rows, '',
     'Start: .menu · .daily · .wallet · .squidgame start · .house',
     `Telegram ${HOUSE.links.telegram}`,
@@ -367,7 +367,7 @@ cmd('menu2', 'tools', 'Compact menu: every category, top commands', ctx => {
       .map(c => `.${c.name}`).join(' ');
     return `*${cat}* (${all.filter(c => c.category === cat).length})\n${names} …`;
   });
-  return R(`🥷 *PEACE-XMD* — ${all.length + 32} commands\n\n${lines.join('\n\n')}\n\nFull list: .menu <category> · Guide: .guide`,
+  return R(`🥷 *PEACE-XMD* — ${all.length + 39} commands\n\n${lines.join('\n\n')}\n\nFull list: .menu <category> · Guide: .guide`,
     { buttons: ['.menu', '.guide'] });
 }, { aliases: ['allmenu'] });
 cmd('creator', 'tools', 'Creator / owner card — peacethefirst house', () =>
