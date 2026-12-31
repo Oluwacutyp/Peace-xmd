@@ -97,6 +97,13 @@ persist in `peace.json` and ride the existing 15s tick — no extra deps, no
 extra timer. Optional AI caption rung: set `GROQ_API_KEY` or `GEMINI_API_KEY`
 and `.chanauto ai`; without a key it uses house templates, honestly.
 
+Anti-ban have-it-all: in-house send queue (jitter/composing/reconnect ramp)
+always on; optional third-party rung `baileys-antiban@4.10.0` (exact pin,
+tarball audited before install — no install scripts, no credential access
+in send path) via `PEACE_ANTIBAN=on|balanced|strict`, off by default,
+composes inside the queue, load failure falls back to in-house.
+Never install lotusbail/@roxylabss/baileys — credential-stealing clones.
+
 Measured footprint (2026-12-31): engine RSS ~102MB / heap ~15MB at boot,
 assets 16MB, src 5.3MB, state JSON starts <1KB and grows with users.
 Heap cap on small hosts: `NODE_OPTIONS=--max-old-space-size=384`.

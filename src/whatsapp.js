@@ -32,6 +32,8 @@ import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { SendQueue, metricsSnapshot, webhookEvent, runPulse } from './corepack.js';
 import { interactiveContent, buttonTapId, normButtons } from './buttons.js';
+import { createAntiBanGate } from './antiban.js';
+const antiBanGateP = createAntiBanGate(); // optional rung, PEACE_ANTIBAN=on
 const sendQueue = new SendQueue({ composing: async chat => {
   if (sock && connected && chat) await sock.sendPresenceUpdate('composing', chat).catch(() => {});
 } });
@@ -107,7 +109,8 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(metricsSnapshot(peace,
       { connected, commands: ALL_COMMANDS.length,
-        queue: { sent: sendQueue.sent, failed: sendQueue.failed } })));
+        queue: { sent: sendQueue.sent, failed: sendQueue.failed },
+        antiban: (await antiBanGateP).stats() })));
   }
   if (req.url === '/healthz' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -687,7 +690,15 @@ async function runAction(action, msg, chat, replyText = '') {
 }
 
 async function sendReply(reply, msg, chat) {
-  return sendQueue.enqueue(() => sendReplyNow(reply, msg, chat), chat);
+  return sendQueue.enqueue(async () => {
+    const gate = await antiBanGateP;
+    const decision = await gate.beforeSend(chat, reply.text || '');
+    if (decision.delayMs) await new Promise(r => setTimeout(r, decision.delayMs));
+    if (!decision.allowed) return null; // warmup/rate cap: drop, never burst
+    const out = await sendReplyNow(reply, msg, chat);
+    gate.afterSend(chat, reply.text || '');
+    return out;
+  }, chat);
 }
 async function sendReplyNow(reply, msg, chat) {
   const btns = normButtons(reply.buttons || []);
@@ -760,7 +771,7 @@ async function start() {
         }
       } else qrcode.generate(qr, { small: true });
     }
-    if (connection === 'open') { backoff = 2000; connected = true;
+    if (connection === 'open') { backoff = 2000; connected = true; antiBanGateP.then(g => g.onReconnect()).catch(() => {});
       console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
