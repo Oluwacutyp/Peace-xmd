@@ -295,11 +295,20 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
   const j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'export') {
-    const payload = Buffer.from(JSON.stringify({ v:1, name: ctx.u.name, wallet: ctx.u.wallet, jianghu: j })).toString('base64url');
+    const originRealm = ctx.peace.currentScope ? ctx.peace.currentScope() : 'arena';
+    const nonce = createHash('sha256').update(ctx.from + Date.now() + Math.random()).digest('hex').slice(0, 12);
+    const exportable = Math.max(0, (ctx.u.wallet||0) - (ctx.u.tainted||0) - (ctx.u.nonExportable||0));
+    const payload = Buffer.from(JSON.stringify({ v:1, name: ctx.u.name, wallet: exportable,
+      jianghu: j, originRealm, nonce,
+      trust: originRealm === 'arena' ? 'trusted' : 'untrusted' })).toString('base64url');
     const sum = createHash('sha256').update(payload).digest('hex').slice(0, 8);
     return R(`🎒 *Character code* (same character on WhatsApp/Telegram/Canary — paste into .charsave import there):\nPEACE1.${payload}.${sum}`);
   }
   if (sub === 'import') {
+    const pol = ctx.peace.db.importPolicy?.[ctx.chat]?.mode;
+    const linked = !ctx.isGroup || ctx.peace.db.realmLinks?.[ctx.chat] || ['allowed','cap'].includes(pol);
+    if (!linked && !ctx.isTrueOwner)
+      return R('🛡️ Charsave import blocked in an isolated realm. Import in DM/Arena or an owner-linked group (.realm link arena).');
     const code = (ctx.args[1] || '').trim();
     const m = code.match(/^PEACE1\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})$/);
     if (!m) return R('Usage: .charsave import PEACE1.<code>.<checksum>');
@@ -308,6 +317,13 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
     try {
       const data = JSON.parse(Buffer.from(m[1], 'base64url').toString());
       if (data.v !== 1 || !data.jianghu) return R('❌ Unknown character format.');
+      const db = ctx.peace.db; db.charsaveNonces ??= {};
+      if (data.nonce && db.charsaveNonces[data.nonce])
+        return R('🛡️ Charsave code already redeemed — anti-replay.');
+      const targetArena = !ctx.isGroup || db.realmLinks?.[ctx.chat];
+      if (targetArena && data.trust === 'untrusted' && !ctx.isTrueOwner)
+        return R('🛡️ Untrusted-origin charsave cannot import into Arena.');
+      if (data.nonce) db.charsaveNonces[data.nonce] = Date.now();
       ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(ctx.u.wallet, data.wallet || 0);
       return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}. Welcome to this surface.`, ['.jianghu']);
     } catch { return R('❌ Could not decode character code.'); }

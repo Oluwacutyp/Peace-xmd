@@ -28,6 +28,8 @@ import {
 import { houseReply } from './house.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
+import { CORE_COMMANDS, TtlCache } from './corepack.js';
+import { REALM_COMMANDS } from './realms.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -36,10 +38,18 @@ const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0] : (ctx.
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
 
+const apiCache = new TtlCache(60000); // TTL + in-flight dedupe, free-deploy friendly
 async function getJSON(ctx, url, opts) {
-  const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
-  if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  if (opts?.method && opts.method !== 'GET') {
+    const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
+    if (!res.ok) throw new Error(`source returned ${res.status}`);
+    return res.json();
+  }
+  return apiCache.getOrFetch(url, async () => {
+    const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
+    if (!res.ok) throw new Error(`source returned ${res.status}`);
+    return res.json();
+  });
 }
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
@@ -599,7 +609,7 @@ cmd('unban', 'owner', 'Unban user', ctx => {
 cmd('addmoney', 'owner', 'Give user cash', ctx => {
   const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
   if (!t || !amt) return R('Usage: .addmoney @user <amount>');
-  const tu = ctx.peace.user(t); tu.wallet += amt;
+  const tu = ctx.peace.user(t); tu.wallet += amt; tu.tainted = (tu.tainted||0) + amt; tu.ownerGranted = true;
   return R(`💸 +₦${amt.toLocaleString()} → @${t.split('@')[0]} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
 }, { ownerOnly: true, usage: '.addmoney @user <amt>' });
 cmd('takemoney', 'owner', 'Take user cash', ctx => {
@@ -657,7 +667,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 cmd('house', 'tools', 'peacethefirst house — every product + links', () => houseReply('house'), { aliases: ['peacethefirst'] });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

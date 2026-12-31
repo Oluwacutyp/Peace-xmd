@@ -4,7 +4,7 @@ import { Peace } from '../src/engine.js';
 import { ensureJ, jPower, qiNeed, REALMS } from '../src/jianghu.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 
-const mk = (rng = () => 0.5) => new Peace({ rng, owner: 'owner@s.whatsapp.net' });
+const mk = (rng = () => 0.5) => { const p = new Peace({ rng, owner: 'owner@s.whatsapp.net' }); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say = async (p, text, extra = {}) =>
   p.handle({ from: 'u@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text, isGroup: true, ...extra });
 

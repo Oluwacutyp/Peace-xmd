@@ -12,6 +12,12 @@ import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion } from './gamepools.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes,
+  learnIdentity, canonicalJid, RateLimiter, fuzzySuggest, naturalRoute,
+  shielded, stealCap } from './corepack.js';
+const scopeAls = new AsyncLocalStorage();
+const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
 export const goldName = x => x.gold ? `👑 ${x.name} ✨` : x.name;
 
@@ -73,21 +79,56 @@ export class Peace {
     this.searcher = searcher || makeSearcher();
     this.maker = maker || makeMaker();
     this.startedAt = Date.now();
-    this.db = { users: {}, groups: {}, math: {}, games: {}, reminders: [], banned: [],
+    this.db = { groups: {}, math: {}, games: {}, reminders: [], banned: [],
       settings: { mode: 'public', prefix: '.', anticall: false }, stopped: false };
-    if (file && fs.existsSync(file)) { try { this.db = { ...this.db, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {} }
+    this._saves = 0; this._saveErrors = 0; this._saveTimer = null;
+    this.heavyLimiter = new RateLimiter(6, 60000);
+    if (file && fs.existsSync(file)) {
+      let loaded = null;
+      try { loaded = JSON.parse(fs.readFileSync(file, 'utf8')); }
+      catch { try { loaded = JSON.parse(fs.readFileSync(file + '.bak', 'utf8'));
+        console.error('peace.json corrupt — recovered from .bak'); } catch {} }
+      if (loaded) this.db = { ...this.db, ...loaded };
+    }
+    if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
+    ensureScopes(this.db); migrateRealms(this.db);
+    // db.users = current realm's users (non-enumerable: never serialized;
+    // scopes are the persisted truth). Every legacy db.users access is
+    // realm-scoped automatically inside handle().
+    Object.defineProperty(this.db, 'users', { enumerable: false, configurable: true,
+      get: () => scopeUsers(this.db, this.currentScope()),
+      set: v => { this.db.scopes[this.currentScope()].users = v; } });
+    const legacyWorld = this.db.world; delete this.db.world;
+    if (legacyWorld) (this.db.scopes[ARENA] ??= { users: {} }).world ??= legacyWorld;
+    Object.defineProperty(this.db, 'world', { enumerable: false, configurable: true,
+      get: () => (this.db.scopes[this.currentScope()] ??= { users: {} }).world,
+      set: v => { (this.db.scopes[this.currentScope()] ??= { users: {} }).world = v; } });
   }
-  save() {
+  currentScope() { return scopeAls.getStore() || this._scope || ARENA; }
+  save() { // debounced async-path: bursts coalesce, disk stays calm
+    if (!this.file || this._saveTimer) return;
+    this._saveTimer = setTimeout(() => { this._saveTimer = null; this.saveNow(); }, 200);
+    this._saveTimer.unref?.();
+  }
+  saveNow() {
     if (!this.file) return;
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.db));
-    fs.renameSync(tmp, this.file); // atomic: a crash never halves the economy
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const tmp = this.file + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(this.db));
+      if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak');
+      fs.renameSync(tmp, this.file); // atomic + .bak recovery
+      if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
+      this._saves++;
+    } catch (e) { this._saveErrors++; console.error('save failed', e.message); }
   }
   user(id, name) {
-    if (!this.db.users[id]) this.db.users[id] = freshUser(name);
-    if (name) this.db.users[id].name = name;
-    return this.db.users[id];
+    id = canonicalJid(this.db, id);
+    const linkedScope = this.db.userLinks?.[this.currentScope()]?.[id];
+    const users = scopeUsers(this.db, linkedScope || this.currentScope());
+    if (!users[id]) users[id] = freshUser(name);
+    if (name) users[id].name = name;
+    return users[id];
   }
   power(u) {
     let atk = 10, def = 10;
@@ -116,7 +157,18 @@ export class Peace {
   }
 
   // Returns {text, buttons, mentions, media, action} or null when not a command.
-  handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false }) {
+  handle(opts) {
+    const { chat = '', isGroup = false } = opts;
+    ensureScopes(this.db);
+    if (opts.altId) learnIdentity(this.db, opts.from, opts.altId);
+    const from = canonicalJid(this.db, opts.from);
+    const mentions = (opts.mentions || []).map(id => canonicalJid(this.db, id));
+    const scope = scopeFor(this.db, chat, isGroup);
+    this._scope = scope;
+    return scopeAls.run(scope, () =>
+      this._handle({ ...opts, from, mentions }));
+  }
+  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
     this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
@@ -200,6 +252,19 @@ export class Peace {
       if (fhit && !isOwnerEarly) return { text: fhit[1], buttons: [], mentions: [] };
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
       if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${afkHit.afk}`, buttons: [], mentions };
+      // No-prefix game answers: active scramble/maths/trivia in this chat.
+      const gstate = this.db.games[chat] || {};
+      if (gstate.scramble && /^[a-z]+$/i.test(raw))
+        return this._handle({ from, name, chat, text: `.scramble ${raw}`, mentions, isGroup, isAdmin, botAdmin, botJid });
+      if (this.db.math[chat || from] && /^-?\d+$/.test(raw))
+        return this._handle({ from, name, chat, text: `.ans ${raw}`, mentions, isGroup, isAdmin, botAdmin, botJid });
+      if (gstate.trivia && /^[a-d]$/i.test(raw))
+        return this._handle({ from, name, chat, text: `.trivia ${raw}`, mentions, isGroup, isAdmin, botAdmin, botJid });
+      // Hybrid natural router: exact natural phrasing -> registry command.
+      // Manipulation guard first, never bypassed.
+      const nat = naturalRoute(raw);
+      if (nat && classifyIntent(raw).intent !== 'economy_manipulation')
+        return this._handle({ from, name, chat, text: `.${nat.cmd} ${nat.arg}`.trim(), mentions, isGroup, isAdmin, botAdmin, botJid });
       const wantAI = raw.length > 1 && ((this.db.settings.chatbotpm && !isGroup) ||
         (this.db.settings.autoai && isGroup && botJid && mentions.includes(botJid)));
       if (wantAI && !isOwnerEarly) {
@@ -239,6 +304,9 @@ export class Peace {
         mode: this.db.settings.mode || 'public' });
       this.save(); return out;
     }
+    if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from))
+      return R('🐢 Heavy-command limit — wait a minute. (circuit breaker)');
+    if (['rob','clash','heist'].includes(cmd)) u.attackedFirst = true;
     const entry = findCommand(cmd);
     if (entry) {
       if (entry.ownerOnly && !isOwner) return R('Owner only.');
@@ -314,12 +382,13 @@ export class Peace {
         const t = target(); if (!t) return R('Usage: .rob @user');
         const left = this.cool(u, 'rob', 30 * 60000);
         if (left) return R(`⏳ Rob again in ${Peace.wait(left)}.`);
+        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         u.last.rob = now();
         if (t.wallet < 10000) return R(`${t.name} is too broke to rob.`);
         const mine = this.power(u), theirs = this.power(t);
         const chance = Math.min(0.85, Math.max(0.15, 0.45 + (mine.atk - theirs.def) / 2000));
         if (this.rng() < chance) {
-          let loot = Math.round(t.wallet * (0.1 + this.rng() * 0.25));
+          let loot = stealCap(mine.total, theirs.total, Math.round(t.wallet * (0.1 + this.rng() * 0.25)));
           if (t.insured) { loot = Math.round(loot * 0.2); t.insured = false; }
           t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 60);
           return R(`🦹 Robbed ${t.name} for ${fmt(loot)}! Wallet: ${fmt(u.wallet)}`);
@@ -396,13 +465,14 @@ export class Peace {
       }
       case 'clash': {
         const t = target(); if (!t) return R('Usage: .clash @user');
+        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         const left = this.cool(u, 'clash', 15 * 60000);
         if (left) return R(`⏳ Clash again in ${Peace.wait(left)}.`);
         u.last.clash = now();
         const a = this.power(u), b = this.power(t);
         const scoreA = a.atk * (0.7 + this.rng() * 0.6), scoreB = b.def * (0.7 + this.rng() * 0.6);
         if (scoreA > scoreB) {
-          const loot = Math.min(t.wallet, Math.round(t.wallet * 0.15) + 10000);
+          const loot = Math.min(t.wallet, stealCap(a.total, b.total, Math.round(t.wallet * 0.15) + 10000));
           t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 120);
           return R(`⚔️ *Victory!* ${u.name} (${a.total}) beat ${t.name} (${b.total}). Loot ${fmt(loot)}.`);
         }
@@ -516,7 +586,10 @@ export class Peace {
         const t = target() || u, p = this.power(t);
         return R(`👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🍃 Jianghu realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.jianghu)` : ''}`);
       }
-      default: return null;
+      default: {
+        const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);
+        return sug ? R(`🤔 Unknown command .${cmd} — did you mean *.${sug}*?`) : null;
+      }
     }
   }
 }

@@ -15,7 +15,7 @@ import { ensureNovel,
   from '../src/novelsystems.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 
-const mk = (rng = () => 0.5) => new Peace({ rng, owner: 'owner@s.whatsapp.net' });
+const mk = (rng = () => 0.5) => { const p = new Peace({ rng, owner: 'owner@s.whatsapp.net' }); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say = async (p, text, extra = {}) =>
   p.handle({ from: 'u@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text, isGroup: true, ...extra });
 const sayAs = async (p, from, name, text, extra = {}) =>
@@ -70,11 +70,11 @@ const pairFlow = async ({ cmd, precedentList, skimList,
   assert.equal(holder.j.stones, hRoyalty + 116); // skim claimed whole
 };
 
-test('registry carries wave 26, 2522 commands, no alias collisions', () => {
+test('registry carries wave 26, 2528 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerygavel', 'claimgavel', 'ultimategavel', 'endowmentgavel', 'releasegavel', 'graduationgavel', 'dividendgavel', 'yieldgavel', 'panelgavel'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2522);
+  assert.equal(ALL_COMMANDS.length, 2528);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

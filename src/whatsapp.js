@@ -30,6 +30,10 @@ import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
+import { SendQueue, metricsSnapshot, webhookEvent, runPulse } from './corepack.js';
+const sendQueue = new SendQueue({ composing: async chat => {
+  if (sock && connected && chat) await sock.sendPresenceUpdate('composing', chat).catch(() => {});
+} });
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 let updateInfo = { current: VERSION, latest: null, updateAvailable: false };
@@ -94,13 +98,23 @@ http.createServer(async (req, res) => {
       paired: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
       uptimeMin: Math.floor((Date.now() - peace.startedAt) / 60000) }));
   }
+  if (req.url?.startsWith('/metrics')) {
+    if (!webAuthorized(req.url, process.env.PEACE_WEB_TOKEN)) {
+      res.writeHead(403, { 'content-type': 'text/plain' });
+      return res.end('Forbidden — set PEACE_WEB_TOKEN and pass ?token=');
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify(metricsSnapshot(peace,
+      { connected, commands: ALL_COMMANDS.length,
+        queue: { sent: sendQueue.sent, failed: sendQueue.failed } })));
+  }
   if (req.url === '/healthz' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true, connected, version: VERSION,
       updateAvailable: updateInfo.updateAvailable, latestVersion: updateInfo.latest,
       session: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
       commands: ALL_COMMANDS.length,
-      users: Object.keys(peace.db.users).length }));
+      users: Object.keys(peace.db.scopes?.arena?.users || {}).length }));
   } else { res.writeHead(404); res.end(); }
 }).listen(process.env.PORT || 8080);
 
@@ -117,6 +131,7 @@ async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
   return sent;
 }
 setInterval(async () => {
+  runPulse(peace).catch(() => {});
   if (sock && connected) {
     for (const post of dueChanPosts(peace.db)) {
       try { await postToChannel(post); peace.save(); }
@@ -671,6 +686,9 @@ async function runAction(action, msg, chat, replyText = '') {
 }
 
 async function sendReply(reply, msg, chat) {
+  return sendQueue.enqueue(() => sendReplyNow(reply, msg, chat), chat);
+}
+async function sendReplyNow(reply, msg, chat) {
   const footer = reply.buttons?.length ? `\n\n${reply.buttons.join('  ·  ')}` : '';
   if (reply.media) {
     const m = reply.media;
@@ -750,6 +768,9 @@ async function start() {
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) { console.error('Logged out — clear creds and re-pair.'); process.exit(1); }
       console.log(`Reconnecting in ${backoff / 1000}s…`);
+      webhookEvent(peace.db, 'disconnect', { code, backoff }).catch(() => {});
+      if (peace.owner && sock) sock.sendMessage(peace.owner,
+        { text: `⚠️ Peace-xmd disconnected (code ${code}), reconnecting in ${backoff / 1000}s.` }).catch(() => {});
       setTimeout(start, backoff); backoff = Math.min(backoff * 2, 60000);
     }
   });
@@ -888,7 +909,8 @@ async function start() {
           if (st.gcpresence && body)
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
-        const reply = await peace.handle({ from, name: msg.pushName || '', chat,
+        const reply = await peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
+          name: msg.pushName || '', chat,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention });
         if (reply) await sendReply(reply, msg, chat);
         if (isGroup && st.gcpresence)

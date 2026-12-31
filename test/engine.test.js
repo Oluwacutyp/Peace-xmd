@@ -71,7 +71,7 @@ test('leaderboard, profile, owner stop sticky, persistence', () => {
   assert.match(say(p, '.profile').text, /Level/);
   p.handle({ from: 'owner@s.whatsapp.net', text: '.stop' });
   assert.equal(say(p, '.daily'), null);
-  p.handle({ from: 'owner@s.whatsapp.net', text: '.start' });
+  p.handle({ from: 'owner@s.whatsapp.net', text: '.start' }); p.saveNow();
   const p2 = new Peace({ file });
   assert.ok(p2.db.users['a@s.whatsapp.net'].wallet > 500000);
 });
@@ -79,5 +79,5 @@ test('leaderboard, profile, owner stop sticky, persistence', () => {
 test('non-commands ignored, unknown command ignored', () => {
   const p = new Peace({});
   assert.equal(say(p, 'hello there'), null);
-  assert.equal(say(p, '.nope'), null);
+  assert.match(say(p, '.nope')?.text || '', /did you mean|Unknown/);
 });

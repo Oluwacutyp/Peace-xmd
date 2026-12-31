@@ -11,9 +11,9 @@ import {
   MATH_TIERS, generateMathQuestion,
 } from '../src/gamepools.js';
 
-const mk = (rng = Math.random, extra = {}) => new Peace({
+const mk = (rng = Math.random, extra = {}) => { const p = new Peace({
   owner: 'owner@s.whatsapp.net', rng, ...extra,
-});
+}); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const sayAs = (p, from, name, text, extra = {}) => p.handle({
   from, name, chat: 'g@g.us', text, isGroup: true, ...extra,
 });

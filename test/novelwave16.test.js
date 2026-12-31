@@ -14,7 +14,7 @@ import { ensureNovel, FORGERY_PRECEDENT_ROYALTY, counterBidAuctionNet,
   from '../src/novelsystems.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 
-const mk = (rng = () => 0.5) => new Peace({ rng, owner: 'owner@s.whatsapp.net' });
+const mk = (rng = () => 0.5) => { const p = new Peace({ rng, owner: 'owner@s.whatsapp.net' }); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say = async (p, text, extra = {}) =>
   p.handle({ from: 'u@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text, isGroup: true, ...extra });
 const sayAs = async (p, from, name, text, extra = {}) =>
@@ -33,13 +33,13 @@ const electMayor = async (p, a, b) => {
   await say(p, '.mayor close');
 };
 
-test('registry carries wave 16, 2522 commands, no alias collisions', () => {
+test('registry carries wave 16, 2528 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgeryroyalty', 'dissentroyalty', 'lockbreak',
     'forfeitprecedent', 'reprievepool', 'lineageschool',
     'reuniondividend', 'resonancetier', 'sunsetprecedent'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2522);
+  assert.equal(ALL_COMMANDS.length, 2528);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

@@ -209,7 +209,7 @@ cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
     `Skills ${Object.entries(j.skills).map(([id, lv]) => `${SKILLS[id]?.name} Lv${lv}`).join(', ')}\n` +
     `Profession ${j.profession || 'none'} · Rep ${j.rep} · Chaos ${j.chaos}\n🏆 ${ach.join(' · ') || 'No achievements yet — .story'}`,
     ['.cultivate', '.skills', '.story']);
-}, ['dao', 'realm']);
+}, ['dao']);
 
 // ── Cultivation ──────────────────────────────────────────────────────────
 cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {

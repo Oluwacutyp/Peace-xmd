@@ -1,0 +1,345 @@
+// Core pack — realm scoping, identity, send queue, cache, fuzzy/natural
+// routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
+// Realm law (owner 2026-12-31): each group its own economy/character/world
+// by default; owner-linked community/Arena groups share the arena realm;
+// DMs read/write arena only. Rich players cannot bully newbie groups.
+export const ARENA = 'arena';
+export const scopeFor = (db, chat, isGroup) =>
+  !isGroup ? ARENA : (db.realmLinks?.[chat] || `group:${chat}`);
+export const isLinked = (db, chat) => !!db.realmLinks?.[chat];
+
+export function ensureScopes(db) {
+  db.scopes ??= {}; db.realmLinks ??= {}; db.identity ??= {};
+  db.scopes[ARENA] ??= { users: {} };
+  return db;
+}
+// Legacy global db.users -> arena realm, nothing lost. Idempotent.
+export function migrateRealms(db) {
+  ensureScopes(db);
+  const legacy = db._legacyUsers;
+  if (legacy && Object.keys(legacy).length && !db.realmMigration) {
+    for (const [id, u] of Object.entries(legacy))
+      db.scopes[ARENA].users[id] ??= u;
+    db.realmMigration = { at: Date.now(), users: Object.keys(legacy).length,
+      to: ARENA, note: 'existing saves -> arena; new groups isolated' };
+  }
+  delete db._legacyUsers;
+  return db.realmMigration || null;
+}
+export const scopeUsers = (db, scope) =>
+  (db.scopes[scope] ??= { users: {} }).users;
+
+// LID <-> phone canonical identity, persistent map learned from adapter
+// alt ids (participantAlt / remoteJidAlt). Canonical = phone JID.
+export function learnIdentity(db, a, b) {
+  if (!a || !b) return;
+  ensureScopes(db);
+  const lid = a.endsWith('@lid') ? a : b.endsWith('@lid') ? b : null;
+  const phone = a.endsWith('@s.whatsapp.net') ? a
+    : b.endsWith('@s.whatsapp.net') ? b : null;
+  if (lid && phone) db.identity[lid] = phone;
+}
+export const canonicalJid = (db, id) =>
+  id?.endsWith('@lid') && db.identity?.[id] ? db.identity[id] : id;
+
+// Outbound send queue: serial pacing + jitter + composing hook, so bursts
+// look human and reconnect ramps instead of flooding (ban-risk reducer).
+export class SendQueue {
+  constructor({ delay = () => 250 + Math.random() * 650, composing = null } = {}) {
+    this.delay = delay; this.composing = composing;
+    this.chain = Promise.resolve(); this.sent = 0; this.failed = 0;
+  }
+  enqueue(fn, chat = '') {
+    const run = async () => {
+      try { await this.composing?.(chat); } catch {}
+      await new Promise(r => setTimeout(r, this.delay()));
+      try { const out = await fn(); this.sent++; return out; }
+      catch (e) { this.failed++; throw e; }
+    };
+    const p = this.chain.then(run, run);
+    this.chain = p.catch(() => {});
+    return p;
+  }
+}
+// Per-user heavy-command circuit breaker.
+export class RateLimiter {
+  constructor(limit = 6, windowMs = 60000) {
+    this.limit = limit; this.windowMs = windowMs; this.hits = new Map();
+  }
+  allow(key, nowMs = Date.now()) {
+    const win = (this.hits.get(key) || []).filter(t => nowMs - t < this.windowMs);
+    if (win.length >= this.limit) { this.hits.set(key, win); return false; }
+    win.push(nowMs); this.hits.set(key, win); return true;
+  }
+}
+// API TTL cache + in-flight dedupe (one upstream call per key).
+export class TtlCache {
+  constructor(ttlMs = 60000, max = 200) {
+    this.ttl = ttlMs; this.max = max; this.map = new Map(); this.inflight = new Map();
+  }
+  async getOrFetch(key, fn) {
+    const hit = this.map.get(key);
+    if (hit && Date.now() - hit.at < this.ttl) return hit.value;
+    if (this.inflight.has(key)) return this.inflight.get(key);
+    const p = (async () => {
+      const value = await fn();
+      this.map.set(key, { value, at: Date.now() });
+      while (this.map.size > this.max) this.map.delete(this.map.keys().next().value);
+      return value;
+    })();
+    this.inflight.set(key, p);
+    try { return await p; } finally { this.inflight.delete(key); }
+  }
+}
+const lev = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1,
+      d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+export function fuzzySuggest(cmd, names) {
+  let best = null, score = 3;
+  for (const n of names) {
+    const s = n.startsWith(cmd) || cmd.startsWith(n) ? 1 : lev(cmd, n);
+    if (s < score) { score = s; best = n; }
+  }
+  return score <= 2 ? best : null;
+}
+// Hybrid intent router: natural phrasing -> real registry command only.
+// Manipulation is gated by aiintent BEFORE this is consulted in engine.
+const ROUTES = [
+  [/^(show |check )?(my )?(wallet|balance|money)$/i, 'wallet'],
+  [/^(claim )?(my )?daily( reward)?$/i, 'daily'],
+  [/^(open )?(the )?menu$/i, 'menu'],
+  [/^(show )?(the )?shop$/i, 'shop'],
+  [/^(who is richest|leaderboard|rich list)$/i, 'leaderboard'],
+  [/^(my )?(profile|level|rank)$/i, 'profile'],
+  [/^(go to )?work$/i, 'work'],
+  [/^inventory|my items$/i, 'inventory'],
+];
+export function naturalRoute(text) {
+  const t = String(text).trim().replace(/[.!?]+$/, '');
+  for (const [re, cmd] of ROUTES) if (re.test(t)) return { cmd, arg: '' };
+  return null;
+}
+// Newbie shield + power-gap steal cap.
+export const SHIELD_MS = 48 * 3600e3;
+export const shielded = (u, nowMs = Date.now(), gap = Infinity) =>
+  u && gap > 10 && (u.wallet||0) < 750000 && ((u.shieldUntil && nowMs < u.shieldUntil) ||
+    (!u.attackedFirst && u.created && nowMs - u.created < SHIELD_MS));
+export function stealCap(attackerPower, victimPower, loot) {
+  const gap = attackerPower / Math.max(1, victimPower);
+  if (gap <= 2) return loot;
+  return Math.round(loot * Math.max(0.1, 2 / gap)); // bully tax
+}
+export function metricsSnapshot(peace, extra = {}) {
+  const db = peace.db;
+  const realms = Object.entries(db.scopes || {}).map(([id, s]) =>
+    ({ id, users: Object.keys(s.users || {}).length }));
+  return { uptimeSec: Math.floor((Date.now() - peace.startedAt) / 1000),
+    realms, realmCount: realms.length,
+    linkedGroups: Object.keys(db.realmLinks || {}).length,
+    groups: Object.keys(db.groups || {}).length,
+    supportOpen: (db.supportQueue || []).filter(x => x.status === 'open').length,
+    saves: peace._saves || 0, saveErrors: peace._saveErrors || 0,
+    rssMb: Math.round(process.memoryUsage().rss / 1048576), ...extra };
+}
+// Webhook bridge for rare events, optional + off unless configured.
+export async function webhookEvent(db, event, payload, fetchImpl = globalThis.fetch) {
+  const url = db.settings?.webhookUrl || process.env.PEACE_WEBHOOK_URL;
+  if (!url || !fetchImpl) return false;
+  try {
+    await fetchImpl(url, { method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ event, at: Date.now(), payload }),
+      signal: AbortSignal.timeout(5000) });
+    return true;
+  } catch { return false; }
+}
+// World pulse: background hooks registry (adapter interval drives it).
+const pulseHooks = [];
+export const onPulse = fn => pulseHooks.push(fn);
+export async function runPulse(peace) {
+  peace.db.pulse ??= { last: 0, ticks: 0 };
+  peace.db.pulse.last = Date.now(); peace.db.pulse.ticks++;
+  for (const fn of pulseHooks) try { await fn(peace); } catch {}
+  return peace.db.pulse;
+}
+export const CORE_COMMANDS = [];
+const cmd = (name, category, desc, run, opts = {}) =>
+  CORE_COMMANDS.push({ name, category, desc, run, usage: opts.usage || `.${name}`,
+    aliases: opts.aliases || [], ownerOnly: !!opts.ownerOnly,
+    groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+
+cmd('realm', 'owner', 'Realm: link arena / unlink / info (per-group economy isolation)', ctx => {
+  const db = ctx.peace.db, sub = (ctx.args[0] || 'info').toLowerCase();
+  if (sub === 'info') {
+    const scope = scopeFor(db, ctx.chat, ctx.isGroup);
+    return R(`🌌 *Realm* ${scope === ARENA ? 'Arena (shared community)' : 'isolated group realm'}\n` +
+      `Wallet/character/leaderboard here never cross into other groups.\n` +
+      `DMs use Arena. Owner: .realm link arena · .realm unlink`);
+  }
+  if (!ctx.isTrueOwner) return R('True owner only — realm linking is an owner decision.');
+  if (!ctx.isGroup) return R('Group only. DMs already use the Arena realm.');
+  if (sub === 'link') {
+    const target = (ctx.args[1] || ARENA).toLowerCase();
+    db.realmLinks[ctx.chat] = target;
+    return R(`🔗 This group linked to *${target}* realm — shared wallet/character/leaderboard with Arena community groups.`);
+  }
+  if (sub === 'unlink') {
+    delete db.realmLinks[ctx.chat];
+    return R('🔓 Unlinked — this group is its own isolated realm again. Arena balances stay in Arena.');
+  }
+  return R('Usage: .realm info|link arena|unlink');
+}, { aliases: ['economyscope'] });
+cmd('pulse', 'owner', 'Bot pulse: realms, saves, RSS, support queue', ctx => {
+  if (!ctx.isOwner) return R('Owner only.');
+  const m = metricsSnapshot(ctx.peace);
+  return R(`💓 *Pulse*\nUptime ${m.uptimeSec}s · RSS ${m.rssMb}MB · saves ${m.saves} (errors ${m.saveErrors})\n` +
+    `Realms ${m.realmCount} · linked groups ${m.linkedGroups} · groups ${m.groups} · support open ${m.supportOpen}\n` +
+    m.realms.slice(0, 8).map(r => `• ${r.id}: ${r.users} users`).join('\n'));
+}, { ownerOnly: true, aliases: ['metrics'] });
+
+// ── Account import: isolation AND carry coexist ──────────────────────────
+// Admin per-group policy: fresh (default) | allowed | cap | approval.
+// Transfer modes: copy (snapshot) | move | link (live shared for that user).
+export const importPolicy = (db, chat) =>
+  db.importPolicy?.[chat] || { mode: 'fresh', transfer: 'copy', cap: 0, cooldownDays: 30 };
+export function listAccounts(db, id) {
+  return Object.entries(db.scopes || {})
+    .filter(([, s]) => s.users?.[id])
+    .map(([scope, s]) => ({ scope, wallet: s.users[id].wallet || 0,
+      bank: s.users[id].bank || 0, level: s.users[id].level || 1,
+      realm: s.users[id].jianghu?.realm ?? null }));
+}
+const audit = (db, entry) => {
+  db.importLog ??= []; db.importLog.push({ at: Date.now(), ...entry });
+  if (db.importLog.length > 500) db.importLog = db.importLog.slice(-500);
+};
+cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <amt>|approval [copy|move|link]', ctx => {
+  if (!ctx.isGroup) return R('Group only. DM picker: .importaccount list');
+  if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
+  const db = ctx.peace.db; db.importPolicy ??= {};
+  if (db.realmLinks?.[ctx.chat] && !ctx.isTrueOwner)
+    return R('🔒 Linked Arena realm: import policy is owner-locked.');
+  const mode = (ctx.args[0] || '').toLowerCase();
+  if (!['fresh','allowed','cap','approval'].includes(mode))
+    return R(`🌌 Import policy here: *${importPolicy(db, ctx.chat).mode}* (${importPolicy(db, ctx.chat).transfer})\n` +
+      'Set: .importpolicy fresh|allowed|cap <maxWallet>|approval [copy|move|link]');
+  const transfer = ctx.args.find(a => ['copy','move','link'].includes(a)) || 'copy';
+  const cap = mode === 'cap' ? Math.max(0, parseInt(ctx.args[1]) || 0) : 0;
+  db.importPolicy[ctx.chat] = { mode, transfer, cap, cooldownDays: 30 };
+  audit(db, { chat: ctx.chat, by: ctx.from, action: 'policy', mode, transfer, cap });
+  return R(`🌌 Import policy: *${mode}*${cap ? ` cap ₦${cap.toLocaleString()}` : ''} · transfer ${transfer}. ` +
+    'Existing imports stay; new imports follow this.');
+}, { groupOnly: true });
+cmd('importaccount', 'group', 'Account picker: list realms, import with confirm, revert', ctx => {
+  const db = ctx.peace.db, id = ctx.from;
+  const sub = (ctx.args[0] || 'list').toLowerCase();
+  if (sub === 'list') {
+    const rows = listAccounts(db, id);
+    if (!rows.length) return R('No accounts in any realm yet. Play here or in DM (Arena) first.');
+    return R('🌌 *Your accounts*\n' + rows.map(r =>
+      `• ${r.scope} — wallet ₦${r.wallet.toLocaleString()} · bank ₦${r.bank.toLocaleString()} · Lv ${r.level}` +
+      (r.realm !== null ? ` · Jianghu realm ${r.realm}` : '')).join('\n') +
+      '\nImport here: .importaccount from <realm> confirm');
+  }
+  if (sub === 'revert') {
+    const rec = db.importRevert?.[ctx.chat]?.[id];
+    if (!rec || Date.now() - rec.at > 24 * 3600e3)
+      return R('No revert available (24h window after import).');
+    const scope = scopeFor(db, ctx.chat, ctx.isGroup);
+    if (db.userLinks?.[scope]) delete db.userLinks[scope][id];
+    scopeUsers(db, scope)[id] = rec.prev;
+    delete db.importRevert[ctx.chat][id];
+    audit(db, { chat: ctx.chat, by: id, action: 'revert', source: rec.source });
+    return R('↩️ Import reverted — previous account in this realm restored.');
+  }
+  if (sub === 'approve') { // admin approves queued import
+    if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
+    const target = ctx.mentions[0];
+    const pend = db.importApprovals?.[ctx.chat]?.[target];
+    if (!pend) return R('No pending import for that user.');
+    pend.approved = true;
+    return R(`✅ Approved. @${target.split('@')[0]} can now run .importaccount from ${pend.source} confirm`,
+      { mentions: [target] });
+  }
+  if (sub !== 'from') return R('Usage: .importaccount list|from <realm> confirm|revert|approve @user');
+  const source = ctx.args[1] || '';
+  const confirmed = ctx.args.includes('confirm');
+  const targetScope = scopeFor(db, ctx.chat, ctx.isGroup);
+  if (source === targetScope) return R('That is already this realm.');
+  const srcUser = db.scopes?.[source]?.users?.[id];
+  if (!srcUser) return R(`No account in realm "${source}" (deleted or never played). .importaccount list`);
+  const pol = ctx.isGroup ? importPolicy(db, ctx.chat)
+    : { mode: 'allowed', transfer: 'copy', cap: 0, cooldownDays: 30 }; // DM picker -> Arena
+  if (pol.mode === 'fresh')
+    return R('🌱 This group is fresh-only — everyone starts equal here. Admins: .importpolicy allowed|cap|approval');
+  if (pol.sourceFilter?.length && !pol.sourceFilter.includes(source))
+    return R(`🚫 Source realm "${source}" not in this group's import filter.`);
+  const trustedSrc = source === ARENA || Object.values(db.realmLinks || {}).includes(source);
+  if (targetScope === ARENA && !trustedSrc && !ctx.isTrueOwner)
+    return R('🛡️ Untrusted realm cannot import uphill into Arena (money-printer defense).');
+  if ((srcUser.debt || 0) > 0)
+    return R('🔒 Debt lock: settle debt in the source realm before importing.');
+  if (srcUser.last?.clash && Date.now() - srcUser.last.clash < 3600e3 && pol.transfer === 'move')
+    return R('🔒 Combat lock: recent clash — move imports wait 1h (bouncing-whale defense).');
+  // Cooldown: one import per group per cooldown window, survives rejoin.
+  db.imports ??= {}; db.imports[ctx.chat] ??= {};
+  const last = db.imports[ctx.chat][id];
+  if (last && Date.now() - last < (pol.cooldownDays || 30) * 864e5)
+    return R(`⏳ Import cooldown in this group (${pol.cooldownDays || 30}d). One import per group per window.`);
+  if (pol.mode === 'approval') {
+    db.importApprovals ??= {}; db.importApprovals[ctx.chat] ??= {};
+    const pend = db.importApprovals[ctx.chat][id];
+    if (!pend?.approved) {
+      db.importApprovals[ctx.chat][id] = { source, at: Date.now(), approved: false };
+      audit(db, { chat: ctx.chat, by: id, action: 'approval-request', source });
+      return R('🛂 Import needs admin approval — request queued. Admin: .importaccount approve @you');
+    }
+  }
+  if (!confirmed)
+    return R(`🌌 Import *${source}* account (wallet ₦${(srcUser.wallet||0).toLocaleString()}, Lv ${srcUser.level||1}) ` +
+      `into this realm via ${pol.transfer}${pol.cap ? `, capped ₦${pol.cap.toLocaleString()}` : ''}?\n` +
+      `This replaces your account here (24h revert). Confirm: .importaccount from ${source} confirm`);
+  // Execute
+  db.importRevert ??= {}; db.importRevert[ctx.chat] ??= {};
+  const prev = structuredClone(scopeUsers(db, targetScope)[id] || ctx.u);
+  db.importRevert[ctx.chat][id] = { prev, at: Date.now(), source };
+  if (pol.transfer === 'link') {
+    db.userLinks ??= {}; db.userLinks[targetScope] ??= {};
+    db.userLinks[targetScope][id] = source;
+  } else {
+    const copy = structuredClone(srcUser);
+    copy.land = {}; copy.units = {}; // realm-local stays behind
+    copy.shieldUntil = Date.now() + 24 * 3600e3; // arrival shield
+    copy.importedFrom = source;
+    if (pol.mode === 'cap' && pol.cap > 0) {
+      const total = (copy.wallet || 0) + (copy.bank || 0);
+      if (total > pol.cap) { // scale down proportionally, power follows money
+        const k = pol.cap / total;
+        copy.wallet = Math.floor((copy.wallet || 0) * k);
+        copy.bank = Math.floor((copy.bank || 0) * k);
+        copy.level = Math.min(copy.level || 1, 10);
+      }
+    }
+    if (pol.mode === 'cap' && pol.cap > 0)
+      copy.nonExportable = Math.min(pol.cap, (copy.wallet || 0) + (copy.bank || 0));
+    if (pol.transfer === 'move') {
+      // Escrow: revalidate source unchanged, atomic transfer.
+      const srcNow = db.scopes?.[source]?.users?.[id];
+      if (!srcNow || (srcNow.wallet || 0) !== (srcUser.wallet || 0))
+        return R('🛡️ Escrow revalidation failed — source changed, import aborted.');
+      scopeUsers(db, targetScope)[id] = copy;
+      delete db.scopes[source].users[id];
+    } else scopeUsers(db, targetScope)[id] = copy;
+  }
+  db.imports[ctx.chat][id] = Date.now();
+  if (db.importApprovals?.[ctx.chat]) delete db.importApprovals[ctx.chat][id];
+  audit(db, { chat: ctx.chat, by: id, action: 'import', source,
+    transfer: pol.transfer, mode: pol.mode });
+  return R(`🌌 Imported from *${source}* (${pol.transfer}). Welcome — 24h revert: .importaccount revert`);
+});
