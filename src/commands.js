@@ -17,6 +17,7 @@ import { XMDALL_COMMANDS } from './xmdallgaps.js';
 import { XMDALL2_COMMANDS } from './xmdallgaps2.js';
 import { XLICON_COMMANDS } from './xlicongaps.js';
 import { ANIME_COMMANDS, formatAnimeCard } from './anime.js';
+import { CHANAUTO_COMMANDS } from './chanauto.js';
 import {
   drawFromPool, HANG_WORDS, renderGallows, SCRAMBLE_CONFIG, scrambleWord,
   computeSpeedPrize, TRIVIA_BANK, TRUTH_BANK, DARE_BANK, WYR_BANK, FACTS_BANK,
@@ -581,7 +582,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 cmd('house', 'tools', 'peacethefirst house — every product + links', () => houseReply('house'), { aliases: ['peacethefirst'] });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS);
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

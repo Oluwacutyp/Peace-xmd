@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&pause=1000&color=7C3AED&center=true&vCenter=true&width=720&lines=Peace-xmd+%E2%80%94+2429+commands;Think+Creativity+%C2%B7+Think+Peace;Devon+%C2%B7+GoldenSwing+%C2%B7+Peace-xmd;Building+while+others+flex" alt="Peace-xmd">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&pause=1000&color=7C3AED&center=true&vCenter=true&width=720&lines=Peace-xmd+%E2%80%94+2435+commands;Think+Creativity+%C2%B7+Think+Peace;Devon+%C2%B7+GoldenSwing+%C2%B7+Peace-xmd;Building+while+others+flex" alt="Peace-xmd">
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 [![Release](https://img.shields.io/github/v/release/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)](https://github.com/Oluwacutyp/Peace-xmd/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat-square)](package.json)
-[![Commands](https://img.shields.io/badge/commands-2429-7c3aed?style=flat-square)](#)
+[![Commands](https://img.shields.io/badge/commands-2435-7c3aed?style=flat-square)](#)
 [![Baileys](https://img.shields.io/badge/baileys-7.3.1-blue?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
 
 > ⭐ Star the repo if Peace-xmd earns it — forks welcome, issues open.
@@ -31,7 +31,7 @@
 ![Watchers](https://img.shields.io/github/watchers/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
 ![Last commit](https://img.shields.io/github/last-commit/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)
 
-Full XMD WhatsApp bot — Devon's systems standalone. **2429 commands**,
+Full XMD WhatsApp bot — Devon's systems standalone. **2435 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 
@@ -86,6 +86,26 @@ Every platform needs: `PEACE_OWNER=<number>@s.whatsapp.net` and either
 `PEACE_PAIRING=<bot number>` (pairing code in logs) or a QR scan.
 **Session persistence is the gate** — creds (`PEACE_CREDS`) + state
 (`PEACE_DATA`) must live on a volume/disk, or every redeploy re-pairs.
+
+## Channel automation + free-host fit
+
+Owner-only, off by default: `.chanauto on <id@newsletter>` (find the JID with
+`.channelid <link>`), `.chanpost <topic>`, `.chansched daily 18:05 <topic>`,
+`.chanstats`, `.chanpin`, `.chanfollow`. Posts galaxy art + house caption to
+channels the bot account admins only, 5-minute anti-spam floor, schedules
+persist in `peace.json` and ride the existing 15s tick — no extra deps, no
+extra timer. Optional AI caption rung: set `GROQ_API_KEY` or `GEMINI_API_KEY`
+and `.chanauto ai`; without a key it uses house templates, honestly.
+
+Measured footprint (2026-12-31): engine RSS ~102MB / heap ~15MB at boot,
+assets 16MB, src 5.3MB, state JSON starts <1KB and grows with users.
+Heap cap on small hosts: `NODE_OPTIONS=--max-old-space-size=384`.
+
+| Host | RAM | Disk | Fit |
+|---|---|---|---|
+| Botkeep free | 512MB | 512MB | Fits with 384MB heap cap; confirm creds+peace.json persist; ffmpeg/yt-dlp may be absent (downloaders degrade, core+channel automation unaffected) |
+| Solare Dawn half | 2.5GB | 12.5GB | Comfortable; queue/slot availability is the gate, persistence test on first deploy |
+| Railway $0 | 0.5GB | volume needed | Fits RAM-wise; metered usage + ephemeral FS without volume = re-pair risk |
 
 ## Pairing helper
 

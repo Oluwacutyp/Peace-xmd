@@ -27,6 +27,7 @@ import { formatPairingCode, pairingInstructions, sessionStatus } from './pairing
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
+import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 let updateInfo = { current: VERSION, latest: null, updateAvailable: false };
@@ -93,7 +94,25 @@ http.createServer(async (req, res) => {
   } else { res.writeHead(404); res.end(); }
 }).listen(process.env.PORT || 8080);
 
+async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
+  let text = caption;
+  if (aiDraft && topic) text = (await draftCaption(topic)).caption;
+  const img = art && fs.existsSync(art) ? fs.readFileSync(art) : null;
+  const sent = await sock.sendMessage(jid, img ? { image: img, caption: text } : { text });
+  if (autoReact && sent?.key) {
+    // server_id arrives on ack; react best-effort, never block the post.
+    setTimeout(() => sock.sendMessage(jid,
+      { react: { text: '🥷🏼', key: sent.key } }).catch(() => {}), 4000).unref?.();
+  }
+  return sent;
+}
 setInterval(async () => {
+  if (sock && connected) {
+    for (const post of dueChanPosts(peace.db)) {
+      try { await postToChannel(post); peace.save(); }
+      catch (e) { console.error('chanpost', e.message); }
+    }
+  }
   for (const s of peace.dueSchedules()) {
     try { await sock?.sendMessage(s.chat, { text: `🗓️ ${s.text}` }); } catch {}
   }
@@ -608,6 +627,35 @@ async function runAction(action, msg, chat, replyText = '') {
       await sock.sendMessage(chat, { image: { url: action.url },
         caption: action.caption || '' }, { quoted: msg });
       break;
+    case 'chanPost': {
+      try { await postToChannel(action);
+        await sock.sendMessage(chat, { text: `📡 Posted to ${action.jid}` }, { quoted: msg });
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          `📡 Channel post refused: ${e.message}. Only channels this account admins accept posts.` },
+          { quoted: msg });
+      }
+      break; }
+    case 'chanStats': {
+      const meta = await sock.newsletterMetadata?.('jid', action.jid).catch(() => null);
+      const c = ensureChan(peace.db);
+      const snap = { at: Date.now(), jid: action.jid,
+        subscribers: meta?.subscribers ?? null, name: meta?.name ?? null };
+      c.stats = [...(c.stats || []), snap].slice(-50); peace.save();
+      await sock.sendMessage(chat, { text: meta
+        ? `📊 *${meta.name || action.jid}*\nSubscribers: ${meta.subscribers ?? '?'} · verification: ${meta.verification ?? 'none'}\nInvite: ${meta.invite ? 'https://whatsapp.com/channel/' + meta.invite : '—'}\nSnapshots kept: ${c.stats.length}`
+        : '📊 Could not fetch channel metadata (not followed/admin, or Baileys build lacks newsletterMetadata).' },
+        { quoted: msg });
+      break; }
+    case 'chanFollow': {
+      const fn = { follow: 'newsletterFollow', unfollow: 'newsletterUnfollow',
+        mute: 'newsletterMute', unmute: 'newsletterUnmute' }[action.op];
+      try { await sock[fn](action.jid);
+        await sock.sendMessage(chat, { text: `📡 ${action.op} done: ${action.jid}` }, { quoted: msg });
+      } catch (e) {
+        await sock.sendMessage(chat, { text: `📡 ${action.op} refused: ${e.message}` }, { quoted: msg });
+      }
+      break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
