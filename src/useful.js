@@ -1,0 +1,341 @@
+// Useful systems beyond games (owner 2026-12-31): federation/fedban across
+// linked groups, gang war with a join flow, group-admin dashboard, and a
+// personal-deploy onboarding path. Group/channel management is why a bot
+// earns its place in a group — and why someone deploys their own.
+import { randomBytes } from 'node:crypto';
+import { antilinkMode } from './groupguards.js';
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) =>
+  C.push({ name, category, desc, run, usage: opts.usage || `.${name}`,
+    aliases: opts.aliases || [], ownerOnly: !!opts.ownerOnly,
+    groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
+const slug = s => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const tag = jid => '@' + String(jid).split('@')[0];
+
+// ── Federation ───────────────────────────────────────────────────────────
+// Groups link into a federation; a fedban removes the user from every
+// linked group (enforced on speak, engine hook below) — Devon shape.
+const feds = ctx => (ctx.peace.db.federations ??= {});
+const fedOf = ctx => { const id = gset(ctx).fedId; return id ? feds(ctx)[id] : null; };
+const fedAdmin = (ctx, fed) => ctx.isOwner || fed.owner === ctx.from ||
+  (fed.admins || []).includes(ctx.from);
+
+cmd('federation', 'group', 'Federation: link groups, shared bans (.federation create <name> | join <code> | info | leave)',
+  ctx => {
+    if (!ctx.isGroup) return R('👥 Federation links groups — run this inside a group.');
+    const [sub, ...rest] = ctx.args; const s = (sub || '').toLowerCase();
+    const fed = fedOf(ctx);
+    if (s === 'create') {
+      if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only — creating a federation is an admin act.');
+      if (fed) return R(`🌐 This group is already in *${fed.name}*. Leave first: .federation leave`);
+      const name = rest.join(' ') || 'Federation';
+      const id = slug(name) + '-' + randomBytes(2).toString('hex');
+      const code = randomBytes(3).toString('hex').toUpperCase();
+      feds(ctx)[id] = { id, name, code, owner: ctx.from, admins: [ctx.from],
+        groups: [ctx.chat], bans: {}, created: Date.now() };
+      gset(ctx).fedId = id;
+      return R(`🌐 *Federation created: ${name}*\n` +
+        `🔑 Join code: ${code} — other group admins run .federation join ${code}\n` +
+        `🚫 .fban @user <reason> bans across every linked group (.ban stays local)\n` +
+        `👑 .fedadmin @user adds a federation admin`,
+        { buttons: ['.federation info', '.fbanlist', '.adminpanel'] });
+    }
+    if (s === 'join') {
+      if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only — linking a group is an admin act.');
+      const code = (rest[0] || '').toUpperCase();
+      const target = Object.values(feds(ctx)).find(f => f.code === code);
+      if (!target) return R('🌐 No federation with that code. Check it with the federation owner.');
+      if (fed && fed.id !== target.id) return R(`🌐 Already in *${fed.name}* — .federation leave first.`);
+      if (!target.groups.includes(ctx.chat)) target.groups.push(ctx.chat);
+      fedLog(target, { type: 'group-join', target: ctx.chat, by: ctx.from });
+      gset(ctx).fedId = target.id;
+      const banned = Object.keys(target.bans || {}).length;
+      return R(`🌐 *Linked to ${target.name}* — ${target.groups.length} group(s) in the federation.\n` +
+        `🚫 ${banned} fban(s) now enforced here too. .fbanlist to see them.`,
+        { buttons: ['.federation info', '.fbanlist', '.adminpanel'] });
+    }
+    if (s === 'transfer') {
+      if (!fed) return R('🌐 No federation here.');
+      if (ctx.from !== fed.owner && !ctx.isOwner) return R('👑 Only the federation owner transfers ownership.');
+      const target = ctx.mentions[0];
+      if (!target) return R('Usage: .federation transfer @newowner');
+      fed.owner = target;
+      fed.admins = [...new Set([...(fed.admins || []), target])];
+      fedLog(fed, { type: 'transfer', target, by: ctx.from });
+      return R(`👑 *${fed.name}* ownership transferred to ${tag(target)}.`, { mentions: [target] });
+    }
+    if (s === 'leave') {
+      if (!fed) return R('🌐 This group is not in a federation.');
+      if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only.');
+      fed.groups = fed.groups.filter(g => g !== ctx.chat);
+      delete gset(ctx).fedId;
+      return R(`🌐 Left *${fed.name}*. Fedbans no longer enforced here.`);
+    }
+    if (!fed) return R('🌐 *Federation* — link your groups, ban once, enforced everywhere.\n' +
+      '▶ .federation create <name> (admin, here)\n▶ .federation join <code> (admin, other group)\n' +
+      '🚫 Then .fban @user <reason> works across all linked groups. Ordinary .ban stays local to one group.',
+      { buttons: ['.adminpanel', '.gcsettings'] });
+    return R(`🌐 *${fed.name}*\n👑 Owner ${tag(fed.owner)} · admins ${(fed.admins || []).length}\n` +
+      `👥 ${fed.groups.length} linked group(s) · 🚫 ${Object.keys(fed.bans || {}).length} fban(s)\n` +
+      (fedAdmin(ctx, fed) ? `🔑 Join code: ${fed.code}\n` : '') +
+      '▶ .fban @user <reason> · .fbanlist · .fedlog · .fedadmin @user · .federation leave',
+      { buttons: ['.fbanlist', '.adminpanel', '.gcsettings'] });
+  }, { aliases: ['fed'], usage: '.federation create|join|info|leave' });
+
+const fedLog = (fed, entry) => { (fed.log ??= []).push({ at: Date.now(), ...entry });
+  if (fed.log.length > 200) fed.log = fed.log.slice(-200); };
+
+// .fban is its OWN command, separate from ordinary .ban (local to one
+// group). Never auto-escalate ban -> fban: federation ban is a deliberate
+// fed-admin act with a reason.
+cmd('fban', 'group', 'Federation ban: remove from every linked group (.fban @user [7d] <reason>)', ctx => {
+  const fed = fedOf(ctx);
+  if (!fed) return R('🌐 No federation here. Admin: .federation create <name> or .federation join <code>');
+  if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
+  const target = ctx.mentions[0];
+  if (!target) return R('Usage: .fban @user [7d] <reason> — reason required');
+  if (target === fed.owner || (fed.admins || []).includes(target) ||
+      target === ctx.peace.owner || target === ctx.botJid)
+    return R('🛡️ Protected: federation owner/admins, bot owner and the bot cannot be fbanned.');
+  let rest = ctx.arg.replace(/@\S+/g, '').trim();
+  let expires = null, dur = '';
+  const dm = rest.match(/^(\d+)([dh])\b\s*/i);
+  if (dm) { const n = parseInt(dm[1]); expires = Date.now() + n * (dm[2].toLowerCase() === 'd' ? 864e5 : 36e5);
+    dur = `${n}${dm[2].toLowerCase()}`; rest = rest.slice(dm[0].length).trim(); }
+  if (!rest) return R('🚫 Reason required: .fban @user [7d] <reason> — deliberate, logged, appealable.');
+  (fed.bans ??= {})[target] = { reason: rest, by: ctx.from, at: Date.now(), expires };
+  fedLog(fed, { type: 'fban', target, by: ctx.from, reason: rest, dur });
+  return R(`🚫 *Fban* ${tag(target)} — ${rest}${dur ? ` · expires in ${dur}` : ' · permanent'}\n` +
+    `Enforced in ${fed.groups.length} linked group(s): removed on sight and on join. ` +
+    `Appeal: DM the bot .fedappeal <note>. Lift: .unfban @user`,
+    { mentions: [target], actions: [{ type: 'participants', op: 'remove', targets: [target] },
+      { type: 'dmNotice', target, text: `🚫 You were federation-banned from *${fed.name}*: ${rest}` +
+        `${dur ? ` (expires in ${dur})` : ''}. Appeal: reply .fedappeal <note>` }] });
+}, { aliases: ['fedban'], usage: '.fban @user [7d] <reason>' });
+
+cmd('unfban', 'group', 'Lift a federation ban (.unfban @user)', ctx => {
+  const fed = fedOf(ctx);
+  if (!fed) return R('🌐 No federation here.');
+  if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
+  const target = ctx.mentions[0];
+  if (!target || !fed.bans?.[target]) return R('Usage: .unfban @user (must be fbanned)');
+  delete fed.bans[target];
+  fedLog(fed, { type: 'unfban', target, by: ctx.from });
+  return R(`✅ Fban lifted for ${tag(target)} across *${fed.name}*.`, { mentions: [target] });
+}, { aliases: ['unfedban'], usage: '.unfban @user' });
+
+cmd('fbanlist', 'group', 'List federation bans + appeals', ctx => {
+  const fed = fedOf(ctx);
+  if (!fed) return R('🌐 No federation here. .federation to start one.');
+  const rows = Object.entries(fed.bans || {});
+  if (!rows.length) return R(`🌐 *${fed.name}* — no fbans. Clean federation.`);
+  return R(`🚫 *${fed.name} fbans (${rows.length})*\n` +
+    rows.map(([jid, b]) => `│ ${tag(jid)} — ${b.reason}` +
+      (b.expires ? ` · expires ${new Date(b.expires).toISOString().slice(0, 10)}` : '') +
+      (b.appeal ? `\n│   📩 appeal: ${b.appeal}` : '')).join('\n'),
+    { mentions: rows.map(([jid]) => jid) });
+}, { aliases: ['fedbans', 'fedlist'] });
+
+cmd('fedlog', 'group', 'Federation audit log (fbans, joins, transfers)', ctx => {
+  const fed = fedOf(ctx);
+  if (!fed) return R('🌐 No federation here.');
+  if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
+  const rows = (fed.log || []).slice(-15).reverse();
+  if (!rows.length) return R(`🌐 *${fed.name}* — log empty.`);
+  return R(`📜 *${fed.name} log*\n` + rows.map(e =>
+    `│ ${new Date(e.at).toISOString().slice(0, 10)} ${e.type} ${e.target ? tag(e.target) : ''}` +
+    `${e.reason ? ' — ' + e.reason : ''} by ${tag(e.by || '')}`).join('\n'));
+});
+
+cmd('fedappeal', 'tools', 'Appeal a federation ban (DM the bot: .fedappeal <note>)', ctx => {
+  const note = ctx.arg.trim();
+  if (!note) return R('📩 Usage: .fedappeal <why the fban is wrong> — fed admins see it in .fbanlist');
+  let found = null;
+  for (const fed of Object.values(ctx.peace.db.federations || {}))
+    if (fed.bans?.[ctx.from]) { fed.bans[ctx.from].appeal = note.slice(0, 300); found = fed; }
+  if (!found) return R('📩 No active fban found for you. If you were banned locally, ask that group admin (.unban is local).');
+  fedLog(found, { type: 'appeal', target: ctx.from, by: ctx.from, reason: note.slice(0, 120) });
+  return R(`📩 Appeal recorded for *${found.name}* — fed admins review it in .fbanlist.`);
+}, { usage: '.fedappeal <note>' });
+
+// Engine enforcement hook: fedbanned user speaking in a linked group.
+export function fedBanHit(db, chat, from) {
+  const fedId = db.groups?.[chat]?.fedId;
+  if (!fedId) return null;
+  const fed = db.federations?.[fedId];
+  const ban = fed?.bans?.[from];
+  if (!ban) return null;
+  if (ban.expires && ban.expires < Date.now()) { delete fed.bans[from]; return null; }
+  return { text: `🚫 ${tag(from)} is fbanned from *${fed.name}* (${ban.reason}) — removed.`,
+    buttons: [], mentions: [from],
+    actions: [{ type: 'participants', op: 'remove', targets: [from] }] };
+}
+
+// ── Gang war ─────────────────────────────────────────────────────────────
+// Discoverable join flow + leader-vs-leader war. Power = members' level
+// + units, so economy play feeds the war instead of a coin flip.
+const gangs = ctx => (ctx.peace.db.gangs ??= {});
+const gangOf = ctx => Object.values(gangs(ctx)).find(g => g.members.includes(ctx.from));
+const gangPower = (ctx, g) => g.members.reduce((s, jid) => {
+  const u = ctx.peace.db.users[jid];
+  return s + 10 + (u?.level || 1) * 5 +
+    Object.values(u?.units || {}).reduce((a, n) => a + n, 0);
+}, 0);
+
+cmd('gang', 'group', 'Gangs: create / join / leave / list / info — then .gangwar', ctx => {
+  const [sub, ...rest] = ctx.args; const s = (sub || '').toLowerCase();
+  const mine = gangOf(ctx);
+  if (s === 'create') {
+    if (mine) return R(`⚔️ You are already in *${mine.name}*. .gang leave first.`);
+    const name = rest.join(' ') || `${ctx.u.name}'s Gang`;
+    const id = slug(name);
+    if (gangs(ctx)[id]) return R(`⚔️ *${name}* exists — join it: .gang join ${id}`);
+    gangs(ctx)[id] = { id, name, leader: ctx.from, members: [ctx.from],
+      wins: 0, losses: 0, treasury: 0, created: Date.now() };
+    return R(`⚔️ *Gang founded: ${name}*\n👑 Leader: you · members 1\n` +
+      `▶ Others join: .gang join ${id}\n▶ Declare war: .gangwar <gang-id> · .gang list`,
+      { buttons: ['.gang list', '.gang info'] });
+  }
+  if (s === 'join') {
+    const g = gangs(ctx)[slug(rest.join(' '))];
+    if (!g) return R('⚔️ No gang by that name. .gang list shows gangs and join ids.');
+    if (mine && mine.id !== g.id) return R(`⚔️ Already in *${mine.name}* — .gang leave first.`);
+    if (!g.members.includes(ctx.from)) g.members.push(ctx.from);
+    return R(`⚔️ *${ctx.u.name} joined ${g.name}* — ${g.members.length} member(s), power ${gangPower(ctx, g)}.`,
+      { buttons: ['.gang info', '.gang list'] });
+  }
+  if (s === 'leave') {
+    if (!mine) return R('⚔️ You are not in a gang. .gang list to find one.');
+    mine.members = mine.members.filter(m => m !== ctx.from);
+    if (mine.leader === ctx.from) mine.leader = mine.members[0] || null;
+    if (!mine.members.length) delete gangs(ctx)[mine.id];
+    return R(`⚔️ Left *${mine.name}*.`);
+  }
+  if (s === 'list') {
+    const all = Object.values(gangs(ctx));
+    if (!all.length) return R('⚔️ No gangs yet. Found one: .gang create <name>');
+    return R('⚔️ *Gangs*\n' + all.map(g =>
+      `│ *${g.name}* (${g.id}) — ${g.members.length} member(s) · ${g.wins}W/${g.losses}L · power ${gangPower(ctx, g)}`).join('\n') +
+      '\n▶ Join: .gang join <id>');
+  }
+  if (mine) return R(`⚔️ *${mine.name}* — ${mine.members.length} member(s) · ${mine.wins}W/${mine.losses}L\n` +
+    `💪 Power ${gangPower(ctx, mine)} · 🏦 Treasury ₦${(mine.treasury || 0).toLocaleString()}\n` +
+    `▶ .gangwar <gang-id> · .gang list · .gang leave`,
+    { buttons: ['.gang list', '.hq'] });
+  return R('⚔️ *Gang war* — crew up, grow power, fight other gangs.\n' +
+    '▶ .gang create <name> · .gang join <id> · .gang list\n' +
+    '💪 Power grows with members, levels and hired units (.hire).',
+    { buttons: ['.gang list', '.hq', '.clash'] });
+}, { usage: '.gang create|join|leave|list|info' });
+
+cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)', ctx => {
+  const mine = gangOf(ctx);
+  if (!mine) return R('⚔️ Join or found a gang first: .gang list · .gang create <name>');
+  const s = (ctx.args[0] || '').toLowerCase();
+  const wars = (ctx.peace.db.gangWars ??= {});
+  if (s === 'accept') {
+    const w = Object.values(wars).find(x => x.to === mine.id);
+    if (!w) return R('⚔️ No war challenge waiting for your gang.');
+    if (mine.leader !== ctx.from) return R('👑 Only your gang leader accepts war.');
+    delete wars[w.from];
+    const atk = gangs(ctx)[w.from], def = mine;
+    if (!atk) return R('⚔️ Challenging gang disbanded. War void.');
+    const pa = gangPower(ctx, atk) * (0.8 + ctx.peace.rng() * 0.4);
+    const pd = gangPower(ctx, def) * (0.8 + ctx.peace.rng() * 0.4);
+    const winner = pa === pd ? null : (pa > pd ? atk : def);
+    const loser = winner === atk ? def : atk;
+    if (!winner) return R(`⚔️ *${atk.name} vs ${def.name}* — draw. Both gangs stand.`);
+    winner.wins++; loser.losses++;
+    const loot = Math.min(loser.treasury || 0, 50000);
+    loser.treasury -= loot; winner.treasury = (winner.treasury || 0) + loot;
+    return R(`⚔️ *${atk.name} vs ${def.name}*\n🏆 *${winner.name} wins the gang war!*` +
+      (loot ? ` Loot ₦${loot.toLocaleString()} from the treasury.` : '') +
+      `\n📊 ${winner.name} ${winner.wins}W/${winner.losses}L · ${loser.name} ${loser.wins}W/${loser.losses}L`,
+      { buttons: ['.gang list', '.gang info'] });
+  }
+  const target = gangs(ctx)[slug(ctx.arg)];
+  if (!target) return R('Usage: .gangwar <gang-id> — .gang list shows ids. Accept with .gangwar accept');
+  if (target.id === mine.id) return R('⚔️ You cannot declare war on your own gang.');
+  if (mine.leader !== ctx.from) return R('👑 Only your gang leader declares war.');
+  wars[mine.id] = { from: mine.id, to: target.id, at: Date.now() };
+  return R(`⚔️ *${mine.name} declares war on ${target.name}!*\n` +
+    `💪 Power ${gangPower(ctx, mine)} vs ${gangPower(ctx, target)}\n` +
+    `👑 ${tag(target.leader)} — accept: .gangwar accept`,
+    { mentions: [target.leader] });
+}, { usage: '.gangwar <gang-id>|accept' });
+
+// ── Admin dashboard ──────────────────────────────────────────────────────
+const PROTECTION_KEYS = ['antibadword', 'antitag', 'antistatusmention', 'antidelete',
+  'antiedit', 'antipromote', 'antidemote', 'antiviewonce', 'autosticker',
+  'welcome', 'goodbye', 'antiforeign', 'antispam'];
+cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, channel, deploy', ctx => {
+  const g = ctx.isGroup ? gset(ctx) : {};
+  const on = PROTECTION_KEYS.filter(k => g[k]);
+  const fed = ctx.isGroup ? fedOf(ctx) : null;
+  const warns = Object.values(g.warns || {}).reduce((a, n) => a + n, 0);
+  return R([
+    '🛡️ *ADMIN PANEL* — Peace-xmd',
+    `│ 🔗 Antilink: ${ctx.isGroup ? antilinkMode(g).toUpperCase() : '—'} (.antilink off|warn|delete|kick)`,
+    `│ 🧱 Protection: ${on.length}/${PROTECTION_KEYS.length} ON${on.length ? ' — ' + on.join(', ') : ''} (.gcsettings)`,
+    `│ ⚠️ Warn limit ${g.warnLimit || 3} · active warnings ${warns} (.warnings)`,
+    `│ 👋 Welcome ${g.welcome ? 'ON' : 'OFF'} · rules ${g.rules ? 'set' : 'not set'} (.setwelcome .rules)`,
+    `│ 🌐 Federation: ${fed ? `*${fed.name}* · ${fed.groups.length} group(s) · ${Object.keys(fed.bans || {}).length} fban(s)` : 'none — .federation create <name>'}`,
+    `│ 💓 World pulse: ${g.worldpulse ? 'ON' : 'OFF'} · world ${g.worldMode || 'blend'} (.worldpulse .worldmode)`,
+    '│ 📡 Channel: .chanauto · .chanpost · .chanstats',
+    '│ 🤖 Own bot: .deploy — pair your number, run Peace-xmd yourself',
+  ].join('\n'), { buttons: ['.gcsettings', '.federation info', '.groupinfo', '.deploy'] });
+}, { aliases: ['panel'], usage: '.adminpanel' });
+
+// ── Personal deploy onboarding ───────────────────────────────────────────
+cmd('deploy', 'tools', 'Deploy your own Peace-xmd — pair your number, hosting paths', ctx => R([
+  '🤖 *Deploy your own Peace-xmd* 🥷🏼',
+  '1️⃣ Pick a spare WhatsApp number for the bot (keep your personal as owner/admin).',
+  '2️⃣ Pair it: open the pair page /pair or set PEACE_PAIR_NUMBER + PEACE_PAIR_MODE=code, then WhatsApp → Linked devices → Link with phone number → enter the code.',
+  '3️⃣ Host it anywhere Node runs: free bot hosts (256MB is enough — Peace-xmd idles ~115MB), a VPS, or your phone (Termux). Keep .creds persistent or you re-pair every restart.',
+  '4️⃣ Set PEACE_OWNER=<your number>, add the bot to your group, make it admin, .adminpanel to configure.',
+  '5️⃣ Starter quest: .adminpanel → .gcsettings toggles → .setwelcome → .federation create <name> → .community.',
+  '6️⃣ Import identity/settings: copy data/peace.json from an old deploy (users, groups, federation) — never share .creds, pair fresh per bot.',
+  '▶ .pair — pairing status · .permissions — who can run what · .menu group — admin tools',
+].join('\n'), { buttons: ['.pair', '.adminpanel', '.house'] }),
+{ aliases: ['getbot', 'ownbot'], usage: '.deploy' });
+
+
+// ── WhatsApp Community ───────────────────────────────────────────────────
+// Honest visibility: Baileys groupFetchAllParticipating lists only groups
+// the bot account participates in; group metadata carries linkedParent
+// (community JID) + isCommunityAnnounce for those. There is NO API to
+// enumerate community groups the bot is not in, and invite codes need bot
+// admin in that group. Federation links onto community groups opt-in.
+export function formatCommunity(groups, hereJid, parentJid) {
+  const mine = (groups || []).filter(g => parentJid && g.linkedParent === parentJid);
+  if (!parentJid) return '🌌 This group is not linked to a WhatsApp Community (or metadata not visible to the bot).\n' +
+    'I can only see groups I am a member of — add me to community groups to list them here. .federation links groups for shared bans.';
+  const rows = mine.map(g => `│ ${g.isCommunityAnnounce ? '📣' : '👥'} *${g.subject || g.jid}*` +
+    `${g.jid === hereJid ? ' (here)' : ''} · bot ${g.botAdmin ? 'admin 🛡️' : 'member'}` +
+    (g.invite ? `\n│   🔗 ${g.invite}` : ''));
+  return `🌌 *Community groups I can see (${mine.length})*\n${rows.join('\n')}\n` +
+    'ℹ️ WhatsApp only exposes groups I am a member of — I can\'t see community groups I haven\'t joined, ' +
+    'and invite links need me as admin in that group.\n' +
+    '🌐 Link them for shared bans: .federation create <name> here, .federation join <code> in each group (opt-in).\n' +
+    '📡 Channel: .house · .chanauto for channel posting.';
+}
+cmd('community', 'group', 'WhatsApp Community: groups the bot can see/admins + channel', ctx =>
+  R('🌌 Checking community groups…', { action: { type: 'communityList' } }),
+  { aliases: ['communities'], usage: '.community' });
+
+
+cmd('permissions', 'group', 'Permission matrix: who can run what (member/admin/owner/fed-admin)', ctx => R([
+  '🛡️ *PERMISSION MATRIX*',
+  '│ 👤 Member: games, economy, Galaxy, .groupinfo .rules (view), .community',
+  '│ 🛡️ Group admin: .kick .warn .ban (local) .antilink .gcsettings toggles .tagall .lock .setwelcome',
+  '│ 🌐 Fed admin: .fban/.unfban (reason required, logged, appealable) — never auto from .ban',
+  '│ 👑 Bot owner: .broadcast .restart .sudo .mode — group admins cannot',
+  '│ 🤖 Bot must be group admin for removals/settings to execute.',
+  'Ordinary members cannot trigger admin commands even though the bot is admin — proven in test/security.test.js.',
+].join('\n'), { buttons: ['.adminpanel', '.federation info'] }),
+{ aliases: ['perms'], usage: '.permissions' });
+
+export const USEFUL_COMMANDS = C;

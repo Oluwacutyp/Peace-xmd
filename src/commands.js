@@ -34,6 +34,7 @@ import { CORE_COMMANDS, TtlCache } from './corepack.js';
 import { REALM_COMMANDS } from './realms.js';
 import { CAREER_COMMANDS } from './careers.js';
 import { PULSE_COMMANDS } from './pulse.js';
+import { USEFUL_COMMANDS } from './useful.js';
 import { recordStreak } from './gamepools.js';
 
 
@@ -646,16 +647,33 @@ cmd('mode', 'owner', 'Bot mode public/self', ctx => {
   ctx.peace.db.settings.mode = m;
   return R(`⚙️ Mode: *${m}*${m === 'self' ? ' — only owner commands run' : ''}`);
 }, { ownerOnly: true, usage: '.mode public|self' });
-cmd('ban', 'owner', 'Ban user from bot', ctx => {
-  const t = ctx.mentions[0]; if (!t) return R('Usage: .ban @user');
-  if (!ctx.peace.db.banned.includes(t)) ctx.peace.db.banned.push(t);
-  return R(`🚫 @${t.split('@')[0]} banned.`, { mentions: [t] });
-}, { ownerOnly: true, usage: '.ban @user' });
-cmd('unban', 'owner', 'Unban user', ctx => {
+// .ban is LOCAL to this group (admin act). Federation-wide is .fban —
+// a separate deliberate command, never auto-escalated. Owner DM .ban is
+// the bot-wide ban.
+cmd('ban', 'group', 'Ban user from THIS group only (.fban = federation-wide)', ctx => {
+  const t = ctx.mentions[0]; if (!t) return R('Usage: .ban @user (local) · .fban @user <reason> (federation)');
+  if (!ctx.isGroup) {
+    if (!ctx.isOwner) return R('Owner only in DM. In a group, admins .ban locally.');
+    if (!ctx.peace.db.banned.includes(t)) ctx.peace.db.banned.push(t);
+    return R(`🚫 @${t.split('@')[0]} banned from the bot.`, { mentions: [t] });
+  }
+  if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
+  const g = gset(ctx); (g.banned ??= []);
+  if (!g.banned.includes(t)) g.banned.push(t);
+  return R(`🚫 @${t.split('@')[0]} banned from this group (local only — other groups unaffected; .fban for federation-wide).`,
+    { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) });
+}, { usage: '.ban @user' });
+cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
   const t = ctx.mentions[0]; if (!t) return R('Usage: .unban @user');
-  ctx.peace.db.banned = ctx.peace.db.banned.filter(x => x !== t);
-  return R(`✅ @${t.split('@')[0]} unbanned.`, { mentions: [t] });
-}, { ownerOnly: true, usage: '.unban @user' });
+  if (!ctx.isGroup) {
+    if (!ctx.isOwner) return R('Owner only in DM.');
+    ctx.peace.db.banned = ctx.peace.db.banned.filter(x => x !== t);
+    return R(`✅ @${t.split('@')[0]} unbanned.`, { mentions: [t] });
+  }
+  if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
+  const g = gset(ctx); g.banned = (g.banned || []).filter(x => x !== t);
+  return R(`✅ @${t.split('@')[0]} unbanned in this group.`, { mentions: [t] });
+}, { usage: '.unban @user' });
 cmd('addmoney', 'owner', 'Give user cash', ctx => {
   const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
   if (!t || !amt) return R('Usage: .addmoney @user <amount>');
@@ -716,7 +734,7 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
 
 cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => houseReply('house', parseInt(ctx.args[0]) || 1), { aliases: ['peacethefirst'], usage: '.house [1|2]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a

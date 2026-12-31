@@ -41,6 +41,7 @@ import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
   normalizeParticipants, installProcessGuards } from './identity.js';
+import { fedBanHit, formatCommunity } from './useful.js';
 installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
@@ -293,6 +294,29 @@ async function runAction(action, msg, chat, replyText = '') {
         await sock.sendMessage(jid, { text: `📢 ${action.text}` }).catch(() => {});
       break; }
     case 'block': await sock.updateBlockStatus(action.target, action.op); break;
+    case 'dmNotice':
+      await sock.sendMessage(action.target, { text: action.text }).catch(() => {}); break;
+    case 'communityList': {
+      // Baileys exposes only groups the bot participates in; metadata
+      // linkedParent = community JID. Invite code needs bot admin there.
+      const all = await sock.groupFetchAllParticipating().catch(() => ({}));
+      const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
+      const here = all[chat];
+      const parent = here?.linkedParent || (here?.isCommunity ? chat : null);
+      const groups = [];
+      for (const [jid, meta] of Object.entries(all)) {
+        const botAdmin = (meta.participants || []).some(pt =>
+          pt.admin && [pt.id, pt.phoneNumber, pt.lid].includes(me));
+        let invite = null;
+        if (botAdmin && parent && meta.linkedParent === parent) {
+          const code = await sock.groupInviteCode(jid).catch(() => null);
+          if (code) invite = `https://chat.whatsapp.com/${code}`;
+        }
+        groups.push({ jid, subject: meta.subject, linkedParent: meta.linkedParent || null,
+          isCommunityAnnounce: !!meta.isCommunityAnnounce, botAdmin, invite });
+      }
+      await sock.sendMessage(chat, { text: formatCommunity(groups, chat, parent) }).catch(() => {});
+      break; }
     case 'status':
       await sock.sendMessage('status@broadcast', { text: action.text },
         { statusJidList: Object.keys(peace.db.users) }); break;
@@ -963,6 +987,12 @@ async function start() {
       if (action === 'add' && g.antiforeign && !jidOf(p).split('@')[0].startsWith(g.antiforeign)) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
         await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${g.antiforeign} numbers allowed here.`,
+          mentions: [p] }).catch(() => {});
+        continue;
+      }
+      if (action === 'add' && ((g.banned || []).includes(p) || fedBanHit(peace.db, id, p))) {
+        await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
+        await sock.sendMessage(id, { text: `🚫 ${tag} removed — banned here${fedBanHit(peace.db, id, p) ? ' (federation ban)' : ' (local ban)'}.`,
           mentions: [p] }).catch(() => {});
         continue;
       }

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
+import { fedBanHit } from './useful.js';
 import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
@@ -230,7 +231,7 @@ export class Peace {
       if (!cm) return r;
       let cmd = cm[1].toLowerCase();
       let arg = (cm[2] || '').trim();
-      if (cmd === 'admin' || cmd === 'adminpanel') cmd = 'gcsettings';
+      if (cmd === 'admin') cmd = 'adminpanel';
       const joined = cmd + (arg.split(/\s+/)[0] || '').toLowerCase();
       if (!META_ALL.has(cmd) && META_ALL.has(joined)) {
         cmd = joined; arg = arg.split(/\s+/).slice(1).join(' ');
@@ -280,6 +281,15 @@ export class Peace {
     this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
     const isOwnerEarly = (this.owner && from === this.owner) || this.db.sudo.includes(from);
     if (this.db.banned.includes(from) && !isOwnerEarly) return null;
+    if (isGroup && !isAdmin && !isOwnerEarly &&
+        (this.db.groups[chat]?.banned || []).includes(from))
+      return { text: `🚫 @${from.split('@')[0]} is banned from this group (local ban).`,
+        buttons: [], mentions: [from],
+        actions: [{ type: 'participants', op: 'remove', targets: [from] }] };
+    if (isGroup && !isAdmin && !isOwnerEarly) {
+      const fedHit = fedBanHit(this.db, chat, from);
+      if (fedHit) { this.save(); return fedHit; }
+    }
     // AFK: own message clears it; mentioning an AFK user notifies.
     const me = this.db.users[from];
     if (me?.afk && !/^[.!/#]afk\b/.test(raw)) delete me.afk;
@@ -397,7 +407,7 @@ export class Peace {
     }
     let cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
     let args = arg.split(/\s+/).filter(Boolean);
-    if (cmd === 'admin' || cmd === 'adminpanel') cmd = 'gcsettings'; // owner live: .admin = admin panel
+    if (cmd === 'admin') cmd = 'adminpanel'; // .admin = dashboard; .gcsettings = toggles
     // Two-word forms resolve: ".list online" -> .listonline (owner live).
     if (!findCommand(cmd) && args[0] && findCommand(cmd + args[0].toLowerCase())) {
       cmd = cmd + args[0].toLowerCase();
@@ -412,6 +422,20 @@ export class Peace {
     if (this.db.settings.mode === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
     if (isGroup && this.db.groups[chat]?.onlyadmin && !isAdmin && !isOwner) return null;
+    if (cmd === 'help' && !arg) {
+      // Useful-first: group/channel management is why the bot earns its
+      // place; games after. (.menu keeps the full category doors.)
+      return R([
+        '🥷 *Peace-xmd* — useful first',
+        '🛡️ .adminpanel dashboard · .gcsettings protection · .antilink off|warn|delete|kick',
+        '🌐 .federation link groups · .fban @user <reason> federation ban · .ban local · .community',
+        '👥 .groupinfo .tagall .warn .kick .rules .setwelcome .lock',
+        '📡 .chanauto .chanpost .chanstats — channel management',
+        '🤖 .deploy — run your own Peace-xmd · .pair pairing',
+        '💰 .wallet .daily .work .shop · 🌌 .galaxy · ⚔️ .gang .gangwar .clash',
+        '🎮 .menu games · .menu all — everything else',
+      ].join('\n'), ['.adminpanel', '.federation info', '.deploy', '.menu']);
+    }
     if (cmd === 'menu' || cmd === 'help') {
       const out = menuReply({ category: arg, prefix, name: u.name,
         uptimeSec: (Date.now() - (this.startedAt || Date.now())) / 1000,
@@ -434,7 +458,7 @@ export class Peace {
       if (wmode === 'cultivation' && ['rob','clash','heist'].includes(cmd))
         return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
       const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args, cmd,
-        mentions, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin });
+        mentions, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin, botJid });
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }
 

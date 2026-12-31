@@ -81,9 +81,9 @@ test('live1: .ai bare enriched; .ai question degrades gracefully, no env leak, b
  assert.doesNotMatch(r.text,/GROQ|API_KEY|configured on this host/);
  assert.match(r.text,/AI/); assert.ok(ids(r).length>=2,ids(r).join());
 });
-test('live2: .admin resolves to group settings; .list online resolves; no filler buttons',async()=>{
+test('live2: .admin resolves to admin dashboard; .list online resolves; no filler buttons',async()=>{
  const p=mk();
- const a=await H(p,'.admin',G); assert.match(a.text,/Group settings/);
+ const a=await H(p,'.admin',G); assert.match(a.text,/ADMIN PANEL/);
  const l=await H(p,'.list online',G); assert.equal(l.action?.type,'listOnline');
  const u=await H(p,'.walet',G);
  assert.ok(!ids(u).includes('.daily')&&!ids(u).includes('.shop'),ids(u).join());

@@ -191,8 +191,8 @@ test('owner tools, mode, ban, prefix', async () => {
   assert.match((await say(p, '.mode self')).text, /Owner only/);
   assert.match((await ownerSay(p, '.addmoney @b 5000', { mentions: ['b@s.whatsapp.net'] })).text, /5,000/);
   assert.match((await ownerSay(p, '.takemoney @b 1000', { mentions: ['b@s.whatsapp.net'] })).text, /1,000/);
-  assert.match((await ownerSay(p, '.ban @b', { mentions: ['b@s.whatsapp.net'] })).text, /banned/);
-  assert.equal(await say(p, '.ping', { from: 'b@s.whatsapp.net' }), null);
+  assert.match((await ownerSay(p, '.ban @b', { mentions: ['b@s.whatsapp.net'] })).text, /banned from this group/);
+  assert.match((await say(p, '.ping', { from: 'b@s.whatsapp.net', isAdmin: false })).text, /banned from this group/);
   assert.match((await ownerSay(p, '.unban @b', { mentions: ['b@s.whatsapp.net'] })).text, /unbanned/);
   assert.match((await ownerSay(p, '.anticall on')).text, /on/);
   assert.equal((await ownerSay(p, '.broadcast hello all')).action.type, 'broadcast');

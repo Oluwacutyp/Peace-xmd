@@ -17,7 +17,12 @@ export const ECONOMY = [
 ].map(([name, desc]) => ({ name, desc, category: 'economy', usage: `.${name}` }));
 
 export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
-export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))];
+// Useful-first category order: management/tools before games.
+const CAT_ORDER = ['group', 'tools', 'economy', 'ai', 'owner', 'jianghu',
+  'search', 'downloaders', 'makers', 'coding', 'games', 'arcade', 'fun',
+  'anime', 'reactions', 'islamic'];
+export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))]
+  .sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99));
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
   downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻' };
