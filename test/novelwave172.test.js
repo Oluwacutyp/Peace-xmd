@@ -93,14 +93,14 @@ const pairFlow = async ({ cmd, source, precedentList,
   assert.equal(holder.j.stones, hRoyalty + 116 + 105); // skim + law pool + citation
 };
 
-test('registry carries wave 172, 2537 commands, no alias collisions', () => {
+test('registry carries wave 172, 2549 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerybastionette', 'claimbastionette', 'ultimatebastionette', 'endowmentbastionette', 'releasebastionette', 'graduationbastionette', 'dividendbastionette', 'yieldbastionette', 'panelbastionette'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2537);
+  assert.equal(ALL_COMMANDS.length, 2549);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 6713);
+  assert.equal(all.length, 6733);
 });
 
 

@@ -31,6 +31,7 @@ import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { SendQueue, metricsSnapshot, webhookEvent, runPulse } from './corepack.js';
+import { interactiveContent, buttonTapId, normButtons } from './buttons.js';
 const sendQueue = new SendQueue({ composing: async chat => {
   if (sock && connected && chat) await sock.sendPresenceUpdate('composing', chat).catch(() => {});
 } });
@@ -689,7 +690,21 @@ async function sendReply(reply, msg, chat) {
   return sendQueue.enqueue(() => sendReplyNow(reply, msg, chat), chat);
 }
 async function sendReplyNow(reply, msg, chat) {
-  const footer = reply.buttons?.length ? `\n\n${reply.buttons.join('  ·  ')}` : '';
+  const btns = normButtons(reply.buttons || []);
+  const footer = btns.length ? `\n\n${btns.map(b => b.id).join('  ·  ')}` : '';
+  // Native tappable quick-reply buttons first; text footer is the fallback
+  // when interactive relay refuses (client variance), never a dead button.
+  if (!reply.media && reply.text && btns.length && process.env.PEACE_NATIVE_BUTTONS !== 'off') {
+    try {
+      const content = interactiveContent(reply.text, btns, reply.mentions || []);
+      const gen = generateWAMessageFromContent(chat, proto.Message.fromObject(content),
+        { quoted: msg, userJid: sock.user?.id });
+      await sock.relayMessage(chat, gen.message, { messageId: gen.key.id });
+      for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
+        await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
+      return;
+    } catch (e) { console.error('native buttons fallback:', e.message); }
+  }
   if (reply.media) {
     const m = reply.media;
     if (m.mimetype === 'image/svg+xml' && m.buffer) {
@@ -884,8 +899,7 @@ async function start() {
           || msg.message?.extendedTextMessage?.text
           || msg.message?.imageMessage?.caption
           || msg.message?.videoMessage?.caption
-          || msg.message?.buttonsResponseMessage?.selectedButtonId
-          || msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
+          || buttonTapId(msg.message) || '';
         const inner = msg.message?.viewOnceMessageV2?.message || msg.message?.viewOnceMessage?.message;
         const msgKind = inner ? 'viewonce' : msg.message?.stickerMessage ? 'sticker'
           : msg.message?.imageMessage ? 'image'

@@ -6,21 +6,21 @@ import { ensureNovel } from '../src/novelsystems.js';
 import { markSlotsFree, resistanceOf, tourneyContrib } from '../src/novelgaps.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 
-const mk = (rng = () => 0.1) => { const p = new Peace({ rng, owner: 'owner@s.whatsapp.net' }); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
+const mk = (rng = () => 0.1) => new Peace({ rng, owner: 'owner@s.whatsapp.net' });
 const say = async (p, text, extra = {}) =>
   p.handle({ from: 'u@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text, isGroup: true, ...extra });
 const rich = p => { const u = p.user('u@s.whatsapp.net', 'Peace');
   const j = ensureJ(u); j.energy = 9999; j.stones = 50000; ensureNovel(u); return { u, j }; };
 
-test('registry 2537, gap commands present, no collisions', () => {
+test('registry 2549, gap commands present, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['pointstore','secttourney','technique9','forcedbond','scenttrack',
     'poolalloc','manasteel','resist20','soulpurity','apocalypsestage','loyalfollower',
     'blueprintpact','evoltier']) assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 2537);
+  assert.equal(ALL_COMMANDS.length, 2549);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
-  assert.equal(all.length, 6713);
+  assert.equal(all.length, 6733);
 });
 
 test('helpers: mark slots, resistance 20%, tourney contrib', () => {
