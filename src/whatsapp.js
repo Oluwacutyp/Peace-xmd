@@ -33,10 +33,11 @@ import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { SendQueue, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
-import { interactiveContent, buttonTapId, normButtons } from './buttons.js';
+import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
+import { isSelfChatKey, SelfCommandGuard, normalizeJid } from './selfchat.js';
+import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
-import { registerChoices, resolveReaction, resolvePollVote, choiceButtons }
-  from './choices.js';
+import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 const antiBanGateP = createAntiBanGate(); // optional rung, PEACE_ANTIBAN=on
 const sendQueue = new SendQueue({ composing: async chat => {
   if (sock && connected && chat) await sock.sendPresenceUpdate('composing', chat).catch(() => {});
@@ -50,6 +51,16 @@ const peace = new Peace({
   owner: process.env.PEACE_OWNER || '',
 });
 let sock = null, backoff = 2000, connected = false, lastQr = '';
+// Self-command guard: bot-sent ids persist (ring in db) so a restart
+// replay of our own self-chat reply cannot re-execute it.
+const selfGuard = new SelfCommandGuard({
+  sentIds: peace.db.selfSentIds || [],
+  onSent: ids => {
+    peace.db.selfSentIds = [...(peace.db.selfSentIds || []), ...ids].slice(-200);
+    peace.save();
+  },
+});
+const isSelfChat = chat => isSelfChatKey({ remoteJid: chat, fromMe: true }, sock?.user);
 // One pairing request per connection generation — rotation/retry
 // hammering invalidated codes + rate-limited companion_hello live.
 const pairCtl = new PairingController({ request: (number, customCode) =>
@@ -703,6 +714,10 @@ async function runAction(action, msg, chat, replyText = '') {
 }
 
 async function sendReply(reply, msg, chat) {
+  if (isSelfChat(chat)) {
+    selfGuard.noteSentText(reply.text);
+    if (reply.media?.caption) selfGuard.noteSentText(reply.media.caption);
+  }
   return sendQueue.enqueue(async () => {
     const gate = await antiBanGateP;
     const decision = await gate.beforeSend(chat, reply.text || '');
@@ -714,18 +729,18 @@ async function sendReply(reply, msg, chat) {
   }, chat);
 }
 async function sendReplyNow(reply, msg, chat) {
-  const btns = normButtons(reply.buttons?.length ? reply.buttons
-    : choiceButtons(reply.choices));
+  const btns = replyButtons(reply);
   const footer = btns.length ? `\n\n${btns.map(b => b.id).join('  ·  ')}` : '';
-  // Native tappable quick-reply buttons first; text footer is the fallback
-  // when interactive relay refuses (client variance), never a dead button.
-  if (!reply.media && reply.text && btns.length && process.env.PEACE_NATIVE_BUTTONS !== 'off') {
+  // Native tappable quick-reply buttons first — media rides as the
+  // interactive header, so menu art + buttons land in ONE message
+  // (live .help bug: media replies skipped buttons entirely).
+  // Fallbacks: text footer below + registered reaction/poll choices.
+  const payload = process.env.PEACE_NATIVE_BUTTONS === 'off'
+    ? null : interactivePayload(reply, reply.mentions || []);
+  if (payload) {
     try {
-      const content = interactiveContent(reply.text, btns, reply.mentions || []);
-      const gen = generateWAMessageFromContent(chat, proto.Message.fromObject(content),
-        { quoted: msg, userJid: sock.user?.id });
-      await sock.relayMessage(chat, gen.message, { messageId: gen.key.id });
-      registerChoices(peace.db, gen.key.id, { chat, options: reply.choices,
+      const sent = await sock.sendMessage(chat, payload, { quoted: msg });
+      registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
         await runAction(a, msg, chat, reply.text).catch(e => console.error('action', a.type, e.message));
@@ -775,7 +790,25 @@ async function start() {
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   sock = makeWASocket({ auth: state, version, printQRInTerminal: false, qrTimeout: 180000,
     browser: ['Peace-xmd', 'Chrome', '2.0'],
+    // Recoverable decrypt/sender-key noise = rate-limited one-liner,
+    // not a pino flood; Baileys retry receipts re-key the sender.
+    logger: createWaLogger(),
+    enableAutoSessionRecreation: true,
     getMessage: async key => waMsgStore.get(key?.id) });
+  // Track bot-sent ids in self-chat (every send path: replies, actions,
+  // pulse) so our own messages never re-enter as commands.
+  const origSend = sock.sendMessage.bind(sock);
+  sock.sendMessage = async (chat, content, opts) => {
+    const sent = await origSend(chat, content, opts);
+    if (isSelfChat(chat)) selfGuard.noteSent(sent?.key?.id);
+    return sent;
+  };
+  const origRelay = sock.relayMessage.bind(sock);
+  sock.relayMessage = async (chat, message, opts) => {
+    const out = await origRelay(chat, message, opts);
+    if (isSelfChat(chat)) selfGuard.noteSent(opts?.messageId);
+    return out;
+  };
 
   let savingCreds = false, credsQueued = false;
   const safeSaveCreds = async () => {
@@ -919,8 +952,29 @@ async function start() {
           }
           continue;
         }
-        if (!chat || chat === 'status@broadcast' || msg.key.fromMe) continue;
-        const from = msg.key.participant || chat;
+        if (!chat || chat === 'status@broadcast') continue;
+        // Decrypt-failed stub (no sender key yet): Baileys already sent
+        // a retry receipt; nothing to handle, never crash on it.
+        if (!msg.message && msg.messageStubType) continue;
+        // Self-command mode: fromMe ONLY in the bot's own self-chat,
+        // dot commands only, loop/dedupe guarded (src/selfchat.js).
+        // fromMe anywhere else stays ignored.
+        let selfCmd = false;
+        if (msg.key.fromMe) {
+          if (!isSelfChatKey(msg.key, sock.user)) continue;
+          const selfBody = msg.message?.conversation
+            || msg.message?.extendedTextMessage?.text
+            || msg.message?.imageMessage?.caption
+            || msg.message?.videoMessage?.caption
+            || buttonTapId(msg.message) || '';
+          if (!selfGuard.admit({ id: msg.key.id, body: selfBody }).ok) continue;
+          selfCmd = true;
+        }
+        // Self-chat commands run as the owner (account holder testing);
+        // everyone else is themselves. Public mode = non-owners reply.
+        const from = selfCmd
+          ? (peace.owner || normalizeJid(sock.user?.id) || chat)
+          : (msg.key.participant || chat);
         const isGroup = chat.endsWith('@g.us');
         const g = peace.db.groups[chat] || {};
         // Anti-delete / anti-edit via protocol messages.
@@ -986,8 +1040,8 @@ async function start() {
         cacheMsg(chat, msg.key.id, from, body);
         if (st.logger) console.log('📝', chat, from,
           Object.keys(msg.message || {})[0] || '', body.length);
-        if (st.autoread) await sock.readMessages([msg.key]).catch(() => {});
-        if (st.autoreact)
+        if (st.autoread && !selfCmd) await sock.readMessages([msg.key]).catch(() => {});
+        if (st.autoreact && !selfCmd)
           await sock.sendMessage(chat, { react: { text: st.autoreact, key: msg.key } }).catch(() => {});
         const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
         let isAdmin = false, botAdmin = false;

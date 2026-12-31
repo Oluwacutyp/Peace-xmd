@@ -126,5 +126,5 @@ test('native buttons: interactive proto shape + tap parsing', async () => {
   assert.equal(buttonTapId({ interactiveResponseMessage: { nativeFlowResponseMessage:
     { paramsJson: JSON.stringify({ id: '.clockin' }) } } }), '.clockin');
   assert.equal(buttonTapId({ buttonsResponseMessage: { selectedButtonId: '.paycheck' } }), '.paycheck');
-  assert.equal(normButtons(['.a', '.b', '.c', '.d', '.e']).length, 4, 'WhatsApp cap 4');
+  assert.equal(normButtons(Array.from({length:12},(_,i)=>'.c'+i)).length, 10, 'Baileys 7.3.1 quick-reply cap 10');
 });

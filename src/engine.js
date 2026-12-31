@@ -7,6 +7,7 @@ import { findCommand, COMMANDS } from './commands.js';
 import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
+import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
@@ -73,7 +74,11 @@ function freshUser(name) {
 
 export class Peace {
   constructor({ file = null, rng = Math.random, owner = '', fetchImpl = null, downloader = null, maker = null, searcher = null } = {}) {
-    this.file = file; this.rng = rng; this.owner = owner;
+    this.file = file; this.rng = rng;
+    // PEACE_OWNER arrives as a bare number on real hosts; sender ids are
+    // JIDs. Normalize once or owner recognition (and owner DMs) silently
+    // never match. LID owner ids pass through untouched.
+    this.owner = ownerJid(owner) || owner || '';
     this.fetch = fetchImpl || globalThis.fetch;
     this.downloader = downloader || makeDownloader();
     this.searcher = searcher || makeSearcher();

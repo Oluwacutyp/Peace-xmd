@@ -15,8 +15,8 @@ test('menu: clean galaxy art + live caption, no forwarded tag', () => {
   assert.ok(r.text.includes(`${monoNum(ALL_COMMANDS.length)} commands`), 'real registry count');
   assert.ok(r.text.includes('prefix .') && r.text.includes('up 1h 1m'));
   assert.ok(r.text.includes(smallCaps('jianghu')) && r.text.includes('t.me/mjhmtgrg'));
-  assert.ok(r.text.length + 60 < 1024, 'caption + buttons footer fits WhatsApp cap');
-  assert.ok(r.buttons.includes('.menu jianghu'));
+  assert.ok(r.text.length + 90 < 1024, 'caption + buttons footer fits WhatsApp cap');
+  assert.ok(r.buttons.some(b => b.id === '.menu jianghu' && b.label.includes('Jianghu')));
   const p = mediaPayload(r, '\n\n.btn');
   assert.ok(p.image && p.caption.endsWith('.btn') && !('contextInfo' in p));
 });

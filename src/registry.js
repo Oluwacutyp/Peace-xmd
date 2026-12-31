@@ -1,6 +1,7 @@
 // Registry-derived menu: economy meta + XMD command registry. The menu can
 // never list a command that does not exist, or miss one that does.
 import { COMMANDS } from './commands.js';
+import { menuDoors, menuChoices } from './buttons.js';
 
 export const ECONOMY = [
   ['ping','Check bot alive'],['register','Create your account'],['help','This menu'],
@@ -30,7 +31,8 @@ export function menu(category = '', prefix = '.', user = '') {
     const rows = ALL_COMMANDS.filter(c => c.category === cat)
       .map(c => `│ ᪣ ${prefix}${c.name} — ${c.desc}`);
     return { text: `┌─ム ${ICON[cat] || '•'} *${cat.toUpperCase()}* (${rows.length})\n${rows.join('\n')}\n╰──────────────────╯`,
-      buttons: [`${prefix}menu`] };
+      buttons: [{ label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 5)],
+      choices: menuChoices(prefix) };
   }
   const now = new Date();
   const date = now.toLocaleDateString('en-GB',
@@ -55,5 +57,5 @@ export function menu(category = '', prefix = '.', user = '') {
     `Details: ${prefix}menu <category> · ${prefix}guide`,
     `◆ Telegram https://t.me/mjhmtgrg · ${prefix}house · ${prefix}channel`,
     '> 「 ✦ Think Creativity · Think Peace ✦ 」');
-  return { text: lines.join('\n'), buttons: CATEGORIES.slice(0, 4).map(c => `${prefix}menu ${c}`) };
+  return { text: lines.join('\n'), buttons: menuDoors(prefix), choices: menuChoices(prefix) };
 }

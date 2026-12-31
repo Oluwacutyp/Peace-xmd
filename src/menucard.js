@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { ALL_COMMANDS, CATEGORIES, menu as registryMenu } from './registry.js';
 import { HOUSE } from './house.js';
 import { boldSans, smallCaps, monoNum } from './unicode.js';
+import { menuDoors, menuChoices } from './buttons.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -71,17 +72,18 @@ export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 
   if (cat === 'all') return registryMenu('', prefix);
   if (cat && CATEGORIES.includes(cat)) return registryMenu(cat, prefix);
   const text = menuCaption({ prefix, name, uptimeSec, mode });
-  const buttons = [`${prefix}menu jianghu`, `${prefix}menu economy`, `${prefix}house`, `${prefix}channel`];
-  if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons };
+  const buttons = menuDoors(prefix);
+  const choices = menuChoices(prefix); // reaction fallback doors
+  if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons, choices };
   if (process.env.PEACE_MENU_VIDEO === 'on') {
     const buf = asset(VIDEO);
-    if (buf) return { text, buttons, media: { type: 'video', buffer: buf, caption: text,
+    if (buf) return { text, buttons, choices, media: { type: 'video', buffer: buf, caption: text,
       mimetype: 'video/mp4', gifPlayback: true } };
   }
   const variant = variantForDay(now);
   const buf = asset(ART[variant]);
-  if (!buf) return { text, buttons }; // art missing: honest text menu
-  return { text, buttons, variant,
+  if (!buf) return { text, buttons, choices }; // art missing: honest text menu
+  return { text, buttons, choices, variant,
     media: { type: 'image', buffer: buf, caption: text, mimetype: 'image/jpeg' } };
 }
 
