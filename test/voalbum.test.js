@@ -12,7 +12,7 @@ const dl = async env => {
   return Buffer.from(m.node.url || Buffer.from(m.node.mediaKey).toString());
 };
 
-test('voalbum registered with aliases, count 2828', () => {
+test('voalbum registered with aliases, count 2830', () => {
   const c = ALL_COMMANDS.find(x => x.name === 'voalbum');
   assert.ok(c); assert.deepEqual(c.aliases, ['viewoncealbum', 'voa']);
   assert.ok(ALL_COMMANDS.length >= 2549, 'registry shrank below 2549');

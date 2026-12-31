@@ -9,6 +9,7 @@ test('buygold: price gate, grant, gold name on forbes/profile, owner self-label 
   r = await p.handle({ from: '222@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text: '.buygold', isGroup: true });
   assert.ok(r.text.includes('GOLD TIER UNLOCKED') && r.text.includes('👑 𝔄𝔇𝔄 ✨'));
   assert.equal(r.action, undefined); // bot cannot set another member's tag — honest
+  p.user('222@s.whatsapp.net').wallet = 500000000; // above Forbes $300k (₦465M) entry gate
   r = await p.handle({ from: '222@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text: '.forbes', isGroup: true });
   assert.ok(r.text.includes('👑 Ada ✨'));
   p.user('111@s.whatsapp.net', 'Peace').wallet = GOLD_PRICE + 1000;

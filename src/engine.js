@@ -12,7 +12,7 @@ import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS } from './registry.js';
 import { antilinkMode } from './groupguards.js';
-import { ranksReply, momentReply } from './momentcard.js';
+import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
@@ -502,12 +502,12 @@ export class Peace {
         btns.push('.galaxy', '.shop');
         const text = [
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
-          `│ *${goldName(u)}* · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
+          `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
           `│ 💵 Pocket Cash ${fmt(u.wallet)} — spendable, robbable`,
           `│ 🏦 Bank Vault ${fmt(u.bank)} — safe from robbers${u.safe ? ` · 🔐 Safe ${fmt(u.safe)}` : ''}`,
           `│ 🏠 Land + Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`,
           `│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`,
-          `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')}`,
+          `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
           `│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''}`,
           '│ ▶ .work .daily .galaxy .shop .rent .nextmove',
           '╰──────────────────╯',
@@ -769,24 +769,94 @@ export class Peace {
           buttons: ['.profile', '.forbes', '.slots 10000'],
           ...(self ? { action: { type: 'adminbadge', on: true, label } } : {}) };
       }
+      case 'titles': {
+        const t = target() || u, tid = mentions[0] || from;
+        const worth = t.wallet + t.bank + (t.safe || 0);
+        const earned = earnedTitles(t, worth, { firstForbes: this.db.firstForbes === tid });
+        const assigned = this.db.titles?.[tid];
+        const lines = [`🏷️ *${goldName(t)}* titles`,
+          assigned ? `👑 Owner-assigned: *${assigned}* (displays first)` : null,
+          ...earned.map(([x, how]) => `${x} — ${how}`)].filter(Boolean);
+        return R(lines.length > 1 ? lines.join('\n') + '\nEarned titles are state-proven, non-transferable (alt accounts start clean).' : `🏷️ ${goldName(t)} has no titles yet — Forbes, breakthroughs, clash wins and streaks earn them.`,
+          ['.forbes', '.profile', '.galaxy']);
+      }
+      case 'title': {
+        // Owner-assigned titles (Septorch shape: The Architect, Black
+        // Mamba). Global scope, owner/sudo only, owner title reserved.
+        this.db.titles ??= {};
+        const t = target();
+        if (!t) { const mine = this.db.titles[from];
+          return R(mine ? `🏷️ Your title: *${mine}*` : 'No title yet. Owner assigns: .title @user <title>', ['.profile', '.forbes']); }
+        if (!isOwner) return R('Owner only — titles are assigned by the owner.');
+        const tid = mentions[0];
+        const rest = arg.replace(/@\S+/g, '').trim();
+        if (!rest || /^clear$/i.test(rest)) { delete this.db.titles[tid]; this.save();
+          return R(`🏷️ Title cleared for ${t.name}.`); }
+        if (rest.length > 32) return R('Title too long — 32 characters max.');
+        if (/peacethefirst|owner/i.test(rest) && tid !== this.owner)
+          return R('That title is reserved.');
+        this.db.titles[tid] = rest; this.save();
+        return R(`🏷️ ${t.name} is now *${rest}* — shows on wallet, profile, leaderboard and Forbes.`, ['.forbes', '.leaderboard']);
+      }
       case 'leaderboard': case 'lb': case 'forbes': {
+        // Lagos Life Forbes mined: net worth = pocket + bank + safe +
+        // land/assets value; named City-Ladder tiers; movement vs the
+        // last snapshot (▲/▼), Forbes cutoff = #10 worth.
+        const assetVal = x => Object.entries(x.land || {})
+          .reduce((a, [id, q]) => a + (findItem(id)?.price || 0) * q, 0) +
+          Object.entries(x.items || {})
+          .reduce((a, [id, q]) => a + (findItem(id)?.price || 0) * q, 0);
+        const prev = this.db.rankPrev || {};
         const ranked = Object.entries(this.db.users)
-          .map(([id, x]) => ({ id, name: goldName(x), worth: x.wallet + x.bank + x.safe, level: x.level, me: id === from }))
-          .sort((a, b) => b.worth - a.worth);
-        const top = ranked.slice(0, 10);
-        if (!top.some(x => x.me) && ranked.some(x => x.me))
-          top.push({ ...ranked.find(x => x.me), rank: ranked.findIndex(x => x.me) + 1 });
-        const rows = top.map((x, i) => `${x.rank || i + 1}. ${x.name} — ${fmt(x.worth)} (Lv ${x.level})${x.me ? ' ◀ you' : ''}`);
+          .map(([id, x]) => { const worth = x.wallet + x.bank + (x.safe || 0) + assetVal(x);
+            const et = earnedTitles(x, worth, { firstForbes: this.db.firstForbes === id });
+            const dt = displayTitle(this.db.titles?.[id], et);
+            return { id, name: goldName(x) + (dt ? ` · ${dt}` : ''), worth, level: x.level, me: id === from, tier: tierOf(worth) }; })
+          .sort((a, b) => b.worth - a.worth || b.level - a.level || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) // deterministic tie-break
+          .map((x, i) => ({ ...x, rank: i + 1,
+            delta: prev[x.id] ? prev[x.id] - (i + 1) : 0 }));
+        this.db.rankPrev = Object.fromEntries(ranked.map(x => [x.id, x.rank]));
+        // Season snapshot (Anu): monthly Forbes/leaderboard freeze for receipts.
+        const season = new Date().toISOString().slice(0, 7);
+        (this.db.rankSeasons ??= {})[season] = ranked.slice(0, 10)
+          .map(x => ({ rank: x.rank, name: x.name, worth: x.worth }));
+        const isForbes = cmd === 'forbes';
+        const gate = isForbes ? FORBES_THRESHOLD : 0;
+        const qualified = isForbes ? ranked.filter(x => x.worth >= gate) : ranked;
+        const page = Math.max(1, parseInt(args[0]) || 1);
+        const top = qualified.slice(0, 10);
+        if (!top.some(x => x.me) && qualified.some(x => x.me))
+          top.push(qualified.find(x => x.me));
+        const arrow = d => d > 0 ? ` ▲${d}` : d < 0 ? ` ▼${Math.abs(d)}` : '';
+        const rows = top.map(x =>
+          `${x.rank}. ${x.name} — ${fmt(x.worth)} · ${x.tier} (Lv ${x.level})${arrow(x.delta)}${x.me ? ' ◀ you' : ''}`);
         const title = cmd === 'forbes' ? 'FORBES' : 'LEADERBOARD';
+        const meRow = ranked.find(x => x.me);
+        const rest = !isForbes && ranked.length > 10
+          ? '\n' + ranked.slice(10 + (page - 1) * 20, 10 + page * 20)
+              .map(x => `${x.rank}. ${x.name} — ${fmt(x.worth)}${arrow(x.delta)}${x.me ? ' ◀ you' : ''}`).join('\n') +
+            (ranked.length > 10 + page * 20 ? `\nMore: .leaderboard ${page + 1}` : '')
+          : '';
+        let announce = '';
+        if (isForbes && qualified[0] && !this.db.firstForbes) {
+          this.db.firstForbes = qualified[0].id;
+          announce = `\n🎉 *${qualified[0].name}* is the FIRST to enter Forbes — 👑 First Crown earned! (receipt: ${fmt(qualified[0].worth)} net worth)`;
+        }
+        const crown = isForbes && qualified[0]
+          ? `\n👑 Crown holder: ${qualified[0].name} — ${fmt(qualified[0].worth)}${qualified[0].worth >= SOVEREIGN_WORTH ? ' · 🌌 Galaxy Sovereign' : ''}` : '';
+        const cutoff = isForbes
+          ? `\nForbes entry: $300,000 net worth (${fmt(gate)}) · ${qualified.length} entered of ${ranked.length}` + crown +
+            (announce) + (meRow && meRow.worth < gate ? `\nYou need ${fmt(gate - meRow.worth)} more to enter Forbes (you: ${fmt(meRow.worth)} ≈ $${Math.round(meRow.worth / 1550).toLocaleString('en-NG')}, ${Math.min(99, Math.floor(meRow.worth / gate * 100))}% of the way).` : '')
+          : `\n${ranked.length} ranked · top 10 on card, rest below`;
         this.save();
         return ranksReply({ title, rows: top,
-          subtitle: cmd === 'forbes' ? 'Richest in the Galaxy · net worth' : 'Galaxy standings · net worth',
-          caption: `🏆 *${cmd === 'forbes' ? 'Forbes' : 'Leaderboard'}*\n${rows.join('\n') || 'No players yet.'}`,
+          subtitle: cmd === 'forbes' ? 'Richest in the Galaxy · net worth (cash+bank+land)' : 'Galaxy standings · net worth',
+          caption: `🏆 *${cmd === 'forbes' ? 'Forbes' : 'Leaderboard'}*\n${rows.join('\n') || (isForbes ? 'No one has entered Forbes yet — first to $300,000 net worth takes the crown 👑' : 'No players yet.')}${rest}${cutoff}`,
           buttons: ['.wallet', '.daily', '.galaxy'] });
       }
       case 'profile': case 'level': case 'rank': {
         const t = target() || u, p = this.power(t);
-        const pText = `👤 *${goldName(t)}*${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
+        const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(t.wallet + t.bank + t.safe)} · ${tierOf(t.wallet + t.bank + t.safe)}${titleOf(t.wallet + t.bank + t.safe) ? ' · ' + titleOf(t.wallet + t.bank + t.safe) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
         const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
         pr.exactButtons = true;
         pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,

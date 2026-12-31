@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Peace } from '../src/engine.js';
-import { breakthroughCardSvg, ranksCardSvg, momentCardSvg, SECT_ROBES } from '../src/momentcard.js';
+import { breakthroughCardSvg, ranksCardSvg, momentCardSvg, SECT_ROBES, SECT_HUE, breakthroughArt, tierOf, titleOf, FORBES_THRESHOLD, SOVEREIGN_WORTH } from '../src/momentcard.js';
 
 const seq = vals => { let i = 0; return () => vals[i++ % vals.length]; };
 const say = (p, text, extra = {}) =>
@@ -15,8 +15,11 @@ test('breakthrough card: hooded lotus figure, robe by sect, old->new realm', () 
     to: 'Qi Condensation · Stage 1', qi: 220, stones: 25, level: 10, major: true });
   assert.match(svg, /BREAKTHROUGH/);
   assert.match(svg, /Body Tempering/); assert.match(svg, /Qi Condensation/);
-  assert.ok(svg.includes(SECT_ROBES.wanderer.robe), 'wanderer robe colour drawn');
-  assert.notEqual(SECT_ROBES.wanderer.robe, SECT_ROBES.blood.robe);
+  assert.ok(breakthroughArt().length > 100000, 'real lotus art asset embedded');
+  assert.ok(svg.includes('data:image/jpeg;base64,'), 'art composited, not drawn blob');
+  assert.ok(svg.includes(`hueRotate" values="${SECT_HUE.wanderer}"`));
+  const blood = breakthroughCardSvg({ name: 'Ada', sect: 'blood', from: 'A', to: 'B', qi: 1, stones: 1, level: 1 });
+  assert.ok(blood.includes(`hueRotate" values="${SECT_HUE.blood}"`), 'sect robe hue variant');
   assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(svg), 'no colour-emoji glyphs (librsvg mangles)');
 });
 
@@ -32,7 +35,7 @@ test('moment card generic (boss/sect/clash) renders galaxy trophy', () => {
   const svg = momentCardSvg({ kicker: 'BOSS SLAIN', title: 'Ironhide Boar King', name: 'Ada',
     lines: ['Final blow · +₦500,000'], sect: 'shadow' });
   assert.match(svg, /BOSS SLAIN/); assert.match(svg, /Ironhide/);
-  assert.ok(svg.includes(SECT_ROBES.shadow.robe));
+  assert.ok(svg.includes('data:image/jpeg;base64,'), 'moment card uses real art');
 });
 
 test('.breakthrough success replies with card media + rich caption + buttons', async () => {
@@ -52,7 +55,7 @@ test('.leaderboard and .forbes reply with ranks card, requester in rows', () => 
   const p = new Peace({ rng: seq([0.5]) });
   say(p, '.wallet');
   p.handle({ from: 'b@s.whatsapp.net', name: 'Bola', chat: 'g@g.us', isGroup: true, text: '.wallet' });
-  p.db.users['b@s.whatsapp.net'].wallet = 9000000;
+  p.db.users['b@s.whatsapp.net'].wallet = 900000000; p.db.users['a@s.whatsapp.net'].wallet = 600000000;
   for (const cmd of ['.leaderboard', '.forbes']) {
     const r = say(p, cmd);
     assert.match(r.text, /Bola/); assert.match(r.text, /Ada/);
@@ -80,4 +83,21 @@ test('level milestone 10 crossed via gain flags a card moment', () => {
   p.gain(u, 2000);
   assert.equal(u.level, 10);
   assert.equal(u._milestone, 10);
+});
+
+test('leaderboard open, Forbes $300k gate, Sovereign $1M, titles', () => {
+  const p = new Peace({ rng: seq([0.5]), owner: 'a@s.whatsapp.net' });
+  say(p, '.wallet');
+  assert.match(say(p, '.leaderboard').text, /Ada/); // no threshold
+  const f = say(p, '.forbes');
+  assert.match(f.text, /No one has entered Forbes yet/);
+  assert.match(f.text, /more to enter Forbes/);
+  assert.equal(FORBES_THRESHOLD, 465_000_000);
+  assert.match(titleOf(SOVEREIGN_WORTH), /Galaxy Sovereign/);
+  assert.equal(tierOf(120_000_000), 'Lekki Big Shot');
+  p.handle({ from: 'b@s.whatsapp.net', name: 'Bola', chat: 'g@g.us', isGroup: true, text: '.wallet' });
+  assert.match(say(p, '.title @b The Architect', { mentions: ['b@s.whatsapp.net'] }).text, /The Architect/);
+  p.db.users['b@s.whatsapp.net'].wallet = 600_000_000;
+  assert.match(say(p, '.forbes').text, /The Architect/);
+  assert.match(say(p, '.title @b clear', { mentions: ['b@s.whatsapp.net'] }).text, /cleared/);
 });

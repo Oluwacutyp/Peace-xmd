@@ -4,6 +4,28 @@
 // milestones and standings, not every reply. Same pipeline as slot/scene
 // cards: SVG -> PNG by the adapter via ffmpeg, caption is always the
 // rich-text fallback, drawn shapes only (librsvg mangles colour emoji).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// Real base art (owner verdict 2026-12-31: drawn SVG figure was a black
+// blob, not lotus, no yin-yang). Generated painting: hooded purple robe,
+// lotus position on glowing green lotus, yin-yang energy ring, galaxy,
+// prayer beads, mudra hands. Embedded base64 in the SVG so the existing
+// ffmpeg SVG->PNG pipeline composites art + dynamic bands in one pass.
+const ART_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)),
+  '..', 'assets', 'cards', 'breakthrough-lotus.jpg');
+let _art = null;
+export function breakthroughArt() {
+  if (_art === null) {
+    try { _art = fs.readFileSync(ART_PATH).toString('base64'); }
+    catch { _art = ''; }
+  }
+  return _art;
+}
+// Sect tint: hue-rotate the purple robe toward sect colour (SVG filter,
+// librsvg-supported); wanderer/none keep the original galaxy purple-green.
+export const SECT_HUE = { wanderer: 0, none: 0, azure: -55, lotus: 55,
+  iron: 130, shadow: 25, thunder: 150, flying: -80, blood: 95 };
 const esc = s => String(s ?? '').replace(/[<>&"]/g,
   c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
@@ -90,34 +112,66 @@ const cardReply = (svg, caption, buttons) => ({ text: caption,
   buttons });
 
 export function breakthroughCardSvg({ name, sect, from, to, qi, stones, level, major }) {
-  const r = robeOf(sect);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="820" viewBox="0 0 720 820">
-  ${galaxyBg(720, 820, name + to, r.trim)}
-  <text x="360" y="86" font-family="serif" font-size="52" font-weight="bold" fill="url(#trim)" text-anchor="middle">✦ BREAKTHROUGH ✦</text>
-  <text x="360" y="128" font-family="sans-serif" font-size="26" fill="#EDE6FF" text-anchor="middle">${esc(name)} · ${esc(r.label)} · Lv ${level}</text>
-  ${hoodedFigure(360, 400, 1.35, r)}
-  <text x="360" y="640" font-family="sans-serif" font-size="27" fill="#CFC4E8" text-anchor="middle">${esc(from)}</text>
-  <text x="360" y="682" font-family="sans-serif" font-size="34" fill="${r.trim}" text-anchor="middle">▼</text>
-  <text x="360" y="730" font-family="serif" font-size="40" font-weight="bold" fill="#FFF3C4" text-anchor="middle">${esc(to)}</text>
-  <text x="360" y="776" font-family="sans-serif" font-size="25" fill="#EDE6FF" text-anchor="middle">${major ? 'Tribulation crossed · ' : ''}Qi ${qi} · +${stones} spirit stones</text>
+  const r = robeOf(sect), hue = SECT_HUE[sect] ?? 0, art = breakthroughArt();
+  const img = art
+    ? `<defs><filter id="robe"><feColorMatrix type="hueRotate" values="${hue}"/></filter>
+       <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+       <stop offset="0" stop-color="#0B0620" stop-opacity=".88"/>
+       <stop offset=".22" stop-color="#0B0620" stop-opacity="0"/>
+       <stop offset=".72" stop-color="#0B0620" stop-opacity="0"/>
+       <stop offset="1" stop-color="#0B0620" stop-opacity=".92"/></linearGradient>
+       <linearGradient id="trim" x1="0" y1="0" x2="1" y2="0">
+       <stop offset="0" stop-color="#37E08B"/><stop offset=".5" stop-color="#B388FF"/>
+       <stop offset="1" stop-color="#FFD700"/></linearGradient></defs>
+       <rect width="720" height="980" fill="#0B0620"/>
+       <image href="data:image/jpeg;base64,${art}" x="0" y="0" width="720" height="720" filter="url(#robe)"/>
+       <rect width="720" height="980" fill="url(#shade)"/>`
+    : galaxyBg(720, 980, name + to, r.trim);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="980" viewBox="0 0 720 980">
+  ${img}
+  <rect x="14" y="14" width="692" height="952" rx="28" fill="none" stroke="url(#trim)" stroke-width="4"/>
+  <text x="360" y="84" font-family="serif" font-size="54" font-weight="bold" fill="url(#trim)" text-anchor="middle">✦ BREAKTHROUGH ✦</text>
+  <text x="360" y="126" font-family="sans-serif" font-size="27" fill="#EDE6FF" text-anchor="middle">${esc(name)} · ${esc(r.label)} · Lv ${level}</text>
+  <rect x="60" y="742" width="600" height="196" rx="24" fill="#0B0620" opacity=".72" stroke="${r.trim}" stroke-width="2"/>
+  <text x="360" y="792" font-family="sans-serif" font-size="27" fill="#CFC4E8" text-anchor="middle">${esc(from)}</text>
+  <text x="360" y="830" font-family="sans-serif" font-size="30" fill="${r.trim}" text-anchor="middle">▼</text>
+  <text x="360" y="878" font-family="serif" font-size="40" font-weight="bold" fill="#FFF3C4" text-anchor="middle">${esc(to)}</text>
+  <text x="360" y="918" font-family="sans-serif" font-size="25" fill="#EDE6FF" text-anchor="middle">${major ? 'Tribulation crossed · ' : ''}Qi ${qi} · +${stones} spirit stones</text>
 </svg>`;
 }
 export function breakthroughReply({ caption, buttons, ...card }) {
   return cardReply(breakthroughCardSvg(card), caption, buttons);
 }
 
+// Lagos Life City Ladder mined (owner: Septorch mined Lagos Life Forbes):
+// named wealth tiers, Forbes cutoff chase, net worth = cash+bank+property.
+export const WEALTH_TIERS = [
+  [10e9, 'Forbes Galaxy Top'], [1e9, 'Forbes Galaxy'], [500e6, 'Ikoyi'],
+  [100e6, 'Lekki Big Shot'], [25e6, 'Ikeja'], [5e6, 'Surulere'],
+  [1e6, 'Yaba Rising'], [0, 'Street Hustler']];
+// Forbes gate (owner 2026-12-31): normal leaderboard has NO threshold
+// (top-10 card + paginated text). FORBES rich list only: $300,000 net
+// worth entry; above it Galaxy Sovereigns at $1,000,000. Rate = wallet's
+// ₦1,550/$ in engine, so Forbes ₦465M, Sovereign ₦1.55B.
+export const USD_RATE = 1550;
+export const FORBES_THRESHOLD = 300_000 * USD_RATE;
+export const SOVEREIGN_WORTH = 1_000_000 * USD_RATE;
+export const titleOf = worth => worth >= SOVEREIGN_WORTH ? '🌌 Galaxy Sovereign'
+  : worth >= FORBES_THRESHOLD ? '♛ Forbes' : '';
+export const tierOf = worth => (WEALTH_TIERS.find(([min]) => (worth || 0) >= min) || WEALTH_TIERS.at(-1))[1];
 export function ranksCardSvg({ title, rows, subtitle = 'Galaxy standings' }) {
   const top = rows.slice(0, 10);
   const h = 210 + top.length * 62;
   const body = top.map((x, i) => {
     const y = 196 + i * 62, medal = ['#FFD700', '#E8E8F0', '#E09A5A'][i] || '#CFC4E8';
     return `<g${x.me ? ' data-me="1"' : ''}>
+    ${i < 3 ? `<rect x="48" y="${y - 38}" width="624" height="54" rx="16" fill="${medal}" opacity=".10"/>` : ''}
     ${x.me ? `<rect x="48" y="${y - 38}" width="624" height="54" rx="16" fill="#37E08B" opacity=".18" stroke="#37E08B" stroke-width="2"/>` : ''}
     <circle cx="92" cy="${y - 11}" r="21" fill="none" stroke="${medal}" stroke-width="3"/>
     <text x="92" y="${y - 3}" font-family="sans-serif" font-size="22" font-weight="bold" fill="${medal}" text-anchor="middle">${i + 1}</text>
     <text x="132" y="${y - 3}" font-family="sans-serif" font-size="27" font-weight="${x.me ? 'bold' : 'normal'}" fill="#F7F0DC">${esc(String(x.name).slice(0, 26))}${x.me ? '  ◀ you' : ''}</text>
     <text x="672" y="${y - 3}" font-family="sans-serif" font-size="27" font-weight="bold" fill="#37E08B" text-anchor="end">${fmt(x.worth)}</text>
-    <text x="132" y="${y + 22}" font-family="sans-serif" font-size="19" fill="#CFC4E8">Lv ${x.level}</text></g>`;
+    <text x="132" y="${y + 22}" font-family="sans-serif" font-size="19" fill="#CFC4E8">Lv ${x.level} · ${esc(x.tier || tierOf(x.worth))}${x.delta ? ` · ${x.delta > 0 ? '▲' + x.delta : '▼' + Math.abs(x.delta)}` : ''}</text></g>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${h}" viewBox="0 0 720 ${h}">
   ${galaxyBg(720, h, title + top.map(x => x.name).join(','), '#FFD700')}
@@ -132,18 +186,55 @@ export function ranksReply({ caption, buttons, ...card }) {
 
 // Generic trophy moment: boss slain, sect joined, clash won, pass complete.
 export function momentCardSvg({ kicker, title, name, lines = [], sect }) {
-  const r = robeOf(sect);
+  const r = robeOf(sect), hue = SECT_HUE[sect] ?? 0, art = breakthroughArt();
   const rows = lines.slice(0, 4).map((l, i) =>
-    `<text x="360" y="${648 + i * 38}" font-family="sans-serif" font-size="26" fill="#EDE6FF" text-anchor="middle">${esc(l)}</text>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="820" viewBox="0 0 720 820">
-  ${galaxyBg(720, 820, kicker + title + name, r.trim)}
-  <text x="360" y="86" font-family="sans-serif" font-size="30" letter-spacing="6" fill="${r.trim}" text-anchor="middle">${esc(kicker)}</text>
-  <text x="360" y="142" font-family="serif" font-size="46" font-weight="bold" fill="#FFF3C4" text-anchor="middle">${esc(String(title).slice(0, 34))}</text>
-  <text x="360" y="184" font-family="sans-serif" font-size="25" fill="#CFC4E8" text-anchor="middle">${esc(name)} · ${esc(r.label)}</text>
-  ${hoodedFigure(360, 420, 1.25, r)}
+    `<text x="360" y="${806 + i * 38}" font-family="sans-serif" font-size="26" fill="#EDE6FF" text-anchor="middle">${esc(l)}</text>`).join('');
+  const img = art
+    ? `<defs><filter id="robe"><feColorMatrix type="hueRotate" values="${hue}"/></filter>
+       <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+       <stop offset="0" stop-color="#0B0620" stop-opacity=".9"/>
+       <stop offset=".24" stop-color="#0B0620" stop-opacity="0"/>
+       <stop offset=".7" stop-color="#0B0620" stop-opacity="0"/>
+       <stop offset="1" stop-color="#0B0620" stop-opacity=".94"/></linearGradient>
+       <linearGradient id="trim" x1="0" y1="0" x2="1" y2="0">
+       <stop offset="0" stop-color="#37E08B"/><stop offset=".5" stop-color="#B388FF"/>
+       <stop offset="1" stop-color="#FFD700"/></linearGradient></defs>
+       <rect width="720" height="980" fill="#0B0620"/>
+       <image href="data:image/jpeg;base64,${art}" x="0" y="0" width="720" height="720" filter="url(#robe)"/>
+       <rect width="720" height="980" fill="url(#shade)"/>`
+    : galaxyBg(720, 980, kicker + title + name, r.trim);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="980" viewBox="0 0 720 980">
+  ${img}
+  <rect x="14" y="14" width="692" height="952" rx="28" fill="none" stroke="url(#trim)" stroke-width="4"/>
+  <text x="360" y="80" font-family="sans-serif" font-size="30" letter-spacing="6" fill="${r.trim}" text-anchor="middle">${esc(kicker)}</text>
+  <text x="360" y="134" font-family="serif" font-size="46" font-weight="bold" fill="#FFF3C4" text-anchor="middle">${esc(String(title).slice(0, 34))}</text>
+  <text x="360" y="174" font-family="sans-serif" font-size="25" fill="#CFC4E8" text-anchor="middle">${esc(name)} · ${esc(r.label)}</text>
+  <rect x="60" y="756" width="600" height="${56 + Math.min(lines.length,4) * 38}" rx="24" fill="#0B0620" opacity=".72" stroke="${r.trim}" stroke-width="2"/>
   ${rows}
 </svg>`;
 }
 export function momentReply({ caption, buttons, ...card }) {
   return cardReply(momentCardSvg(card), caption, buttons);
 }
+
+// Auto-earned prestige titles (owner 2026-12-31): display without owner
+// awarding. Priority: owner-assigned > rarest earned > milestone.
+// Rarity order = array order (rarest first).
+export function earnedTitles(u, worth, { firstForbes = false, richest = false } = {}) {
+  const j = u?.jianghu || {}, out = [];
+  if (firstForbes) out.push(['👑 First Crown', 'first ever to enter Forbes ($300k)']);
+  if (worth >= SOVEREIGN_WORTH) out.push(['🌌 Galaxy Sovereign', '$1,000,000+ net worth']);
+  if ((j.realm ?? 0) >= 12) out.push(['☯️ Galaxy Ascendant', `realm ${j.realm}`]);
+  else if ((j.realm ?? 0) >= 8) out.push(['🌀 Realm Walker', `realm ${j.realm}`]);
+  else if ((j.realm ?? 0) >= 4) out.push(['⚡ Breakthrough Adept', `realm ${j.realm}`]);
+  if ((u?.wins || 0) >= 50) out.push(['⚔️ Clash Champion', `${u.wins} clash wins`]);
+  else if ((u?.wins || 0) >= 25) out.push(['🛡️ Clash Veteran', `${u.wins} clash wins`]);
+  if ((j.questStreak || 0) >= 100) out.push(['🔥 Unbroken 100', '100 quest streak']);
+  else if ((j.questStreak || 0) >= 30) out.push(['🔥 Unbroken 30', '30 quest streak']);
+  if (richest && worth >= FORBES_THRESHOLD) out.push(['👑 Crown Holder', 'richest right now']);
+  if (worth >= FORBES_THRESHOLD) out.push(['♛ Forbes', '$300,000+ net worth']);
+  if ((u?.level || 0) >= 100) out.push(['💯 Century', 'level 100']);
+  else if ((u?.level || 0) >= 50) out.push(['⭐ Half-Century', 'level 50']);
+  return out;
+}
+export const displayTitle = (assigned, earned) => assigned || earned?.[0]?.[0] || '';
