@@ -55,6 +55,7 @@ const MOVES={
  importaccount:['.myaccounts','.realm info','.bring'],
  bring:['.myaccounts','.realm info','.importaccount'],
  importpolicy:['.realm info','.myaccounts','.importaccount'],
+ adminbadge:['.adminbadge off','.adminbadge on','.adminbadge gold'],
  worldpulse:['.worldpulse on','.worldpulse off','.worldpulse quiet 23-6','.worldpulse status'],
  pulse:['.worldpulse status','.menu','.house'],
  airing:['.schedule','.topanime','.menu anime'],
@@ -93,7 +94,12 @@ function mentioned(text,known){
   const name=m[1].toLowerCase(); if(!known.has(name))continue;
   const rest=m[2]||'';
   const alt=rest.match(/^\s+([a-z0-9_-]+(?:\|[a-z0-9_-]+)+)/i);
-  if(alt){for(const a of alt[1].split('|').slice(0,6))out.push(`.${name} ${a}`);continue}
+  if(alt){const opts=alt[1].split('|').slice(0,6);
+   // ".worldpulse on|off|quiet 23-6": trailing arg belongs to last option.
+   const tail=(rest.slice(alt[0].length).trim().split(/\s+/)[0]||'');
+   opts.forEach((a,i)=>out.push(`.${name} ${a}`+
+     (i===opts.length-1&&/^[a-z0-9][a-z0-9_-]*$/i.test(tail)?' '+tail:'')));
+   continue}
   const args=[];
   for(const tok of rest.trim().split(/\s+/).slice(0,3)){
    if(!/^[a-z0-9][a-z0-9_-]*$/i.test(tok))break;
@@ -101,9 +107,10 @@ function mentioned(text,known){
    args.push(tok);
    if(/^\d+$/.test(tok))break; // page/amount ends the command
   }
-  // A following placeholder means the bare command is incomplete.
+  // A following placeholder means the command is incomplete
+  // (.importaccount from <realm>, .worldpulse quiet <a>-<b>) — never a button.
   const after=rest.trim().split(/\s+/)[args.length]||'';
-  if(!args.length&&/^[<[@]/.test(after))continue;
+  if(/^[<[@]/.test(after))continue;
   out.push('.'+name+(args.length?' '+args.join(' '):''));
  }
  return out;
@@ -117,7 +124,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  if(acts.some(a=>['deleteCurrent','participants'].includes(a.type)))return reply;
  if(reply.noButtons)return reply;
  const text=String(reply.text);
- if(/^(🤖|🛟)/.test(text))return reply; // AI/support
+ if(/^🛟/.test(text))return reply; // support queue only
  const name=String(cmd).toLowerCase();
  const cap=GRID.has(name)?(MOVES[name]||[]).length:6; // primary+doors, never a tall wall
  const usable=id=>{const m=meta.get(id.slice(1).split(/\s+/)[0].toLowerCase());
@@ -141,14 +148,15 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  const current='.'+name+(arg?' '+String(arg).trim().toLowerCase():'');
  const add=b=>{const id=typeof b==='string'?b:b?.id;
   if(!id||btns.length>=cap||/[<>[\]@|]/.test(id))return;
-  if(id.toLowerCase()===current&&!GRID.has(name))return; // already here
-  if(id==='.'+name&&!['fun','games','reactions','arcade'].includes(category))return;
+  if(id.toLowerCase()===current&&!GRID.has(name)&&!reply.exactButtons)return; // already here (exact = retry intended)
+  if(id==='.'+name&&!reply.exactButtons&&!['fun','games','reactions','arcade'].includes(category))return;
   if(!usable(id))return; // DM never gets group/admin/owner buttons
   const ks=keysOf(b); if(ks.some(k=>seen.has(k)))return;
   ks.forEach(k=>seen.add(k));btns.push(b)};
  // Gate refusal: only valid next steps, never buttons that fail the
  // same gate (worldpulse DM offered on/off/status that all refuse).
  if(GATE.test(text.trim())){add(B('🥷 Menu','.menu'));add(B('🏠 House','.house'));}
+ else if(reply.exactButtons&&(reply.buttons||[]).length){(reply.buttons||[]).forEach(add);}
  else{
   (reply.buttons||[]).forEach(add);
   (reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));

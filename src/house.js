@@ -75,24 +75,36 @@ export const channelCard = () => frame('HOUSE CHANNELS', [
   'Announcements, drops, proof — one house, every surface.', '', ...linkLines(),
 ]);
 
-export const houseProducts = () => frame('THE HOUSE', [
-  ...HOUSE.products.map(([n, d, r]) => `◆ ${boldSans(n)} — ${d}\n  ${r}`), '', ...linkLines(),
-]);
+// Compact + paginated (owner live: full card collapsed behind Read more).
+// Page 1 products one-line each, page 2 every link.
+export const houseProducts = (page = 1) => page === 2
+  ? frame('THE HOUSE · LINKS', [
+      ...HOUSE.products.map(([n, , r]) => `◆ ${boldSans(n)}  ${r.replace('https://','')}`), '', ...linkLines(),
+      '', '▶ .house 1  products · .channel  channels'])
+  : frame('THE HOUSE', [
+      ...HOUSE.products.map(([n, d]) => `◆ ${boldSans(n)} — ${d}`), '',
+      `◆ ${smallCaps('Telegram')}  ${HOUSE.links.telegram}`,
+      ...(HOUSE.links.whatsapp ? [`◆ ${smallCaps('WhatsApp')}  ${HOUSE.links.whatsapp}`] : []),
+      '', '▶ .house 2  all links · .menu  commands · .channel  channels']);
 
 const imageCache = new Map();
 
 // Reply with image card when asset ships, honest text fallback otherwise.
-export function houseReply(kind = 'menu') {
-  const text = kind === 'channel' ? channelCard() : kind === 'house' ? houseProducts() : houseMenu();
+export function houseReply(kind = 'menu', page = 1) {
+  const pg = page === 2 ? 2 : 1;
+  const text = kind === 'channel' ? channelCard() : kind === 'house' ? houseProducts(pg) : houseMenu();
   const rel = HOUSE.images[kind === 'channel' ? 'square' : kind === 'house' ? 'banner' : 'menu'];
   const abs = join(ROOT, rel);
-  const buttons = ['.menu', '.channel', '.house'];
+  const buttons = kind === 'house'
+    ? [{ label: pg === 1 ? '🔗 All links' : '🏠 Products', id: `.house ${pg === 1 ? 2 : 1}` },
+       { label: '📡 Channel', id: '.channel' }, { label: '🥷 Menu', id: '.menu' }]
+    : ['.menu', '.channel', '.house'];
   // WhatsApp caption cap is 1024 (adapter appends the buttons footer):
   // overlong card text ships as full text, never a truncated caption.
-  if (text.length > 1024 - 32) return { text, buttons };
+  if (text.length > 1024 - 32) return { text, buttons, exactButtons: kind === 'house' };
   try {
-    if (!existsSync(abs)) return { text, buttons };
+    if (!existsSync(abs)) return { text, buttons, exactButtons: kind === 'house' };
     if (!imageCache.has(abs)) imageCache.set(abs, readFileSync(abs));
-    return { text, buttons, media: { type: 'image', buffer: imageCache.get(abs), caption: text, mimetype: 'image/png' } };
-  } catch { return { text, buttons }; } // unreadable asset: honest text fallback
+    return { text, buttons, exactButtons: kind === 'house', media: { type: 'image', buffer: imageCache.get(abs), caption: text, mimetype: 'image/png' } };
+  } catch { return { text, buttons, exactButtons: kind === 'house' }; } // unreadable asset: honest text fallback
 }

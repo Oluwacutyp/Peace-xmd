@@ -8,6 +8,10 @@ import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
 import { decorateReply } from './nextactions.js';
+import { enrichReply } from './replyquality.js';
+import { ALL_COMMANDS } from './registry.js';
+const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
+  [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start'];
 const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
 const META=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c])));
@@ -182,11 +186,33 @@ export class Peace {
     // pagination/mentioned/category doors inferred, cap 10).
     const cm = String(opts.text || '').trim().match(/^[.!/#](\w+)\s*(.*)$/s);
     const isTrueOwner = !!(this.owner && from === this.owner);
-    const decorate = r => cm ? decorateReply(r, { cmd: cm[1].toLowerCase(),
-      arg: (cm[2] || '').trim(), known: KNOWN, meta: META,
-      isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
-      isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
-      category: findCommand(cm[1].toLowerCase())?.category || 'economy' }) : r;
+    const decorate = r => {
+      if (!cm) return r;
+      let cmd = cm[1].toLowerCase();
+      let arg = (cm[2] || '').trim();
+      if (cmd === 'admin' || cmd === 'adminpanel') cmd = 'gcsettings';
+      const joined = cmd + (arg.split(/\s+/)[0] || '').toLowerCase();
+      if (!META_ALL.has(cmd) && META_ALL.has(joined)) {
+        cmd = joined; arg = arg.split(/\s+/).slice(1).join(' ');
+      }
+      const meta = META_ALL.get(cmd) || null;
+      // Reply quality: usage/thin replies enriched with desc + live
+      // state + tappable examples before buttons are decorated.
+      scopeAls.run(scope, () => {
+        const u = this.db.users?.[from];
+        enrichReply(r, { cmd, meta, metaMap: META_ALL,
+          state: u ? { wallet: u.wallet, bank: u.bank, safe: u.safe,
+            level: u.level, jianghu: u.jianghu || null,
+            affordable: allItems().filter(i => i.price <= u.wallet)
+              .sort((a, b) => a.price - b.price).slice(0, 3) } : null,
+          siblings: meta ? ALL_COMMANDS.filter(c => c.category === meta.category) : [] });
+      });
+      return decorateReply(r, { cmd,
+        arg, known: KNOWN, meta: META,
+        isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
+        isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
+        category: meta?.category || 'economy' });
+    };
     const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)
       const ms = Date.now() - t0;
@@ -318,8 +344,14 @@ export class Peace {
       }
       return null;
     }
-    const cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
-    const args = arg.split(/\s+/).filter(Boolean);
+    let cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
+    let args = arg.split(/\s+/).filter(Boolean);
+    if (cmd === 'admin' || cmd === 'adminpanel') cmd = 'gcsettings'; // owner live: .admin = admin panel
+    // Two-word forms resolve: ".list online" -> .listonline (owner live).
+    if (!findCommand(cmd) && args[0] && findCommand(cmd + args[0].toLowerCase())) {
+      cmd = cmd + args[0].toLowerCase();
+      args = args.slice(1); arg = args.join(' ');
+    }
     const u = this.user(from, name);
     const isTrueOwner = !!(this.owner && from === this.owner);
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
@@ -359,7 +391,10 @@ export class Peace {
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
       return R('🍃 This group is Cultivation mode — crime/clash locked. Admin: .worldmode blend|real');
     switch (cmd) {
-      case 'ping': return R('🏓 Peace-xmd alive.');
+      case 'ping': {
+        const up = Math.floor((Date.now() - this.startedAt) / 60000);
+        return R(`🏓 Peace-xmd alive · ${ALL_COMMANDS.length.toLocaleString()} commands · mode ${this.db.settings.mode || 'public'} · up ${up >= 60 ? Math.floor(up / 60) + 'h ' + (up % 60) + 'm' : up + 'm'}\nTry .menu · .daily · .nextmove`, ['.menu', '.daily', '.nextmove']);
+      }
       case 'stop': if (!isOwner) return R('Owner only.'); this.db.stopped = true; return R('🛑 Stopped. Owner: .start to resume.');
       case 'start': if (!isOwner) return R('Owner only.'); this.db.stopped = false; return R('▶️ Peace-xmd running.');
       case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(500000)} in wallet. Try .daily, .shop, .help`);
@@ -435,7 +470,15 @@ export class Peace {
         return R(`🛒 *${cat}*\n${lines.join('\n')}\nBuy: .buy <id> [qty]`, SHOP[cat].slice(0, 3).map(i => `.buy ${i.id}`));
       }
       case 'buy': {
-        const item = findItem(args[0]); if (!item) return R('Unknown item. .shop');
+        const item = findItem(args[0]);
+        if (!item) { // bare/unknown .buy does the useful thing: what you can afford now
+          const aff = allItems().filter(i => i.price <= u.wallet)
+            .sort((a, b) => a.price - b.price);
+          const rows = aff.slice(0, 6).map(i =>
+            `│ ᪣ .buy ${i.id} — ${i.name} · ${fmt(i.price)}${i.atk ? ` · ATK ${i.atk}/DEF ${i.def}` : ''}`);
+          return R(`┌─ム 🛒 *BUY* · Wallet ${fmt(u.wallet)}\n│ ${args[0] ? `No item "${args[0]}". ` : ''}Affordable now (${aff.length}):\n${rows.join('\n') || '│ Nothing yet — .daily earns first cash.'}\n│ All: .shop weapons · .shop defence · .shop tools · .shop land\n│ Quantity: .buy <id> <qty|all>\n╰──────────────────╯`,
+            [...aff.slice(0, 3).map(i => `.buy ${i.id}`), '.shop weapons', '.shop tools']);
+        }
         let qty = args[1] === 'all' ? Infinity : Math.max(1, parseInt(args[1]) || 1);
         const owned = item.cat === 'land' ? (u.land[item.id] || 0) : (u.items[item.id] || 0);
         const capLeft = item.cap ? item.cap - owned : Infinity;
@@ -581,7 +624,9 @@ export class Peace {
       }
       case 'mine': case 'fish': case 'drill': {
         const tool = { mine: 'pickaxe', fish: 'rod', drill: 'drill' }[cmd];
-        if (!u.items[tool]) return R(`You need a ${findItem(tool).name}. .buy ${tool}`);
+        if (!u.items[tool]) { const t = findItem(tool);
+          return R(`You need a ${t.name} — ${fmt(t.price)}. Wallet: ${fmt(u.wallet)}${u.wallet >= t.price ? ', you can afford it now.' : `, short ${fmt(t.price - u.wallet)} — .daily first.`} Tap to buy, then .${cmd} again.`,
+            u.wallet >= t.price ? [`.buy ${tool}`, '.daily'] : ['.daily', '.work']); }
         const left = this.cool(u, cmd, H);
         if (left) return R(`⏳ Again in ${Peace.wait(left)}.`);
         u.last[cmd] = now();

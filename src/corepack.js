@@ -224,6 +224,29 @@ cmd('pulse', 'owner', 'Bot pulse: realms, saves, RSS, support queue', ctx => {
 // Transfer modes: copy (snapshot) | move | link (live shared for that user).
 export const importPolicy = (db, chat) =>
   db.importPolicy?.[chat] || { mode: 'fresh', transfer: 'copy', cap: 0, cooldownDays: 30 };
+// Human realm name for replies — raw scope/JID never reaches users.
+export function realmName(db, scope, chat = '') {
+  if (scope === ARENA) return 'Arena (DM + linked groups)';
+  if (String(scope).startsWith('group:')) {
+    const jid = String(scope).slice(6);
+    const name = db.groups?.[jid]?.name;
+    return (name ? `${name} realm` : 'Group realm') + (jid === chat ? ' — you are here' : '');
+  }
+  return String(scope);
+}
+export const trustWords = trusted => trusted
+  ? 'verified — money can move into Arena'
+  : 'standalone — money stays in that realm, cannot move up to Arena';
+export const isTrustedScope = (db, scope) =>
+  scope === ARENA || Object.values(db.realmLinks || {}).includes(scope);
+// Picker resolution: ".bring 2" / ".importaccount from 2" by list number.
+export function resolveSource(db, id, raw) {
+  if (/^\d+$/.test(String(raw || ''))) {
+    const rows = listAccounts(db, id);
+    return rows[Number(raw) - 1]?.scope || '';
+  }
+  return raw || '';
+}
 export function listAccounts(db, id) {
   return Object.entries(db.scopes || {})
     .filter(([, s]) => s.users?.[id])
@@ -257,11 +280,16 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   const sub = (ctx.args[0] || 'list').toLowerCase();
   if (sub === 'list') {
     const rows = listAccounts(db, id);
-    if (!rows.length) return R('No accounts in any realm yet. Play here or in DM (Arena) first.');
-    return R('🌌 *Your accounts*\n' + rows.map(r =>
-      `• ${r.scope} — wallet ₦${r.wallet.toLocaleString()} · bank ₦${r.bank.toLocaleString()} · Lv ${r.level}` +
-      (r.realm !== null ? ` · Jianghu realm ${r.realm}` : '')).join('\n') +
-      '\nImport here: .importaccount from <realm> confirm');
+    if (!rows.length) return R('🌌 No accounts in any realm yet. Play here or in DM (Arena) first — .daily starts earning.');
+    const here = scopeFor(db, ctx.chat, ctx.isGroup);
+    return R('🌌 *Import an account here* — tap a realm:\n' + rows.map((r, i) =>
+      `${i + 1}. *${realmName(db, r.scope, ctx.chat)}* — wallet ₦${r.wallet.toLocaleString()} · bank ₦${r.bank.toLocaleString()} · Lv ${r.level}` +
+      (r.realm !== null ? ` · Jianghu realm ${r.realm}` : '') +
+      `\n   ${trustWords(isTrustedScope(db, r.scope))}`).join('\n') +
+      '\nTap below to preview the import (nothing moves until you confirm). Passport view: .myaccounts',
+      { buttons: rows.map((r, i) => r.scope === here ? null
+          : { label: `⬇ ${i + 1}. ${realmName(db, r.scope).slice(0, 24)}`,
+              id: `.importaccount from ${i + 1}` }).filter(Boolean).slice(0, 4), exactButtons: true });
   }
   if (sub === 'revert') {
     const rec = db.importRevert?.[ctx.chat]?.[id];
@@ -280,25 +308,25 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     const pend = db.importApprovals?.[ctx.chat]?.[target];
     if (!pend) return R('No pending import for that user.');
     pend.approved = true;
-    return R(`✅ Approved. @${target.split('@')[0]} can now run .importaccount from ${pend.source} confirm`,
+    return R(`✅ Approved. @${target.split('@')[0]} — tap .importaccount and pick your realm to finish the import.`,
       { mentions: [target] });
   }
   if (sub !== 'from') return R('Usage: .importaccount list|from <realm> confirm|revert|approve @user');
-  const source = ctx.args[1] || '';
+  const source = resolveSource(db, id, ctx.args[1] || '');
   const confirmed = ctx.args.includes('confirm');
   const targetScope = scopeFor(db, ctx.chat, ctx.isGroup);
   if (source === targetScope) return R('That is already this realm.');
   const srcUser = db.scopes?.[source]?.users?.[id];
-  if (!srcUser) return R(`No account in realm "${source}" (deleted or never played). .importaccount list`);
+  if (!srcUser) return R('No account in that realm (deleted or never played). Tap .importaccount to pick from your realms.');
   const pol = ctx.isGroup ? importPolicy(db, ctx.chat)
     : { mode: 'allowed', transfer: 'copy', cap: 0, cooldownDays: 30 }; // DM picker -> Arena
   if (pol.mode === 'fresh')
     return R('🌱 This group is fresh-only — everyone starts equal here. Admins: .importpolicy allowed|cap|approval');
   if (pol.sourceFilter?.length && !pol.sourceFilter.includes(source))
-    return R(`🚫 Source realm "${source}" not in this group's import filter.`);
+    return R('🚫 That realm is not in this group\'s import filter.');
   const trustedSrc = source === ARENA || Object.values(db.realmLinks || {}).includes(source);
   if (targetScope === ARENA && !trustedSrc && !ctx.isTrueOwner)
-    return R('🛡️ Untrusted realm cannot import uphill into Arena (money-printer defense).');
+    return R('🛡️ That is a standalone realm — its money cannot move up into Arena (stops fake-money printing). It can still import into other groups.');
   if ((srcUser.debt || 0) > 0)
     return R('🔒 Debt lock: settle debt in the source realm before importing.');
   if (srcUser.last?.clash && Date.now() - srcUser.last.clash < 3600e3 && pol.transfer === 'move')
@@ -317,10 +345,14 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
       return R('🛂 Import needs admin approval — request queued. Admin: .importaccount approve @you');
     }
   }
-  if (!confirmed)
-    return R(`🌌 Import *${source}* account (wallet ₦${(srcUser.wallet||0).toLocaleString()}, Lv ${srcUser.level||1}) ` +
+  if (!confirmed) {
+    const n = listAccounts(db, id).findIndex(r => r.scope === source) + 1;
+    return R(`🌌 Import *${realmName(db, source)}* account (wallet ₦${(srcUser.wallet||0).toLocaleString()}, Lv ${srcUser.level||1}) ` +
       `into this realm via ${pol.transfer}${pol.cap ? `, capped ₦${pol.cap.toLocaleString()}` : ''}?\n` +
-      `This replaces your account here (24h revert). Confirm: .importaccount from ${source} confirm`);
+      `This replaces your account here (24h revert). Tap confirm to move it.`,
+      { buttons: [{ label: '✅ Confirm import', id: `.importaccount from ${n} confirm` },
+                  { label: '🪪 My accounts', id: '.myaccounts' }] });
+  }
   // Execute
   db.importRevert ??= {}; db.importRevert[ctx.chat] ??= {};
   const prev = structuredClone(scopeUsers(db, targetScope)[id] || ctx.u);
@@ -357,5 +389,6 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   if (db.importApprovals?.[ctx.chat]) delete db.importApprovals[ctx.chat][id];
   audit(db, { chat: ctx.chat, by: id, action: 'import', source,
     transfer: pol.transfer, mode: pol.mode });
-  return R(`🌌 Imported from *${source}* (${pol.transfer}). Welcome — 24h revert: .importaccount revert`);
+  return R(`🌌 Imported from *${realmName(db, source)}* (${pol.transfer}). Welcome — 24h revert: .importaccount revert`,
+    { buttons: ['.wallet', '.profile', '.myaccounts'] });
 });

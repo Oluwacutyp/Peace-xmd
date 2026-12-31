@@ -3,7 +3,7 @@
 // Defenses: source trust + taint (fake money-printer), escrow revalidation
 // (double-spend), collision archive/rollback, bouncing-whale locks,
 // policy-flip recheck, charsave origin/trust/nonce anti-replay.
-import { ARENA, scopeFor, scopeUsers, importPolicy, listAccounts } from './corepack.js';
+import { ARENA, scopeFor, scopeUsers, importPolicy, listAccounts, realmName, trustWords, isTrustedScope, resolveSource } from './corepack.js';
 export { ARENA, scopeFor, importPolicy, listAccounts };
 
 // Arena + owner-linked groups are trusted sources; isolated groups are not.
@@ -17,10 +17,10 @@ export function importGate(db, { chat, isGroup, source, targetScope, isTrueOwner
   if (pol.mode === 'fresh') return { ok: false, pol,
     why: '🌱 This group is fresh-only — everyone starts equal here. Admins: .importpolicy allowed|cap|approval' };
   if (pol.sourceFilter?.length && !pol.sourceFilter.includes(source))
-    return { ok: false, pol, why: `🚫 Source realm "${source}" not in this group's import filter.` };
+    return { ok: false, pol, why: '🚫 That realm is not in this group\'s import filter.' };
   if (targetScope === ARENA && sourceTrust(db, source) === 'untrusted' && !isTrueOwner)
     return { ok: false, pol,
-      why: '🛡️ Untrusted realm cannot import uphill into Arena (money-printer defense). Owner override only.' };
+      why: '🛡️ That is a standalone realm — its money cannot move up into Arena (stops fake-money printing). Owner override only.' };
   return { ok: true, pol };
 }
 // Taint: owner-granted money is marked; tainted balances cannot export
@@ -58,17 +58,31 @@ const cmd = (name, category, desc, run, opts = {}) =>
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 cmd('myaccounts', 'group', 'Realm passport: every account you hold, trust + balances', ctx => {
-  const rows = listAccounts(ctx.peace.db, ctx.from);
-  if (!rows.length) return R('🌌 No accounts yet. DM me (Arena) or play in a group to start one.');
-  return R('🪪 *Realm passport*\n' + rows.map(r =>
-    `• ${r.scope} [${sourceTrust(ctx.peace.db, r.scope)}] — ₦${r.wallet.toLocaleString()} wallet · Lv ${r.level}` +
-    (r.realm !== null ? ` · Jianghu ${r.realm}` : '')).join('\n') +
-    '\nBring one here: .bring <realm> confirm · Policy: .importpolicy');
+  const db = ctx.peace.db;
+  const rows = listAccounts(db, ctx.from);
+  if (!rows.length) return R('🌌 No accounts yet. DM me (Arena) or play in a group to start one — .daily earns first cash.');
+  const here = scopeFor(db, ctx.chat, ctx.isGroup);
+  return R('🪪 *Realm passport* — every account you hold:\n' + rows.map((r, i) =>
+    `${i + 1}. *${realmName(db, r.scope, ctx.chat)}* — ₦${r.wallet.toLocaleString()} wallet · Lv ${r.level}` +
+    (r.realm !== null ? ` · Jianghu ${r.realm}` : '') +
+    `\n   ${trustWords(isTrustedScope(db, r.scope))}`).join('\n') +
+    '\nEach realm is its own wallet/character. Tap a realm to bring that account here (preview first, nothing moves until confirm).',
+    { buttons: rows.map((r, i) => r.scope === here ? null
+        : { label: `⬇ Bring ${i + 1}`, id: `.bring ${i + 1}` }).filter(Boolean).slice(0, 4), exactButtons: true });
 });
 cmd('bring', 'group', 'Bring an account here: dry-run, confirm, approval where required', ctx => {
   // Thin door over the import engine: .bring <realm> [confirm|merge]
-  const source = ctx.args[0] || '';
-  if (!source) return R('Usage: .bring <realm> [confirm] — see .myaccounts');
+  const source = resolveSource(ctx.peace.db, ctx.from, ctx.args[0] || '');
+  if (!source) { // bare .bring opens the picker, never a usage wall
+    const rows = listAccounts(ctx.peace.db, ctx.from);
+    const here = scopeFor(ctx.peace.db, ctx.chat, ctx.isGroup);
+    if (!rows.length) return R('🌌 No accounts in any realm yet. Play here or in DM (Arena) first.');
+    return R('🌌 *Bring an account here* — tap a realm to preview:\n' + rows.map((r, i) =>
+      `${i + 1}. *${realmName(ctx.peace.db, r.scope, ctx.chat)}* — ₦${r.wallet.toLocaleString()} wallet · Lv ${r.level}`).join('\n'),
+      { buttons: rows.map((r, i) => r.scope === here ? null
+          : { label: `⬇ ${i + 1}. ${realmName(ctx.peace.db, r.scope).slice(0, 24)}`,
+              id: `.bring ${i + 1}` }).filter(Boolean).slice(0, 4), exactButtons: true });
+  }
   const merge = ctx.args.includes('merge');
   const confirm = ctx.args.includes('confirm') || merge;
   const db = ctx.peace.db;
@@ -77,12 +91,16 @@ cmd('bring', 'group', 'Bring an account here: dry-run, confirm, approval where r
     source, targetScope, isTrueOwner: ctx.isTrueOwner });
   if (!gate.ok) return R(gate.why);
   const src = db.scopes?.[source]?.users?.[ctx.from];
-  if (!src) return R(`No account in "${source}". .myaccounts`);
-  if (!confirm)
-    return R(`🌌 Dry-run: bring *${source}* (₦${(src.wallet||0).toLocaleString()}, Lv ${src.level||1}, ` +
-      `${sourceTrust(db, source)}) here via ${gate.pol.transfer}` +
-      `${gate.pol.cap ? ` capped ₦${gate.pol.cap.toLocaleString()}` : ''}. ` +
-      `Land/units stay realm-local. Confirm: .bring ${source} confirm${merge ? '' : ' · or merge'}`);
+  if (!src) return R('No account in that realm. Tap .myaccounts to see your realms.');
+  if (!confirm) {
+    const n = listAccounts(db, ctx.from).findIndex(r => r.scope === source) + 1;
+    return R(`🌌 Preview: bring *${realmName(db, source)}* (₦${(src.wallet||0).toLocaleString()}, Lv ${src.level||1}) here via ${gate.pol.transfer}` +
+      `${gate.pol.cap ? ` capped ₦${gate.pol.cap.toLocaleString()}` : ''}.\n` +
+      `${trustWords(isTrustedScope(db, source))}. Land/units stay in their realm. Nothing moves until you confirm.`,
+      { buttons: [{ label: '✅ Confirm bring', id: `.bring ${n} confirm` },
+                  ...(merge ? [] : [{ label: '🔀 Merge instead', id: `.bring ${n} merge` }]),
+                  { label: '🪪 My accounts', id: '.myaccounts' }] });
+  }
   // Delegate execution to importaccount engine (cooldown/approval/audit).
   const entry = ctx.peace.allCommands().find(c => c.name === 'importaccount');
   return entry.run({ ...ctx, args: ['from', source, 'confirm'] });

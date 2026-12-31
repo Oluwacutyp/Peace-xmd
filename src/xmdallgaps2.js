@@ -8,6 +8,7 @@
 // mainmenu) are menu labels in the mined repos, not commands — skipped.
 // No stubs: key-gated AI says so honestly when unconfigured.
 import fs from 'node:fs';
+import { aiDownText } from './replyquality.js';
 import { aiChat } from './feegaps.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { normalizePhone, pairingInstructions, sessionStatus } from './pairing.js';
@@ -392,7 +393,7 @@ cmd('aichat', 'ai', 'Chat with the AI brain', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .aichat <question>');
   const out = await aiChat(ctx.peace, ctx.arg);
   return R(out ? `🤖 ${out}`
-    : '🤖 AI brain not configured on this host (owner: set GROQ_API_KEY).');
+    : aiDownText());
 }), { usage: '.aichat <question>' });
 cmd('dltiktok', 'downloaders', 'Download a TikTok video', dl('dltiktok', 'TikTok'),
   { usage: '.dltiktok <link>' });

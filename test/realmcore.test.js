@@ -86,8 +86,8 @@ test('import policy: fresh default blocks, allowed+confirm copies, cap scales, c
   let r=await h(p,A,G1,'.importaccount from arena confirm');
   assert.match(r.text,/fresh-only/);
   await h(p,A,G1,'.importpolicy cap 1000000 copy',{isAdmin:true});
-  r=await h(p,A,G1,'.importaccount list'); assert.match(r.text,/arena/);
-  r=await h(p,A,G1,'.importaccount from arena'); assert.match(r.text,/Confirm/);
+  r=await h(p,A,G1,'.importaccount list'); assert.match(r.text,/Arena/);
+  r=await h(p,A,G1,'.importaccount from arena'); assert.match(r.text,/confirm/i);
   r=await h(p,A,G1,'.importaccount from arena confirm'); assert.match(r.text,/Imported/);
   const w=await h(p,A,G1,'.wallet'); assert.match(w.text,/1,000,000|999,|Wallet ₦1/);
   r=await h(p,A,G1,'.importaccount from arena confirm'); assert.match(r.text,/cooldown/i);
@@ -108,9 +108,9 @@ test('import approval flow + move + deleted source + link',async()=>{
 test('realm defenses: passport/bring dry-run, uphill block, debt lock, charsave replay',async()=>{
   const p=mk(); await h(p,B,G1,'.daily'); // isolated account
   let r=await h(p,B,B,'.myaccounts'); assert.match(r.text,/passport/);
-  r=await h(p,B,B,`.bring group:${G1}`); assert.match(r.text,/Untrusted|uphill/);
+  r=await h(p,B,B,`.bring group:${G1}`); assert.match(r.text,/standalone realm/);
   await h(p,A,G2,'.importpolicy allowed copy',{isAdmin:true});
-  r=await h(p,B,G2,'.bring arena'); assert.match(r.text,/Dry-run|No account/);
+  r=await h(p,B,G2,'.bring arena'); assert.match(r.text,/Preview|No account/);
   // debt lock
   await h(p,B,A,'.daily'); p.db.scopes.arena.users[B].debt=5000;
   r=await h(p,B,G2,'.importaccount from arena confirm'); assert.match(r.text,/Debt lock/);

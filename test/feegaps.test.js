@@ -148,8 +148,8 @@ test('AI commands: imagine/vision/transcribe/code/gemini honest', async () => {
   assert.equal((await say(p, '.transcribe')).action.type, 'transcribe');
   assert.equal((await say(p, '.hdimage')).action.type, 'enhance');
   delete process.env.GROQ_API_KEY; delete process.env.GEMINI_API_KEY;
-  assert.match((await say(p, '.aicode sort a list')).text, /not configured/);
-  assert.match((await say(p, '.gemini hi')).text, /not configured/);
+  assert.match((await say(p, '.aicode sort a list')).text, /AI is resting/);
+  assert.match((await say(p, '.gemini hi')).text, /AI is resting/);
   process.env.GROQ_API_KEY = 'test-key';
   try {
     assert.match((await say(p, '.aicode sort a list')).text, /AI answer/);

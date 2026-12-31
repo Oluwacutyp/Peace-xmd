@@ -34,6 +34,7 @@ import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { SendQueue, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
+import { aiDownText } from './replyquality.js';
 import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 import { interactivePayload, replyButtons, buttonTapId } from './buttons.js';
@@ -216,6 +217,22 @@ function quotedOf(msg) {
     message: ctx.quotedMessage };
 }
 
+// Action follow-ups are replies too: footer + buttons, never raw text.
+async function sendActionText(chat, text, { mentions = [], buttons = [] } = {}) {
+  return sendReply({ text, mentions, buttons, exactButtons: true }, null, chat);
+}
+// WhatsApp lists one person twice (phone JID + LID) — count people, not rows.
+function dedupeParticipants(participants = []) {
+  const byKey = new Map();
+  for (const p of participants) {
+    const ids = [p.id, p.lid, p.phoneNumber].filter(Boolean);
+    const key = ids.find(x => x.endsWith('@s.whatsapp.net')) || p.id;
+    const prev = byKey.get(key);
+    if (prev) { prev.admin = prev.admin || p.admin; prev.allIds.push(...ids); }
+    else byKey.set(key, { ...p, canonical: key, allIds: ids });
+  }
+  return [...byKey.values()];
+}
 async function runAction(action, msg, chat, replyText = '') {
   if (action?.type === 'tagadmins' && replyText) action = { ...action, text: replyText };
   if (!action || !sock) return;
@@ -228,16 +245,33 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'groupDescription': await sock.groupUpdateDescription(chat, action.value); break;
     case 'groupLink': {
       const code = await sock.groupInviteCode(chat);
-      await sock.sendMessage(chat, { text: `🔗 https://chat.whatsapp.com/${code}` }); break; }
+      await sendActionText(chat, `🔗 *Group invite link*\nhttps://chat.whatsapp.com/${code}\nShare it to invite people. Revoke: .revoke`,
+        { buttons: ['.groupinfo', '.gcsettings', '.menu group'] }); break; }
     case 'groupRevoke': await sock.groupRevokeInvite(chat); break;
-    case 'groupInfo':
-      if (meta) await sock.sendMessage(chat, { text:
-        `👥 *${meta.subject}*\nMembers: ${meta.participants.length}\nCreated: ${new Date(meta.creation * 1000).toDateString()}\n${meta.desc || ''}` });
-      break;
+    case 'groupInfo': {
+      if (!meta) break;
+      const people = dedupeParticipants(meta.participants);
+      const admins = people.filter(p => p.admin);
+      const g = (peace.db.groups[chat] ??= {});
+      g.name = meta.subject; peace.save();
+      const prot = ['antilink','deletelinks','antilinkkick','antibadword','antitag',
+        'antistatusmention','antidelete','antiedit','antiviewonce','welcome','goodbye']
+        .filter(k => g[k]);
+      await sendActionText(chat,
+        `👥 *${meta.subject}*\nMembers: ${people.length} · Admins: ${admins.length}` +
+        (admins.length ? ` (${admins.map(a => '@' + a.canonical.split('@')[0]).join(' ')})` : '') +
+        `\nCreated: ${new Date(meta.creation * 1000).toDateString()}` +
+        (meta.desc ? `\n${meta.desc}` : '') +
+        `\n🛡️ Protection: ${prot.length ? prot.join(', ') + ' ON' : 'all OFF — .gcsettings to toggle'}` +
+        `\n💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · World: ${g.worldMode || 'blend'} · Warn limit: ${g.warnLimit || 3}` +
+        `\n🌌 Realm: ${peace.db.realmLinks?.[chat] ? 'Arena (linked, shared economy)' : 'own group realm (isolated economy)'} — .realm info`,
+        { mentions: admins.map(a => a.canonical),
+          buttons: ['.gcsettings', '.listonline', '.admins', '.worldpulse status'] });
+      break; }
     case 'groupAdmins': {
-      const admins = (meta?.participants || []).filter(p => p.admin).map(p => p.id);
-      await sock.sendMessage(chat, { text: `👑 Admins:\n${admins.map(a => '@' + a.split('@')[0]).join('\n')}`,
-        mentions: admins }); break; }
+      const admins = dedupeParticipants(meta?.participants).filter(p => p.admin).map(p => p.canonical);
+      await sendActionText(chat, `👑 *Admins (${admins.length})*\n${admins.map(a => '@' + a.split('@')[0]).join('\n') || 'None found.'}`,
+        { mentions: admins, buttons: ['.groupinfo', '.gcsettings', '.tagadmins'] }); break; }
     case 'tagall': case 'hidetag': {
       const all = (meta?.participants || []).map(p => p.id);
       await sock.sendMessage(chat, { text: action.type === 'tagall'
@@ -367,14 +401,18 @@ async function runAction(action, msg, chat, replyText = '') {
       if (q) await sock.sendMessage(chat, { pin: q.key, type: action.pin ? 1 : 2, time: 604800 });
       break; }
     case 'listOnline': {
-      const all = (meta?.participants || []).map(p => p.id);
-      for (const id of all) await sock.presenceSubscribe(id).catch(() => {});
+      const people = dedupeParticipants(meta?.participants);
+      for (const p of people) for (const id of p.allIds)
+        await sock.presenceSubscribe(id).catch(() => {});
       await new Promise(r => setTimeout(r, 2000));
-      const online = all.filter(id => ['available', 'composing', 'recording']
-        .includes(presenceCache.get(id)));
-      await sock.sendMessage(chat, { text: online.length
-        ? `🟢 Online (${online.length}):\n${online.map(a => '@' + a.split('@')[0]).join('\n')}`
-        : '⚪ Nobody showing online right now.', mentions: online });
+      const online = people.filter(p => p.allIds.some(id =>
+        ['available', 'composing', 'recording'].includes(presenceCache.get(id))))
+        .map(p => p.canonical);
+      await sendActionText(chat, (online.length
+        ? `🟢 *Online now (${online.length}/${people.length})*\n${online.map(a => '@' + a.split('@')[0]).join('\n')}`
+        : `⚪ Nobody showing online right now (0/${people.length}).`) +
+        '\nWhatsApp only shares presence for people recently active or typing — everyone else reads offline here even with the app open.',
+        { mentions: online, buttons: ['.listonline', '.groupinfo', '.gcsettings'] });
       break; }
     case 'clearChat':
       await sock.chatModify({ clear: { messages: [{ id: msg.key.id, fromMe: !!msg.key.fromMe,
@@ -391,7 +429,7 @@ async function runAction(action, msg, chat, replyText = '') {
       const q = quotedOf(msg) || msg;
       const buf = await downloadMediaMessage(q, 'buffer', {});
       const key = process.env.GROQ_API_KEY;
-      if (!key) { await sock.sendMessage(chat, { text: '🤖 AI brain not configured (GROQ_API_KEY).' }); break; }
+      if (!key) { await sock.sendMessage(chat, { text: aiDownText() }); break; }
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
         body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
@@ -405,7 +443,7 @@ async function runAction(action, msg, chat, replyText = '') {
       const q = quotedOf(msg) || msg;
       const buf = await downloadMediaMessage(q, 'buffer', {});
       const key = process.env.GROQ_API_KEY;
-      if (!key) { await sock.sendMessage(chat, { text: '🤖 AI brain not configured (GROQ_API_KEY).' }); break; }
+      if (!key) { await sock.sendMessage(chat, { text: aiDownText() }); break; }
       const form = new FormData();
       form.append('file', new Blob([buf], { type: 'audio/ogg' }), 'voice.ogg');
       form.append('model', process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo');
@@ -497,7 +535,7 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'removebg': {
       const key = process.env.REMOVEBG_API_KEY;
       if (!key) { await sock.sendMessage(chat,
-        { text: '🖼️ Background removal not configured on this host (owner: set REMOVEBG_API_KEY).' },
+        { text: '🖼️ Background removal is resting on this host right now. Try .sticker or .toimg meanwhile. (owner: connect the service on the host)' },
         { quoted: msg }); break; }
       const q = quotedOf(msg) || msg;
       const buf = await downloadMediaMessage(q, 'buffer', {});
@@ -552,7 +590,7 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'telegramSticker': {
       const token = process.env.TELEGRAM_BOT_TOKEN;
       if (!token) { await sock.sendMessage(chat,
-        { text: '✈️ Telegram stickers not configured on this host (owner: set TELEGRAM_BOT_TOKEN).' },
+        { text: '✈️ Telegram stickers are resting on this host right now. (owner: connect the service on the host)' },
         { quoted: msg }); break; }
       const api = `https://api.telegram.org/bot${token}`;
       const set = await (await fetch(
@@ -645,7 +683,7 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'ocr': {
       const key = process.env.OCR_API_KEY;
       if (!key) { await sock.sendMessage(chat,
-        { text: '🔤 OCR not configured on this host (owner: set OCR_API_KEY, ocr.space).' },
+        { text: '🔤 Text-from-image (OCR) is resting on this host right now. (owner: connect the service on the host)' },
         { quoted: msg }); break; }
       const q = quotedOf(msg) || msg;
       const buf = await downloadMediaMessage(q, 'buffer', {});
@@ -1055,6 +1093,7 @@ async function start() {
         const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
         if (isGroup) {
           const meta = await sock.groupMetadata(chat).catch(() => null);
+          if (meta?.subject) (peace.db.groups[chat] ??= {}).name = meta.subject;
           isAdmin = !!meta?.participants.find(p => p.id === from)?.admin;
           botAdmin = !!meta?.participants.find(p => p.id === me)?.admin;
           if (st.gcpresence && body)

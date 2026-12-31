@@ -4,6 +4,7 @@
 // No bug/crash/spam commands. Every command is a real handler; adapter
 // actions are executed in src/whatsapp.js.
 import { execFile } from 'node:child_process';
+import { aiDownReply } from './replyquality.js';
 import vm from 'node:vm';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -39,7 +40,7 @@ export async function aiChat(peace, prompt, system = 'You are Peace-xmd, a Whats
 const aiCmd = (system, label) => guarded(async ctx => {
   if (!ctx.arg) return R(`Usage: .${label} <prompt>`);
   const out = await aiChat(ctx.peace, ctx.arg, system);
-  return R(out ? `🤖 ${out}` : '🤖 AI brain not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+  return out ? R(`🤖 ${out}`) : aiDownReply();
 });
 
 // ── Group protection toggles ─────────────────────────────────────────────
@@ -100,7 +101,8 @@ cmd('pin', 'group', 'Pin replied message', () =>
 cmd('unpin', 'group', 'Unpin replied message', () =>
   R('📌 Unpinned.', { action: act('pin', { pin: false }) }), { groupOnly: true, adminOnly: true });
 cmd('listonline', 'group', 'Members online now', () =>
-  R('🟢 Checking presence…', { action: act('listOnline') }),
+  // Placeholder only — the adapter's final message carries buttons/footer.
+  R('🟢 Checking presence…', { action: act('listOnline'), noButtons: true }),
   { groupOnly: true, aliases: ['onlinelist', 'usersonline'] });
 cmd('setwelcome', 'group', 'Custom welcome text (@user placeholder)', ctx => {
   if (!ctx.arg) return R('Usage: .setwelcome Welcome @user to the family!');
@@ -112,14 +114,24 @@ cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
   const g = gset(ctx); g.goodbye = true; g.goodbyeText = ctx.arg.slice(0, 500);
   return R('👋 Goodbye text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
-cmd('gcsettings', 'group', 'Group protection settings', ctx => {
+const GC_KEYS = ['antilink', 'deletelinks', 'antilinkkick', 'antibadword', 'antitag',
+  'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
+  'antiviewonce', 'autosticker', 'welcome', 'goodbye'];
+cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx => {
   const g = gset(ctx);
-  const rows = ['antilink', 'deletelinks', 'antilinkkick', 'antibadword', 'antitag',
-    'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
-    'antiviewonce', 'autosticker', 'welcome', 'goodbye']
-    .map(k => `${g[k] ? '🟢' : '⚪'} ${k}`);
-  return R(`🛡️ *Group settings*\n${rows.join('\n')}\n⚪ antiforeign: ${g.antiforeign ? '+' + g.antiforeign : 'off'}` +
-    `\n⚠️ warn limit: ${g.warnLimit || 3} · world: ${g.worldMode || 'blend'}`);
+  const PER = 5, pages = Math.ceil(GC_KEYS.length / PER);
+  const page = Math.min(pages, Math.max(1, parseInt(ctx.args[0]) || 1));
+  const slice = GC_KEYS.slice((page - 1) * PER, page * PER);
+  const rows = GC_KEYS.map(k => `${g[k] ? '🟢' : '⚪'} ${k} — ${g[k] ? 'ON' : 'OFF'}`);
+  const buttons = slice.map(k => ({ label: `${g[k] ? '🔇' : '✅'} ${k} ${g[k] ? 'OFF' : 'ON'}`,
+    id: `.${k} ${g[k] ? 'off' : 'on'}` }));
+  if (page < pages) buttons.push({ label: `➡ Toggles ${page + 1}/${pages}`, id: `.gcsettings ${page + 1}` });
+  else if (pages > 1) buttons.push({ label: '⬅ Toggles 1/' + pages, id: '.gcsettings 1' });
+  return R(`🛡️ *Group settings* · page ${page}/${pages} (tap a toggle below)\n${rows.join('\n')}` +
+    `\n⚪ antiforeign — ${g.antiforeign ? 'ON (+' + g.antiforeign + ')' : 'OFF'} (.antiforeign <code>|off)` +
+    `\n⚠️ warn limit: ${g.warnLimit || 3} · world: ${g.worldMode || 'blend'}` +
+    `\n💓 worldpulse: ${g.worldPulse ? 'ON' : 'OFF'} (.worldpulse status)`,
+    { buttons, exactButtons: true });
 }, { groupOnly: true, aliases: ['groupsettings'] });
 cmd('clearchat', 'group', 'Clear this chat for the bot account', () =>
   R('🧹 Chat cleared.', { action: act('clearChat') }),
@@ -214,7 +226,7 @@ cmd('codegen', 'ai', 'AI generates a full small program', aiCmd(
 cmd('gemini', 'ai', 'Ask Gemini (owner key)', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .gemini <question>');
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return R('🤖 Gemini not configured on this host (owner: set GEMINI_API_KEY).');
+  if (!key) return aiDownReply();
   const j = await getJSON(ctx,
     `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.0-flash'}:generateContent`,
     { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

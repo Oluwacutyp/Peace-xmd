@@ -1,0 +1,210 @@
+// Reply quality (owner live verdict 2026-12-31: designs fine, reply TEXT
+// lacked vs Septorch — bare "Usage:", little information, unintelligent).
+// Central enrichment, not 2,700 hand edits: a usage/thin-refusal reply
+// becomes what-it-does (registry desc) + the user's live state where it
+// matters + the usage line (never alone) + concrete examples, tappable
+// when they really work. Successful replies pass through untouched.
+import { boldSans } from './unicode.js';
+
+const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
+const GATE = /^(group only|admins only|owner only|true owner only|make peace-xmd an admin)/i;
+// Thin refusals / empty states / cooldowns that dead-end the user.
+const THIN = /^(unknown|no |you need|not enough|nothing|⏳|⚠️|need |⌛)/i;
+const THIN_ANY = /(^|\n)No (items|land|accounts|revert|live|pending|players)/i;
+const STATE_CATS = new Set(['economy', 'arcade', 'games', 'fun', 'jianghu']);
+
+// Real, working example inputs — tapping one must actually run.
+const SAMPLE_CMD = {
+  anime: 'Naruto', manga: 'One Piece', character: 'Naruto Uzumaki',
+  weather: 'Lagos', lyrics: 'Asake - Lonely At The Top',
+  play: 'Asake Lonely At The Top', song: 'Asake Lonely At The Top',
+  ai: 'Explain photosynthesis simply', aiask: 'Explain photosynthesis simply',
+  '8ball': 'Will today be great?', poll: 'Best food? | Jollof | Suya',
+  remind: '10m Drink water', translate: 'yo hello', define: 'serendipity',
+  wiki: 'Lagos', news: 'Nigeria', joke: '', logo: 'PEACE', fancy: 'Peace',
+  qr: 'https://t.me/mjhmtgrg', stickertext: 'Peace', attp: 'Peace',
+  meme: 'Peace wins', quotemaker: 'Think Creativity Think Peace',
+  calculate: '250*4', calc: '250*4', math2: '250*4', convert: '100 usd ngn',
+  currency: '100 usd ngn', shorten: 'https://t.me/mjhmtgrg',
+};
+const SAMPLE_PH = [
+  [/city|town|place|location/, 'Lagos'], [/title|anime|show/, 'Naruto'],
+  [/song|music|track/, 'Asake Lonely At The Top'],
+  [/question|ask|prompt/, 'Will today be great?'],
+  [/text|word|message|quote/, 'Peace'], [/name|user(?!name)/, 'Peace'],
+  [/lang/, 'yo'], [/symbol|prefix/, '!'], [/key/, 'rules'],
+  [/query|search/, 'Nigeria tech'], [/package/, 'express'],
+  [/topic|subject/, 'Lagos'], [/javascript|js|code|expr/, 'console.log(1)'],
+  [/command/, 'echo peace'], [/username/, 'Oluwacutyp'],
+  [/number|num|count|qty|page/, '2'],
+];
+const amt = (state, cap = 100000) =>
+  String(Math.max(1000, Math.min(cap, Math.floor((state?.wallet || 0) / 5) || cap)));
+
+// Derive concrete examples from a usage string. Returns [{cmd,button}]
+// — button:false when a mention/link is required (never fake a tap).
+function examplesFor(cmd, usage, state, retry = false) {
+  const out = [], seen = new Set();
+  const push = (c, button = true) => {
+    c = c.trim(); if (!c || seen.has(c) || out.length >= 3) return;
+    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) });
+  };
+  if (retry) push('.' + cmd); // fetch failed: tap to retry
+  if (cmd === 'buy' && state?.affordable?.length) {
+    for (const i of state.affordable.slice(0, 3)) push(`.buy ${i.id}`);
+    return out;
+  }
+  if (cmd === 'ans') { push('.math'); push('.math hard'); return out; }
+  const SPECIAL = { inventory: ['.shop weapons', '.buy pickaxe', '.daily'],
+    land: ['.shop land', '.rent', '.wallet'], rent: ['.shop land', '.daily'] };
+  if (SPECIAL[cmd]) { SPECIAL[cmd].forEach(c => push(c)); return out; }
+  if (SAMPLE_CMD[cmd] !== undefined && SAMPLE_CMD[cmd])
+    push(`.${cmd} ${SAMPLE_CMD[cmd]}`);
+  // "e.g. .translate yo hello" — the handler's own example, tappable.
+  const eg = String(usage).match(/e\.g\.\s*(\.[a-z0-9_]+[^\n·]*)/i);
+  if (eg) push(eg[1].trim());
+  for (const form of String(usage).split(/[·\n]/)) {
+    const m = form.match(new RegExp(`\\.${cmd}\\b([^]*)`, 'i'));
+    if (!m) continue;
+    let rest = m[1].replace(/\s*e\.g\..*$/i, '').trim();
+    if (!rest) { push(`.${cmd}`); continue; }
+    // Alternatives: "rock|paper|scissors" or "<on|off>" or "<amount|all>"
+    const alt = rest.match(/^<?([a-z0-9_-]+(?:\|[a-z0-9_-]+)+)>?$/i);
+    if (alt) {
+      for (const a of alt[1].split('|').slice(0, 3))
+        push(`.${cmd} ${/amount|bet/.test(a) ? amt(state) : a}`);
+      continue;
+    }
+    // Fill placeholders one by one; unfillable (link/@user) = text-only.
+    let button = true, filled = rest;
+    filled = filled.replace(/@user/g, () => { button = false; return '@user'; });
+    filled = filled.replace(/<([^>]+)>/g, (_, ph) => {
+      const p = ph.toLowerCase();
+      if (p.includes('|')) { // <amount|all> handled above only when alone
+        const opts = p.split('|');
+        return opts.includes('all') ? 'all' : opts[0];
+      }
+      if (/amount|bet|price|money/.test(p)) return amt(state);
+      if (/link|url/.test(p)) { button = false; return '<link>'; }
+      const s = SAMPLE_PH.find(([re]) => re.test(p));
+      if (s) return s[1];
+      button = false; return `<${ph}>`;
+    });
+    filled = filled.replace(/\[([^\]]+)\]/g, (_, ph) => {
+      const p = ph.toLowerCase();
+      if (/bet|amount/.test(p)) return amt(state, 10000);
+      if (/qty|number|count/.test(p)) return '2';
+      return ph.split('|')[0];
+    });
+    if (filled && !/^(<|\[)/.test(filled)) push(`.${cmd} ${filled}`, button);
+    // Second variant for amount|all shapes: the numeric twin.
+    if (/<amount\|all>|<all\|amount>/i.test(rest)) push(`.${cmd} ${amt(state)}`);
+  }
+  return out;
+}
+
+function stateLine(category, state) {
+  if (!state || !STATE_CATS.has(category)) return '';
+  let s = `💰 Wallet ${fmt(state.wallet)} · Bank ${fmt(state.bank)} · Lv ${state.level || 1}`;
+  if (category === 'jianghu')
+    s += state.jianghu
+      ? ` · 🍃 Realm ${state.jianghu.realm} stage ${state.jianghu.stage} · rep ${state.jianghu.rep ?? 0}`
+      : ' · 🍃 No Jianghu character yet — .jianghu starts one';
+  return s;
+}
+
+// Cooldown "in 5h 3m" -> exact ready clock (WAT) + meanwhile doors.
+function readyClock(text) {
+  const m = text.match(/in\s+(?:(\d+)h\s*)?(\d+)m/i);
+  if (!m) return '';
+  const at = new Date(Date.now() + ((+m[1] || 0) * 60 + (+m[2] || 0)) * 60000);
+  const t = at.toLocaleTimeString('en-US',
+    { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' });
+  return `⏰ Ready ~${t} WAT. Meanwhile:`;
+}
+
+const lev = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1,
+      d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+
+export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
+  state = null, siblings = [] } = {}) {
+  if (!reply || typeof reply !== 'object' || !reply.text) return reply;
+  if (reply.media || reply.action || reply.actions?.length) return reply;
+  const text = String(reply.text).trim();
+  if (GATE.test(text)) return reply;
+  if (/^(🤖|🛟)/.test(text) && !/usage:/i.test(text)) return reply; // AI/support answers pass, usage enriches
+  if (text.includes('┌─ム') && text.length > 200) return reply; // already framed
+
+  // Did-you-mean, upgraded: top-3 with what each one does.
+  const unk = text.match(/^🤔 Unknown command \.(\w+)/);
+  if (unk) {
+    const scored = [...metaMap.entries()]
+      .map(([n, m]) => [n, m, n.startsWith(unk[1]) || unk[1].startsWith(n) ? 1 : lev(unk[1], n)])
+      .filter(([, , s]) => s <= 2).sort((a, b) => a[2] - b[2]).slice(0, 3);
+    if (!scored.length) return reply;
+    const lines = [`┌─ム 🤔 Unknown command *.${unk[1]}* — did you mean:`];
+    for (const [n, m] of scored) lines.push(`│ ᪣ *.${n}* — ${m.desc || ''}`);
+    lines.push('│ Tap one, or .menu for every command.', '╰──────────────────╯');
+    reply.text = lines.join('\n');
+    reply.buttons = [...scored.map(([n]) => `.${n}`), '.menu'];
+    reply.exactButtons = true; // suggestions only — no filler doors
+    return reply;
+  }
+
+  const isUsage = /usage:/i.test(text) && text.length < 400;
+  const isThin = text.length < 140 && (THIN.test(text) || THIN_ANY.test(text));
+  if (!isUsage && !isThin) return reply;
+  if (!meta) return reply;
+
+  const usageSrc = isUsage ? text : (meta.usage || `.${cmd}`);
+  const retry = text.startsWith('⚠️');
+  const examples = examplesFor(cmd, usageSrc, state, retry);
+  const lines = [`┌─ム ${boldSans(cmd.toUpperCase())} · ${meta.category}`];
+  if (meta.desc) lines.push(`│ ${meta.desc}`);
+  const sl = stateLine(meta.category, state);
+  if (sl) lines.push(`│ ${sl}`);
+  // Original reply preserved verbatim (usage line / refusal reason),
+  // never alone any more.
+  for (const l of text.split('\n').slice(0, 3)) lines.push(`│ ${l}`);
+  const clock = text.startsWith('⏳') ? readyClock(text) : '';
+  if (clock) lines.push(`│ ${clock}`);
+  if (examples.length)
+    lines.push(`│ ▶ Try: ${examples.map(e => e.cmd).join('  ·  ')}`);
+  else if (/<[^>]*link|<url|invite link/i.test(usageSrc))
+    lines.push('│ ▶ Paste the link right after the command — nothing else needed.');
+  if (/@user/.test(usageSrc))
+    lines.push('│ ▶ Mention the person: type @ and pick them from the list.');
+  lines.push('╰──────────────────╯');
+  reply.text = lines.join('\n');
+
+  const btns = examples.filter(e => e.button && !(isThin && e.cmd === '.' + cmd && !retry) && !['support','suggest'].includes(cmd)).map(e => e.cmd);
+  if (clock) btns.push('.work', '.shop', '.wallet');
+  // Related doors from the same category when examples run thin.
+  if (!btns.length && !(reply.buttons || []).length && siblings.length) { // doors only when nothing real
+    const h = [...cmd].reduce((a, c) => a + c.charCodeAt(0), 0);
+    for (let i = 0; i < siblings.length && btns.length < 3; i++) {
+      const s = siblings[(h + i) % siblings.length];
+      if (s.name !== cmd && !btns.includes('.' + s.name)) btns.push('.' + s.name);
+    }
+  }
+  reply.buttons = [...btns, ...(reply.buttons || [])];
+  if (btns.length || (reply.buttons || []).length) reply.exactButtons = true; // real next steps, no door filler
+  return reply;
+}
+
+// AI brain unreachable/unconfigured: graceful, no env names, working
+// alternatives that need no AI. Owner hint in plain words only.
+export function aiDownReply(what = 'answer questions, write, explain and code') {
+  return { text: '🤖 *AI is resting on this host right now* — no brain connected, so it cannot ' +
+      'answer yet.\nIt normally can ' + what + '.\n' +
+      'Working right now without AI: .calc 250*4 · .weather Lagos · .news · .define serendipity' +
+      '\n(owner: connect an AI key on the host to wake it)',
+    buttons: ['.calc 250*4', '.weather Lagos', '.news', '.define serendipity'], exactButtons: true };
+}
+export const aiDownText = () => aiDownReply().text;

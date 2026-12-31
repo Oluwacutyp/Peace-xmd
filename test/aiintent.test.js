@@ -101,7 +101,7 @@ test('codewrite/codereview gated, provider-backed, no execution', async () => {
       isAdmin: true, text: '.codereview const y=2' });
     assert.match(r2.text, /review/i);
     const noKey = mk(fetchImpl); delete process.env.OPENROUTER_API_KEY;
-    assert.match((await own(noKey, '.codewrite x')).text, /not configured/i);
+    assert.match((await own(noKey, '.codewrite x')).text, /AI is resting/);
   } finally { delete process.env.OPENROUTER_API_KEY; }
 });
 

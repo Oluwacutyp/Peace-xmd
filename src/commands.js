@@ -3,6 +3,7 @@
 // Reply shape: {text, buttons, mentions, media:{type,url|buffer,caption,mimetype},
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
+import { aiDownReply } from './replyquality.js';
 import { parseAdminBadge } from './adminbadge.js';
 import { parseStatusReactCommand } from './statusreact.js';
 import { JIANGHU_COMMANDS } from './jianghu.js';
@@ -451,7 +452,7 @@ cmd('news', 'search', 'Top tech headlines', guarded(async ctx => {
 cmd('ai', 'search', 'Ask the AI brain', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .ai <question>');
   const key = process.env.GROQ_API_KEY;
-  if (!key) return R('🤖 AI brain not configured on this host (owner: set GROQ_API_KEY).');
+  if (!key) return aiDownReply();
   const j = await getJSON(ctx, 'https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
     body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
@@ -486,9 +487,13 @@ cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx =>
   { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });
 cmd('adminbadge', 'group', 'Admin badge + member label in this group (owner)', ctx => {
   const { on, label } = parseAdminBadge(ctx.arg);
-  return R(on ? '🏅 Admin badge ON — shows wherever the bot is admin.'
-              : '🏅 Admin badge OFF.',
-    { action: { type: 'adminbadge', on, label } });
+  return R(`🏅 *Admin badge ${on ? 'ON' : 'OFF'}*${label ? ` · label: ${label}` : ''}\n` +
+    (on ? 'Shows on the bot in the member list wherever it is admin.'
+        : 'Badge hidden. Tap ON to show it again.') +
+    '\nGold label: .adminbadge gold · Crown: .adminbadge crown',
+    { action: { type: 'adminbadge', on, label },
+      buttons: on ? ['.adminbadge off', '.adminbadge gold', '.adminbadge crown']
+                  : ['.adminbadge on', '.adminbadge gold', '.adminbadge crown'] });
 }, { aliases: ['badge', 'goldlabel'], usage: '.adminbadge on|off [label] · .adminbadge gold|crown|royal [name]', ownerOnly: true, groupOnly: true });
 cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
 cmd('afk', 'tools', 'Set AFK status', ctx => {
@@ -674,7 +679,7 @@ cmd('stats', 'owner', 'Bot statistics', ctx => R(
 cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
-cmd('house', 'tools', 'peacethefirst house — every product + links', () => houseReply('house'), { aliases: ['peacethefirst'] });
+cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => houseReply('house', parseInt(ctx.args[0]) || 1), { aliases: ['peacethefirst'], usage: '.house [1|2]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('links', 'tools', 'All peacethefirst links', () => houseReply('channel'), { aliases: ['socials'] });
 C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS);

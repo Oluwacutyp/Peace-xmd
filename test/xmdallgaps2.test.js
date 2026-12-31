@@ -230,7 +230,7 @@ test('gitstalk/aichat honest paths', async () => {
   assert.match((await say(p, '.gitstalk')).text, /Usage/);
   assert.match((await say(p, '.gitstalk bad/name')).text, /Usage/);
   delete process.env.GROQ_API_KEY;
-  assert.match((await say(p, '.aichat hello')).text, /not configured/);
+  assert.match((await say(p, '.aichat hello')).text, /AI is resting/);
   assert.match((await say(p, '.aichat')).text, /Usage/);
 });
 

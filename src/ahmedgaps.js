@@ -3,6 +3,7 @@
 // and owner presence toggles Peace did not have. Everything else AHMED lists
 // (antilink, welcome, downloaders, sticker, vv, sudo, broadcast, define) Peace already covers.
 import { aiChat } from './feegaps.js';
+import { aiDownText } from './replyquality.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], mentions: [], ...extra });
 const cmd = (name, category, desc, run, opts = {}) => ({ name, aliases: [], category, desc, usage: `.${name}`, run, ownerOnly: !!opts.owner, groupOnly: !!opts.group, adminOnly: !!opts.admin });
@@ -13,7 +14,7 @@ const gset = (ctx) => ((ctx.peace.db.groups ||= {})[ctx.chat] ||= {});
 const participants = (ctx) => ctx.meta?.participants || [];
 const guarded = (label, fn) => async (ctx) => { try { return await fn(ctx); } catch (e) { return R(`${label} failed: ${String(e.message || e).slice(0, 160)}`); } };
 async function getJSON(ctx, url) { const r = await ctx.peace.fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }
-const ai = async (ctx, prompt) => (await aiChat(ctx.peace, prompt)) || '🤖 AI brain is not configured on this host yet (owner: set GROQ_API_KEY).';
+const ai = async (ctx, prompt) => (await aiChat(ctx.peace, prompt)) || aiDownText();
 const onOff = (ctx) => /^(on|1|yes|true)$/i.test((ctx.arg || '').trim()) ? true : /^(off|0|no|false)$/i.test((ctx.arg || '').trim()) ? false : null;
 function toggleCmd(name, cat, desc, key, scope, label) {
   return cmd(name, cat, desc, (ctx) => {

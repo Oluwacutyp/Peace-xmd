@@ -1,3 +1,4 @@
+import { aiDownText } from './replyquality.js';
 // Peace-xmd AI provider ladder + intent quantization.
 // Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
 // (db.settings.aiProviders: 'groq,gemini,openrouter' default, 'off' disables).
@@ -136,11 +137,11 @@ cmd('aiprovider', 'AI provider ladder Groq/Gemini/OpenRouter: status|order|off',
     if (val !== 'off' && !val.split(',').every(p => PROVIDERS.includes(p)))
       return R('🤖 Usage: .aiprovider status|off|groq,gemini,openrouter (any order)');
     ctx.peace.db.settings.aiProviders = val;
-    return R(`🤖 AI providers: ${val === 'off' ? 'OFF' : val} (keys via env GROQ_API_KEY/GEMINI_API_KEY/OPENROUTER_API_KEY)`);
+    return R(`🤖 AI providers: ${val === 'off' ? 'OFF' : val} (keys live on the host, never in chat)`);
   }
   const live = providerLadder({ order });
   return R(`🤖 *AI PROVIDERS*\nOrder: ${order || 'groq,gemini,openrouter (default)'}\n` +
-    `Configured now: ${live.length ? live.join(' → ') : 'none — set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY'}\n` +
+    `Configured now: ${live.length ? live.join(' → ') : 'none connected yet — owner connects a key on the host'}\n` +
     `.aiprovider openrouter,groq,gemini · .aiprovider off`);
 }, { ownerOnly: true, usage: '.aiprovider status|off|groq,gemini,openrouter' });
 
@@ -156,7 +157,7 @@ cmd('codewrite', 'AI writes code (owner/admin, never executed)', async ctx => {
       system: 'You are a senior engineer. Write correct, minimal, production code.',
       maxTokens: 1600 });
   return R(out ? `💻 *CODE* (${out.provider}) — generated, not executed:\n${out.text}`
-    : '🤖 AI not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+    : aiDownText());
 }, { usage: '.codewrite <spec>' });
 
 cmd('codereview', 'AI reviews code (owner/admin, never executed)', async ctx => {
@@ -167,7 +168,7 @@ cmd('codereview', 'AI reviews code (owner/admin, never executed)', async ctx => 
       system: 'You are a senior code reviewer. Be specific, cite lines, no praise padding.',
       maxTokens: 1600 });
   return R(out ? `🔎 *REVIEW* (${out.provider}) — advisory, not executed:\n${out.text}`
-    : '🤖 AI not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+    : aiDownText());
 }, { usage: '.codereview <code>' });
 
 cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
@@ -184,7 +185,7 @@ cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
   const out = await aiComplete(ctx.arg.slice(0, 2000),
     { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders });
   return R(out ? `🤖 (${out.provider}) ${out.text}`
-    : '🤖 AI not configured on this host (owner: set GROQ_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY).');
+    : aiDownText());
 }, { usage: '.aiask <question>' });
 
 const supportCmd = (name, forced) => cmd(name,

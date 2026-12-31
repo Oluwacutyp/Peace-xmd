@@ -98,7 +98,7 @@ test('fun/anime/reactions/search via fetch', async () => {
   process.env.GROQ_API_KEY = 'test';
   assert.match((await say(p, '.ai hello')).text, /AI answer/);
   delete process.env.GROQ_API_KEY;
-  assert.match((await say(p, '.ai hello')).text, /not configured/);
+  assert.match((await say(p, '.ai hello')).text, /AI is resting/);
 });
 
 test('downloaders + makers', async () => {
