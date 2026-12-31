@@ -10183,6 +10183,52 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  // Wave 242: partner zarebas over wave-240 laager skim pools
+  // Partner zarebas cite the compound-auction-compound-
+  // wave-240 laager skim pool by 15%, and that claim writes
+  // compound-auction-compound-auction zareba compounding
+  // marks the wave-240 laager skim pool (+10% growth atop
+  // each new skim). Zareba-suffixed counters complement
+  // wave 241's first-in-pair half, closing the zareba
+  // count cites/marks on the older pools. (Zareba-family
+  // names complement wave 241's first-in-pair half; plain
+  // 'zareba'/'zarebas'/'sectzareba' stay free, and plain
+  n.forgeryCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionZarebaPrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionZarebaPrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionZarebaRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionZarebaMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -19120,6 +19166,41 @@ export const yieldCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 242 shared helpers (composed into wave 1–241 paths too) ────
+// Compound-auction-compound-auction zareba precedents stand
+// royalty claim on the wave-240 laager skim pool by 15%,
+// compound-auction-compound-auction zareba compounding
+// marks that wave-240 laager skim pool, so every new skim
+// grows it +10% atop (foldSkimPool). Zareba-suffixed names
+// complement wave 241's: the plain precedent royalty
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba-suffixed names already route to the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionZarebaMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -55954,3 +56035,105 @@ cmd('sunsetzareba', 'Heir-war sunset-compound-auction-compound-auction zareba pr
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionZarebaPrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctionzarebalaw', 'panelcompoundauctioncompoundauctionzarebamark']);
+
+// ── Wave 242: forgery zarebas, claim zarebas,
+// ultimate zarebas, endowment zarebas, release
+// zarebas, graduation zarebas, dividend zarebas,
+// yield zarebas, panel zarebas.
+// compound-auction zareba precedents + buyback compounding,
+// claim zareba precedents + dissent compounding, ultimate
+// zareba precedents + lock compounding, endowment zareba
+// precedents + forfeit compounding, release zareba
+// precedents + reprieve compounding, graduation zareba
+// precedents + royalty compounding, dividend zareba
+// precedents + reunion compounding, yield zareba precedents
+// + resonance compounding, panel zareba precedents + sunset
+// All composed into wave 1–241 state: the zareba cites the
+// on the wave-240 laager skim pool by 15%; first-in-pair
+// compounding marks that wave-240 laager skim pool (+10%
+// precedent pool. Zareba-suffixed law/mark aliases and
+// counters complement wave 241's first-in-pair half,
+// closing the zareba family: the plain precedent/mark/
+// ledger/scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba-suffixed law/mark aliases
+// 'zareba'/'zarebas'/'sectzareba' stay free; plain
+
+cmd('forgeryzareba', 'Provenance forgery-compound-auction-compound-auction zareba precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgeryzareba', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'buybackCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctionzarebalaw', 'buybackcompoundauctioncompoundauctionzarebamark']);
+
+cmd('claimzareba', 'Precedent claim-compound-auction-compound-auction zareba precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimzareba', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'dissentCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'claimCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctionzarebalaw', 'dissentcompoundauctioncompoundauctionzarebamark']);
+
+cmd('ultimatezareba', 'Raid ultimate-compound-auction-compound-auction zareba precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatezareba', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'lockCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctionzarebalaw', 'lockcompoundauctioncompoundauctionzarebamark']);
+
+cmd('endowmentzareba', 'Regent endowment-compound-auction-compound-auction zareba precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentzareba', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctionzarebalaw', 'forfeitcompoundauctioncompoundauctionzarebamark']);
+
+cmd('releasezareba', 'Stable league release-compound-auction-compound-auction zareba precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasezareba', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'releaseCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctionzarebalaw', 'reprievecompoundauctioncompoundauctionzarebamark']);
+
+cmd('graduationzareba', 'Lineage graduation-compound-auction-compound-auction zareba precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationzareba', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'graduationCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctionzarebalaw', 'royaltycompoundauctioncompoundauctionzarebamark']);
+
+cmd('dividendzareba', 'Pet syndicate dividend-compound-auction-compound-auction zareba precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividendzareba', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'reunionCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'dividendCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctionzarebalaw', 'reunioncompoundauctioncompoundauctionzarebamark']);
+
+cmd('yieldzareba', 'Hunter guild hall yield-compound-auction-compound-auction zareba precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yieldzareba', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'yieldCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctionzarebalaw', 'resonancecompoundauctioncompoundauctionzarebamark']);
+
+cmd('panelzareba', 'Heir-war panel-compound-auction-compound-auction zareba precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'panelzareba', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionZarebaMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionZarebaRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ZAREBA', precedentCounter: 'panelCompoundAuctionCompoundAuctionZarebaPrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_ZAREBA_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctionzarebalaw', 'sunsetcompoundauctioncompoundauctionzarebamark']);
