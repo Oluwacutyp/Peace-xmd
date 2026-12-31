@@ -9118,6 +9118,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionGabionPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionGabionRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionGabionMarks ??= 0;
+  // Wave 219: first-in-pair fascines over wave-217 gabion skim
+  // First-in-pair fascines cite the compound-auction-compound-
+  // next claim on the wave-217 gabion skim pool 15%, and that
+  // compound-auction-compound-auction fascine compounding marks
+  // the wave-217 gabion skim pool (+10% growth atop each new
+  // skim). Fascine-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine-suffixed names already
+  // count cites/marks on the older pools. (No fascine-family
+  // name, and plain 'fascine'/'fascines'/'sectfascine' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionFascineMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionFascinePrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionFascinePrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionFascineRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionFascineMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -17270,6 +17316,39 @@ export const resonanceCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionGabionMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 219 shared helpers (composed into wave 1–218 paths too) ────
+// Compound-auction-compound-auction fascine precedents stand in
+// on the wave-217 gabion skim pool, which writes fresh law back
+// fascine compounding marks that gabion skim pool, so every new
+// (foldSkimPool). Fascine-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionFascineMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -51726,4 +51805,108 @@ cmd('panelgabion', 'Heir-war panel-compound-auction-compound-auction gabion prec
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-GABION', precedentCounter: 'panelCompoundAuctionCompoundAuctionGabionPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_GABION_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctiongabionlaw', 'sunsetcompoundauctioncompoundauctiongabionmark']);
+
+
+// ── Wave 219: buyback fascines, dissent fascines, lock
+// fascines, forfeit fascines, reprieve fascines, royalty
+// fascines, reunion fascines, resonance fascines, sunset
+// fascines.
+// Compound-auction-compound-auction fascine precedents /
+// compound-auction fascine precedents + forgery compounding,
+// dissent fascine precedents + claim compounding, lock fascine
+// precedents + ultimate compounding, forfeit fascine precedents
+// + endowment compounding, reprieve fascine precedents +
+// release compounding, royalty fascine precedents + graduation
+// compounding, reunion fascine precedents + dividend
+// compounding, resonance fascine precedents + yield
+// compounding, sunset fascine precedents + panel compounding.
+// All composed into wave 1–218 state: the fascine cites the
+// wave-217 gabion skim pool by 15%), partner compounding marks
+// that gabion skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-217
+// gabion skim pools. Fascine-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine law/mark aliases already
+// route to the older commands. No fascine-family name existed
+// 'fascine'/'fascines'/'sectfascine' stay free.
+
+cmd('buybackfascine', 'Provenance buyback-compound-auction-compound-auction fascine precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackfascine', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'buybackCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionfascinelaw', 'forgerycompoundauctioncompoundauctionfascinemark']);
+
+cmd('dissentfascine', 'Precedent dissent-compound-auction-compound-auction fascine precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentfascine', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'claimCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'dissentCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionfascinelaw', 'claimcompoundauctioncompoundauctionfascinemark']);
+
+cmd('lockfascine', 'Raid lock-compound-auction-compound-auction fascine precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockfascine', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'lockCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionfascinelaw', 'ultimatecompoundauctioncompoundauctionfascinemark']);
+
+cmd('forfeitfascine', 'Regent forfeit-compound-auction-compound-auction fascine precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitfascine', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionfascinelaw', 'endowmentcompoundauctioncompoundauctionfascinemark']);
+
+cmd('reprievefascine', 'Stable league reprieve-compound-auction-compound-auction fascine precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievefascine', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'releaseCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionfascinelaw', 'releasecompoundauctioncompoundauctionfascinemark']);
+
+cmd('royaltyfascine', 'Patent royalty-compound-auction-compound-auction fascine precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyfascine', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'graduationCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionfascinelaw', 'graduationcompoundauctioncompoundauctionfascinemark']);
+
+cmd('reunionfascine', 'Pet syndicate reunion-compound-auction-compound-auction fascine precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionfascine', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'dividendCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'reunionCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionfascinelaw', 'dividendcompoundauctioncompoundauctionfascinemark']);
+
+cmd('resonancefascine', 'Hunter guild hall resonance-compound-auction-compound-auction fascine precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancefascine', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'yieldCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionfascinelaw', 'yieldcompoundauctioncompoundauctionfascinemark']);
+
+cmd('sunsetfascine', 'Heir-war sunset-compound-auction-compound-auction fascine precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetfascine', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', compoundCounter: 'panelCompoundAuctionCompoundAuctionFascineMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionFascineRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-FASCINE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionFascinePrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_FASCINE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionfascinelaw', 'panelcompoundauctioncompoundauctionfascinemark']);
 

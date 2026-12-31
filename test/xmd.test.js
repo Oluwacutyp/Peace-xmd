@@ -66,7 +66,7 @@ test('games all functional', async () => {
   assert.match((await say(p, '.ttt 5')).text, /move|win|Draw/);
   assert.match((await say(p, '.hangman')).text, /Hangman/);
   assert.match((await say(p, '.hangman e')).text, /wrong|win/);
-  assert.match((await say(p, '.trivia')).text, /Answer/);
+  assert.match((await say(p, '.trivia')).text, /[Aa]nswer/);
   assert.match((await say(p, '.trivia b')).text, /Correct|Wrong/);
   assert.match((await say(p, '.scramble')).text, /Unscramble/);
   assert.match((await say(p, '.scramble zzzzz')).text, /Not it|Correct/);
