@@ -9720,6 +9720,62 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionFossePrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionFosseRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionFosseMarks ??= 0;
+  // Wave 195: first-in-pair escarps over wave-193 fosse skim
+  // pools (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // First-in-pair escarps cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-33
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-193 fosse skim pool 15%, and that
+  // claim writes fresh law back into the pool. Partner
+  // compound-auction-compound-auction escarp compounding marks
+  // the wave-193 fosse skim pool (+10% growth atop each new
+  // skim). Escarp-suffixed counters: the plain precedent/mark/
+  // royalty names and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp-suffixed names already
+  // count cites/marks on the older pools. (No escarp-family
+  // name existed in the registry before this wave; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'escarp'/'escarps'/'sectescarp' stay
+  // free.)
+  n.buybackCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionEscarpPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionEscarpPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionEscarpRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionEscarpMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -18215,6 +18271,46 @@ export const resonanceCompoundAuctionCompoundAuctionFosseMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_FOSSE_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionFosseMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 195 shared helpers (composed into wave 1–194 paths too) ────
+// Compound-auction-compound-auction escarp precedents stand in
+// the precedent pool the wave-33 charter auctions whole; citing
+// one pays its holder 5 and adds 15% to the citer's next claim
+// on the wave-193 fosse skim pool, which writes fresh law back
+// into that pool. Partner compound-auction-compound-auction
+// escarp compounding marks that fosse skim pool, so every new
+// skim folded in pays 10% growth atop the standing pool
+// (foldSkimPool). Escarp-suffixed names: the plain precedent
+// royalty constants and mark growth helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp-suffixed
+// names already serve cites/marks on the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionEscarpMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -52372,4 +52468,119 @@ cmd('panelfosse', 'Heir-war panel-compound-auction-compound-auction fosse preced
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-FOSSE', precedentCounter: 'panelCompoundAuctionCompoundAuctionFossePrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_FOSSE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionfosselaw', 'sunsetcompoundauctioncompoundauctionfossemark']);
+
+// ── Wave 195: buyback escarps, dissent escarps, lock
+// escarps, forfeit escarps, reprieve escarps, royalty
+// escarps, reunion escarps, resonance escarps, sunset
+// escarps.
+// Compound-auction-compound-auction escarp precedents /
+// compounding swapped back per pair: buyback-compound-auction-
+// compound-auction escarp precedents + forgery compounding,
+// dissent escarp precedents + claim compounding, lock escarp
+// precedents + ultimate compounding, forfeit escarp precedents
+// + endowment compounding, reprieve escarp precedents +
+// release compounding, royalty escarp precedents + graduation
+// compounding, reunion escarp precedents + dividend
+// compounding, resonance escarp precedents + yield
+// compounding, sunset escarp precedents + panel compounding.
+// All composed into wave 1–194 state: the escarp cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-33 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-193 fosse skim pool by 15%), partner compounding marks
+// that fosse skim pool (+10% growth atop each new skim), and
+// the royalty claim collects skim + citations and writes fresh
+// law back into the precedent pool. VIP dormant, gear
+// combat-only (races/raids/duels grade the body), body levels.
+// Reuses the wave 23 compoundPrecedentCmd body over wave-193
+// fosse skim pools. Escarp-suffixed law/mark aliases and
+// counters: the plain compound-auction-compound-auction
+// law/mark aliases and the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp law/mark aliases already
+// route to the older commands. No escarp-family name existed
+// in the registry before this wave (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'escarp'/'escarps'/'sectescarp' stay free.
+
+cmd('buybackescarp', 'Provenance buyback-compound-auction-compound-auction escarp precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackescarp', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'buybackCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionescarplaw', 'forgerycompoundauctioncompoundauctionescarpmark']);
+
+cmd('dissentescarp', 'Precedent dissent-compound-auction-compound-auction escarp precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentescarp', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'claimCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'dissentCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionescarplaw', 'claimcompoundauctioncompoundauctionescarpmark']);
+
+cmd('lockescarp', 'Raid lock-compound-auction-compound-auction escarp precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockescarp', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'lockCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionescarplaw', 'ultimatecompoundauctioncompoundauctionescarpmark']);
+
+cmd('forfeitescarp', 'Regent forfeit-compound-auction-compound-auction escarp precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitescarp', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionescarplaw', 'endowmentcompoundauctioncompoundauctionescarpmark']);
+
+cmd('reprieveescarp', 'Stable league reprieve-compound-auction-compound-auction escarp precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveescarp', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'releaseCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionescarplaw', 'releasecompoundauctioncompoundauctionescarpmark']);
+
+cmd('royaltyescarp', 'Patent royalty-compound-auction-compound-auction escarp precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyescarp', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'graduationCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionescarplaw', 'graduationcompoundauctioncompoundauctionescarpmark']);
+
+cmd('reunionescarp', 'Pet syndicate reunion-compound-auction-compound-auction escarp precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionescarp', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'dividendCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'reunionCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionescarplaw', 'dividendcompoundauctioncompoundauctionescarpmark']);
+
+cmd('resonanceescarp', 'Hunter guild hall resonance-compound-auction-compound-auction escarp precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceescarp', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'yieldCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionescarplaw', 'yieldcompoundauctioncompoundauctionescarpmark']);
+
+cmd('sunsetescarp', 'Heir-war sunset-compound-auction-compound-auction escarp precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetescarp', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', compoundCounter: 'panelCompoundAuctionCompoundAuctionEscarpMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionEscarpRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-ESCARP', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionEscarpPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_ESCARP_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionescarplaw', 'panelcompoundauctioncompoundauctionescarpmark']);
 
