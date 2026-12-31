@@ -56,6 +56,8 @@ import { dueInvent, ghostCloseCard, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList } from './products.js';
+import { revealViewOnce } from './viewonce.js';
+import { prewarmYtdlp } from './download.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -255,7 +257,8 @@ const toPng = async buf => {
 };
 
 function quotedOf(msg) {
-  const ctx = msg.message?.extendedTextMessage?.contextInfo;
+  const ctx = msg.message?.extendedTextMessage?.contextInfo
+    || Object.values(msg.message || {}).find(v => v?.contextInfo?.quotedMessage)?.contextInfo;
   if (!ctx?.quotedMessage) return null;
   return { key: { remoteJid: msg.key.remoteJid, id: ctx.stanzaId, participant: ctx.participant },
     message: ctx.quotedMessage };
@@ -411,17 +414,28 @@ async function runAction(action, msg, chat, replyText = '') {
         { statusJidList: Object.keys(peace.db.users) });
       break; }
     case 'presence': await sock.sendPresenceUpdate(action.value, chat); break;
-    case 'sticker': case 'toimg': case 'viewonce': {
+    case 'viewonce': {
+      const dlCtx = typeof sock.updateMediaMessage === 'function'
+        ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
+      await revealViewOnce({ quoted: quotedOf(msg), store: albumStore, chat, msg,
+        download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx),
+        send: payload => sock.sendMessage(chat, payload, { quoted: msg }) });
+      break; }
+    case 'sticker': case 'toimg': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
-      if (action.type === 'sticker')
-        await sock.sendMessage(chat, { sticker: await toSticker(buf) }, { quoted: msg });
-      else if (action.type === 'toimg')
-        await sock.sendMessage(chat, { image: await toPng(buf) }, { quoted: msg });
-      else {
-        const inner = q.message?.viewOnceMessageV2?.message || q.message?.viewOnceMessage?.message || q.message;
-        const kind = inner?.imageMessage ? 'image' : inner?.videoMessage ? 'video' : 'image';
-        await sock.sendMessage(chat, { [kind]: buf, caption: '👁️ View-once revealed' }, { quoted: msg });
+      try {
+        const dlCtx = typeof sock.updateMediaMessage === 'function'
+          ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
+        const buf = await downloadMediaMessage(q, 'buffer', {}, dlCtx);
+        if (action.type === 'sticker')
+          await sock.sendMessage(chat, { sticker: await toSticker(buf) }, { quoted: msg });
+        else
+          await sock.sendMessage(chat, { image: await toPng(buf) }, { quoted: msg });
+      } catch (e) {
+        await sock.sendMessage(chat, { text: action.type === 'sticker'
+          ? '🎨 Reply to an image/video with `.sticker` to make a sticker — that media could not be downloaded.'
+          : '🖼️ Reply to a sticker with `.toimg` — that media could not be downloaded.' },
+          { quoted: msg }).catch(() => {});
       }
       break; }
     case 'stickerpack': case 'stickerpackMine': case 'stickerpackAdd': {
@@ -1076,6 +1090,7 @@ async function sendReplyNow(reply, msg, chat) {
 }
 
 async function start() {
+  prewarmYtdlp().then(src => src && console.log('yt-dlp engine ready via', src));
   const { state, saveCreds } = await useMultiFileAuthState(process.env.PEACE_CREDS || '.creds');
   if (sanitizeUnpairedCreds(state.creds, resolvePairConfig(process.env).number)) {
     console.log('Cleared stale half-registration creds (me without pairing) — fresh pairing session.');

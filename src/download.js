@@ -2,6 +2,9 @@
 // Instagram, Facebook, X, and ~1000 other sites). Returns a direct media
 // URL the WhatsApp adapter streams; nothing is stored on disk.
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 export function ytdlpArgs(target, kind) {
   const format = kind === 'audio'
@@ -40,7 +43,7 @@ export function friendlyYtdlpError(raw, target = '') {
   if (/not available in your country|geo-?restrict|uploader has not made this video available/.test(low))
     return `this media${where} is region-restricted`;
   if (/enoent|not found/.test(low) && /yt-dlp/.test(low))
-    return 'downloader tool (yt-dlp) is not installed on this host';
+    return 'downloader engine could not be provisioned on this host (binary download and pip fallback both failed)';
   if (/etimedout|timed out|timeout/.test(low))
     return 'download timed out — the source took too long to respond';
   const last = text.split('\n').filter(Boolean).pop() || '';
@@ -48,14 +51,117 @@ export function friendlyYtdlpError(raw, target = '') {
   return (clean || 'yt-dlp failed').slice(0, 180);
 }
 
-export function makeDownloader(run = null) {
-  const exec = run || ((args) => new Promise((resolve, reject) => {
-    execFile(process.env.YTDLP_BIN || 'yt-dlp', args,
-      { timeout: 90000, maxBuffer: 4 * 1024 * 1024 },
-      (err, stdout, stderr) => err
-        ? reject(new Error(friendlyYtdlpError(stderr || err.message, args[args.length - 1])))
-        : resolve(stdout));
-  }));
+
+// ── Self-provisioning ────────────────────────────────────────────────────
+// Hosts like bot-hosting ship no yt-dlp and no install step we control, so
+// .play died with "not installed". The bot now provisions its own engine:
+// env override -> PATH -> cached binary -> download the official standalone
+// binary into a runtime cache dir -> python -m yt_dlp -> pip --target.
+// Single-flight; a failed provision cools down instead of hammering.
+export function ytdlpAsset(platform = process.platform, arch = process.arch) {
+  if (platform === 'win32') return 'yt-dlp.exe';
+  if (platform === 'darwin') return 'yt-dlp_macos';
+  return arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
+}
+const defaultExec = (file, args, opts = {}) => new Promise((resolve, reject) => {
+  execFile(file, args, { timeout: opts.timeout || 90000,
+    maxBuffer: 4 * 1024 * 1024, env: opts.env || process.env },
+    (err, stdout, stderr) => err
+      ? reject(new Error(String(stderr || err.message || err).slice(0, 500)))
+      : resolve(stdout));
+});
+let provisioned = null; // Promise<spec> single-flight cache
+let provisionFailedAt = 0;
+export function ensureYtdlp(deps = {}) {
+  if (!deps.exec && !deps.fetchImpl && !deps.dir && provisioned) return provisioned;
+  const run = provisionYtdlp(deps).catch(err => {
+    provisionFailedAt = Date.now();
+    if (provisioned === run) provisioned = null;
+    throw err;
+  });
+  if (!deps.exec && !deps.fetchImpl && !deps.dir) provisioned = run;
+  return run;
+}
+async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
+  dir = process.env.PEACE_TOOLS_DIR || path.join(os.tmpdir(), 'peace-xmd-tools'),
+  platform = process.platform, arch = process.arch, env = process.env } = {}) {
+  const errors = [];
+  const trySpec = async spec => {
+    await exec(spec.file, [...spec.prefix, '--version'],
+      { timeout: 30000, env: { ...process.env, ...(spec.env || {}) } });
+    return spec;
+  };
+  if (env.YTDLP_BIN) {
+    try { return await trySpec({ file: env.YTDLP_BIN, prefix: [], source: 'env' }); }
+    catch (e) { errors.push('env: ' + e.message); }
+  }
+  try { return await trySpec({ file: 'yt-dlp', prefix: [], source: 'path' }); }
+  catch (e) { errors.push('path: ' + e.message); }
+  const binName = platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
+  const cached = path.join(dir, binName);
+  if (fs.existsSync(cached)) {
+    try { return await trySpec({ file: cached, prefix: [], source: 'cache' }); }
+    catch (e) { errors.push('cache: ' + e.message); }
+  }
+  // Download the official standalone binary (no python needed).
+  try {
+    const asset = ytdlpAsset(platform, arch);
+    const res = await fetchImpl(
+      'https://github.com/yt-dlp/yt-dlp/releases/latest/download/' + asset,
+      { redirect: 'follow', signal: AbortSignal.timeout(120000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length < 1_000_000) throw new Error('binary too small: ' + buf.length);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = cached + '.part';
+    fs.writeFileSync(tmp, buf);
+    fs.chmodSync(tmp, 0o755);
+    fs.renameSync(tmp, cached);
+    return await trySpec({ file: cached, prefix: [], source: 'download' });
+  } catch (e) { errors.push('download: ' + e.message); }
+  // Python module already present?
+  for (const py of ['python3', 'python']) {
+    try { return await trySpec({ file: py, prefix: ['-m', 'yt_dlp'], source: 'python' }); }
+    catch (e) { errors.push(py + ': ' + e.message); }
+  }
+  // pip install into the cache dir, run as module with PYTHONPATH.
+  try {
+    const target = path.join(dir, 'pylib');
+    await exec('python3', ['-m', 'pip', 'install', '--quiet', '--target', target, 'yt-dlp'],
+      { timeout: 180000 });
+    return await trySpec({ file: 'python3', prefix: ['-m', 'yt_dlp'],
+      source: 'pip', env: { PYTHONPATH: target } });
+  } catch (e) { errors.push('pip: ' + e.message); }
+  throw new Error('yt-dlp provisioning failed — ' + errors.join(' · ').slice(0, 300));
+}
+// Warm the engine at boot so the first .play does not pay the download.
+export function prewarmYtdlp() {
+  return ensureYtdlp().then(s => s.source).catch(() => null);
+}
+function specRunner(exec, ensure) {
+  return async args => {
+    const spec = await ensure();
+    try {
+      return await exec(spec.file, [...spec.prefix, ...args],
+        { env: { ...process.env, ...(spec.env || {}) } });
+    } catch (err) {
+      // Hosts behind a TLS-intercepting proxy / broken CA bundle fail
+      // every extraction with CERTIFICATE_VERIFY_FAILED; one retry
+      // without cert verification beats a dead .play.
+      if (/certificate_verify_failed|certificate verify failed/i.test(err?.message || '')) {
+        const retry = [...args];
+        const sep = retry.indexOf('--');
+        retry.splice(sep >= 0 ? sep : retry.length, 0, '--no-check-certificates');
+        return exec(spec.file, [...spec.prefix, ...retry],
+          { env: { ...process.env, ...(spec.env || {}) } });
+      }
+      throw new Error(friendlyYtdlpError(err?.message || err, args[args.length - 1]));
+    }
+  };
+}
+
+export function makeDownloader(run = null, deps = {}) {
+  const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
   return async (target, kind = 'video') => {
     try {
       return parseYtdlp(await exec(ytdlpArgs(target, kind)));
@@ -76,14 +182,8 @@ export function parseYtdlpSearch(stdout) {
     return { id, title: title || 'video', duration: duration || '' };
   }).filter(r => /^[\w-]{6,}$/.test(r.id || ''));
 }
-export function makeSearcher(run = null) {
-  const exec = run || ((args) => new Promise((resolve, reject) => {
-    execFile(process.env.YTDLP_BIN || 'yt-dlp', args,
-      { timeout: 60000, maxBuffer: 4 * 1024 * 1024 },
-      (err, stdout, stderr) => err
-        ? reject(new Error(friendlyYtdlpError(stderr || err.message)))
-        : resolve(stdout));
-  }));
+export function makeSearcher(run = null, deps = {}) {
+  const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
   return async (query, limit = 5) => {
     try {
       return parseYtdlpSearch(await exec(ytdlpSearchArgs(query, limit)));

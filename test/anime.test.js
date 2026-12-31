@@ -172,12 +172,12 @@ test('friendlyYtdlpError normalizes unsupported and gated links', async () => {
   assert.match(friendlyYtdlpError('ERROR: This video is DRM protected'), /DRM-protected/);
   assert.match(friendlyYtdlpError('ERROR: Sign in to confirm you are not a bot'), /private or requires login/);
   assert.match(friendlyYtdlpError('ERROR: Video is not available in your country'), /region-restricted/);
-  assert.match(friendlyYtdlpError('spawn yt-dlp ENOENT'), /not installed/);
+  assert.match(friendlyYtdlpError('spawn yt-dlp ENOENT'), /could not be provisioned/);
   assert.match(friendlyYtdlpError('Command timed out after 90000ms'), /timed out/);
 
   const dl = makeDownloader(async () => { throw new Error('ERROR: Unsupported URL: https://kwik.cx/f/x'); });
   await assert.rejects(() => dl('https://kwik.cx/f/x', 'video'), /kwik\.cx.*not supported/);
 
   const sr = makeSearcher(async () => { throw new Error('spawn yt-dlp ENOENT'); });
-  await assert.rejects(() => sr('test'), /not installed/);
+  await assert.rejects(() => sr('test'), /could not be provisioned/);
 });

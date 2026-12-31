@@ -60,6 +60,8 @@ export class AlbumStore {
     while (this.map.size > this.limit)
       this.map.delete(this.map.keys().next().value);
   }
+  get(chat, id) { return this.map.get(`${chat}:${id}`) || null; }
+  get(chat, id) { return this.map.get(`${chat}:${id}`) || null; }
   // Newest-first entries for one chat.
   recent(chat) {
     return [...this.map.values()].filter(e => e.chat === chat).reverse();
