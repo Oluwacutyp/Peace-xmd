@@ -534,10 +534,10 @@ cmd('delnote', 'tools', 'Delete a note', ctx => {
 // ── Group admin ──────────────────────────────────────────────────────────
 const act = (type, extra = {}) => ({ type, ...extra });
 cmd('tagall', 'group', 'Tag everyone', ctx =>
-  R(`📣 ${ctx.arg || 'Attention everyone!'}`, { action: act('tagall') }),
+  R(`📣 ${ctx.arg || 'Attention everyone!'}`, { action: act('tagall', { text: ctx.arg }) }),
   { groupOnly: true, adminOnly: true, usage: '.tagall <message>' });
 cmd('hidetag', 'group', 'Hidden tag everyone', ctx =>
-  R(ctx.arg || '👀', { action: act('hidetag') }),
+  R(ctx.arg || '👀', { action: act('hidetag', { text: ctx.arg }) }),
   { groupOnly: true, adminOnly: true, usage: '.hidetag <message>' });
 for (const [name, type, label] of [['kick','remove','kicked'],['add','add','added'],
   ['promote','promote','promoted'],['demote','demote','demoted']]) {

@@ -336,7 +336,7 @@ cmd('mention', 'group', 'Mention a member, or .mention all <message>', ctx => {
   if ((ctx.args[0] || '').toLowerCase() === 'all') {
     if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only for .mention all.');
     const text = ctx.arg.replace(/^all\b/i, '').trim();
-    return R(`📣 ${text || 'Attention everyone!'}`, { action: act('tagall') });
+    return R(`📣 ${text || 'Attention everyone!'}`, { action: act('tagall', { text }) });
   }
   if (!ctx.mentions.length) return R('Usage: .mention @user <message> · .mention all <message>');
   const text = ctx.arg.replace(/^@\S+\s*/, '').replace(/@\d+/g, '').trim();

@@ -7,7 +7,8 @@
 //      PEACE_CREDS=.creds PORT=8080 GROQ_API_KEY=... (optional, .ai)
 import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   fetchLatestBaileysVersion, downloadMediaMessage,
-  generateWAMessageFromContent, prepareWAMessageMedia, proto } from '@whiskeysockets/baileys';
+  generateWAMessageFromContent, prepareWAMessageMedia, proto,
+  encodeSignedDeviceIdentity } from '@whiskeysockets/baileys';
 import { AlbumStore, clampAlbumCount, collectAlbum, sendVoAlbum }
   from './voalbum.js';
 import { buildBizCard, cardTarget } from './vcard.js';
@@ -47,6 +48,7 @@ import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
+import { sendIndividualTag } from './individualtag.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
 // .listonline) must bypass the queue — re-entering the serial queue
@@ -287,9 +289,25 @@ async function runAction(action, msg, chat, replyText = '') {
       await sendActionText(chat, `👑 *Admins (${admins.length})*\n${admins.map(a => tagOf(a)).join('\n') || 'None found.'}`,
         { mentions: admins, buttons: ['.groupinfo', '.gcsettings', '.tagadmins'] }); break; }
     case 'tagall': case 'hidetag': {
+      // Individual variant first: each member sees only their own
+      // @mention (per-participant encrypted nodes). Any failure or
+      // rate limit falls back to the normal wall/hidden mention.
       const all = normalizeParticipants(meta?.participants);
-      await sock.sendMessage(chat, { text: action.type === 'tagall'
-        ? all.map(a => tagOf(a)).join(' ') : '👀', mentions: all }); break; }
+      let done = false;
+      if (meta && process.env.PEACE_INDIVIDUAL_TAG !== 'off') {
+        try {
+          const r = await sendIndividualTag({ sock, chat, meta,
+            text: action.text || (action.type === 'hidetag' ? '👀' : 'Attention everyone!'),
+            encodeIdentity: encodeSignedDeviceIdentity });
+          done = r.ok;
+          if (r.reason === 'rate')
+            await sendActionText(chat, '⏳ Individual tag cooling down (30s per group) — normal tag sent instead.');
+        } catch (e) { console.error('individual tag fallback:', e.message); }
+      }
+      if (!done)
+        await sock.sendMessage(chat, { text: action.type === 'tagall'
+          ? all.map(a => tagOf(a)).join(' ') : '👀', mentions: all });
+      break; }
     case 'deleteQuoted': { const q = quotedOf(msg); if (q) await sock.sendMessage(chat, { delete: q.key }); break; }
     case 'deleteCurrent': await sock.sendMessage(chat, { delete: msg.key }); break;
     case 'poll':
