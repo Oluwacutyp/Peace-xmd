@@ -36,6 +36,7 @@ import { CAREER_COMMANDS } from './careers.js';
 import { PULSE_COMMANDS } from './pulse.js';
 import { USEFUL_COMMANDS } from './useful.js';
 import { recordStreak } from './gamepools.js';
+import { PACKS, packById, packsCard, userPackRemove } from './stickerpacks.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -381,6 +382,17 @@ for (const [name, label] of [['tiktok','TikTok'],['instagram','Instagram'],['fac
 // ── Makers ───────────────────────────────────────────────────────────────
 cmd('sticker', 'makers', 'Image/video → sticker (reply to media)', ctx =>
   R('', { action: { type: 'sticker' } }), { aliases: ['s'] });
+cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (!sub) return R(packsCard(), { buttons: PACKS.map(p => ({ id: `.stickerpack ${p.id}`, text: `🌌 ${p.name}` })) });
+  if (sub === 'add') return R('', { action: { type: 'stickerpackAdd' } });
+  if (sub === 'remove') { const r = userPackRemove(ctx.u || {}, parseInt(ctx.args[1], 10));
+    return R(r.ok ? `🗑️ Removed. Your pack: ${r.count} sticker(s).` : `⚠️ ${r.why}. \`.stickerpack mine\` to see numbers.`); }
+  if (sub === 'mine') return R('', { action: { type: 'stickerpackMine' } });
+  const pack = packById(sub);
+  if (!pack) return R(`⚠️ No pack "${sub}".\n\n${packsCard()}`);
+  return R('', { action: { type: 'stickerpack', pack: pack.id } });
+}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|mine|add|remove <n>]' });
 cmd('toimg', 'makers', 'Sticker → image (reply to sticker)', ctx =>
   R('', { action: { type: 'toimg' } }));
 cmd('viewonce', 'makers', 'Reveal view-once (reply to it)', ctx =>

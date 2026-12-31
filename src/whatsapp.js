@@ -49,6 +49,7 @@ import { createAntiBanGate } from './antiban.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
+import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
 // .listonline) must bypass the queue — re-entering the serial queue
@@ -379,6 +380,45 @@ async function runAction(action, msg, chat, replyText = '') {
         const kind = inner?.imageMessage ? 'image' : inner?.videoMessage ? 'video' : 'image';
         await sock.sendMessage(chat, { [kind]: buf, caption: '👁️ View-once revealed' }, { quoted: msg });
       }
+      break; }
+    case 'stickerpack': case 'stickerpackMine': case 'stickerpackAdd': {
+      const sender = msg.key.participant || msg.key.remoteJid;
+      const u = peace.db.users[sender] ??= {};
+      if (action.type === 'stickerpackAdd') {
+        const q = quotedOf(msg) || msg;
+        try {
+          const webp = await toSticker(await downloadMediaMessage(q, 'buffer', {}));
+          const r = userPackAdd(u, webp.toString('base64'));
+          await sock.sendMessage(chat, { text: r.ok
+            ? `🎒 Added to your pack (${r.count}/30). \`.stickerpack mine\` sends it.`
+            : `⚠️ ${r.why}.` }, { quoted: msg });
+          if (r.ok) await sock.sendMessage(chat, { sticker: webp });
+        } catch { await sock.sendMessage(chat, { text:
+          '🎒 Reply to an image/sticker with `.stickerpack add` to save it to your pack.' }, { quoted: msg }); }
+        break;
+      }
+      if (action.type === 'stickerpackMine') {
+        const mine = u.stickerPack || [];
+        if (!mine.length) { await sock.sendMessage(chat, { text:
+          '🎒 Your pack is empty. Reply to an image with `.stickerpack add`, or grab `.stickerpack peacethefirst`.' }, { quoted: msg }); break; }
+        await sock.sendMessage(chat, { text: `🎒 *Your sticker pack* — ${mine.length} sticker(s)` });
+        for (const b64 of mine) await sock.sendMessage(chat, { sticker: Buffer.from(b64, 'base64') });
+        break;
+      }
+      const pack = packById(action.pack);
+      if (!pack) break;
+      await sock.sendMessage(chat, { text: packCard(pack) });
+      const files = [];
+      for (const [i, st] of pack.stickers.entries()) {
+        const webp = await toSticker(fs.readFileSync(st.file));
+        files.push({ name: `${i}.webp`, buffer: webp, emojis: st.emojis });
+        await sock.sendMessage(chat, { sticker: webp });
+      }
+      const tray = await ffmpegPipe(['-i', 'pipe:0', '-vf', 'scale=96:96', '-frames:v', '1',
+        '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], fs.readFileSync(pack.tray));
+      await sock.sendMessage(chat, { document: buildWastickers(pack, files, tray),
+        fileName: `${pack.id}.wastickers`, mimetype: 'application/octet-stream',
+        caption: `🌌 ${pack.name} — import in a sticker-maker app to install the whole pack` });
       break; }
     case 'voalbum': {
       const q = quotedOf(msg);
