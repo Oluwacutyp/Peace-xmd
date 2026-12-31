@@ -10505,6 +10505,52 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionHillfortPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionHillfortRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionHillfortMarks ??= 0;
+  // Wave 249: first-in-pair oppidums over wave-247 hillfort skim
+  // First-in-pair oppidums cite the compound-auction-compound-
+  // next claim on the wave-247 hillfort skim pool 15%, and that
+  // compound-auction-compound-auction oppidum compounding marks
+  // the wave-247 hillfort skim pool (+10% growth atop each new
+  // skim). Oppidum-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum-suffixed names already
+  // count cites/marks on the older pools. (No oppidum-family
+  // name existed before, complementing wave 248's hillfort
+  // close; plain 'oppidum'/'oppidums'/'sectoppidum' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionOppidumPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionOppidumPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionOppidumRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionOppidumMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -19681,6 +19727,39 @@ export const resonanceCompoundAuctionCompoundAuctionHillfortMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HILLFORT_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionHillfortMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 249 shared helpers (composed into wave 1–248 paths too) ────
+// Compound-auction-compound-auction oppidum precedents stand in
+// on the wave-247 hillfort skim pool, which writes fresh law back
+// oppidum compounding marks that hillfort skim pool, so every new
+// (foldSkimPool). Oppidum-suffixed names: the plain precedent
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum-suffixed
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionOppidumMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -57241,3 +57320,108 @@ cmd('panelhillfort', 'Heir-war panel-compound-auction-compound-auction hillfort 
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-HILLFORT', precedentCounter: 'panelCompoundAuctionCompoundAuctionHillfortPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HILLFORT_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionhillfortlaw', 'sunsetcompoundauctioncompoundauctionhillfortmark']);
+
+
+
+// ── Wave 249: buyback oppidums, dissent oppidums, lock
+// oppidums, forfeit oppidums, reprieve oppidums, royalty
+// oppidums, reunion oppidums, resonance oppidums, sunset
+// oppidums.
+// Compound-auction-compound-auction oppidum precedents /
+// compound-auction oppidum precedents + forgery compounding,
+// dissent oppidum precedents + claim compounding, lock oppidum
+// precedents + ultimate compounding, forfeit oppidum precedents
+// + endowment compounding, reprieve oppidum precedents +
+// release compounding, royalty oppidum precedents + graduation
+// compounding, reunion oppidum precedents + dividend
+// compounding, resonance oppidum precedents + yield
+// compounding, sunset oppidum precedents + panel compounding.
+// All composed into wave 1–248 state: the oppidum cites the
+// wave-247 hillfort skim pool by 15%), partner compounding marks
+// that hillfort skim pool (+10% growth atop each new skim), and
+// Reuses the wave 23 compoundPrecedentCmd body over wave-247
+// hillfort skim pools. Oppidum-suffixed law/mark aliases and
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum law/mark aliases already
+// route to the older commands. No oppidum-family name existed
+// before; plain 'oppidum'/'oppidums'/'sectoppidum' stay free.
+
+cmd('buybackoppidum', 'Provenance buyback-compound-auction-compound-auction oppidum precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackoppidum', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'buybackCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionoppidumlaw', 'forgerycompoundauctioncompoundauctionoppidummark']);
+
+cmd('dissentoppidum', 'Precedent dissent-compound-auction-compound-auction oppidum precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentoppidum', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'claimCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'dissentCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionoppidumlaw', 'claimcompoundauctioncompoundauctionoppidummark']);
+
+cmd('lockoppidum', 'Raid lock-compound-auction-compound-auction oppidum precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockoppidum', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'lockCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionoppidumlaw', 'ultimatecompoundauctioncompoundauctionoppidummark']);
+
+cmd('forfeitoppidum', 'Regent forfeit-compound-auction-compound-auction oppidum precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitoppidum', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionoppidumlaw', 'endowmentcompoundauctioncompoundauctionoppidummark']);
+
+cmd('reprieveoppidum', 'Stable league reprieve-compound-auction-compound-auction oppidum precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprieveoppidum', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'releaseCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionoppidumlaw', 'releasecompoundauctioncompoundauctionoppidummark']);
+
+cmd('royaltyoppidum', 'Patent royalty-compound-auction-compound-auction oppidum precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltyoppidum', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'graduationCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionoppidumlaw', 'graduationcompoundauctioncompoundauctionoppidummark']);
+
+cmd('reunionoppidum', 'Pet syndicate reunion-compound-auction-compound-auction oppidum precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionoppidum', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'dividendCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'reunionCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionoppidumlaw', 'dividendcompoundauctioncompoundauctionoppidummark']);
+
+cmd('resonanceoppidum', 'Hunter guild hall resonance-compound-auction-compound-auction oppidum precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonanceoppidum', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'yieldCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionoppidumlaw', 'yieldcompoundauctioncompoundauctionoppidummark']);
+
+cmd('sunsetoppidum', 'Heir-war sunset-compound-auction-compound-auction oppidum precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetoppidum', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', compoundCounter: 'panelCompoundAuctionCompoundAuctionOppidumMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionOppidumRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-OPPIDUM', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionOppidumPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_OPPIDUM_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionoppidumlaw', 'panelcompoundauctioncompoundauctionoppidummark']);
