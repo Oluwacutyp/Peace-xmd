@@ -8533,6 +8533,63 @@ export function ensureNovel(u) {
   n.sunsetCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
   n.sunsetCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
   n.panelCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  // Wave 174: partner demilunes over wave-172 bastionette skim pools
+  // (buyback/forgery, dissent/claim, lock/ultimate,
+  // forfeit/endowment, reprieve/release, royalty/graduation,
+  // reunion/dividend, resonance/yield, sunset/panel).
+  // Partner demilunes cite the compound-auction-compound-
+  // auction law standing in the precedent pool the wave-34
+  // charter auctions; citing pays the holder 5 and deepens the
+  // next claim on the wave-172 bastionette skim pool 15%, and that
+  // claim writes fresh law back into the pool. First-in-pair
+  // compound-auction-compound-auction demilune compounding marks
+  // the wave-172 bastionette skim pool (+10% growth atop each new
+  // skim). Demilune-suffixed counters complement wave 173's
+  // first-in-pair half: the plain precedent/mark/royalty names
+  // and the ledger/charter/writ/decree/edict/
+  // mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune-suffixed names already
+  // count cites/marks on the older pools. (Demilune-family
+  // names complement wave 173's first-in-pair half; plain
+  // 'tablet' already routes to .enlighten and is never a family
+  // name, and plain 'demilune'/'demilunes'/'sectdemilune' stay
+  // free.)
+  n.forgeryCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.forgeryCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.claimCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.claimCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.claimCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.ultimateCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.lockCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.endowmentCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.releaseCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.graduationCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.dividendCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.yieldCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
+  n.panelCompoundAuctionCompoundAuctionDemilunePrecedents ??= 0;
+  n.panelCompoundAuctionCompoundAuctionDemilunePrecedentsCited ??= false;
+  n.panelCompoundAuctionCompoundAuctionDemiluneRoyalties ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionDemiluneMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -16177,6 +16234,47 @@ export const yieldCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
 export const panelCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 174 shared helpers (composed into wave 1–173 paths too) ────
+// Compound-auction-compound-auction demilune precedents stand
+// in the precedent pool the wave-34 charter auctions whole;
+// citing one pays its holder 5 and adds 15% to the citer's next
+// claim on the wave-172 bastionette skim pool, which writes fresh law
+// back into that pool. First-in-pair compound-auction-compound-
+// auction demilune compounding marks that bastionette skim pool, so
+// every new skim folded in pays 10% growth atop the standing
+// pool (foldSkimPool). Demilune-suffixed names complement wave
+// 173's: the plain precedent royalty constants and mark growth
+// helpers and the ledger/
+// writ/decree/edict/mandate/ordinance/statute/canon/codex/tome/
+// scroll/stele/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune-suffixed
+// names already serve cites/marks on the older pools.
+export const FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const buybackCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const dissentCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const lockCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const forfeitCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const reprieveCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const royaltyCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const reunionCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const resonanceCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY = 5;
+export const sunsetCompoundAuctionCompoundAuctionDemiluneMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -47930,3 +48028,117 @@ cmd('sunsetdemilune', 'Heir-war sunset-compound-auction-compound-auction demilun
   precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionDemilunePrecedents',
   precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
   ['sunsetcompoundauctioncompoundauctiondemilunelaw', 'panelcompoundauctioncompoundauctiondemilunemark']);
+// ── Wave 174: forgery demilunes, claim demilunes, ultimate
+// demilunes, endowment demilunes, release demilunes, graduation
+// demilunes, dividend demilunes, yield demilunes, panel demilunes.
+// Compound-auction-compound-auction demilune precedents /
+// compounding swapped per pair: forgery-compound-auction-
+// compound-auction demilune precedents + buyback compounding,
+// claim demilune precedents + dissent compounding, ultimate
+// demilune precedents + lock compounding, endowment demilune
+// precedents + forfeit compounding, release demilune precedents
+// + reprieve compounding, graduation demilune precedents +
+// royalty compounding, dividend demilune precedents + reunion
+// compounding, yield demilune precedents + resonance
+// compounding, panel demilune precedents + sunset compounding.
+// All composed into wave 1–173 state: the demilune cites the
+// compound-auction-compound-auction law standing in the
+// precedent pool the wave-34 charter auctions whole (citation
+// pays the holder 5, deepens the citer's next claim on the
+// wave-172 bastionette skim pool by 15%), first-in-pair compounding
+// marks that bastionette skim pool (+10% growth atop each new
+// skim), and the royalty claim collects skim + citations and
+// writes fresh law back into the precedent pool. VIP dormant,
+// gear combat-only (races/raids/duels grade the body), body
+// levels. Reuses the wave 23 compoundPrecedentCmd body over
+// wave-172 bastionette skim pools. Demilune-suffixed law/mark aliases
+// and counters complement wave 173's first-in-pair half: the
+// plain compound-auction-compound-auction law/mark aliases and
+// the ledger/charter/writ/decree/edict/
+// mandate/ordinance/statute/canon/codex/tome/scroll/stele/
+// obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune law/mark aliases already
+// route to the older commands. Demilune-family names complement
+// wave 173's first-in-pair half (plain 'tablet' already
+// routes to .enlighten and is never a family name); plain
+// 'demilune'/'demilunes'/'sectdemilune' stay free.
+
+cmd('forgerydemilune', 'Provenance forgery-compound-auction-compound-auction demilune precedents + buyback-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forgerydemilune', icon: '👑🏺🪨💎🔨📈', title: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'forgeryCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'buybackCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'forgeryCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'forgeryCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'forgeryCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: FORGERY_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.forgerycharter auction close' }),
+  ['forgerycompoundauctioncompoundauctiondemilunelaw', 'buybackcompoundauctioncompoundauctiondemilunemark']);
+
+cmd('claimdemilune', 'Precedent claim-compound-auction-compound-auction demilune precedents + dissent-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'claimdemilune', icon: '👑⚖️⛓️📈💎🪨🔨', title: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'claimCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'dissentCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'claimCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'claimCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'claimCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: CLAIM_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.claimcharter auction close' }),
+  ['claimcompoundauctioncompoundauctiondemilunelaw', 'dissentcompoundauctioncompoundauctiondemilunemark']);
+
+cmd('ultimatedemilune', 'Raid ultimate-compound-auction-compound-auction demilune precedents + lock-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'ultimatedemilune', icon: '🏷️🌕🔒💥🔨🪨', title: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'ultimateCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'lockCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'ultimateCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'ultimateCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'ultimateCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: ULTIMATE_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.ultimatecharter auction close' }),
+  ['ultimatecompoundauctioncompoundauctiondemilunelaw', 'lockcompoundauctioncompoundauctiondemilunemark']);
+
+cmd('endowmentdemilune', 'Regent endowment-compound-auction-compound-auction demilune precedents + forfeit-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'endowmentdemilune', icon: '🏛️👑⚖️🔨🪨💎', title: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'endowmentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'forfeitCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'endowmentCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'endowmentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'endowmentCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: ENDOWMENT_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.endowmentcharter auction close' }),
+  ['endowmentcompoundauctioncompoundauctiondemilunelaw', 'forfeitcompoundauctioncompoundauctiondemilunemark']);
+
+cmd('releasedemilune', 'Stable league release-compound-auction-compound-auction demilune precedents + reprieve-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'releasedemilune', icon: '🐎⬆️🕊️🔨💎🪨', title: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'releaseCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'reprieveCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'releaseCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'releaseCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'releaseCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: RELEASE_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.releasecharter auction close' }),
+  ['releasecompoundauctioncompoundauctiondemilunelaw', 'reprievecompoundauctioncompoundauctiondemilunemark']);
+
+cmd('graduationdemilune', 'Lineage graduation-compound-auction-compound-auction demilune precedents + royalty-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'graduationdemilune', icon: '💉🎓🪨🔨💎📈', title: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'graduationCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'royaltyCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'graduationCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'graduationCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'graduationCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: GRADUATION_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.graduationcharter auction close' }),
+  ['graduationcompoundauctioncompoundauctiondemilunelaw', 'royaltycompoundauctioncompoundauctiondemilunemark']);
+
+cmd('dividenddemilune', 'Pet syndicate dividend-compound-auction-compound-auction demilune precedents + reunion-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dividenddemilune', icon: '🐾🤝🪑🔨💎🪨', title: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'dividendCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'reunionCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'dividendCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'dividendCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'dividendCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: DIVIDEND_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.dividendcharter auction close' }),
+  ['dividendcompoundauctioncompoundauctiondemilunelaw', 'reunioncompoundauctioncompoundauctiondemilunemark']);
+
+cmd('yielddemilune', 'Hunter guild hall yield-compound-auction-compound-auction demilune precedents + resonance-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'yielddemilune', icon: '🎯🏛️👑🎼🔔🪨🔨', title: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'yieldCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'resonanceCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'yieldCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'yieldCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'yieldCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: YIELD_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.yieldcharter auction close' }),
+  ['yieldcompoundauctioncompoundauctiondemilunelaw', 'resonancecompoundauctioncompoundauctiondemilunemark']);
+
+cmd('paneldemilune', 'Heir-war panel-compound-auction-compound-auction demilune precedents + sunset-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'paneldemilune', icon: '🕊️🔏🪨💎🔨🌇', title: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE PRECEDENTS / SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE COMPOUNDING',
+  skimList: 'panelCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', compoundCounter: 'sunsetCompoundAuctionCompoundAuctionDemiluneMarks',
+  royaltyCounter: 'panelCompoundAuctionCompoundAuctionDemiluneRoyalties', precedentList: 'panelCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-DEMILUNE', precedentCounter: 'panelCompoundAuctionCompoundAuctionDemilunePrecedents',
+  precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_DEMILUNE_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
+  ['panelcompoundauctioncompoundauctiondemilunelaw', 'sunsetcompoundauctioncompoundauctiondemilunemark']);
