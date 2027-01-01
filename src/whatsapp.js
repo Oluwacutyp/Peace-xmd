@@ -1005,13 +1005,21 @@ async function sendReply(reply, msg, chat) {
     return out;
   }), chat);
 }
+// Every send await bounded (live 2026-12-31: unbounded card relay /
+// direct sends hung = .wallet/.menu/.play silence, queue poisoned,
+// no fallback, no error). Timeout throws; callers fall back or
+// send an honest error — never silence.
+const sendBounded = (chat, payload, opts, label, ms = 30000) =>
+  withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
+
 async function sendReplyNow(reply, msg, chat) {
   // Media guard first: url media downloaded+validated, buffer mimetype
   // sniffed, provider failure -> honest reply. Without this, buttons
   // claimed url-media replies and dropped the media (.imagine live).
-  if (reply.media) await ensureMedia(reply).catch(e => {
+  if (reply.media) await withTimeout(ensureMedia(reply), 60000,
+    { label: 'mediaguard' }).catch(e => {
     console.error('mediaguard', e.message);
-    reply.media = null;
+    reply.media = null; reply.nativeCard = false;
     reply.text = "⚠️ That media didn't arrive — provider check failed. Try again in a bit.";
   });
   const btns = replyButtons(reply);
@@ -1036,7 +1044,8 @@ async function sendReplyNow(reply, msg, chat) {
   // Channel/newsletter: plain post only (no interactive/quoted/poll
   // — those silently fail in channels, owner live 2026-12-31).
   if (isChannelJid(chat)) {
-    await sock.sendMessage(chat, channelPayload(reply));
+    await sendBounded(chat, channelPayload(reply), undefined, 'channel send')
+      .catch(e => console.error('channel send', e.message));
     for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
       await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
         await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}). Try again.` }).catch(() => {}); });
@@ -1051,7 +1060,7 @@ async function sendReplyNow(reply, msg, chat) {
         const cardDeps = { prepare: prepareWAMessageMedia,
           generate: generateWAMessageFromContent,
           relay: (c, m, o) => sock.relayMessage(c, m, o),
-          userJid: sock.user?.id, quoted: msg };
+          userJid: sock.user?.id };
         await sendNativeCard(sock, chat, reply, cardDeps);
         if (pair[1]) {
           // Quick Actions also relayed card-shape + biz node, not
@@ -1082,7 +1091,7 @@ async function sendReplyNow(reply, msg, chat) {
         prepare: prepareWAMessageMedia,
         generate: generateWAMessageFromContent,
         relay: (c, m, o) => sock.relayMessage(c, m, o),
-        userJid: sock.user?.id, quoted: msg });
+        userJid: sock.user?.id });
       registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
@@ -1099,24 +1108,32 @@ async function sendReplyNow(reply, msg, chat) {
       catch { reply.media = null; reply.text = (reply.text || '') + '\n\n⚠️ Card image failed to render — text above is complete.'; }
     }
     const payload = !reply.media ? null : mediaPayload(reply, footer);
-    if (payload) { const sent = await sock.sendMessage(chat, payload, { quoted: msg });
-      registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
-        owner: reply.choiceOwner || null }); }
-    else if (reply.text) { const sent = await sock.sendMessage(chat,
-      { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg });
-      registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
-        owner: reply.choiceOwner || null }); }
+    // Direct send bounded + honest error: a hung media upload was
+    // .play silence (ack, then nothing for 4min, live 2026-12-31).
+    try {
+      if (payload) { const sent = await sendBounded(chat, payload, { quoted: msg }, 'media send');
+        registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+          owner: reply.choiceOwner || null }); }
+      else if (reply.text) { const sent = await sendBounded(chat,
+        { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg }, 'text send');
+        registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+          owner: reply.choiceOwner || null }); }
+    } catch (e) { console.error('direct send', e.message);
+      await sendBounded(chat, { text: `⚠️ That reply didn't send (${String(e.message || e).slice(0, 100)}). Try again.` },
+        { quoted: msg }, 'error send', 10000).catch(() => {}); }
   } else if (reply.text) {
-    const sent = await sock.sendMessage(chat, { text: reply.text + footer, mentions: reply.mentions || [] },
-      { quoted: msg });
-    registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
-      owner: reply.choiceOwner || null });
+    try {
+      const sent = await sendBounded(chat, { text: reply.text + footer, mentions: reply.mentions || [] },
+        { quoted: msg }, 'text send');
+      registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+        owner: reply.choiceOwner || null });
+    } catch (e) { console.error('text send', e.message); }
   }
   // Native poll choices: vote routes back into handle (first vote only).
   if (reply.poll?.options?.length) {
-    const sent = await sock.sendMessage(chat, { poll: {
+    const sent = await sendBounded(chat, { poll: {
       name: reply.poll.question, values: reply.poll.options.map(o => o.label),
-      selectableCount: 1 } }, { quoted: msg }).catch(() => null);
+      selectableCount: 1 } }, { quoted: msg }, 'poll send').catch(() => null);
     if (sent?.key?.id) { rememberWaMsg(sent);
       registerChoices(peace.db, sent.key.id, { chat, poll: true,
         options: reply.poll.options }); }
@@ -1486,14 +1503,17 @@ async function start() {
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
         const heavyCmd = /^\.(play|song|video|ytmp3|ytmp4|download|tiktok|instagram|livephoto|imagine|flux|draw)\b/i.test(body.trim());
-        if (heavyCmd) await sock.sendMessage(chat,
+        const heavyT0 = Date.now();
+        if (heavyCmd) { console.log(`heavy start ${body.trim().slice(0, 60)} chat=${chat}`);
+          await sock.sendMessage(chat,
           { text: '⏳ Working on it — downloading/generating, give me a moment…' },
-          { quoted: msg }).catch(() => {});
+          { quoted: msg }).catch(() => {}); }
         const reply = await withTimeout(peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           name: msg.pushName || '', chat,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
           heavyCmd ? 120000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
+        if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
         if (reply) await sendReply(reply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});

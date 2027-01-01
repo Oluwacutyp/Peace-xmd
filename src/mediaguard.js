@@ -23,7 +23,12 @@ export function sniffMime(buf) {
   if (b.toString('ascii', 0, 6).startsWith('GIF8')) return 'image/gif';
   if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
   if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WAVE') return 'audio/wav';
-  if (b.toString('ascii', 4, 8) === 'ftyp') return 'video/mp4';
+  if (b.toString('ascii', 4, 8) === 'ftyp') {
+    // ftyp brand decides: M4A/M4B/mp4a is AUDIO (.play bestaudio
+    // m4a sniffed video/mp4 and ensureMedia rejected every song).
+    const brand = b.toString('ascii', 8, 12);
+    return /^(M4A |M4B |mp4a)/.test(brand) ? 'audio/mp4' : 'video/mp4';
+  }
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';
   if (b.toString('ascii', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
   if (b.toString('ascii', 0, 4) === 'OggS') return 'audio/ogg';
@@ -85,9 +90,13 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
   const sniffed = sniffMime(buf);
   // HTML/JSON/text where media was promised = provider queue/error page.
   if (['image', 'video', 'audio', 'sticker'].includes(m.type)) {
-    if (!sniffed || !sniffed.startsWith(m.type === 'sticker' ? 'image/' : m.type + '/'))
+    // Opus audio rides a WebM container (yt-dlp bestaudio fallback):
+    // EBML sniff reads video/webm, accept it as audio/webm.
+    const okSniff = sniffed && (sniffed.startsWith(m.type === 'sticker' ? 'image/' : m.type + '/')
+      || (m.type === 'audio' && sniffed === 'video/webm'));
+    if (!okSniff)
       return fail(reply, `the provider sent ${ct || 'non-media'} instead of ${m.type} (busy or refused)`);
-    m.mimetype = sniffed;
+    m.mimetype = m.type === 'audio' && sniffed === 'video/webm' ? 'audio/webm' : sniffed;
   } else { // document: real file, not an error page
     if (/text\/html|application\/json/.test(ct) && !sniffed)
       return fail(reply, `the provider sent ${ct} instead of a file`);

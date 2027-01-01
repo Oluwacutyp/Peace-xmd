@@ -7,6 +7,7 @@
 // shape rendered as direct image / download prompt on phone —
 // "card still don't work" (owner live 2026-12-31).
 import { replyButtons, BUTTON_FOOTER } from './buttons.js';
+import { withTimeout } from './watchdog.js';
 
 // The biz/interactive/native_flow stanza node WhatsApp requires to
 // render an interactiveMessage as a card. Raw relayMessage does NOT
@@ -49,21 +50,33 @@ export function channelPayload(reply) {
   return { text: reply.text || '' };
 }
 
-// deps injectable for tests: {prepare, generate, relay, userJid}
+// deps injectable for tests: {prepare, generate, relay, userJid, timeoutMs}
+// Bounded law: prepare/relay are network awaits — unbounded, a hang
+// was total silence (.wallet/.menu live 2026-12-31 18:39, queue
+// poisoned, whatsapp.js fallback never fired). Timeout throws into
+// that fallback: direct image + caption + footer, always visible.
+// No quoted on the card generate: 5fda542 added quoted+biz together
+// and cards stopped arriving at all (a9e4a17 without quoted arrived);
+// biz node stays (Silent shape), quoted goes.
 export async function sendNativeCard(sock, chat, reply, deps) {
+  const timeoutMs = deps.timeoutMs || 12000;
   const m = reply.media;
   let mediaMsg = {};
   if (m?.buffer && /^(image|video)\//.test(m.mimetype || '')) {
     const kind = m.mimetype.startsWith('image/') ? 'image' : 'video';
-    mediaMsg = await deps.prepare({ [kind]: m.buffer },
-      { upload: sock.waUploadToServer });
+    mediaMsg = await withTimeout(
+      deps.prepare({ [kind]: m.buffer }, { upload: sock.waUploadToServer }),
+      timeoutMs, { label: 'card prepare' });
     if (!mediaMsg?.imageMessage && !mediaMsg?.videoMessage)
       throw new Error('card media prepare failed');
   }
   const content = nativeCardContent(reply, mediaMsg, reply.mentions || []);
-  const msg = deps.generate(chat, content, { userJid: deps.userJid,
-    ...(deps.quoted ? { quoted: deps.quoted } : {}) });
-  await deps.relay(chat, msg.message, { messageId: msg.key.id,
-    additionalNodes: BIZ_INTERACTIVE_NODES });
+  const msg = deps.generate(chat, content, { userJid: deps.userJid });
+  const t0 = Date.now();
+  await withTimeout(
+    deps.relay(chat, msg.message, { messageId: msg.key.id,
+      additionalNodes: BIZ_INTERACTIVE_NODES }),
+    timeoutMs, { label: 'card relay' });
+  console.log(`card relay ok chat=${chat} ms=${Date.now() - t0}`);
   return msg;
 }

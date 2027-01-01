@@ -108,7 +108,7 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
     const asset = ytdlpAsset(platform, arch);
     const res = await fetchImpl(
       'https://github.com/yt-dlp/yt-dlp/releases/latest/download/' + asset,
-      { redirect: 'follow', signal: AbortSignal.timeout(120000) });
+      { redirect: 'follow', signal: AbortSignal.timeout(75000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     // Stream to disk — buffering the ~30MB binary (twice, via
     // arrayBuffer+Buffer.from) spiked RSS into the 256MB OOM kill.
@@ -144,7 +144,8 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
 }
 // Warm the engine at boot so the first .play does not pay the download.
 export function prewarmYtdlp() {
-  return ensureYtdlp().then(s => s.source).catch(() => null);
+  return ensureYtdlp().then(s => { console.log('yt-dlp ready source=' + s.source); return s.source; })
+    .catch(e => { console.error('yt-dlp provision fail:', String(e.message || e).slice(0, 200)); return null; });
 }
 function specRunner(exec, ensure) {
   return async args => {
@@ -171,9 +172,14 @@ function specRunner(exec, ensure) {
 export function makeDownloader(run = null, deps = {}) {
   const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
   return async (target, kind = 'video') => {
+    const t0 = Date.now();
+    console.log(`download start kind=${kind} target=${String(target).slice(0, 60)}`);
     try {
-      return parseYtdlp(await exec(ytdlpArgs(target, kind)));
+      const got = parseYtdlp(await exec(ytdlpArgs(target, kind)));
+      console.log(`download ok kind=${kind} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+      return got;
     } catch (err) {
+      console.error(`download fail kind=${kind} ms=${Date.now() - t0}: ${String(err?.message || err).slice(0, 200)}`);
       throw new Error(friendlyYtdlpError(err?.message || err, target));
     }
   };
