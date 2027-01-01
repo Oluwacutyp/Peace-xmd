@@ -42,6 +42,7 @@ import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
 import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
+import { sendNativeCard, isChannelJid, channelPayload } from './nativecard.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
   admitSelfMessage, selfReplyEnabled } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
@@ -1027,11 +1028,25 @@ async function sendReplyNow(reply, msg, chat) {
   // Native card flow (wallet/HQ/Forbes): interactive media-header card
   // message, then separate Quick Actions button message (Septorch
   // shape). Any failure falls through to direct image + caption.
+  // Channel/newsletter: plain post only (no interactive/quoted/poll
+  // — those silently fail in channels, owner live 2026-12-31).
+  if (isChannelJid(chat)) {
+    await sock.sendMessage(chat, channelPayload(reply));
+    for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
+      await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
+    return;
+  }
   if (reply.nativeCard && process.env.PEACE_NATIVE_BUTTONS !== 'off') {
     const pair = nativeCardPayloads(reply, reply.mentions || []);
     if (pair) {
       try {
-        await sock.sendMessage(chat, pair[0], { quoted: msg });
+        // viewOnce-wrapped interactive relay — the card shape phones
+        // render; sendMessage interactive header was download-prompt.
+        await sendNativeCard(sock, chat, reply, {
+          prepare: prepareWAMessageMedia,
+          generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o),
+          userJid: sock.user?.id });
         if (pair[1]) {
           const sent = await sock.sendMessage(chat, pair[1], { quoted: msg });
           registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,

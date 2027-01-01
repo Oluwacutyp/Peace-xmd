@@ -109,7 +109,7 @@ export function admitSelfMessage({ key, body, settings, user, guard } = {}) {
     if (!selfReplyEnabled(settings)) return { ok: false, why: 'selfreply-off' };
     const chat = String(key.remoteJid || '');
     if (!chat.endsWith('@g.us') && !chat.endsWith('@s.whatsapp.net')
-        && !chat.endsWith('@lid'))
+        && !chat.endsWith('@lid') && !chat.endsWith('@newsletter'))
       return { ok: false, why: 'not-group-or-dm' };
   }
   const r = guard.admit({ id: key.id, body });
