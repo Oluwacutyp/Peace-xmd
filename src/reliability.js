@@ -23,8 +23,15 @@ cmd('delivery', 'owner',
         'message ids and queue state. Admins: .delivery in the ' +
         'group. Everyone: .ping shows the bot is alive.',
         { buttons: [{ label: '🏓 Ping', id: '.ping' }, { label: '🥷 Menu', id: '.menu' }] });
-    const mode = (ctx.args[0] || '').toLowerCase();
+    const mode = String(ctx.args?.[0] || '').toLowerCase().slice(0, 32);
     const peace = ctx.peace;
+    // servercap16: trailing tokens were ignored (.delivery journal
+    // banana showed the journal) and unknown modes echoed unbounded.
+    if ((ctx.args?.length || 0) > 1)
+      return R('📬 *Delivery* takes one mode — .delivery · ' +
+        '.delivery all · .delivery journal · .delivery queue · ' +
+        '.delivery contract · .delivery census. Nothing shown.',
+        { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     if (mode === 'journal') {
       const j = ensureJournal(peace.db);
       const lines = [`📓 *Restart journal* — pending ${j.pending.length}` +
@@ -48,22 +55,36 @@ cmd('delivery', 'owner',
           { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
       const lines = ['🐢 *Send queue lanes* (owner > admin > game ' +
         '> media > background; per-chat fairness, aging promotion)'];
-      for (const [lane, v] of Object.entries(lanes))
-        lines.push(`│ ${lane}: sent ${v.sent} · pending ${v.pending}` +
-          ` · shed ${v.shed}`);
+      const num = v => typeof v === 'number' && Number.isFinite(v) && v > 0
+        ? Math.floor(v) : 0;
+      for (const [lane, v] of Object.entries(
+          lanes && typeof lanes === 'object' ? lanes : {}).slice(0, 16)) {
+        const row = v && typeof v === 'object' ? v : {};
+        lines.push(`│ ${String(lane).slice(0, 32)}: sent ${num(row.sent)}` +
+          ` · pending ${num(row.pending)} · shed ${num(row.shed)}`);
+      }
       return R(lines.join('\n'), { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     }
     if (mode === 'contract') {
       const c = peace.contractCensus;
       if (!c) return R('📜 Contract census unavailable this session.',
         { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
-      const lines = [`📜 *Command contract* — ${c.ok} ok · ` +
-        `${c.quarantined} quarantined · ${c.total} registered`,
-        'Permission: ' + Object.entries(c.byPermission)
-          .map(([k, v]) => `${k} ${v}`).join(' · ')];
-      for (const q of (peace.quarantined || []).slice(0, 10))
-        lines.push(`⛔ .${q.name}: ${q.problems.join(', ')}`);
-      if (!c.quarantined)
+      const num = v => typeof v === 'number' && Number.isFinite(v) && v > 0
+        ? Math.floor(v) : 0;
+      const lines = [`📜 *Command contract* — ${num(c.ok)} ok · ` +
+        `${num(c.quarantined)} quarantined · ${num(c.total)} registered`,
+        'Permission: ' + Object.entries(
+          c.byPermission && typeof c.byPermission === 'object'
+            ? c.byPermission : {}).slice(0, 16)
+          .map(([k, v]) => `${String(k).slice(0, 32)} ${num(v)}`).join(' · ')];
+      for (const q of (Array.isArray(peace.quarantined)
+          ? peace.quarantined : []).slice(0, 10)) {
+        if (!q || typeof q !== 'object') continue;
+        lines.push(`⛔ .${String(q.name || '?').slice(0, 48)}: ` +
+          `${(Array.isArray(q.problems) ? q.problems : [])
+            .map(p => String(p).slice(0, 64)).slice(0, 6).join(', ')}`);
+      }
+      if (!num(c.quarantined))
         lines.push('Every command declares handler, permission, ' +
           'cooldown, cost, buttons and fallback (or the default).');
       return R(lines.join('\n'), { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
@@ -86,7 +107,13 @@ cmd('delivery', 'owner',
 cmd('retry', 'tools',
   'Retry a failed command by its support code (single-use, yours only)',
   async ctx => {
-    const code = (ctx.args[0] || '').toUpperCase();
+    // servercap16: .retry CODE banana consumed the single-use code
+    // and ran — trailing tokens refuse before take().
+    if ((ctx.args?.length || 0) > 1)
+      return R('🔁 *Retry* takes one support code — .retry PX-XXXXXX. ' +
+        'Nothing was run and no code was consumed.',
+        { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
+    const code = String(ctx.args?.[0] || '').toUpperCase().slice(0, 32);
     if (!/^PX-[A-Z0-9]{6}$/.test(code))
       return R('🔁 *Retry* — tap Try again on a failure message, or ' +
         '.retry PX-XXXXXX with the support code it showed. Codes ' +

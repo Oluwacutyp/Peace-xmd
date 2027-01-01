@@ -17,7 +17,10 @@ import { randomBytes } from 'node:crypto';
 import { scrubEnvLeak } from './replyquality.js';
 
 export function classifyFailure(e) {
-  const m = String(e?.message || e || '');
+  // servercap16: bound the scan — a megabyte upstream message was
+  // regex-scanned whole on the reply path.
+  let m = '';
+  try { m = String(e?.message || e || '').slice(0, 2000); } catch { m = ''; }
   if (e?.code === 'queue_full' || /queue_full/.test(m))
     return { name: 'queue-full', retryable: true,
       cause: 'too many replies are already queued — the bot is ' +
@@ -53,8 +56,13 @@ export const supportCode = () =>
 // that matches its binding (a hijack attempt does NOT consume it).
 export class RetryRegistry {
   constructor(cap = 200, ttlMs = 30 * 60000) {
-    this.cap = Math.min(1000, Math.max(10, cap));
-    this.ttlMs = ttlMs;
+    // servercap16: NaN cap made the ring unbounded (size > NaN is
+    // false); NaN/Infinity ttl never expired. Clamp both.
+    this.cap = typeof cap === 'number' && Number.isFinite(cap)
+      ? Math.min(1000, Math.max(10, Math.floor(cap))) : 200;
+    this.ttlMs = typeof ttlMs === 'number' && Number.isFinite(ttlMs)
+      ? Math.min(86400000, Math.max(1000, Math.floor(ttlMs)))
+      : 30 * 60000;
     this.map = new Map();
   }
   register({ text, from = '', chat = '', mentions = [] } = {}) {
@@ -63,25 +71,32 @@ export class RetryRegistry {
       if (now - v.at > this.ttlMs) this.map.delete(k);
     let code = supportCode();
     while (this.map.has(code)) code = supportCode();
+    const boundId = v => typeof v === 'string' ? v.slice(0, 128) : '';
     this.map.set(code, { text: String(text || '').slice(0, 200),
-      from, chat, at: now,
-      mentions: (Array.isArray(mentions) ? mentions : []).slice(0, 5) });
+      from: boundId(from), chat: boundId(chat), at: now,
+      mentions: (Array.isArray(mentions) ? mentions : [])
+        .filter(m => typeof m === 'string').map(m => m.slice(0, 128))
+        .slice(0, 5) });
     while (this.map.size > this.cap)
       this.map.delete(this.map.keys().next().value);
     return code;
   }
   // Returns { entry } | { error: 'unknown'|'expired'|'not-yours' }.
   take(code, { from = '', chat = '' } = {}) {
-    const entry = this.map.get(String(code || '').toUpperCase());
+    const key = String(code || '').toUpperCase().slice(0, 32);
+    const entry = this.map.get(key);
     if (!entry) return { error: 'unknown' };
-    if (Date.now() - entry.at > this.ttlMs) {
-      this.map.delete(code); return { error: 'expired' };
+    if (!Number.isFinite(entry.at) || Date.now() - entry.at > this.ttlMs) {
+      this.map.delete(key); return { error: 'expired' };
     }
-    if (entry.from && from && entry.from !== from)
+    // servercap16: an empty tapper identity used to skip the binding
+    // check entirely — anyone could spend a victim's retry/confirm
+    // code. Binding is exact equality now.
+    const boundId = v => typeof v === 'string' ? v.slice(0, 128) : '';
+    if (boundId(entry.from) !== boundId(from) ||
+        boundId(entry.chat) !== boundId(chat))
       return { error: 'not-yours' };
-    if (entry.chat && chat && entry.chat !== chat)
-      return { error: 'not-yours' };
-    this.map.delete(String(code).toUpperCase());
+    this.map.delete(key);
     return { entry };
   }
   get size() { return this.map.size; }
@@ -100,7 +115,7 @@ export function scrubForChat(text) {
 export function errorReply({ cmdText = '', error = null, from = '',
   chat = '', registry = null } = {}) {
   const f = classifyFailure(error);
-  const cmd = String(cmdText || '').trim().split(/\s+/)[0] || 'That';
+  const cmd = (String(cmdText || '').slice(0, 200).trim().split(/\s+/)[0] || 'That').slice(0, 40);
   const code = registry && f.retryable
     ? registry.register({ text: cmdText, from, chat }) : supportCode();
   const buttons = [];

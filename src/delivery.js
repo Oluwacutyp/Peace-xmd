@@ -10,7 +10,16 @@
 // the ledger can never grow unbounded on the 96MB heap. States are
 // monotonic: read never regresses to delivered on a late ack.
 
-const RANK = { queued: 0, sent: 1, failed: 1, delivered: 2, read: 3 };
+const RANK = Object.assign(Object.create(null),
+  { queued: 0, sent: 1, failed: 1, delivered: 2, read: 3 });
+// servercap16: '__proto__'/'constructor' states read Object.prototype
+// through a plain RANK map and corrupted totals; unbounded
+// id/chat/kind strings made the 500-ring a memory sink and the view
+// a 100KB echo. Own-key states only, fields bounded.
+const boundStr = (v, n) => typeof v === 'string' ? v.slice(0, n)
+  : v == null ? '' : String(v).slice(0, n);
+const validState = s => typeof s === 'string' &&
+  Object.prototype.hasOwnProperty.call(RANK, s);
 
 export class DeliveryLedger {
   constructor(cap = 500) {
@@ -24,14 +33,15 @@ export class DeliveryLedger {
       read: 0, failed: 0 };
   }
   get size() { return this.ring.length; }
-  get(id) { return this.byId.get(id) || null; }
+  get(id) { return this.byId.get(boundStr(id, 128)) || null; }
   record({ id, chat = '', kind = 'text', state = 'sent' } = {}) {
-    if (!id) return null;
-    const existing = this.byId.get(id);
-    if (existing) { this.update(id, state); return existing; }
-    const entry = { id: String(id), chat: String(chat || ''),
-      kind: String(kind || 'text'),
-      state: RANK[state] !== undefined ? state : 'sent',
+    const key = boundStr(id, 128);
+    if (!key) return null;
+    const existing = this.byId.get(key);
+    if (existing) { this.update(key, state); return existing; }
+    const entry = { id: key, chat: boundStr(chat, 128),
+      kind: boundStr(kind, 32) || 'text',
+      state: validState(state) ? state : 'sent',
       at: Date.now() };
     this.ring.push(entry);
     this.byId.set(entry.id, entry);
@@ -45,8 +55,8 @@ export class DeliveryLedger {
   // Monotonic advance; failed only from queued/sent (a delivered
   // message cannot later "fail"). Returns true when state moved.
   update(id, state) {
-    const e = this.byId.get(id);
-    if (!e || RANK[state] === undefined) return false;
+    const e = this.byId.get(boundStr(id, 128));
+    if (!e || !validState(state) || !validState(e.state)) return false;
     if (state === 'failed') {
       if (RANK[e.state] >= RANK.delivered) return false;
       this.totals[e.state]--; this.totals.failed++;
@@ -59,25 +69,38 @@ export class DeliveryLedger {
   }
   stats() { return { ...this.totals, ring: this.ring.length }; }
   recent(n = 15, chat = '') {
-    const rows = chat ? this.ring.filter(e => e.chat === chat) : this.ring;
-    return rows.slice(-Math.max(1, Math.min(50, n))).reverse();
+    const want = typeof n === 'number' && Number.isFinite(n)
+      ? Math.max(1, Math.min(50, Math.floor(n))) : 15;
+    const rows = chat ? this.ring.filter(e => e.chat === boundStr(chat, 128))
+      : this.ring;
+    return rows.slice(-want).reverse();
   }
 }
 
 // Baileys message status enum → ledger state.
 export const ledgerStateForStatus = status =>
-  status === 0 ? 'failed'
+  typeof status !== 'number' || !Number.isFinite(status) ? null
+  : status === 0 ? 'failed'
   : status === 2 ? 'sent'        // SERVER_ACK
   : status === 3 ? 'delivered'   // DELIVERY_ACK
-  : status >= 4 ? 'read'         // READ / PLAYED
+  : status >= 4 && status <= 5 ? 'read' // READ / PLAYED
   : null;
 
 const ICON = { queued: '⏳', sent: '📤', delivered: '✅',
   read: '👁️', failed: '❌' };
 
 export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
-  const s = ledger.stats();
-  const rows = ledger.recent(limit, chat);
+  if (!ledger || typeof ledger.stats !== 'function' ||
+      typeof ledger.recent !== 'function')
+    return '📬 *Delivery ledger* unavailable this session.';
+  const raw = ledger.stats() || {};
+  const num = v => typeof v === 'number' && Number.isFinite(v) && v > 0
+    ? Math.floor(v) : 0;
+  const s = { total: num(raw.total), queued: num(raw.queued),
+    sent: num(raw.sent), delivered: num(raw.delivered),
+    read: num(raw.read), failed: num(raw.failed) };
+  const rows = (ledger.recent(limit, chat) || []).slice(0, 50)
+    .filter(e => e && typeof e === 'object');
   // Funnel, not state buckets: buckets read "sent 0 · read 7"
   // (every sent message had advanced) — a contradiction on its
   // face. Funnel is monotonic: sent ≥ delivered ≥ read.
@@ -85,7 +108,7 @@ export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
     delivered: s.delivered + s.read, read: s.read };
   const lines = [
     `📬 *Delivery ledger* — ${s.total} dispatched since boot ` +
-    `(showing last ${rows.length}, ring ${ledger.size}/${ledger.cap})`,
+    `(showing last ${rows.length}, ring ${num(ledger.size)}/${num(ledger.cap)})`,
     `📤 sent ${funnel.sent} · ✅ delivered ${funnel.delivered} · ` +
     `👁️ read ${funnel.read} · ❌ failed ${s.failed}`,
   ];
@@ -93,8 +116,10 @@ export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
   // No raw message ids / chat digits in the view — kind, state and
   // age are what an admin acts on.
   for (const e of rows)
-    lines.push(`${ICON[e.state] || '•'} ${e.kind} ${e.state} · ` +
-      `${Math.max(0, Math.round((Date.now() - e.at) / 1000))}s ago`);
+    lines.push(`${ICON[e.state] || '•'} ${boundStr(e.kind, 32) || 'text'} ` +
+      `${validState(e.state) ? e.state : 'sent'} · ` +
+      `${Math.max(0, Math.round((Date.now() -
+        (Number.isFinite(e.at) ? e.at : Date.now())) / 1000))}s ago`);
   lines.push('Modes: .delivery all · .delivery journal · ' +
     '.delivery queue · .delivery contract');
   return lines.join('\n');
