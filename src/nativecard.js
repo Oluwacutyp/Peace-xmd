@@ -80,3 +80,21 @@ export async function sendNativeCard(sock, chat, reply, deps) {
   console.log(`card relay ok chat=${chat} ms=${Date.now() - t0}`);
   return msg;
 }
+
+// Card send order (live timeline 2026-12-31): sendMessage
+// ({interactive}) is the shape clients RENDERED (menu 18:28, imagine
+// 18:32, Quick Actions 18:27 on Web). The viewOnce-relay card
+// couldn't-load (18:27 wallet), and moving every button reply to
+// relay (5fda542) made .wallet/.menu invisible while relay itself
+// succeeded — relay-accepted is not rendered. Proven shape primary,
+// relay fallback, caller direct media/text final. Never silence.
+export async function sendCardWithFallback({ sendInteractive, relayCard }) {
+  try {
+    const sent = await sendInteractive();
+    return { mode: 'interactive', sent };
+  } catch (e) {
+    console.error('interactive card fallback to relay:', e.message);
+    const sent = await relayCard();
+    return { mode: 'relay', sent };
+  }
+}

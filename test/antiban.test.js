@@ -16,7 +16,7 @@ test('gate composes: disabled passes through, enabled delays/blocks via provider
     afterSend() {}, onDisconnect() {}, onReconnect() {}, getStats: () => ({ ok: 1 }) };
   const on = await createAntiBanGate({ env: { PEACE_ANTIBAN: 'on' }, load: async () => ({ AntiBan: class { constructor() { return fake; } } }) });
   const d = await on.beforeSend('1@g.us', 'hi');
-  assert.equal(calls, 1); assert.equal(d.allowed, false); assert.equal(d.delayMs, 123);
+  assert.equal(calls, 1); assert.equal(d.allowed, true); assert.equal(d.dropped, false); assert.equal(d.delayMs, 123); // gate delays, never drops a reply (live silence 2026-12-31)
   assert.equal(on.stats().layer, 'baileys-antiban@4.10.0');
 });
 test('provider load failure falls back to in-house, never breaks sends', async () => {

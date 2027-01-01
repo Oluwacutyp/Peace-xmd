@@ -14,6 +14,15 @@ export function resolveAntiBanConfig(env = process.env) {
   const v = String(env.PEACE_ANTIBAN || 'off').toLowerCase();
   return PRESETS[v] ? { enabled: true, preset: PRESETS[v] } : { enabled: false, preset: null };
 }
+// Gate law: pacing may DELAY a command reply, never DROP it —
+// allowed:false returning null in sendReply was total silence for
+// .wallet/.menu while the direct-send .play ack still arrived
+// (live 2026-12-31 19:04). Delay capped 10s so replies stay live.
+export function normalizeGateDecision(d) {
+  return { allowed: true, dropped: false,
+    delayMs: Math.min(Math.max(0, d?.delayMs || 0), 10000),
+    reason: d?.reason };
+}
 export async function createAntiBanGate({ env = process.env, load = () => import('baileys-antiban') } = {}) {
   const cfg = resolveAntiBanConfig(env);
   let provider = null, fallback = null;
@@ -27,8 +36,7 @@ export async function createAntiBanGate({ env = process.env, load = () => import
       if (!provider) return { allowed: true, delayMs: 0, layer: 'in-house' };
       try {
         const d = await provider.beforeSend(chat, String(text).slice(0, 500));
-        return { allowed: d.allowed !== false, delayMs: Math.min(d.delayMs || 0, 30000),
-          reason: d.reason, layer: ANTIBAN_PKG };
+        return { ...normalizeGateDecision(d), layer: ANTIBAN_PKG };
       } catch { return { allowed: true, delayMs: 0, layer: 'in-house' }; }
     },
     afterSend(chat, text = '') { try { provider?.afterSend(chat, String(text).slice(0, 500)); } catch {} },

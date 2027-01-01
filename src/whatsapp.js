@@ -42,9 +42,9 @@ import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
 import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
-import { sendNativeCard, isChannelJid, channelPayload } from './nativecard.js';
+import { sendNativeCard, sendCardWithFallback, BIZ_INTERACTIVE_NODES, isChannelJid, channelPayload } from './nativecard.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
-  admitSelfMessage, selfReplyEnabled } from './selfchat.js';
+  admitSelfMessage, selfReplyEnabled, ensureDotReply } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
   normalizeParticipants, installProcessGuards } from './identity.js';
 import { fedBanHit, formatCommunity } from './useful.js';
@@ -999,7 +999,7 @@ async function sendReply(reply, msg, chat) {
     const gate = await antiBanGateP;
     const decision = await gate.beforeSend(chat, reply.text || '');
     if (decision.delayMs) await new Promise(r => setTimeout(r, decision.delayMs));
-    if (!decision.allowed) return null; // warmup/rate cap: drop, never burst
+    if (!decision.allowed) console.log(`antiban gate would-drop chat=${chat} reason=${decision.reason || ''} — sending anyway (never silence)`);
     const out = await sendReplyNow(reply, msg, chat);
     gate.afterSend(chat, reply.text || '');
     return out;
@@ -1051,24 +1051,36 @@ async function sendReplyNow(reply, msg, chat) {
         await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}). Try again.` }).catch(() => {}); });
     return;
   }
+  // Card order (live timeline): sendMessage({interactive}) rendered
+  // (menu/imagine/Quick Actions); viewOnce relay couldn't-load then
+  // invisible. Proven primary, relay fallback, direct final below.
+  const cardDeps = { prepare: prepareWAMessageMedia,
+    generate: generateWAMessageFromContent,
+    relay: (c, m, o) => sock.relayMessage(c, m, o),
+    userJid: sock.user?.id };
+  const sendCard = async r => {
+    const payload = interactivePayload(r, r.mentions || []);
+    const { mode, sent } = await sendCardWithFallback({
+      sendInteractive: async () => {
+        if (!payload) throw new Error('no interactive payload');
+        return sendBounded(chat, payload,
+          { quoted: msg, additionalNodes: BIZ_INTERACTIVE_NODES },
+          'card send', 20000);
+      },
+      relayCard: () => sendNativeCard(sock, chat, r, cardDeps),
+    });
+    console.log(`card send ok mode=${mode} chat=${chat}`);
+    return sent;
+  };
   if (reply.nativeCard && process.env.PEACE_NATIVE_BUTTONS !== 'off') {
     const pair = nativeCardPayloads(reply, reply.mentions || []);
     if (pair) {
       try {
-        // viewOnce-wrapped interactive relay — the card shape phones
-        // render; sendMessage interactive header was download-prompt.
-        const cardDeps = { prepare: prepareWAMessageMedia,
-          generate: generateWAMessageFromContent,
-          relay: (c, m, o) => sock.relayMessage(c, m, o),
-          userJid: sock.user?.id };
-        await sendNativeCard(sock, chat, reply, cardDeps);
+        await sendCard(reply);
         if (pair[1]) {
-          // Quick Actions also relayed card-shape + biz node, not
-          // sendMessage interactive (same broken family).
-          const sent = await sendNativeCard(sock, chat,
+          const sent = await sendCard(
             { text: '⚡ *Quick Actions:* Tap below to interact',
-              buttons: replyButtons(reply), mentions: reply.mentions || [] },
-            cardDeps);
+              buttons: replyButtons(reply), mentions: reply.mentions || [] });
           registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
             owner: reply.choiceOwner || null });
         }
@@ -1084,14 +1096,7 @@ async function sendReplyNow(reply, msg, chat) {
     ? null : interactivePayload(reply, reply.mentions || []);
   if (payload) {
     try {
-      // ALL button replies use the relayed card shape + biz node —
-      // sendMessage({interactive}) was the broken card family for
-      // every non-nativeCard reply too (menu/help/imagine/buttons).
-      const sent = await sendNativeCard(sock, chat, reply, {
-        prepare: prepareWAMessageMedia,
-        generate: generateWAMessageFromContent,
-        relay: (c, m, o) => sock.relayMessage(c, m, o),
-        userJid: sock.user?.id });
+      const sent = await sendCard(reply);
       registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
@@ -1514,7 +1519,10 @@ async function start() {
           quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
           heavyCmd ? 120000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
-        if (reply) await sendReply(reply, msg, chat);
+        const finalReply = ensureDotReply(body, reply);
+        if (/^[.!/#]\s*\w+/.test(body.trim()))
+          console.log(`cmd ${body.trim().split(/\s+/)[0]} self=${selfCmd ? 1 : 0} reply=${finalReply ? (finalReply.nativeCard ? 'nativeCard' : finalReply.media ? 'media' : finalReply.action ? 'action' : 'text') : 'none'} chat=${chat}`);
+        if (finalReply) await sendReply(finalReply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
       } catch (e) {

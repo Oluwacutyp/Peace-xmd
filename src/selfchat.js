@@ -115,3 +115,13 @@ export function admitSelfMessage({ key, body, settings, user, guard } = {}) {
   const r = guard.admit({ id: key.id, body });
   return { ...r, selfChat };
 }
+
+// A dot command never dies silently: engine gates returning null
+// (stopped/banned/mode) read as "bot dead" to the tester. Plain
+// chat keeps null (no reply is correct there).
+export function ensureDotReply(body, reply) {
+  if (reply) return reply;
+  if (!/^[.!/#]\s*\w+/.test(String(body || '').trim())) return reply;
+  return { text: '⚠️ That command hit a gate on my side (mode/ban/stop) — the bot is alive. Try .ping or .menu.',
+    buttons: ['.ping', '.menu'], mentions: [] };
+}

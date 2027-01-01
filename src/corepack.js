@@ -67,11 +67,20 @@ export class SendQueue {
     const run = async () => {
       await this._slot();
       try {
-        try { await this.composing?.(chat); } catch {}
-        await new Promise(r => setTimeout(r, this.delay()));
         let timer;
         try {
-          const out = await Promise.race([fn(), new Promise((_, reject) => {
+          // Composing + jitter INSIDE the timeout race, composing
+          // itself bounded 3s: an unbounded presence update before
+          // the race poisoned the whole chat chain forever (no
+          // timeout, no log, every later reply queued behind it).
+          const work = (async () => {
+            if (this.composing) await Promise.race([
+              Promise.resolve().then(() => this.composing(chat)).catch(() => {}),
+              new Promise(r => setTimeout(r, Math.min(3000, timeoutMs / 2)))]);
+            await new Promise(r => setTimeout(r, this.delay()));
+            return fn();
+          })();
+          const out = await Promise.race([work, new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error(
               `send task timed out after ${timeoutMs}ms`)), timeoutMs);
           })]);

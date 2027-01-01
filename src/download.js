@@ -5,6 +5,12 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { lowMem } from './lowmem.js';
+// Bounded for the 256MB host: version probes, binary fetch and
+// extraction each capped; pip rung (180s + RSS spike) never runs
+// low-mem — .play ack-then-nothing for 3min was this ladder.
+export const YTDLP_TIMEOUTS = { versionMs: 10000, fetchMs: 45000,
+  execMs: 60000, pipLowMem: false };
 
 export function ytdlpArgs(target, kind) {
   const format = kind === 'audio'
@@ -64,7 +70,7 @@ export function ytdlpAsset(platform = process.platform, arch = process.arch) {
   return arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
 }
 const defaultExec = (file, args, opts = {}) => new Promise((resolve, reject) => {
-  execFile(file, args, { timeout: opts.timeout || 90000,
+  execFile(file, args, { timeout: opts.timeout || YTDLP_TIMEOUTS.execMs,
     maxBuffer: 4 * 1024 * 1024, env: opts.env || process.env },
     (err, stdout, stderr) => err
       ? reject(new Error(String(stderr || err.message || err).slice(0, 500)))
@@ -88,7 +94,7 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
   const errors = [];
   const trySpec = async spec => {
     await exec(spec.file, [...spec.prefix, '--version'],
-      { timeout: 30000, env: { ...process.env, ...(spec.env || {}) } });
+      { timeout: YTDLP_TIMEOUTS.versionMs, env: { ...process.env, ...(spec.env || {}) } });
     return spec;
   };
   if (env.YTDLP_BIN) {
@@ -108,7 +114,7 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
     const asset = ytdlpAsset(platform, arch);
     const res = await fetchImpl(
       'https://github.com/yt-dlp/yt-dlp/releases/latest/download/' + asset,
-      { redirect: 'follow', signal: AbortSignal.timeout(75000) });
+      { redirect: 'follow', signal: AbortSignal.timeout(YTDLP_TIMEOUTS.fetchMs) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     // Stream to disk — buffering the ~30MB binary (twice, via
     // arrayBuffer+Buffer.from) spiked RSS into the 256MB OOM kill.
@@ -133,6 +139,9 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
     catch (e) { errors.push(py + ': ' + e.message); }
   }
   // pip install into the cache dir, run as module with PYTHONPATH.
+  // Low-mem: skip — 180s install on 256MB is ack-then-silence/OOM.
+  if (lowMem() && !YTDLP_TIMEOUTS.pipLowMem)
+    throw new Error('yt-dlp provisioning failed (low-mem, pip rung skipped) — ' + errors.join(' · ').slice(0, 300));
   try {
     const target = path.join(dir, 'pylib');
     await exec('python3', ['-m', 'pip', 'install', '--quiet', '--target', target, 'yt-dlp'],
