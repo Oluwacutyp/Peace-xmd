@@ -59,13 +59,54 @@ export function resolveByName(users, arg) {
 
 // Commands whose target may be named instead of tagged. Core
 // economy doors plus anything whose registry text promises @user.
+// Name-door audit 2027-01-01: .title/.elderlaw promised @user only
+// inside handler usage (registry text silent), .iq/.roast/
+// .compliment took a person but never tagged them, and the alias
+// .warncount missed the core set its primary .warnings was in.
+// .setwelcome/.setgoodbye mention @user as a TEMPLATE placeholder —
+// resolving a name there would eat the first word of the template.
 const CORE_TARGET = new Set(['give', 'pay', 'rob', 'clash', 'shoot',
   'joint', 'profile', 'level', 'rank', 'rps', 'ttt', 'warn', 'warnings',
   'resetwarn', 'ban', 'fban', 'unban', 'block', 'unblock',
-  'addmoney', 'takemoney', 'promote', 'demote', 'kick', 'remove']);
+  'addmoney', 'takemoney', 'promote', 'demote', 'kick', 'remove',
+  'title', 'elderlaw', 'iq', 'roast', 'compliment']);
+const NEVER_TARGET = new Set(['setwelcome', 'setgoodbye']);
 export const isTargetCommand = (cmd, meta) =>
-  CORE_TARGET.has(cmd) ||
-  /@(user|ally|target|member)\b/.test(`${meta?.usage || ''} ${meta?.desc || ''}`);
+  !NEVER_TARGET.has(cmd) && !NEVER_TARGET.has(meta?.name) &&
+  (CORE_TARGET.has(cmd) || CORE_TARGET.has(meta?.name) ||
+  /@(user|ally|target|member|guest)\b/.test(`${meta?.usage || ''} ${meta?.desc || ''}`));
+
+// Subcommand doors: ".fame bond @user", ".clan invite @member" —
+// the person is named AFTER a subcommand word, so first-token
+// resolution never saw them and every such door demanded a tag.
+// Audited from handler usage strings across src/ (2027-01-01);
+// bounded static map, no scan. Longest prefix wins; when the
+// subcommand form finds no name the engine falls back to direct
+// resolution (".sudo Del" can still mean a person called Del).
+export const SUBCOMMAND_DOORS = {
+  addowner: [['del']], antiduel: [['challenge']],
+  bunker: [['eject']], clan: [['demote'], ['invite'], ['promote']],
+  companion: [['contract']], elderlaw: [['proxy']],
+  fame: [['bond']], family: [['knight']],
+  federation: [['admin', 'remove'], ['admin'], ['transfer']],
+  heirduel: [['challenge']], hotpotato: [['pass']],
+  hunterguild: [['investigate']], icu: [['visit']],
+  importaccount: [['approve']], knights: [['appoint'], ['dismiss']],
+  mountrace: [['challenge']], packrules: [['promise']],
+  patentsuit: [['sue']], poisoncraft: [['strike']],
+  poisonpatent: [['duel', 'challenge']], sudo: [['del']],
+  traitsteal: [['player']], vendettaboard: [['post']],
+};
+export function subcommandDoorOffset(cmd, meta, arg) {
+  const doors = SUBCOMMAND_DOORS[cmd] || SUBCOMMAND_DOORS[meta?.name];
+  if (!doors) return 0;
+  const tokens = String(arg || '').trim().toLowerCase().split(/\s+/);
+  let best = 0;
+  for (const door of doors)
+    if (door.length > best && door.every((w, i) => tokens[i] === w))
+      best = door.length;
+  return best;
+}
 
 // Reply mention correction: decorateReply tags every @digits as a
 // phone JID. When those digits belong to a known LID user (and no

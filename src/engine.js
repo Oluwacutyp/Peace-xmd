@@ -53,8 +53,8 @@ import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, reg
 import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
 import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
-import { resolveByName, isTargetCommand, fixLidMentions,
-  renderDisplayNames } from './nametag.js';
+import { resolveByName, isTargetCommand, subcommandDoorOffset,
+  fixLidMentions, renderDisplayNames } from './nametag.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -351,14 +351,25 @@ export class Peace {
       .match(/^[.!/#](\w+)\s+(\S[\s\S]*)$/);
     if (!mentions.length && nm) {
       const cmd0 = nm[1].toLowerCase();
-      if (isTargetCommand(cmd0, META_ALL.get(cmd0))) {
-        const hit = resolveByName(scopeUsers(this.db, scope), nm[2]);
+      const meta0 = META_ALL.get(cmd0);
+      const direct = isTargetCommand(cmd0, meta0);
+      // Subcommand doors (".fame bond Stephanie"): name sits after
+      // the subcommand word. Try that form first; no hit there
+      // falls back to direct resolution when the door allows it.
+      let offset = subcommandDoorOffset(cmd0, meta0, nm[2]);
+      if (direct || offset) {
+        const users = scopeUsers(this.db, scope);
+        const tokens = nm[2].trim().split(/\s+/);
+        let hit = offset
+          ? resolveByName(users, tokens.slice(offset).join(' ')) : null;
+        if (!hit && direct) { offset = 0; hit = resolveByName(users, nm[2]); }
         if (hit?.ambiguous) return {
-          text: `🤔 *${nm[2].trim().split(/\s+/)[0]}* matches more than one person here: ${hit.ambiguous.join(' · ')}. Tag the right one with @ so I act on the right person — nothing was done.`,
+          text: `🤔 *${tokens[offset]}* matches more than one person here: ${hit.ambiguous.join(' · ')}. Tag the right one with @ so I act on the right person — nothing was done.`,
           buttons: [{ label: '🥷 Menu', id: '.menu' }], mentions: [] };
         if (hit?.jid) {
           namedMentions = [canonicalJid(this.db, hit.jid)];
-          const rest = nm[2].trim().split(/\s+/).slice(hit.consumed).join(' ');
+          const rest = [...tokens.slice(0, offset),
+            ...tokens.slice(offset + hit.consumed)].join(' ');
           namedText = `.${cmd0}${rest ? ' ' + rest : ''}`;
         }
       }
