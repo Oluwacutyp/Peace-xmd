@@ -12,7 +12,7 @@ import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   encodeSignedDeviceIdentity } from '@whiskeysockets/baileys';
 import { AlbumStore, clampAlbumCount, collectAlbum, sendVoAlbum }
   from './voalbum.js';
-import { buildBizCard, cardTarget } from './vcard.js';
+import { buildBizCard, cardNumber, deliverBizCard } from './vcard.js';
 import { buildAdminBadge } from './adminbadge.js';
 import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
   recordStatusReaction }
@@ -729,26 +729,22 @@ async function runAction(action, msg, chat, replyText = '') {
         { quoted: msg });
       break; }
     case 'bizcard': {
-      // Owner card (PEACE_OWNER) else the bot's own number; pills are DM-only.
-      const number = jidOf(peace.owner || sock.user?.id || '').split('@')[0].split(':')[0];
+      // Owner card (PEACE_OWNER) else the bot's own number; pills
+      // are DM-only. A LID id is never dressed as a phone number.
+      const number = cardNumber(peace.owner, sock.user?.id);
+      if (!number) throw friendlyError(
+        'The owner number is not configured as a phone number, so ' +
+        'no business card was sent. Owner: set PEACE_OWNER to a number.');
       const card = buildBizCard({ number,
         name: action.name || process.env.PEACE_BIZ_NAME || 'Peace-xmd' });
-      const target = cardTarget(msg.key);
-      if (!target) { // channel/broadcast: pills are DM-only, name it
-        await sock.sendMessage(chat,
-          { text: '🪪 Business card pills work in DM only — message me directly for the card.' })
-          .catch(() => {});
-        break; }
-      if ('businessInteractionPills' in proto.ContextInfo.prototype) {
-        const gen = generateWAMessageFromContent(target,
-          { contactMessage: card }, { userJid: sock.user.id });
-        await sock.relayMessage(target, gen.message, { messageId: gen.key.id });
-      } else { // older proto: plain card still works, pills honestly absent
-        console.error('bizcard: proto lacks businessInteractionPills, sending plain card');
-        await sock.sendMessage(target,
-          { contacts: { displayName: card.displayName,
-            contacts: [{ vcard: card.vcard }] } });
-      }
+      const out = await deliverBizCard({ key: msg.key, card,
+        hasPills: 'businessInteractionPills' in proto.ContextInfo.prototype,
+        generate: generateWAMessageFromContent,
+        relay: (t, m, o) => sock.relayMessage(t, m, o),
+        send: (t, c) => sock.sendMessage(t, c),
+        userJid: sock.user?.id });
+      if (out.mode === 'refused')
+        console.error('bizcard: no DM target, card not sent');
       break; }
     case 'adminbadge': {
       // Native proto field-3 showAdminBadge via relayMessage; no monkeypatch.
@@ -1382,7 +1378,10 @@ const sendBounded = (chat, payload, opts, label, ms = 30000) =>
 // failure sends one honest line instead of a false success plus
 // an error plus a snag (live .promote admin, 2027-01-01).
 const CONFIRM_AFTER = new Set(['participants', 'groupSetting',
-  'groupSubject', 'groupDescription', 'groupRevoke', 'block']);
+  'groupSubject', 'groupDescription', 'groupRevoke', 'block',
+  // bizcard text claims the card was sent / tap a pill: deliver
+  // first, announce after, one honest line on failure.
+  'bizcard']);
 const SILENT_ACTION_FAIL = new Set(['deleteCurrent', 'restart',
   'presence', 'autobio', 'deleteQuoted']);
 // Run reply actions bounded; failure = ONE friendly line (raw

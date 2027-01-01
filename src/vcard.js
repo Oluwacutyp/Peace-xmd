@@ -59,15 +59,71 @@ export function buildBizCard({ number, name = 'Peace-xmd', description = '', pil
 }
 
 // Pills only work in DM: group invocations deliver the card to the sender.
-const isDm = j => typeof j === 'string'
-  && (j.endsWith('@s.whatsapp.net') || j.endsWith('@lid'));
-// DM only: a channel/group/broadcast target never receives the card
-// (pills are DM-only); '' lets the caller name the refusal instead
-// of relaying to a foreign-shaped jid.
+// Targets are normalized (device suffix stripped — relaying to a
+// :device jid addresses one device, not the person) and a phone DM
+// is preferred over a LID DM when WhatsApp supplies the alt jid, so
+// the pills' businessJid and the chat identity agree. Channel,
+// broadcast and status chats never receive the card, even when a
+// participant is present: the engine refuses there in words, and a
+// silent DM would contradict the channel reply.
+const normalizeDm = j => {
+  if (typeof j !== 'string') return '';
+  const m = j.match(/^(\d{7,15})(?::\d+)?@(s\.whatsapp\.net|lid)$/);
+  return m ? `${m[1]}@${m[2]}` : '';
+};
 export function cardTarget(key = {}) {
-  const chat = key.remoteJid || '';
-  if (isDm(chat)) return chat;
-  if (isDm(key.participantAlt)) return key.participantAlt;
-  if (isDm(key.participant)) return key.participant;
+  const chat = String(key.remoteJid || '');
+  if (chat.endsWith('@newsletter') || chat.endsWith('@broadcast'))
+    return '';
+  const candidates = [key.remoteJidAlt, chat,
+    key.participantAlt, key.participant].map(normalizeDm);
+  return candidates.find(j => j.endsWith('@s.whatsapp.net'))
+    || candidates.find(Boolean) || '';
+}
+
+// The card number must be a real phone: a LID owner/bot id is not a
+// phone number, and dressing its digits as one sends pills to a
+// stranger-shaped businessJid. Bare PEACE_OWNER digits are accepted
+// (real hosts set it that way); anything else falls through.
+export function cardNumber(owner, botId) {
+  for (const v of [owner, botId]) {
+    const s = String(v || '').trim();
+    const m = s.match(/^(\d{7,15})(?::\d+)?@s\.whatsapp\.net$/)
+      || s.match(/^\+?(\d{7,15})$/);
+    if (m) return m[1];
+  }
   return '';
+}
+
+const friendly = text => Object.assign(new Error(text), { friendly: text });
+
+// Deliver the card: pills relay first, plain contact card as an
+// honest fallback (older proto, or relay refused) with a note in
+// the same DM saying pills are absent — never a silent downgrade
+// under a "tap a pill" claim. Both paths failing is a friendly
+// card-specific error, not the generic change-did-not-land line.
+// No target = refused: nothing is sent anywhere (the engine has
+// already named the refusal in the originating chat).
+export async function deliverBizCard({ key, card, hasPills,
+  generate, relay, send, userJid } = {}) {
+  const target = cardTarget(key);
+  if (!target) return { mode: 'refused', target: '' };
+  const plain = async () => {
+    await send(target, { contacts: { displayName: card.displayName,
+      contacts: [{ vcard: card.vcard }] } });
+    await send(target, { text: '🪪 That was the plain contact card — ' +
+      'business pills are unavailable on this connection right now.' })
+      .catch(() => {});
+    return { mode: 'plain', target };
+  };
+  if (hasPills) {
+    try {
+      const gen = generate(target, { contactMessage: card }, { userJid });
+      await relay(target, gen.message, { messageId: gen.key.id });
+      return { mode: 'pills', target };
+    } catch { /* fall through to the plain card */ }
+  }
+  try { return await plain(); }
+  catch { throw friendly('The business card could not be delivered ' +
+    'to your DM — nothing was sent. Try .pills again in a moment.'); }
 }

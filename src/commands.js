@@ -616,6 +616,13 @@ cmd('runtime', 'tools', 'Bot uptime', ctx => {
 cmd('owner', 'tools', 'Bot owner', ctx => R(`🥷 Peace-xmd by peacethefirst${ctx.peace.owner ? `\nOwner: @${ctx.peace.owner.split('@')[0]}` : ''}`,
   { mentions: ctx.peace.owner ? [ctx.peace.owner] : [] }));
 cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx => {
+  // Pills are DM-only: in a channel/broadcast/status chat there is
+  // no sender DM to deliver to, so refuse in words and send no
+  // action — the old reply claimed "tap a pill" into the channel
+  // while the adapter silently refused behind it.
+  if (/@(newsletter|broadcast)$/.test(String(ctx.chat || '')))
+    return R('🪪 Business card pills work in DM only — message me directly for the card.',
+      { buttons: [], exactButtons: true });
   // The card carries the OWNER's number: only the owner may name it.
   // A member naming it could dress the owner's number as a bank/support.
   const named = String(ctx.arg || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
