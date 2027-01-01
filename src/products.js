@@ -78,6 +78,10 @@ export const productsCard = (products, source) => {
 export async function sendProductList({ sock, chat, headerImage, prepare, generate,
   timeoutMs = 15000, retries = 1,
   sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  // Bounds are law, not caller advice: Infinity retries hung the
+  // send path forever in adversarial probe; clamp both knobs.
+  retries = Number.isFinite(retries) ? Math.min(2, Math.max(0, Math.floor(retries))) : 1;
+  timeoutMs = Number.isFinite(timeoutMs) ? Math.min(60000, Math.max(100, timeoutMs)) : 15000;
   let products = [], source = 'Peace showcase', route = null, attempts = 0;
   if (typeof sock?.getCatalog === 'function') {
     const businessId = String(sock.user?.id || '').split(':')[0].split('@')[0] || undefined;
@@ -118,7 +122,7 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
       const sent = await sock.sendMessage(chat,
         { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(PEACE_PRODUCTS, source) });
       return { ok: false, fallback: true, source, attempts, total: route?.total ?? null,
-        truncated: !!(route?.total > PEACE_PRODUCTS.length), routeError: route?.error?.code || null,
+        truncated: !!route?.truncated, routeError: route?.error?.code || null,
         dropped: route?.dropped || {},
         count: PEACE_PRODUCTS.length, msgId: sent?.key?.id || null };
     } catch (e2) {
@@ -143,13 +147,13 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     await withTimeout(sock.relayMessage(chat, msg.message,
       { messageId: msg.key.id, additionalNodes }), timeoutMs, { label: 'products' });
     return { ok: true, source, attempts, count: products.length, total: route?.total ?? null,
-      truncated: !!(route?.total > products.length), dropped: route?.dropped || {}, msgId: msg.key.id };
+      truncated: !!route?.truncated, dropped: route?.dropped || {}, msgId: msg.key.id };
   } catch (e) {
     console.error('products fallback:', e.message);
     try {
       const sent = await sock.sendMessage(chat, { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(products, source) });
       return { ok: false, fallback: true, source, attempts, count: products.length,
-        total: route?.total ?? null, truncated: !!(route?.total > products.length),
+        total: route?.total ?? null, truncated: !!route?.truncated,
         error: e.message, msgId: sent?.key?.id || null };
     } catch (e2) {
       console.error('products fallback failed:', e2.message);
@@ -170,7 +174,26 @@ export function sanitizeRouteText(v, cap) {
 export function safeImageUrl(v) {
   if (typeof v !== 'string' || v.length > 512) return null;
   let u; try { u = new URL(v); } catch { return null; }
-  return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : null;
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  // SSRF-ish hosts never relay: loopback/private/link-local/reserved
+  // literals (URL normalizes 2130706433/0x7f000001 to 127.0.0.1),
+  // localhost and intranet suffixes. DNS rebinding stays named —
+  // imageUrl is not fetched on the send path today.
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return null;
+  const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 0 || a === 10 || a === 127 || a >= 224 ||
+        (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return null;
+  }
+  if (host.includes(':') && (host === '::1' || host === '::' ||
+      host.startsWith('fe8') || host.startsWith('fe9') || host.startsWith('fea') ||
+      host.startsWith('feb') || host.startsWith('fc') || host.startsWith('fd') ||
+      host.startsWith('::ffff:127.') || host.startsWith('::ffff:10.') ||
+      host.startsWith('::ffff:192.168.'))) return null;
+  return u.toString();
 }
 export const ROUTE_ERRORS = {
   catalog_unset: { retryable: false, card: 'No catalog is set up for this business yet.' },
@@ -185,9 +208,11 @@ export const ROUTE_ERRORS = {
 export function classifyRouteError(err) {
   if (err && typeof err.code === 'string' && err.code in ROUTE_ERRORS) return err.code;
   const msg = String(err?.message || err || '').toLowerCase();
+  // Word boundaries: "generated"/"separate" contain "rate" and
+  // "4030 items" contains 403 — substring classify retried lies.
   if (/timeout|timed out|abort/.test(msg)) return 'catalog_timeout';
-  if (/429|rate/.test(msg)) return 'catalog_rate';
-  if (/401|403|auth|permission/.test(msg)) return 'catalog_auth';
+  if (/\b429\b|rate[-\s]?limit|too many requests/.test(msg)) return 'catalog_rate';
+  if (/\b401\b|\b403\b|unauthorized|forbidden|permission denied/.test(msg)) return 'catalog_auth';
   if (/enotfound|econn|network|fetch failed|socket/.test(msg)) return 'catalog_network';
   return 'catalog_malformed';
 }
@@ -210,12 +235,21 @@ export function normalizeCatalogRoute(payload, ctx = {}) {
     if (!entry || typeof entry !== 'object') { drop('not_object'); continue; }
     const rawId = entry.id ?? entry.productId;
     if (typeof rawId !== 'string' && !(typeof rawId === 'number' && Number.isFinite(rawId))) { drop('bad_id'); continue; }
-    const id = String(rawId).trim().slice(0, 64);
-    if (!id) { drop('bad_id'); continue; }
+    // Reject over-long ids, never truncate: slicing at 64 collided
+    // distinct products and relayed an id the catalog never issued.
+    const id = String(rawId).trim();
+    if (!id || id.length > 128) { drop('bad_id'); continue; }
     if (seen.has(id)) { drop('duplicate_id'); continue; }
-    if (ctx.businessId && entry.businessId != null && String(entry.businessId) !== String(ctx.businessId)) { drop('foreign_business'); continue; }
+    // Foreign check under every field name a catalog might use,
+    // jid/device forms normalized so our own business is not dropped.
+    const bizOf = v => v == null ? null
+      : String(v).split('@')[0].split(':')[0].trim() || null;
+    const claimedBiz = [entry.businessId, entry.business_id, entry.businessJid,
+      entry.ownerJid, entry.owner].map(bizOf).find(Boolean);
+    if (ctx.businessId && claimedBiz && claimedBiz !== bizOf(ctx.businessId)) { drop('foreign_business'); continue; }
     if (entry.isHidden) { drop('hidden'); continue; }
-    const name = sanitizeRouteText(entry.name ?? entry.title, 80) || id;
+    const name = sanitizeRouteText(entry.name ?? entry.title, 80)
+      || sanitizeRouteText(id, 80) || 'product';
     let price = null;
     if (entry.price != null) {
       const n = typeof entry.price === 'number' ? entry.price
@@ -231,11 +265,20 @@ export function normalizeCatalogRoute(payload, ctx = {}) {
       imageUrl: safeImageUrl(entry.imageUrl ?? entry.image), priceIsZero: price === 0 });
   }
   if (!products.length) return fail('catalog_all_dropped');
-  const claimed = Number.isInteger(payload.total) && payload.total >= 0 ? payload.total : null;
-  const totalHonest = claimed != null && claimed >= products.length;
+  // Total honesty: a claimed total below what was received, or an
+  // absurd one, is a lie — null, never relayed. Truncation is named
+  // even with no total: over-cap drops were silently hidden behind
+  // "Showing 30 products."
+  const claimed = Number.isInteger(payload.total) && payload.total >= 0
+    && payload.total <= 1000000 ? payload.total : null;
+  const totalHonest = claimed != null && claimed >= list.length;
+  const truncated = (dropped.over_cap || 0) > 0
+    || (totalHonest && claimed > products.length);
   return { ok: true, source: 'catalog', products, dropped, error: null,
-    total: totalHonest ? claimed : null,
+    total: totalHonest ? claimed : null, truncated,
     cardText: totalHonest && claimed > products.length
       ? `Showing ${products.length} of ${claimed} products.`
-      : `Showing ${products.length} product${products.length === 1 ? '' : 's'}.` };
+      : truncated
+        ? `Showing ${products.length} products (list capped — more in the catalog).`
+        : `Showing ${products.length} product${products.length === 1 ? '' : 's'}.` };
 }
