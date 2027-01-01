@@ -27971,11 +27971,67 @@ for (const part of ('antiduel:immunity=advance,attempt;antiduel:quest=advance,at
   NOVEL_SECOND[key] = acts.split(',');
 }
 
+// ── Hand-written novelsystems narration ────────────────────────────
+// The ~214 hand-written bodies (NOVEL_DOORS whitelist + the numeric /
+// unlisted specials) carried no lore/art: bare status was bare
+// counters and `.<cmd> info` was Unknown-refused (panelbid silently
+// fell through to status). Composed here once in the cmd wrapper
+// from each command's own desc (prewritten zero-token templates,
+// hash-rotated, bounded) — no per-body rewrite, 256MB-safe. Info
+// binds/spends nothing; a body that already owns an info door
+// (auctionhouse info buys a tip) keeps it untouched. Art rides the
+// inspected .imagine door.
+const NOVEL_HAND = new Set([...Object.keys(NOVEL_DOORS),
+  'absorbcore', 'fakerating', 'branchevolve', 'huntlaw', 'panelbid']);
+const novelHandLore = (name, desc) => {
+  const clean = String(desc || name).replace(/\s+/g, ' ').slice(0, 110);
+  const topic = clean.split(':')[0].toLowerCase().slice(0, 70);
+  let h = 0; for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const tales = [
+    `Old clerks still whisper of the ${topic} — every name entered here is remembered by the hall.`,
+    `The ${topic} began as a dare between rival halls; now the whole jianghu watches who rises.`,
+    `Lanterns burn late over the ${topic}, where patience is weighed like spirit stones.`,
+    `They say the ${topic} remembers every hand that touched it — move wisely, and it remembers you kindly.`,
+    `In the ${topic}, fortune favours the prepared and the ledger never forgets a debt.`,
+    `A single step in the ${topic} can echo for a season; the wise read the board before they play.`];
+  const artTopic = clean.toLowerCase().replace(/[^a-z0-9 ,-]/g, '').slice(0, 110);
+  return { story: tales[h % tales.length].slice(0, 180),
+    art: `.imagine photorealistic ${artTopic} scene, ancient jianghu sect, cinematic lantern light`.slice(0, 200) };
+};
+const novelHandInfo = (name, desc) => { const l = novelHandLore(name, desc);
+  const doors = NOVEL_DOORS[name]
+    ? Object.keys(NOVEL_DOORS[name]).filter(k => k && k !== 'info') : [];
+  return R(`🎙️ *.${name}* — ${String(desc || name).slice(0, 110)}\n${l.story}\nOpen it: .${name}` +
+    (doors.length ? `\nDoors: ${doors.map(d => '.' + name + ' ' + d).join(' · ').slice(0, 300)}` : ''),
+    [{ label: `▶ Open .${name}`, id: `.${name}` },
+     { label: '🎨 Photoreal art', id: l.art }]); };
+
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
   C.push({ name, category: 'jianghu', desc, aliases, ownerOnly: false, groupOnly: false, adminOnly: false,
     usage: `.${name}`,
-    run: ctx => novelHandDoor(name, ctx) || run(ctx) });
+    run: ctx => {
+      const args = ctx.args || [], sub = (args[0] || '').toLowerCase();
+      if (NOVEL_HAND.has(name) && sub === 'info'
+        && !(NOVEL_DOORS[name] && 'info' in NOVEL_DOORS[name])) {
+        if (args.length > 1)
+          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .${name} info`);
+        return novelHandInfo(name, desc);
+      }
+      const out = novelHandDoor(name, ctx) || run(ctx);
+      if (NOVEL_HAND.has(name) && !args.length && out
+        && typeof out.text === 'string' && !out.media && !out.list
+        && !out.nativeCard && !out.text.includes('🎙️')) {
+        const lore = novelHandLore(name, desc);
+        const buttons = Array.isArray(out.buttons) ? [...out.buttons] : [];
+        if (!buttons.some(b => b && typeof b === 'object'
+          && b.label === '🎨 Photoreal art'))
+          buttons.splice(Math.min(2, buttons.length), 0,
+            { label: '🎨 Photoreal art', id: lore.art });
+        return { ...out, text: out.text + `\n🎙️ ${lore.story}`, buttons };
+      }
+      return out;
+    } });
 
 // ── Cultivation Online: sect exam, disciple ranks, stipend, rules ───────
 const EXAM_STAGES = [
