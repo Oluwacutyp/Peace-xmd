@@ -450,6 +450,42 @@
    "prompt": "photorealistic militant fighter in tactical gear holding position behind sandbags, dusty street golden hour",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/vibranium.jpg": {
+   "sha256": "4e154d5d6d267521cc1190ac4ec8ceb32d5404576f2251e5bceb8f2bb8a7a18c",
+   "bytes": 133610,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic vibranium round shield with tribal engraving deflecting sparks, battlefield dusk",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/plasma.jpg": {
+   "sha256": "a36eaeb61e41d8432c07e62a4bf35a2f1e72a080dfca5e78c4defe84c0897175",
+   "bytes": 99751,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic plasma cannon glowing cyan coils, sci-fi armoury",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/pmc.jpg": {
+   "sha256": "a5624deccfda32bf6fc249c205180148c81a05f79c825a4a66358dd8502f2d41",
+   "bytes": 115141,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic private military contractor operator, modern kit, desert compound at dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/safecracker.jpg": {
+   "sha256": "b92ff1be06dd71f8f3cbcfb43b2950b5e6e0dd819555b79a265292bb94efef5e",
+   "bytes": 91321,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic safecracker opening massive bank vault, stethoscope, moody light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }

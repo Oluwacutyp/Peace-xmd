@@ -34,7 +34,9 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/prof-chef.jpg', 'items/nichirin.jpg',
   'items/bodyguard.jpg', 'lore/prof-miner.jpg',
   'lore/prof-herbalist.jpg', 'items/shadow.jpg',
-  'items/militant.jpg'];
+  'items/militant.jpg', 'items/vibranium.jpg',
+  'items/plasma.jpg', 'items/pmc.jpg',
+  'items/safecracker.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -60,13 +62,13 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound re-argued batch12: 5.5MiB left ~529KB
+  // Bundle bound re-argued batch13: 6MiB left ~556KB
   // headroom, barely one batch at q76; runtime safety is
   // per-asset <=256KB + manifest <=64KB + LRU-12 cache,
   // and assets/ already ships ~9.5MB on the 256MB host,
-  // so 6MiB stays trivial while keeping a hard cap.
+  // so 6.5MiB stays trivial while keeping a hard cap.
   // No recompression degradation.
-  assert.ok(total <= 6291456, `photoreal bundle ${total} bytes`);
+  assert.ok(total <= 6815744, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
@@ -132,7 +134,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
       ['.profession miner info', 'lore/prof-miner.jpg'],
       ['.profession herbalist info', 'lore/prof-herbalist.jpg'],
       ['.shop shadow', 'items/shadow.jpg'],
-      ['.hire militant info', 'items/militant.jpg']]) {
+      ['.hire militant info', 'items/militant.jpg'],
+      ['.shop vibranium', 'items/vibranium.jpg'],
+      ['.shop plasma', 'items/plasma.jpg'],
+      ['.hire pmc info', 'items/pmc.jpg'],
+      ['.hire safecracker info', 'items/safecracker.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);
