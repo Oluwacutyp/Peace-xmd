@@ -869,7 +869,10 @@ export class Peace {
         'vcf','squidjoin','lawyer','breakup','acceptpartner','rejectpartner',
         'gamestats','topgames','myaccounts','fbanlist','fedlog','community',
         'permissions','rankxp','listfilters','partner','friends','guide',
-        'menu2','creator','tagme','getschedule','rest'];
+        'menu2','creator','tagme','getschedule','rest',
+        // UX21: jianghu body/foundation + display doors (no argument):
+        'consolidate','bodytrain','bodybreakthrough','blessing',
+        'home','totalmembers','pulse','tickets','guessflag','hintflag'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
@@ -905,7 +908,7 @@ export class Peace {
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
       return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
-    if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','cars','garage','quicktrade'].includes(cmd) && args.length)
+    if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','cars','garage','quicktrade','hq','military'].includes(cmd) && args.length)
       return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${cmd} takes no argument, nothing changed or shown. Usage: .${cmd}`);
     switch (cmd) {
       case 'ping': {

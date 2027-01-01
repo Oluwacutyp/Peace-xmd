@@ -867,7 +867,10 @@ cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
   return R(`🧎 *SERVANTS* (${j.servants.length})\n${j.servants.map(s=>`${s.name} · Lv${s.level} · power ${s.power}`).join('\n') || 'None yet.'}\n.servant hire · .servant train`, ['.servant hire']);
 }, ['servants']);
 cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
-  const j = ensureJ(ctx.u), kind = (ctx.args[0] || 'weapon').toLowerCase() === 'armor' ? 'armor' : 'weapon';
+  const sub = (ctx.args[0] || 'weapon').toLowerCase();
+  if (!['weapon', 'armor', 'armour'].includes(sub) || ctx.args.length > 1)
+    return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing refined, no cores spent. Usage: .refine [weapon|armor]`);
+  const j = ensureJ(ctx.u), kind = sub === 'weapon' ? 'weapon' : 'armor';
   const item = j[kind];
   if (!item) return R(`No ${kind} to refine. .forge ${kind}`);
   const cost = 15 + (item.refine || 0) * 10;
@@ -1111,7 +1114,10 @@ export function trialDone(j) { if (!j.trial) return false;
 export function trialText(j) { const t=j.trial; if(!t) return 'no trial';
   return `${t.rank}-rank trial Lv${t.level}: ${t.label} ×${t.need} (${Math.min(t.need,(j.quests[t.kind]||0)-t.at)}/${t.need})`; }
 cmd('trial', 'jianghu', 'Promotion quest: gates every stage/level, difficulty scales', ctx => {
-  const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
+  const sub = (ctx.args[0]||'').toLowerCase();
+  if (ctx.args.length > 1 || (sub && !['start', 'claim'].includes(sub)))
+    return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — no trial started or claimed. Usage: .trial · .trial start · .trial claim`);
+  const j = ensureJ(ctx.u);
   if (sub === 'start' || !j.trial) {
     if (j.promotion) return R(`⚖️ Promotion already earned (${j.promotion.gate}). Spend it: ${j.promotion.gate === 'system' ? '.system promote' : '.breakthrough'}`);
     const level = totalLevel(j);

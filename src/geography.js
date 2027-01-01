@@ -259,6 +259,10 @@ const cmd = (name, desc, run, aliases = []) =>
 cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, from, args, peace }) => {
   const db = peace?.db || {};
   const sub = (args[0] || '').toLowerCase();
+  if ((sub && !['go', 'travel', 'map', 'claim'].includes(sub)) ||
+      (['map', 'claim'].includes(sub) && args.length > 1) ||
+      (['go', 'travel'].includes(sub) && (args.length > 3 || (args[2] && !MODES[args[2].toLowerCase()]))))
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing travelled or claimed. Usage: .whereami · .whereami map · .whereami claim · .whereami go <node> [${Object.keys(MODES).join('|')}]`);
   const loc = locationOf(u);
   if (sub === 'go' || sub === 'travel') {
     const dest = findNode(args[1]);
@@ -314,7 +318,11 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
 
 cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, args, peace }) => {
   const loc = locationOf(u);
+  if (args.length > 2 || (args[1] && !MODES[args[1].toLowerCase()]))
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing fled, no fare charged. Usage: .flee [<node> [${Object.keys(MODES).join('|')}]]`);
   const dest = findNode(args[0]);
+  if (args[0] && !dest)
+    return R(`⚠️ Unknown node “${String(args[0]).slice(0, 40)}” — nothing fled. Usage: .flee [<node> [mode]] · map: .whereami map`);
   if (!dest) {
     // Recommend the nearest node across a state line with weak police.
     const options = NODES.filter(n => n.state !== loc.node.state)
@@ -337,6 +345,8 @@ cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, a
 });
 
 cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
+  if (args.length > 1 || (args[0] && args[0].toLowerCase() !== 'cancel'))
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing regrouped or cancelled. Usage: .regroup · .regroup cancel`);
   if ((args[0] || '').toLowerCase() === 'cancel' && u.regroupUntil) {
     delete u.regroupUntil; delete u.regroupFatigue;
     return R(`⚔️ Regroup cut short — fatigue ${Math.round(u.fatigue || 0)}/100 stands. You fight tired at −${Math.round(fatiguePenalty(u) * 100)}% power.`,
@@ -351,6 +361,10 @@ cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
 
 cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, args, mentions, peace, from }) => {
   const sub0 = (args[0] || '').toLowerCase();
+  const courtRest = args.slice(1).filter(a => !/^@/.test(a));
+  if ((sub0 && !['watchlist', 'tail', 'surveillance', 'bail', 'trial'].includes(sub0)) ||
+      courtRest.length || (sub0 !== 'bail' && args.length > 1))
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing bailed, tried or shown. Usage: .court · .court watchlist · .court bail [@user] · .court trial`);
   if (sub0 === 'watchlist' || sub0 === 'tail' || sub0 === 'surveillance') {
     const w = u.watchlist?.until > Date.now() ? u.watchlist : null;
     if (!w) return R('👁️ No watchlist file on you. Clean — the tail only comes after an EFCC/FBI bust. Keep it that way, or don\'t: .heist lagos',
