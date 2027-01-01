@@ -5,7 +5,7 @@
 import { parsePollArgs } from './pollv6.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
-import { parseAdminBadge } from './adminbadge.js';
+import { parseAdminBadge, readAdminBadge, recordAdminBadge, clearAdminBadge } from './adminbadge.js';
 import { parseStatusReactCommand } from './statusreact.js';
 import { JIANGHU_COMMANDS } from './jianghu.js';
 import { LIVING_COMMANDS } from './livingworld.js';
@@ -620,15 +620,41 @@ cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx =>
     { action: { type: 'bizcard', name: ctx.arg || undefined } }),
   { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });
 cmd('adminbadge', 'group', 'Admin badge + member label in this group (owner)', ctx => {
-  const { on, label } = parseAdminBadge(ctx.arg);
+  const parsed = parseAdminBadge(ctx.arg);
+  const db = ctx.peace?.db;
+  const prev = readAdminBadge(db, ctx.chat);
+  // Exact state-aware buttons: the generic filler used to add the
+  // opposite toggle back, so an ON reply offered Badge off AND on.
+  const doors = (on, last = '.adminbadge status') =>
+    [on ? '.adminbadge off' : '.adminbadge on',
+     '.adminbadge gold', '.adminbadge crown', last];
+  if (parsed.status) {
+    // No action: status reads state, it must not re-apply a label.
+    return R(prev
+      ? `🏅 *Admin badge ${prev.on ? 'ON' : 'OFF'}* in this group${prev.label ? ` · label: ${prev.label}` : ''}\n` +
+        (prev.on ? 'Shows on the bot in the member list wherever it is admin.'
+                 : 'Badge hidden. Tap Badge on to show it again with the same label.')
+      : '🏅 *Admin badge* — nothing set in this group yet. Tap Badge on, or wear a gold label.',
+      { buttons: doors(!!prev?.on, '.adminbadge clear'), exactButtons: true });
+  }
+  if (parsed.clear) {
+    clearAdminBadge(db, ctx.chat);
+    return R('🏅 *Admin badge cleared* — member label removed in this group.\nTap Badge on to wear it again.',
+      { action: { type: 'adminbadge', on: false, label: '' },
+        buttons: doors(false), exactButtons: true });
+  }
+  const on = parsed.on;
+  // No label named: keep the label already worn in this group
+  // (off -> on must not reset a gold/custom label to the default).
+  const label = parsed.label ?? prev?.label;
+  recordAdminBadge(db, ctx.chat, { on, label });
   return R(`🏅 *Admin badge ${on ? 'ON' : 'OFF'}*${label ? ` · label: ${label}` : ''}\n` +
     (on ? 'Shows on the bot in the member list wherever it is admin.'
-        : 'Badge hidden. Tap ON to show it again.') +
-    '\nGold label: .adminbadge gold · Crown: .adminbadge crown',
+        : 'Badge hidden. Tap Badge on to show it again with the same label.') +
+    '\nGold label: .adminbadge gold · Crown: .adminbadge crown · Clear: .adminbadge clear',
     { action: { type: 'adminbadge', on, label },
-      buttons: on ? ['.adminbadge off', '.adminbadge gold', '.adminbadge crown']
-                  : ['.adminbadge on', '.adminbadge gold', '.adminbadge crown'] });
-}, { aliases: ['badge', 'goldlabel'], usage: '.adminbadge on|off [label] · .adminbadge gold|crown|royal [name]', ownerOnly: true, groupOnly: true });
+      buttons: doors(on), exactButtons: true });
+}, { aliases: ['badge', 'goldlabel'], usage: '.adminbadge on|off [label] · .adminbadge gold|crown|royal [name] · .adminbadge status|clear', ownerOnly: true, groupOnly: true });
 cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
 cmd('afk', 'tools', 'Set AFK status', ctx => {
   ctx.u.afk = ctx.arg || 'away';

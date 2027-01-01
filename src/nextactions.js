@@ -61,6 +61,8 @@ const EXACT={'.bunker':'🚪 Bunker status','.exit bunker':'🚪 Exit bunker','.
  '.charsave export':'🎒 Export character','.skills learn voidstep':'📜 Learn Void Step',
  '.slots 10000':'🎰 Slots ₦10k','.adminbadge off':'🏷️ Badge off',
  '.adminbadge on':'🏷️ Badge on','.adminbadge gold':'👑 Gold badge',
+ '.adminbadge crown':'👑 Crown badge','.adminbadge royal':'⚜️ Royal badge',
+ '.adminbadge status':'🏷️ Badge status','.adminbadge clear':'🧹 Clear badge',
  '.rps rock':'🪨 Rock','.rps paper':'📄 Paper','.rps scissors':'✂️ Scissors',
  '.wyrvote 1':'1️⃣ First option','.wyrvote 2':'2️⃣ Second option'};
 const title=s=>s.replace(/[_-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
@@ -136,7 +138,6 @@ const MOVES={
  importaccount:['.myaccounts','.realm info','.bring'],
  bring:['.myaccounts','.realm info','.importaccount'],
  importpolicy:['.realm info','.myaccounts','.importaccount'],
- adminbadge:['.adminbadge off','.adminbadge on','.adminbadge gold'],
  worldpulse:['.worldpulse on','.worldpulse off','.worldpulse quiet 23-6','.worldpulse status'],
  pulse:['.worldpulse status','.menu','.house'],
  airing:['.schedule','.topanime','.menu anime'],

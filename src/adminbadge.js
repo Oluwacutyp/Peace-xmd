@@ -25,13 +25,52 @@ export const GOLD_PRESETS = {
 
 export function parseAdminBadge(arg = '') {
   const parts = String(arg).trim().split(/\s+/).filter(Boolean);
+  // State doors first: `.adminbadge status` used to set the label to
+  // the word "status" and turn the badge ON; `clear` likewise wore
+  // the word instead of removing the tag. A literal label stays
+  // reachable explicitly: `.adminbadge on status`.
+  if (parts.length === 1 && /^status$/i.test(parts[0])) return { status: true };
+  if (parts.length === 1 && /^(clear|remove|none)$/i.test(parts[0]))
+    return { clear: true, on: false, label: '' };
   let on = true;
   if (parts[0] && /^(on|off)$/i.test(parts[0])) on = parts.shift().toLowerCase() === 'on';
   if (parts[0] && GOLD_PRESETS[parts[0].toLowerCase()]) {
     const preset = parts.shift().toLowerCase();
-    return { on: true, label: GOLD_PRESETS[preset](parts.join(' ') || undefined) };
+    // Explicit off wins: `off gold` hid nothing before — the preset
+    // forced on:true, so asking to hide wore the gold label instead.
+    return { on, label: GOLD_PRESETS[preset](parts.join(' ') || undefined) };
   }
   return { on, label: parts.length ? clean(parts.join(' '), 30) : undefined };
+}
+
+// Per-group badge state, persisted in db.settings so off -> on (and
+// bare/on with no label) restores the label the owner actually set
+// instead of the adapter default overwriting a gold/custom label
+// with PEACE. Bounded: at most 500 groups, label cleaned to 30.
+const MAX_BADGE_GROUPS = 500;
+const badgeStore = db => {
+  if (!db || typeof db !== 'object') return null;
+  db.settings ??= {};
+  if (!db.settings.adminBadges || typeof db.settings.adminBadges !== 'object'
+      || Array.isArray(db.settings.adminBadges)) db.settings.adminBadges = {};
+  return db.settings.adminBadges;
+};
+export function readAdminBadge(db, chat) {
+  const store = db?.settings?.adminBadges;
+  const rec = store && typeof store === 'object' && !Array.isArray(store) ? store[chat] : null;
+  if (!rec || typeof rec !== 'object') return null;
+  return { on: !!rec.on, label: typeof rec.label === 'string' ? clean(rec.label, 30) : undefined };
+}
+export function recordAdminBadge(db, chat, { on = true, label } = {}) {
+  const store = badgeStore(db);
+  if (!store || !chat) return false;
+  if (!(chat in store) && Object.keys(store).length >= MAX_BADGE_GROUPS) return false;
+  store[chat] = { on: !!on, ...(label !== undefined ? { label: clean(label, 30) } : {}) };
+  return true;
+}
+export function clearAdminBadge(db, chat) {
+  const store = badgeStore(db);
+  if (store && chat) delete store[chat];
 }
 
 export function buildAdminBadge({ on = true, label = 'PEACE', timestamp } = {}) {

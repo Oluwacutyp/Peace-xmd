@@ -57,7 +57,7 @@ import { resolveByName, isTargetCommand, subcommandDoorOffset,
   mediavaultNameOffset,
   fixLidMentions, renderDisplayNames } from './nametag.js';
 import { CAREERS } from './careers.js';
-import { goldLabel } from './adminbadge.js';
+import { goldLabel, recordAdminBadge } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
@@ -1490,6 +1490,9 @@ export class Peace {
         // on every Peace surface + the exact label string for any client
         // that can set their own tag.
         const self = isOwner && isGroup;
+        // Keep badge state truthful: .adminbadge status/off/on in
+        // this group must see the label buygold just applied.
+        if (self) recordAdminBadge(this.db, chat, { on: true, label });
         return { text: `👑 *GOLD TIER UNLOCKED* — ${goldName(u)}\nTag: ${label}${pullNote(goldPay, fmt)}\nWallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}` +
             (self ? '\n🏅 Applied to the member list in this group now.'
                   : '\nGold shows on your profile, Forbes and cards here. WhatsApp only lets an account set its own member tag, so no bot can paint another member\'s tag — run .adminbadge gold on your own account/bot to wear it in the member list.'),

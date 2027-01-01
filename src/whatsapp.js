@@ -754,7 +754,9 @@ async function runAction(action, msg, chat, replyText = '') {
       // Native proto field-3 showAdminBadge via relayMessage; no monkeypatch.
       const { message, options } = buildAdminBadge({
         on: action.on,
-        label: action.label || process.env.PEACE_ADMIN_LABEL || 'PEACE' });
+        // ?? not ||: an explicit empty label (clear) must remove the
+        // tag, not resurrect the default label.
+        label: action.label ?? process.env.PEACE_ADMIN_LABEL ?? 'PEACE' });
       await sock.relayMessage(chat, message, options);
       break; }
     case 'tagadmins': {
