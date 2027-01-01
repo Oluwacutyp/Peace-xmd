@@ -253,7 +253,12 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   ks.forEach(k=>seen.add(k));btns.push(b)};
  // Gate refusal: only valid next steps, never buttons that fail the
  // same gate (worldpulse DM offered on/off/status that all refuse).
- if(GATE.test(text.trim())){add(B('🥷 Menu','.menu'));add(B('🏠 House','.house'));for(const d of DOORS[category]||[])if(btns.length<3)add(d,false);}
+ if(GATE.test(text.trim())){ // handler-chosen exact doors survive the gate
+  // (non-admin .worldpulse on offers readable status); inferred
+  // doors still never fail the same gate. Fill to three only.
+  if(reply.exactButtons)(reply.buttons||[]).forEach(b=>add(b));
+  for(const d of [B('🥷 Menu','.menu'),B('🏠 House','.house'),...(DOORS[category]||[])])
+   if(btns.length<3)add(d,false);}
  else if(reply.exactButtons&&(reply.buttons||[]).length){(reply.buttons||[]).forEach(b=>add(b));
   if(btns.length<3)for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}}
  else{

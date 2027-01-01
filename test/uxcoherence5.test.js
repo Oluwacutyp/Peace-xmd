@@ -63,7 +63,11 @@ test('revoke/delete/voalbum/fakecall/rps unknown args change nothing', async () 
   r = await say(p, '.delete banana');
   assert.match(r.text, /takes no target|Nothing changed/);
   assert.notEqual(r.action?.type, 'deleteQuoted');
-  r = await say(p, '.delete'); assert.equal(r.action?.type, 'deleteQuoted');
+  r = await say(p, '.delete');
+  assert.match(r.text, /Reply to the message/);
+  assert.notEqual(r.action?.type, 'deleteQuoted');
+  r = await say(p, '.delete', { quotedFrom: 'b@s.whatsapp.net' });
+  assert.equal(r.action?.type, 'deleteQuoted');
   for (const c of ['.voalbum banana', '.voalbum 99', '.voalbum 1', '.voalbum 5abc']) {
     r = await say(p, c);
     assert.match(r.text, /Usage: \.voalbum/, c);
