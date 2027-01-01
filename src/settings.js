@@ -59,6 +59,8 @@ export const SETTINGS_SCHEMA = [
   { key: 'bangroup', scope: 'group', type: 'bool', default: false, label: 'Group banned from bot' },
   { key: 'worldMode', scope: 'group', type: 'mode', modes: ['blend', 'real', 'cultivation'], default: 'blend', label: 'World mode' },
   { key: 'warnLimit', scope: 'group', type: 'number', default: 3, label: 'Warnings before kick' },
+  { key: 'aiTokens', scope: 'group', type: 'mode', modes: ['off', 'admins', 'everyone'], default: 'admins', label: 'AI research tokens (finder always zero-token)' },
+  { key: 'assistantMemory', scope: 'group', type: 'bool', default: false, label: 'Assistant group memory (consent)' },
   { key: 'emphasis', scope: 'group', type: 'mode', modes: ['galaxy', 'military', 'yoruba', 'business', 'gaming', 'quiet'], default: 'galaxy', label: 'Group focus', personalKey: 'emphasis' },
   // ── Personal (the person writes, overrides group) ──
   { key: 'focus', scope: 'personal', type: 'mode', modes: ['galaxy', 'military', 'yoruba', 'business', 'gaming', 'quiet'], default: 'galaxy', label: 'Personal focus' },

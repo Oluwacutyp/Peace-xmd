@@ -55,11 +55,19 @@ export function mediaKindOf(message) {
 }
 const store = db => (db.mediaVault ??= {});
 export const vaultOn = (db, chat) => db?.groups?.[chat]?.mediavault !== 'off';
+// Batch 5 item 46: per-person consent, same-group default. A sender
+// who opts out is neither indexed nor searchable — consent is
+// architecture, checked at index AND search AND resend.
+export const vaultConsentOf = (db, chat, from) =>
+  db?.groups?.[chat]?.vaultConsent?.[from] !== 'off';
 
 export function indexMedia(db, msg) {
   const chat = msg?.key?.remoteJid || '';
   if (!db || !chat.endsWith('@g.us') || !msg.key.id || msg.key.fromMe) return false;
   if (!vaultOn(db, chat) || isViewOnceMessage(msg.message)) return false;
+  const sender = msg.key.participant || chat;
+  if (!vaultConsentOf(db, chat, sender) ||
+      !vaultConsentOf(db, chat, msg.key.participantAlt || '')) return false;
   const hit = mediaKindOf(msg.message);
   if (!hit) return false;
   const list = (store(db)[chat] ??= []);
@@ -70,6 +78,10 @@ export function indexMedia(db, msg) {
     from: msg.key.participant || chat, alt: msg.key.participantAlt || '',
     name: (msg.pushName || '').slice(0, 40),
     caption: (hit.node.caption || hit.node.fileName || '').slice(0, 200),
+    topic: (hit.node.caption || hit.node.fileName || '').toLowerCase()
+      .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3)
+      .slice(0, 6).join(' '),
+    transcript: '',
     fileName: (hit.node.fileName || '').slice(0, 120),
     seconds: hit.node.seconds || 0, mimetype: hit.node.mimetype || '',
     key: enc({ ...msg.key }), message: enc(msg.message),
@@ -135,10 +147,30 @@ const KIND_ALIAS = { voice: 'voice', voices: 'voice', vn: 'voice', audio: 'audio
 export function searchVault(db, chat, { from = 0, to = Infinity, kind, sender, q } = {}) {
   return (store(db)[chat] || [])
     .filter(e => !e.deleted && e.at >= from && e.at <= to)
+    .filter(e => vaultConsentOf(db, chat, e.from) &&
+      vaultConsentOf(db, chat, e.alt || ''))
     .filter(e => !kind || e.kind === kind || (kind === 'media'))
     .filter(e => !sender || e.from === sender || e.alt === sender)
-    .filter(e => !q || `${e.caption} ${e.name}`.toLowerCase().includes(q.toLowerCase()))
+    .filter(e => !q || `${e.caption} ${e.name} ${e.transcript || ''} ${e.topic || ''}`
+      .toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => b.at - a.at);
+}
+// Highlight reel digest: bounded, same-group only, tombstones and
+// consent-off senders excluded by searchVault underneath.
+export function vaultHighlight(db, chat, { from = 0, to = Infinity } = {}) {
+  const hits = searchVault(db, chat, { from, to });
+  const speakers = {}, topics = {}, kinds = {};
+  for (const e of hits) {
+    speakers[e.name || e.from.split('@')[0]] =
+      (speakers[e.name || e.from.split('@')[0]] || 0) + 1;
+    kinds[e.kind] = (kinds[e.kind] || 0) + 1;
+    for (const w of (e.topic || '').split(' ').filter(Boolean))
+      topics[w] = (topics[w] || 0) + 1;
+  }
+  const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n);
+  return { total: hits.length, speakers: top(speakers, 5),
+    topics: top(topics, 6), kinds: top(kinds, 7),
+    reel: hits.slice(0, 5) };
 }
 const ICON = { voice: '🎙️', audio: '🎵', photo: '🖼️', video: '🎬', gif: '🎞️',
   document: '📄', sticker: '🌌' };
@@ -186,14 +218,61 @@ export function vaultCommand(ctx) {
     store(db)[chat] = list.filter(x => x !== e);
     return R(`🧹 Purged 1 item (${e.kind}, ${fmtTime(e.at)} WAT).`);
   }
+  if (sub === 'consent') {
+    const what = (args[1] || '').toLowerCase(), val = (args[2] || '').toLowerCase();
+    if (what !== 'mine' || !['off', 'on'].includes(val) || args.length > 3)
+      return R('🗄️ Usage: `.mediavault consent mine off|on` — off stops indexing YOUR media and hides your archived items from search/resend in this group (same-group consent).',
+        { buttons: [{ id: '.mediavault consent mine off', label: '🙈 Hide my media' },
+          { id: '.mediavault consent mine on', label: '👀 Share my media' }] });
+    (g.vaultConsent ??= {})[ctx.from] = val;
+    return R(val === 'off'
+      ? '🙈 Consent OFF — your media is hidden from vault search/resend here and nothing new of yours is indexed. `.mediavault consent mine on` restores it; `.mediavault purge mine` erases.'
+      : '👀 Consent ON — your media in this group is indexed/searchable again (same group only, view-once never).',
+      { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' }] });
+  }
   if (!vaultOn(db, chat))
     return R('🗄️ Media vault is *OFF* in this group (admin choice) — nothing is being indexed. Admin: `.mediavault on` to resume.',
       { buttons: [{ id: '.mediavault on', label: '🗄️ Turn vault on' }] });
+  if (sub === 'transcript') {
+    const id = args[1] || '';
+    const text = args.slice(2).join(' ').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
+    const e = findEntry(store(db)[chat] || [], id);
+    if (!e || e.deleted)
+      return R('🗄️ That item is not in the vault (deleted items are tombstoned — transcripts never resurrect them). `.mediavault` lists live ids.',
+        { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' }] });
+    if (e.from !== ctx.from && e.alt !== ctx.from && !ctx.isAdmin)
+      return R('🛡️ Only the original sender (or a group admin) can attach a transcript — consent: nobody annotates another person\'s voice.',
+        { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' }] });
+    if (!text)
+      return R(`🎙️ Usage: .mediavault transcript ${id} <words> — makes this ${e.kind} searchable by what was said.`,
+        { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' }] });
+    e.transcript = text;
+    e.topic = `${e.topic || ''} ${text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ')}`
+      .split(/\s+/).filter(w => w.length > 3).slice(0, 10).join(' ');
+    return R(`🎙️ Transcript attached to ${e.kind} ${fmtTime(e.at)} WAT — now searchable by speaker, topic, transcript, caption or time.`,
+      { buttons: [{ id: '.mediavault highlight', label: '🌟 Highlight reel' }] });
+  }
+  if (sub === 'highlight' || sub === 'digest') {
+    const tl = parseTimeline(args.slice(1).join(' '), ctx.now || Date.now());
+    const h = vaultHighlight(db, chat, { from: tl.from, to: tl.to });
+    if (!h.total)
+      return R(`🌟 *Highlight reel — ${tl.label}*\nNothing archived in that window (consent-off and deleted items never appear).`,
+        { buttons: [{ id: '.voices yesterday', label: '🎙️ Yesterday\'s voices' }] });
+    return R(`🌟 *Highlight reel digest — ${tl.label}* (${h.total} item(s), this group only)\n` +
+      `🎙️ Speakers: ${h.speakers.map(([n, c]) => `${n} ×${c}`).join(' · ') || '—'}\n` +
+      `🏷️ Topics: ${h.topics.map(([n, c]) => `${n} ×${c}`).join(' · ') || '—'}\n` +
+      `📦 Kinds: ${h.kinds.map(([n, c]) => `${ICON[n] || '📎'} ${c}`).join(' · ')}\n\n` +
+      h.reel.map(line).join('\n'),
+      { buttons: h.reel.slice(0, 3).map(e => ({ id: `.mediavault resend ${e.id.slice(-6)}`,
+          label: `${ICON[e.kind]} Resend ${fmtTime(e.at)}` })),
+        mentions: [...new Set(h.reel.map(e => e.from))] });
+  }
   if (sub === 'resend') {
     if (args.length > 2) return R('Usage: .mediavault resend <id> — nothing changed.');
     const id = args[1] || '';
     const found = findEntry(store(db)[chat] || [], id);
-    const e = found && !found.deleted ? found : null;
+    const e = found && !found.deleted &&
+      vaultConsentOf(db, chat, found.from) ? found : null;
     if (!e) return R('🗄️ That item is not in the vault (purged, deleted, or older than my time here). `.mediavault` shows what I hold.',
       { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' },
         { id: '.voices yesterday', label: '🎙️ Yesterday\'s voices' }] });
@@ -240,7 +319,7 @@ export function vaultCommand(ctx) {
 
 export const MEDIAVAULT_COMMANDS = [{
   name: 'mediavault', category: 'group', aliases: ['voices', 'media'],
-  desc: 'Group media/voice timeline archive — search by time/sender/type, resend with provenance',
+  desc: 'Group media memory — search speaker/topic/transcript/caption/time, highlight reel, consent',
   usage: '.mediavault [voice|photo|video] [today|yesterday|1am-2pm|last 3h] [@user] [caption word] · .mediavault resend <id> · .mediavault purge mine · .mediavault off (admin)',
   run: vaultCommand,
 }];

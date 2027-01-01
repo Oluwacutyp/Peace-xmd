@@ -11,7 +11,7 @@ const own = async (p, text) => p.handle({ from: 'owner@s.whatsapp.net',
   name: 'Peace', chat: 'owner@s.whatsapp.net', text });
 const JID = '120363123456789012@newsletter';
 
-test('registry 3685, chanauto commands present, no collisions', () => {
+test('registry 3690, chanauto commands present, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['chanpost','chansched','chanstats','chanauto','chanpin','chanfollow'])
     assert.ok(names.includes(n), n);

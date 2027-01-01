@@ -1561,6 +1561,36 @@ async function runAction(action, msg, chat, replyText = '') {
           friendlyActionError('voiceWave', e) }, { quoted: msg });
       }
       break; }
+    case 'orikiAudio': {
+      // Batch 5 item 42: oriki praise as a real voice note — Yoruba
+      // TTS (bounded fetch) -> toOggOpus 16kHz -> designed waveform.
+      // Queue bounds live in orisha.js; failure is honest text,
+      // never a silent or fake voice note.
+      try {
+        const tts = 'https://translate.google.com/translate_tts?ie=UTF-8' +
+          '&client=tw-ob&tl=yo&q=' +
+          encodeURIComponent(String(action.text || '').slice(0, 200));
+        const res = await fetch(tts, { signal: AbortSignal.timeout(20000) });
+        if (!res.ok) throw new Error(`voice source ${res.status}`);
+        const raw = await readBoundedBody(res, 4 * 1024 * 1024);
+        if (!raw?.length) throw new Error('voice source empty');
+        conversionGate('waveform', raw.length);
+        const ogg = await toOggOpus(raw);
+        const r = await sendVoiceWaves({ chat, botJid: sock.user?.id,
+          ogg, designs: [action.design || 'galaxy'], eternal: false,
+          prepare: prepareWAMessageMedia, upload: sock.waUploadToServer,
+          generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o),
+          sendFallback: async () => {
+            await sock.sendMessage(chat, { audio: ogg, ptt: true,
+              mimetype: 'audio/ogg; codecs=opus' }, { quoted: msg });
+          } });
+        console.log(`orikiAudio ${action.orisha} ${r.mode} sent=${r.sent}`);
+      } catch (e) {
+        await sendActionText(chat,
+          `🎙️ Oriki voice could not render (${String(e?.message || e).slice(0, 120)}) — the praise text above stands; retry \`.oriki audio ${action.orisha || 'shango'}\`.`);
+      }
+      break; }
     case 'docThumb': {
       // Document thumbnail designs (src/docthumb.js): reply to an
       // image to document that image, bare = bundled Galaxy art.
