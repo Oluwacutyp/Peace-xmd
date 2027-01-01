@@ -867,12 +867,21 @@ for (const [name, type, label] of [['kick','remove','kicked'],['add','add','adde
     const { targets } = resolveGroupTargets(ctx,
       { selfWords: name === 'promote' || name === 'demote' });
     // Owner/bot are never kick/demote targets — a stray mention
-    // used to fire a remove action at the owner themselves.
-    const guarded = (name === 'kick' || name === 'demote')
-      ? targets.filter(t => t !== ctx.peace.owner && t !== ctx.botJid)
-      : targets;
+    // used to fire a remove action at the owner themselves. The
+    // sender is never a kick target either (mention, own typed
+    // number, or quoting yourself): .fban/.kickall already refuse
+    // self, and a claimed self-kick is a false success. Demote
+    // keeps its deliberate .demote me door.
+    const guarded = name === 'kick'
+      ? targets.filter(t => t !== ctx.peace.owner && t !== ctx.botJid
+          && t !== ctx.from)
+      : name === 'demote'
+        ? targets.filter(t => t !== ctx.peace.owner && t !== ctx.botJid)
+        : targets;
     if (targets.length && !guarded.length) return R(
-      `🛡️ The owner and Peace itself cannot be ${label} — nothing changed.`,
+      name === 'kick'
+        ? '🛡️ The owner, Peace itself and you yourself cannot be kicked — nothing changed.'
+        : `🛡️ The owner and Peace itself cannot be ${label} — nothing changed.`,
       { buttons: ['.admins', '.groupinfo', '.menu group'], exactButtons: true });
     if (!guarded.length) return R(
       `👥 Who should be ${label}?\n` +
@@ -883,7 +892,7 @@ for (const [name, type, label] of [['kick','remove','kicked'],['add','add','adde
       `• .${name} 2348012345678 — by number`,
       { buttons: ['.admins', '.groupinfo', '.menu group'] });
     return R(`✅ ${guarded.map(t => '@' + t.split('@')[0]).join(' ')} ${label}.` +
-      (guarded.length < targets.length ? ' (owner/bot skipped)' : ''),
+      (guarded.length < targets.length ? ' (owner/bot/you skipped)' : ''),
       { mentions: guarded, action: act('participants', { op: type, targets: guarded }) });
   }, { groupOnly: true, adminOnly: true, usage: `.${name} @user` });
 }
@@ -929,9 +938,12 @@ cmd('delete', 'group', 'Delete replied message', ctx => ctx.arg
 const reasonOf = ctx => ctx.arg.replace(/@\d+/g, '').trim().slice(0, 200);
 cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
   const all = resolveGroupTargets(ctx).targets;
-  const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid);
+  // Self-warns counted too: three .warn @self hit the limit and
+  // kicked the sender. Sender is never a warn target.
+  const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid
+    && t !== ctx.from);
   if (all.length && !targets.length)
-    return R('🛡️ The owner and Peace itself cannot be warned — nothing changed.');
+    return R('🛡️ The owner, Peace itself and you yourself cannot be warned — nothing changed.');
   if (!targets.length) return R('⚠️ Who gets the warning? .warn @user, or reply to their message with .warn');
   const g = gset(ctx), limit = warnLimitOf(g), kicked = [], lines = [];
   for (const t of targets) {
@@ -942,7 +954,7 @@ cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
   }
   const reason = reasonOf(ctx);
   return R(lines.join('\n') + (reason ? `\nReason: ${reason}` : '') +
-    (targets.length < all.length ? '\n(owner/bot skipped)' : ''),
+    (targets.length < all.length ? '\n(owner/bot/you skipped)' : ''),
     { mentions: targets,
       ...(kicked.length ? { action: act('participants', { op: 'remove', targets: kicked }) } : {}) });
 }, { groupOnly: true, adminOnly: true, usage: '.warn @user [reason]' });
@@ -1063,11 +1075,12 @@ cmd('ban', 'group', 'Ban user from THIS group only (.fban = federation-wide)', c
     '• .ban 2348012345678 — by number\n' +
     'Local ban only; federation-wide is .fban @user <reason>. Usage: .ban @user — nothing done.',
     { buttons: ['.admins', '.menu group'] });
-  const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid);
-  if (!targets.length) return R('🛡️ The owner and Peace itself cannot be banned — nothing changed.');
+  const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid
+    && t !== ctx.from);
+  if (!targets.length) return R('🛡️ The owner, Peace itself and you yourself cannot be banned — nothing changed.');
   const reason = reasonOf(ctx);
   const tail = (reason ? `\nReason: ${reason}` : '') +
-    (targets.length < all.length ? '\n(owner/bot skipped)' : '');
+    (targets.length < all.length ? '\n(owner/bot/you skipped)' : '');
   if (!ctx.isGroup) {
     if (!ctx.isOwner) return R('Owner only in DM. In a group, admins .ban locally.');
     for (const t of targets)
@@ -1157,6 +1170,10 @@ cmd('broadcast', 'owner', 'Broadcast to all groups', ctx => !ctx.arg
 cmd('block', 'owner', 'Block a user', ctx => {
   const t = resolveGroupTargets(ctx).targets[0];
   if (!t) return R('🚫 Who? .block @user, reply to their message with .block, or .block 2348012345678 by number. Nothing done.');
+  // A sudo sender could block the true owner; anyone could block
+  // Peace itself or themselves. None of those is a real block.
+  if (t === ctx.peace.owner || t === ctx.botJid || t === ctx.from)
+    return R('🛡️ The owner, Peace itself and you yourself cannot be blocked — nothing changed.');
   return R(`🚫 Blocked @${t.split('@')[0]}`, { mentions: [t], action: act('block', { target: t, op: 'block' }) });
 }, { ownerOnly: true, usage: '.block @user' });
 cmd('unblock', 'owner', 'Unblock a user', ctx => {

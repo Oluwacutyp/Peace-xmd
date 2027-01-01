@@ -384,9 +384,25 @@ cmd('countdown', 'tools', 'Named countdowns saved per chat (.countdown 2027-01-0
     const m = ctx.arg.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s+(.+)$/);
     if (!m) return R('⏳ Give a date and a name:\n▶ .countdown 2027-01-01 New Year\n' +
       '▶ .countdown 2026-12-31 23:59 Crossover · .countdown list');
+    // Date.parse rolls impossible dates over (2027-02-31 became
+    // 03/03, 24:00 became tomorrow) and saved them as real.
+    // Validate the calendar itself; past/absurd dates are named
+    // and never saved (they evicted real countdowns at the cap).
+    const [yy, mo, dd] = m[1].split('-').map(Number);
+    const [hh, mi] = (m[2] || '00:00').split(':').map(Number);
+    const daysIn = [31, (yy % 4 === 0 && yy % 100 !== 0) || yy % 400 === 0
+      ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+    if (!daysIn || dd < 1 || dd > daysIn || hh > 23 || mi > 59)
+      return R('⏳ That date does not exist on the calendar — use a real YYYY-MM-DD date. Nothing saved.');
     const at = Date.parse(`${m[1]}T${m[2] || '00:00'}:00+01:00`); // WAT
-    if (!Number.isFinite(at)) return R('⏳ That date did not parse — use YYYY-MM-DD.');
-    const cd = { title: m[3].slice(0, 80), at, by: ctx.from };
+    if (!Number.isFinite(at)) return R('⏳ That date did not parse — use YYYY-MM-DD. Nothing saved.');
+    if (at <= Date.now())
+      return R('⏳ That date has already passed — nothing saved. Give a future date: .countdown 2027-01-01 New Year');
+    if (at - Date.now() > 10 * 366 * 864e5)
+      return R('⏳ That date is too far away (over 10 years) — nothing saved. Countdowns cap at 10 years.');
+    const title = m[3].replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+      .trim().slice(0, 80) || 'Countdown';
+    const cd = { title, at, by: ctx.from };
     mine.push(cd); if (mine.length > 10) mine.splice(0, mine.length - 10);
     return R(countdownCard(cd),
       { buttons: [{ id: '.countdown list', label: '⏳ All countdowns' }] });
