@@ -116,7 +116,11 @@ export function gradeSupport(text = '') {
 }
 
 export function ensureIntent(db) {
-  db.intentLog ??= []; db.supportQueue ??= [];
+  // Sanitize-on-touch (servercap14): corrupt logs never crash.
+  const rows = v => (Array.isArray(v) ? v.slice(-10000) : [])
+    .filter(r => !!r && typeof r === 'object' && !Array.isArray(r));
+  db.intentLog = rows(db.intentLog);
+  db.supportQueue = rows(db.supportQueue);
   return db;
 }
 export function logIntent(db, from, text, cls) {

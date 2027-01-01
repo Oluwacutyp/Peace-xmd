@@ -115,9 +115,49 @@ cmd('studio', 'makers',
 // ids from .products are never orderable. Orders settle wallet ->
 // seller minus 5% treasury fee, ledgered, stock decrements,
 // receipt issued. Announce is a DRAFT, never a post.
-const storefronts = db => (db.storefronts ??= {});
-const allItems = db => Object.entries(storefronts(db))
-  .flatMap(([seller, s]) => (s.items || []).map(i => ({ ...i, seller })));
+// Sanitize-on-touch (servercap14): corrupt persisted sellers/items/
+// orders must never crash the door or NaN-poison a wallet. Valid
+// legacy rows are kept; junk rows are pruned, scans stay bounded.
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const cleanItem = i => {
+  if (!plainObj(i)) return null;
+  const id = clean(i.id, 20).toUpperCase();
+  const price = Math.floor(Number(i.price));
+  const stock = Math.floor(Number(i.stock));
+  if (!/^SF-[A-Z0-9]{4,12}$/.test(id) || !Number.isFinite(price)
+      || price < 1 || price > 100_000_000 || !Number.isFinite(stock)
+      || stock < 0 || stock > 1000) return null;
+  return { ...i, id, name: clean(i.name, 60) || id, price, stock };
+};
+const cleanOrder = o => {
+  if (!plainObj(o) || !clean(o.receipt, 20)) return null;
+  return { ...o, receipt: clean(o.receipt, 20).toUpperCase(),
+    name: clean(o.name, 60), qty: Math.max(0, Math.floor(Number(o.qty)) || 0),
+    total: Math.max(0, Math.floor(Number(o.total)) || 0),
+    messages: (Array.isArray(o.messages) ? o.messages : [])
+      .filter(m => plainObj(m) && clean(m.text, 200)).slice(-10)
+      .map(m => ({ ...m, text: clean(m.text, 200) })) };
+};
+const storefronts = db => {
+  if (!plainObj(db.storefronts)) db.storefronts = {};
+  let scanned = 0;
+  for (const [seller, s] of Object.entries(db.storefronts)) {
+    if (++scanned > 10000) break;
+    if (!plainObj(s)) { delete db.storefronts[seller]; continue; }
+    const junkShaped = !Array.isArray(s.items) || !Array.isArray(s.orders);
+    s.items = (Array.isArray(s.items) ? s.items.slice(0, 20) : [])
+      .map(cleanItem).filter(Boolean);
+    s.orders = (Array.isArray(s.orders) ? s.orders.slice(-50) : [])
+      .map(cleanOrder).filter(Boolean);
+    // Prune junk-shaped empties only: a legit empty entry may be
+    // the caller's live `mine` reference mid-command.
+    if (junkShaped && !s.items.length && !s.orders.length)
+      delete db.storefronts[seller];
+  }
+  return db.storefronts;
+};
+const allItems = db => Object.entries(storefronts(db)).slice(0, 2000)
+  .flatMap(([seller, s]) => s.items.map(i => ({ ...i, seller })));
 cmd('storefront', 'economy',
   'Business storefront — real listed items, orders, receipts, inventory, announce draft',
   ctx => {

@@ -40,11 +40,20 @@ export function publicUrlGuard(raw) {
 const LABELS = { support_bug: 'Bug report', support_suggestion: 'Suggestion',
   economy_manipulation: 'Refused manipulation', support: 'Support' };
 export const ticketLabel = intent => LABELS[intent] || 'Support';
+// Sanitize-on-touch (servercap14): corrupt persisted queues/logs
+// must never crash support/event doors; id scan is a bounded loop,
+// never a spread over attacker-sized state.
+const cleanRows = (v, cap) => (Array.isArray(v) ? v.slice(-cap) : [])
+  .filter(r => !!r && typeof r === 'object' && !Array.isArray(r));
 export function createTicket(db, { from, intent, grade, text, status = 'open', lastCmd = '', lastError = '' }) {
-  db.supportQueue ??= [];
+  db.supportQueue = cleanRows(db.supportQueue, 10000)
+    .filter(t => Number.isFinite(Number(t.id)));
   // Permanent sequence lives outside the queue so trimming never reuses ids.
-  db.ticketSeq = Math.max(db.ticketSeq || 0,
-    ...db.supportQueue.map(t => t.id || 0)) + 1;
+  let maxId = Number.isFinite(Number(db.ticketSeq))
+    ? Math.max(0, Math.floor(Number(db.ticketSeq))) : 0;
+  for (const t of db.supportQueue)
+    maxId = Math.max(maxId, Math.floor(Number(t.id)) || 0);
+  db.ticketSeq = maxId + 1;
   const ticket = { id: db.ticketSeq, at: Date.now(), from, intent, grade,
     text: String(text || '').slice(0, 500), status, lastCmd, lastError };
   db.supportQueue.push(ticket);
@@ -55,7 +64,8 @@ export function createTicket(db, { from, intent, grade, text, status = 'open', l
   }
   return ticket;
 }
-export const findTicket = (db, id) => (db.supportQueue || []).find(t => t.id === Number(String(id).replace(/^#?T/i, '')) || t.id === id) || null;
+export const findTicket = (db, id) => cleanRows(db.supportQueue, 10000)
+  .find(t => t.id === Number(String(id).replace(/^#?T/i, '')) || t.id === id) || null;
 export function closeTicket(db, id, note = '') {
   const t = findTicket(db, id);
   if (!t) return null;
@@ -65,7 +75,7 @@ export function closeTicket(db, id, note = '') {
 
 // ---- Event log + ledger (idempotent by message id) ------------------------
 export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '' }) {
-  db.eventLog ??= [];
+  db.eventLog = cleanRows(db.eventLog, 10000);
   if (msgId && db.eventLog.some(e => e.msgId === msgId && e.type === type))
     return { recorded: false, duplicate: true };
   const entry = { at: Date.now(), type, from, amount: Math.round(amount) || 0,

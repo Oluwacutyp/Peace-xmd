@@ -699,7 +699,10 @@ export function listAccounts(db, id) {
       realm: s.users[id].jianghu?.realm ?? null }));
 }
 const audit = (db, entry) => {
-  db.importLog ??= []; db.importLog.push({ at: Date.now(), ...entry });
+  db.importLog = (Array.isArray(db.importLog)
+    ? db.importLog.slice(-10000) : [])
+    .filter(r => !!r && typeof r === 'object' && !Array.isArray(r));
+  db.importLog.push({ at: Date.now(), ...entry });
   if (db.importLog.length > 500) db.importLog = db.importLog.slice(-500);
 };
 cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <amt>|approval [copy|move|link]', ctx => {
