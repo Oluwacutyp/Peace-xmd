@@ -19,7 +19,7 @@ export const RANKS=[
  {id:'operative',label:'Operative',icon:'🕶️',power:0,perk:'deposit, earn shares, climb by promotion'}];
 const rankIdx=id=>RANKS.findIndex(r=>r.id===id);
 export const MAX_OPERATIVES=75;
-const fmt=n=>'₦'+Math.round(n||0).toLocaleString();
+const fmt=n=>'₦'+(typeof n==='number'&&Number.isFinite(n)&&n>0?Math.floor(n):0).toLocaleString();
 const slug=s=>String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 // Allied bunker (owner screenshot 2027-01-01, built beyond): a syndicate
 // fortress shelters allied guests behind titanium blast doors. Guest
@@ -44,15 +44,28 @@ export function consumeBunkerBlast(db,jid){
  const charged=host.bunker.blast>0;
  if(charged) host.bunker.blast--;
  return {host,charged,left:host.bunker.blast,max:blastMax(host)}; }
+const intOf=(v,lo=0,hi=Number.MAX_SAFE_INTEGER)=>(typeof v==='number'&&Number.isFinite(v))?Math.max(lo,Math.min(hi,Math.floor(v))):lo;
 export function ensureSyndicate(g){
  if(!g) return g;
- g.treasury??=0; syncTreasury(g); g.wins??=0; g.losses??=0; // diamonds derived, never drift
- g.fortressTier??=1; g.turrets??=0; g.armory??=0; g.heat??=0; g.heatAt??=Date.now();
- g.personalVaults??={}; g.shieldUntil??=0; g.safehouse??=false; g.closed??=false; g.ranks??={}; g.log??=[];
- g.bunker??={guests:[],blast:null}; g.bunker.guests??=[];
- g.bunker.guests=g.bunker.guests.filter(x=>x&&x.until>Date.now());
+ syncTreasury(g); // diamonds derived, never drift; corrupt treasury -> 0
+ g.wins=intOf(g.wins); g.losses=intOf(g.losses);
+ g.fortressTier=intOf(g.fortressTier,1,100)||1; g.turrets=intOf(g.turrets); g.armory=intOf(g.armory);
+ g.heat=intOf(g.heat,0,100); if(!Number.isFinite(g.heatAt)||g.heatAt<=0)g.heatAt=Date.now();
+ if(!g.personalVaults||typeof g.personalVaults!=='object'||Array.isArray(g.personalVaults))g.personalVaults={};
+ for(const k of Object.keys(g.personalVaults)){ const v=intOf(g.personalVaults[k]); if(v>0)g.personalVaults[k]=v; else delete g.personalVaults[k]; }
+ g.shieldUntil=Number.isFinite(g.shieldUntil)&&g.shieldUntil>0?g.shieldUntil:0;
+ g.safehouse=!!g.safehouse; g.closed=!!g.closed;
+ if(!g.ranks||typeof g.ranks!=='object'||Array.isArray(g.ranks))g.ranks={};
+ for(const k of Object.keys(g.ranks)) if(rankIdx(g.ranks[k])<0)g.ranks[k]='operative';
+ if(!Array.isArray(g.members))g.members=[];
+ g.members=[...new Set(g.members.filter(m=>typeof m==='string'&&m.includes('@')))].slice(0,MAX_OPERATIVES);
+ if(!Array.isArray(g.log))g.log=[]; g.log=g.log.filter(e=>e&&typeof e==='object').slice(-100);
+ g.rep=intOf(g.rep); g.territoryPts=intOf(g.territoryPts);
+ if(!g.bunker||typeof g.bunker!=='object')g.bunker={guests:[],blast:null};
+ if(!Array.isArray(g.bunker.guests))g.bunker.guests=[];
+ g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&Number.isFinite(x.until)&&x.until>Date.now()).slice(0,9);
  if(g.bunker.blast==null) g.bunker.blast=blastMax(g);
- g.bunker.blast=Math.max(0,Math.min(blastMax(g),g.bunker.blast));
+ g.bunker.blast=Math.max(0,Math.min(blastMax(g),intOf(g.bunker.blast)));
  if(g.leader) g.ranks[g.leader]='boss';
  for(const m of g.members||[]) g.ranks[m]??=(m===g.leader?'boss':'operative');
  // heat decays 1/hr, safehouse doubles it, enforcers+ shave extra
@@ -202,9 +215,15 @@ function dossier(ctx,g){
 }
 const needMine=ctx=>mineOf(ctx)||null;
 const noClan=()=>R('🏴‍☠️ No syndicate yet. Found one: `.gang create <name>` · join open one: `.gang list` then `.gang join <id>` — your gang becomes your syndicate, vault and all.',{buttons:['.gang list','.gang create Syndicate']});
+// Canonical amount only: 1.5.2 used to deposit ₦1, 0100 applied,
+// 1e6 fell through to a usage card. Plain integer, or decimal k/m.
 const amt=(s,fallback)=>{ if(!s) return fallback; if(/^all$/i.test(s)) return Infinity;
- const m=String(s).replace(/[,₦]/g,'').match(/^([\d.]+)([km])?$/i); if(!m) return NaN;
- return Math.floor(parseFloat(m[1])*(m[2]?.toLowerCase()==='m'?1e6:m[2]?1e3:1)); };
+ const m=String(s).match(/^([1-9]\d{0,14}|[1-9]\d*(?:\.\d{1,3})?[km])$/i); if(!m) return NaN;
+ const suf=/[km]$/i.test(s)?s.slice(-1).toLowerCase():null;
+ return Math.floor(parseFloat(s)*(suf==='m'?1e6:suf?1e3:1)); };
+const extraRefusal=(ctx,rest,max,usage)=>rest.length>max
+ ?R(`⚠️ Extra “${rest.slice(max).join(' ').slice(0,40)}” — nothing changed. Usage: ${usage}`,{buttons:['.clan','.clan vault']}) : null;
+const words=rest=>rest.filter(a=>!/^@/.test(a));
 
 cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, raid (.clan deposit|withdraw|share|promote|upgrade|raid|shield|heat)',ctx=>{
  let g=needMine(ctx); const [sub,...rest]=ctx.args; const s=(sub||'').toLowerCase();
@@ -212,6 +231,17 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
  if(!g) g=ownerSyn;
  if(!g) return noClan();
  const member=g.members.includes(ctx.from);
+ const CLAN_SUBS=['','info','dossier','ranks','roster','members','join','vault','deposit','withdraw','share','promote','demote','upgrade','shield','safehouse','bunker','heat','lowkey','close','open','invite','raid','log'];
+ if(!CLAN_SUBS.includes(s))
+   return R(`🏴‍☠️ Unknown clan door “${String(sub).slice(0,40)}” — nothing changed. Doors: deposit · vault · withdraw · share · promote · upgrade · raid · shield · safehouse · heat · roster · ranks · log`,{buttons:['.clan','.clan roster','.clan vault']});
+ const MAXREST={'':0,info:0,dossier:0,ranks:0,heat:0,shield:0,safehouse:0,lowkey:0,close:0,open:0,log:0,join:0,bunker:0,roster:1,members:1,deposit:1,share:1,upgrade:1,vault:2};
+ if(s in MAXREST){ const ex=extraRefusal(ctx,rest,MAXREST[s],'.clan '+(s||'')); if(ex) return ex; }
+ if(['promote','demote','invite'].includes(s)&&(words(rest).length||ctx.mentions.length>1))
+   return R(`🎖️ Usage: \`.clan ${s} @member\` — one member, nothing else. Nothing changed.`,{buttons:['.clan roster','.clan ranks']});
+ if(s==='withdraw'&&(words(rest).length>1||ctx.mentions.length>1))
+   return R('🏦 Usage: `.clan withdraw <amount> [@member]` — one amount, one member. Nothing withdrawn.',{buttons:['.clan']});
+ if(s==='raid'&&ctx.mentions.length&&(words(rest).length||ctx.mentions.length>1))
+   return R('⚔️ Usage: `.clan raid <clanName | @user>` — one target. Nothing raided.',{buttons:['.gang list','.clan']});
  if(s==='join'){ if(member) return R(`🏴‍☠️ Already an operative of *${g.name}*.`,{buttons:['.clan','.clan roster']});
    if(g.closed) return R(`🔒 *${g.name} roster is CLOSED* (${g.members.length}/${MAX_OPERATIVES}) — Boss/Co-Boss invites: \`.clan invite @member\``,{buttons:['.clan','.clan ranks']});
    if(g.members.length>=MAX_OPERATIVES) return R(`👥 *${g.name} is full* (${MAX_OPERATIVES}/${MAX_OPERATIVES}).`,{buttons:['.clan']});
@@ -225,7 +255,11 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    RANKS.map(r=>`│ ${r.icon} *${r.label}* +${r.power} Power — ${r.perk}`).join('\n')+
    `\n👥 Roster cap ${MAX_OPERATIVES} operatives. Boss promotes anyone; Co-Boss promotes below Co-Boss.\n▶ .clan promote @member · .clan demote @member · .clan roster`,
    {buttons:['.clan roster','.clan']});
- if(s==='roster'||s==='members'){ const page=Math.max(1,parseInt(rest[0])||1); const per=25;
+ if(s==='roster'||s==='members'){ const per=25; const pages=Math.max(1,Math.ceil(g.members.length/per));
+   if(rest[0]!==undefined&&!/^[1-9]\d{0,3}$/.test(rest[0]))
+     return R(`👥 “${String(rest[0]).slice(0,40)}” is not a page — roster has ${pages} page(s). Usage: .clan roster [page]`,{buttons:['.clan roster','.clan ranks']});
+   const page=rest[0]===undefined?1:parseInt(rest[0]);
+   if(page>pages) return R(`👥 Page ${page} does not exist — roster has ${pages} page(s), ${g.members.length} operative(s). Usage: .clan roster [1-${pages}]`,{buttons:['.clan roster','.clan ranks']});
    const rows=[...g.members].sort((a,b)=>rankIdx(g.ranks[a])-rankIdx(g.ranks[b]));
    const slice=rows.slice((page-1)*per,page*per);
    return R(`👥 *${g.name} roster* ${g.members.length}/${MAX_OPERATIVES} ${g.closed?'🔒 CLOSED':'🟢 OPEN'} · page ${page}/${Math.max(1,Math.ceil(rows.length/per))}\n`+
@@ -248,6 +282,9 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
      if(mine<n) return R(`🔐 Your personal vault holds ${fmt(mine)} — cannot withdraw ${fmt(n)}. Only you can withdraw your own vault; no officer can touch it.`,{buttons:['.clan vault','.wallet']});
      g.personalVaults[ctx.from]=mine-n; ctx.u.wallet+=n; log(g,'pvault-withdraw',ctx.from,fmt(n));
      return R(`🔐 *Withdrew ${fmt(n)} from your clan personal vault* → wallet ${fmt(ctx.u.wallet)}.\nVault balance: ${fmt(g.personalVaults[ctx.from])} still sealed behind ${g.name}.`,{buttons:['.clan vault','.wallet']}); }
+   if(action&&action!=='status'&&action!=='info')
+     return R(`🔐 Unknown vault door “${String(rest[0]).slice(0,40)}” — nothing sealed or withdrawn. Usage: \`.clan vault deposit|withdraw <amount|all>\``,{buttons:['.clan vault','.clan']});
+   if(action&&(rest.length>1)) return extraRefusal(ctx,rest,1,'.clan vault');
    return R([militaryHeader('Galaxy Syndicate Command'),
     `🔐 *CLAN PERSONAL VAULT — ${g.name.toUpperCase()}*`,
     `│ Your sealed balance: *${fmt(mine)}* (only you withdraw it — Boss included cannot)`,
@@ -263,7 +300,9 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    return R(`🏦 *Deposited ${fmt(n)}* → vault +${dia.toLocaleString()}💎\nWar chest: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)} · wallet ${fmt(ctx.u.wallet)}`,{buttons:['.clan','.clan share 100k']}); }
  if(s==='withdraw'){ if(!bossTier) return R('👑 Withdraw is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. Earn promotion: .clan ranks');
    const n=Math.min(amt(rest[0]),g.treasury); if(!(n>0)) return R('🏦 Usage: `.clan withdraw <amount> [@member]` — Boss/Co-Boss only.');
-   const target=ctx.mentions[0]||ctx.from; const tu=ctx.peace.db.users[target]??={wallet:0,bank:0,name:nameOf(ctx,target)};
+   const target=ctx.mentions[0]||ctx.from;
+   if(!g.members.includes(target)) return R(`🏦 ${nameOf(ctx,target)} is not on the ${g.name} roster — war chest pays operatives only. Nothing withdrawn.`,{buttons:['.clan roster','.clan'],mentions:[target]});
+   const tu=ctx.peace.db.users[target]??={wallet:0,bank:0,name:nameOf(ctx,target)};
    tu.wallet=(tu.wallet||0)+n; g.treasury-=n; syncTreasury(g); log(g,'withdraw',ctx.from,fmt(n));
    return R(`🏦 *Withdrawn ${fmt(n)}* → ${nameOf(ctx,target)} wallet.\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan']}); }
  if(s==='share'){ if(!bossTier) return R('👑 Share is Boss/Co-Boss rank only. Your rank: '+myRank.label);
@@ -363,7 +402,8 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    log(g,'raid-win',ctx.from,target.name); if(blast)log(blast.host,'bunker-blast',ctx.from,target.name);
    return R(`🏴‍☠️ *${g.name} breaches ${target.name}!*\n💎 Loot ${fmt(loot)} + ${dia.toLocaleString()}💎 into the war chest (vault ${g.vaultDiamonds.toLocaleString()}💎).\n⚔️ War record ${g.wins}W/${g.losses}L · heat ${g.heat}/100 · territory ${g.territoryPts}pts${bunkerNote}${breachNote}\nShare it: .clan share ${Math.max(1000,Math.floor(loot/2/1000))}k${raidTail}`,{buttons:['.clan share 100k','.clan','.clan lowkey']}); }
  if(s==='log'){ const rows=g.log.slice(-10).reverse();
-   return R(`📜 *${g.name} syndicate log*\n`+(rows.length?rows.map(e=>`│ ${e.type} — ${e.note||''} by ${nameOf(ctx,e.by)}`).join('\n'):'│ empty — deposit, raid, promote to write history.'),{buttons:['.clan']}); }
+   const scrub=v=>String(v||'').replace(/\d{5,}@[a-z.]+/gi,'Operative').replace(/\d{10,}/g,'…').slice(0,80);
+   return R(`📜 *${g.name} syndicate log*\n`+(rows.length?rows.map(e=>`│ ${scrub(e.type)} — ${scrub(e.note)} by ${nameOf(ctx,e.by)}`).join('\n'):'│ empty — deposit, raid, promote to write history.'),{buttons:['.clan']}); }
  return dossier(ctx,g);
 },{aliases:['syndicate'],usage:'.clan [vault|deposit|withdraw|share|promote|demote|ranks|roster|upgrade|raid|shield|safehouse|lowkey|heat|close|open|invite|log]'});
 
@@ -380,6 +420,10 @@ const bunkerStatus=(ctx,g,extra='')=>{
 cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally · .exit bunker · .bunker repair|extend|eject @guest)',ctx=>{
  const db=ctx.peace.db; const args=ctx.args.map(a=>String(a).toLowerCase());
  // .exit bunker (screenshot shape) arrives via the exit alias.
+ if(ctx.cmd==='exit'&&!(args.length===1&&args[0]==='bunker'))
+   return R(`🚪 Unknown exit door “${ctx.args.join(' ').slice(0,40)}” — nothing changed. Leave a bunker with \`.exit bunker\`.`,{buttons:['.exit bunker','.bunker']});
+ if(args[0]==='exit'&&args.length>1)
+   return R('🚪 Extra words — nothing changed. Usage: `.exit bunker`',{buttons:['.exit bunker','.bunker']});
  if(ctx.cmd==='exit'||args[0]==='exit'){
    const sh=shelterOf(db,ctx.from);
    if(!sh) return R('🚪 You are not inside any allied bunker — nothing to exit. Hosts pull allies in with `.bunker @ally`.',{buttons:['.bunker','.clan']});
@@ -391,6 +435,14 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    if(sh) return bunkerStatus(ctx,sh.host,`\n🕶️ You are sheltered here — leave any time: \`.exit bunker\``);
    return R('🚪 No syndicate fortress yet — your gang IS your bunker. Found one: `.gang create <name>`, then `.bunker @ally` pulls allies behind your blast doors.',{buttons:['.gang list','.gang create Syndicate']}); }
  const sub=args[0]||'';
+ if(sub&&!['status','info','extend','repair','eject'].includes(sub)&&!ctx.mentions.length)
+   return R(`🚪 Unknown bunker door “${String(ctx.args[0]).slice(0,40)}” — nothing changed. Doors: \`.bunker @ally\` · repair · extend · eject @guest · \`.exit bunker\``,{buttons:['.bunker','.clan']});
+ if((sub==='status'||sub==='info')&&args.length>1)
+   return R('🚪 Extra words — nothing changed. Usage: `.bunker`',{buttons:['.bunker','.clan']});
+ if(['extend','repair'].includes(sub)&&args.length>1)
+   return R(`🚪 Extra “${ctx.args.slice(1).join(' ').slice(0,40)}” — nothing ${sub==='repair'?'repaired':'extended'}. Usage: \`.bunker ${sub}\``,{buttons:['.bunker','.clan']});
+ if(sub==='eject'&&(words(ctx.args.slice(1)).length||ctx.mentions.length>1))
+   return R('🚪 Usage: `.bunker eject @guest` — one guest. Nobody ejected.',{buttons:['.bunker']});
  if(!sub||sub==='status'||sub==='info') return bunkerStatus(ctx,g);
  const myRank=rankOf(g,ctx.from);
  if(sub==='extend'){
@@ -415,6 +467,8 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    g.bunker.guests=g.bunker.guests.filter(x=>x.jid!==target); log(g,'bunker-eject',ctx.from,nameOf(ctx,target));
    return R(`🚪 *${nameOf(ctx,target)} ejected* — blast doors opened, guest put outside ${g.name} bunker. Guest Slot: ${g.bunker.guests.length}/${bunkerSlots(g)}.`,{buttons:['.bunker','.clan'],mentions:[target]}); }
  // .bunker @ally — host pulls ally inside (screenshot shape)
+ if(words(ctx.args).length||ctx.mentions.length>1)
+   return R('🚪 Usage: `.bunker @ally` — one ally, nothing else. Nobody pulled inside.',{buttons:['.bunker','.clan']});
  const target=ctx.mentions[0];
  if(!target) return bunkerStatus(ctx,g,'\n▶ Mention an ally to pull them inside: `.bunker @ally`');
  if(target===ctx.from) return R('🚪 You cannot pull yourself inside — you ARE the host. Mention an ally: `.bunker @ally`',{buttons:['.bunker','.clan']});
@@ -436,14 +490,18 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
 
 
 cmd('lawyer','economy','Lawyer: burn personal + syndicate heat/bounty for a fee (.lawyer)',ctx=>{
- const g=mineOf(ctx); const j=ctx.u.jianghu??={};
- const heat=g?g.heat:0, bounty=j.bounty||0, chaos=j.chaos||0, pHeat=ctx.u.heat||0;
+ const g=mineOf(ctx);
+ // Never write an empty jianghu {} — it poisoned ensureJ/market.
+ const j=(ctx.u.jianghu&&typeof ctx.u.jianghu==='object')?ctx.u.jianghu:{};
+ const heat=g?intOf(g.heat,0,100):0, bounty=intOf(j.bounty), chaos=intOf(j.chaos), pHeat=intOf(ctx.u.heat,0,100);
  if(!heat&&!bounty&&!chaos&&!pHeat) return R('⚖️ *Lawyer on retainer.* No heat, bounty or chaos on your name — nothing to bury. Raid/heist first, then call me.',{buttons:['.clan heat','.heist lagos']});
  const cost=250000+heat*10000+pHeat*10000+bounty*50000;
  if(ctx.u.wallet+ctx.u.bank<cost) return R(`⚖️ Lawyer wants ${fmt(cost)} (heat ${heat}, personal ${pHeat}, bounty ${bounty}). Pocket ${fmt(ctx.u.wallet)} + bank ${fmt(ctx.u.bank)} — .work · .daily · ask Boss .clan share`);
+ ctx.u.wallet=intOf(ctx.u.wallet); ctx.u.bank=intOf(ctx.u.bank);
  const pull=Math.max(0,cost-ctx.u.wallet); ctx.u.bank-=pull; ctx.u.wallet+=pull-cost;
- if(g)g.heat=Math.max(0,g.heat-20); j.bounty=0; j.chaos=Math.max(0,chaos-2);
+ if(g)g.heat=Math.max(0,heat-20);
+ if(ctx.u.jianghu&&typeof ctx.u.jianghu==='object'){ ctx.u.jianghu.bounty=0; ctx.u.jianghu.chaos=Math.max(0,chaos-2); }
  ctx.u.heat=Math.max(0,pHeat-25); ctx.u.lawyer=true; ctx.u.lawyerUntil=Date.now()+7*864e5;
- return R(`⚖️ *Lawyer handled it.* Paid ${fmt(cost)} — syndicate heat ${g?g.heat+'/100':'—'}, personal heat ${ctx.u.heat}/100, bounty cleared, chaos ${j.chaos}. Retainer 7d: intercept −10%, trial evidence −25%. Paperwork says you were never there.`,{buttons:['.clan heat','.wallet']});
+ return R(`⚖️ *Lawyer handled it.* Paid ${fmt(cost)} — syndicate heat ${g?g.heat+'/100':'—'}, personal heat ${ctx.u.heat}/100, bounty cleared, chaos ${Math.max(0,chaos-2)}. Retainer 7d: intercept −10%, trial evidence −25%. Paperwork says you were never there.`,{buttons:['.clan heat','.wallet']});
 },{usage:'.lawyer'});
 export const SYNDICATE_COMMANDS=C;

@@ -105,6 +105,14 @@ export function ensureJ(u) {
     system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5,luck:5,per:5,cha:5,wil:5}, injury:0, activeQuest:null, board:null, questLog:[], questStreak:0, questsDone:0, questsFailed:0,
     jobs:{}, job:null, shifts:0, bankedQi:0, bankedSysXp:0, promotion:null, blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
   const j = u.jianghu;
+  // Partial jianghu (e.g. an empty {} written by another door) must
+  // not poison market/supply: mats + numeric stores always exist.
+  if (!j.mats || typeof j.mats !== 'object') j.mats = { ore: 0, herbs: 0 };
+  for (const k of ['ore', 'herbs'])
+    j.mats[k] = (typeof j.mats[k] === 'number' && Number.isFinite(j.mats[k]) && j.mats[k] > 0) ? Math.floor(j.mats[k]) : 0;
+  for (const k of ['cores', 'stones', 'qi', 'energy', 'rep', 'chaos', 'bounty'])
+    if (typeof j[k] !== 'number' || !Number.isFinite(j[k])) j[k] = k === 'energy' ? 100 : 0;
+  j.cores = Math.max(0, Math.floor(j.cores)); j.stones = Math.max(0, Math.floor(j.stones));
   j.cores ??= 0; j.servants ??= []; j.aura ??= 0; j.world ??= 'real'; j.deaths ??= 0;
   j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
   j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;

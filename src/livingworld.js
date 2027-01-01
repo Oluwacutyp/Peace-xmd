@@ -18,7 +18,7 @@ export { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, RAID_BOSSES, 
   movePrice, factionRemember, chronicle };
 const season = seasonOf, event = eventOf;
 const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
-const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString('en-NG');
 const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
 
 const C = [];
@@ -42,7 +42,7 @@ cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase(), good = (ctx.args[1] || '').toLowerCase();
   if ((sub === 'buy' || sub === 'sell') && GOODS[good]) { const tr = trailing(ctx, 3, 'traded', `.market ${sub} ${good} [qty]`); if (tr) return tr; }
-  if ((sub === 'buy' || sub === 'sell') && GOODS[good] && ctx.args[2] !== undefined && !/^\d+$/.test(ctx.args[2]))
+  if ((sub === 'buy' || sub === 'sell') && GOODS[good] && ctx.args[2] !== undefined && !/^[1-9]\d{0,3}$/.test(ctx.args[2]))
     return R(`Usage: .market ${sub} ${good} <qty 1-1000> — '${String(ctx.args[2]).slice(0, 40)}' is not a quantity. Nothing traded.`);
   const qty = ctx.args[2] === undefined ? 1 : parseInt(ctx.args[2]);
   if ((sub === 'buy' || sub === 'sell') && GOODS[good] && (qty < 1 || qty > 1000))
@@ -87,6 +87,10 @@ cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
 
 cmd('faction', 'NPC factions with memory and mood', ctx => {
   const w = ensureWorld(ctx.peace), id = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .faction [${Object.keys(FACTIONS).join('|')}]`, ['.faction', '.world']);
+  if (id && !FACTIONS[id])
+    return R(`🤝 Unknown faction “${String(ctx.args[0]).slice(0, 40)}” — factions: ${Object.keys(FACTIONS).join(', ')}. Usage: .faction [id]`, ['.faction', '.world']);
   if (FACTIONS[id]) {
     const f = w.factions[id];
     return R(`${FACTIONS[id].icon} *${FACTIONS[id].name}* — mood ${f.mood}, treasury ${fmt(f.treasury)}\n` +
@@ -101,6 +105,13 @@ cmd('faction', 'NPC factions with memory and mood', ctx => {
 
 cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
+  const tsub = (ctx.args[0] || '').toLowerCase();
+  if (tsub && !['claim', 'war'].includes(tsub))
+    return R(`🏯 Unknown territory door “${String(ctx.args[0]).slice(0, 40)}” — nothing claimed or fought. Usage: .territory · .territory claim · .territory war <region>`, ['.territory', '.world']);
+  if (tsub === 'claim' && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing claimed. Usage: .territory claim`, ['.territory', '.territory claim']);
+  if (tsub === 'war' && ctx.args.length > 2)
+    return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — no war fought. Usage: .territory war <region>`, ['.territory', '.world']);
   if ((ctx.args[0] || '').toLowerCase() === 'claim') {
     if (!j.sect) return R('Join a sect first: .sect — territory pays its banner.');
     const held = territoryHeld(w, j.sect);

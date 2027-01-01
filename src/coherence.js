@@ -81,10 +81,13 @@ export function cardTextFallback(reply, note) {
 // of whatever the treasury holds right now. Every door that moves
 // treasury (deposit/withdraw/share/upgrade/shield/lowkey/raid/
 // gangwar/tithe/bunker-repair) reads the same derived number.
-export const treasuryDiamonds = g => Math.floor(Math.max(0, g?.treasury || 0) / 1000);
+const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+  ? Math.floor(v) : 0;
+export const treasuryDiamonds = g => Math.floor(moneyOf(g?.treasury) / 1000);
 export function syncTreasury(g) {
   if (!g) return 0;
-  g.treasury = Math.max(0, Math.round(g.treasury || 0));
+  // Corrupt treasury ('junk'/NaN) used to NaN the whole war chest.
+  g.treasury = moneyOf(g.treasury);
   g.vaultDiamonds = treasuryDiamonds(g);
   return g.vaultDiamonds;
 }

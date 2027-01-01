@@ -10,7 +10,8 @@
 // Realm-scoped by construction: career state lives on the realm user.
 const R = (text, buttons = []) => ({ text, buttons });
 const B = (label, id) => ({ label, id });
-const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString('en-NG');
+const intOf = (v, lo = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(lo, Math.floor(v)) : lo;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 export const TIERS = [
@@ -58,7 +59,18 @@ export function ensureCareer(u) {
     lastShiftAt: 0, pendingPay: 0, pendingShifts: 0, earned: 0, licenses: {},
     merit: 0, examPassed: {}, capUnlocked: false, pass: false, log: [], lastGrade: null };
   const c = u.career;
-  c.licenses ??= {}; c.examPassed ??= {}; c.log ??= [];
+  if (!c.licenses || typeof c.licenses !== 'object' || Array.isArray(c.licenses)) c.licenses = {};
+  if (!c.examPassed || typeof c.examPassed !== 'object' || Array.isArray(c.examPassed)) c.examPassed = {};
+  if (!Array.isArray(c.log)) c.log = []; c.log = c.log.slice(0, 20);
+  // Corrupt career numerics rendered 'level junk', merit 'lots2',
+  // and paycheck NaN'd wallet+safe. Counts or 0, never raw.
+  c.level = intOf(c.level, 1) || 1;
+  for (const k of ['xp', 'shifts', 'streak', 'pendingPay', 'pendingShifts', 'earned', 'merit'])
+    c[k] = intOf(c[k]);
+  c.lastShiftAt = Number.isFinite(c.lastShiftAt) && c.lastShiftAt > 0 ? c.lastShiftAt : 0;
+  if (!c.pendingPay) c.pendingShifts = 0;
+  c.capUnlocked = !!c.capUnlocked; c.pass = !!c.pass;
+  if (c.id !== null && !byId(c.id)) c.id = null;
   return c;
 }
 const dayKey = (t = Date.now()) => new Date(t + 3600e3).toISOString().slice(0, 10); // WAT
@@ -80,6 +92,8 @@ const cmd = (name, desc, run, aliases = []) =>
 
 cmd('careers', 'Career ladder: 6 tiers, 48 careers, licenses, pay bands', ctx => {
   const c = ensureCareer(ctx.u);
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .careers [1-6]`);
   if (ctx.args[0] !== undefined && !/^[1-6]$/.test(ctx.args[0]))
     return R(`Unknown tier '${String(ctx.args[0]).slice(0, 40)}'. Tiers are 1-6 — .careers shows the ladder, .careers 1 opens Tier 1.`);
   const arg = ctx.args[0] === undefined ? 0 : parseInt(ctx.args[0]);
@@ -103,8 +117,14 @@ cmd('careers', 'Career ladder: 6 tiers, 48 careers, licenses, pay bands', ctx =>
 
 cmd('apply', 'Apply for a career (license = economy sink, owned forever)', ctx => {
   const u = ctx.u, c = ensureCareer(u);
-  const job = byId(ctx.args.join(''));
-  if (!job) return refusal('💼 Which career?', 'Pick from the ladder — .careers <1-6> lists every id.',
+  if (ctx.args.length !== 1)
+    return refusal('💼 Which career?', ctx.args.length
+      ? `Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — one career id only, nobody hired. .careers <1-6> lists every id.`
+      : 'Pick from the ladder — .careers <1-6> lists every id.',
+      [B('💼 Ladder', '.careers')]);
+  const job = byId(ctx.args[0]);
+  if (!job) return refusal(`💼 Unknown career “${String(ctx.args[0]).slice(0, 40)}”.`,
+    'Nobody hired, no license charged. Pick from the ladder — .careers <1-6> lists every id.',
     [B('💼 Ladder', '.careers')]);
   const t = TIERS[job.tier - 1];
   if (effLevel(u, c) < t.reqLevel)
@@ -198,7 +218,7 @@ cmd('paycheck', 'Collect paycheck — payslip: gross, tax, pension to safe, net'
   const taxRate = job && job.tier >= 4 ? 0.08 : job && job.tier >= 3 ? 0.05 : 0.02;
   const tax = Math.round(gross * taxRate), pension = Math.round(gross * 0.03);
   const net = gross - tax - pension;
-  u.wallet += net; u.safe = (u.safe || 0) + pension;
+  u.wallet = intOf(u.wallet) + net; u.safe = intOf(u.safe) + pension;
   c.earned += gross; c.pendingPay = 0; c.pendingShifts = 0;
   return R(`🧾 *PAYSLIP — ${job ? job.icon + ' ' + job.name : 'Career'}* (${shifts} shifts)\n` +
     `Gross ${fmt(gross)}\n− Tax ${fmt(tax)} (${Math.round(taxRate * 100)}%)\n` +
@@ -209,6 +229,12 @@ cmd('paycheck', 'Collect paycheck — payslip: gross, tax, pension to safe, net'
 
 cmd('careerexam', 'Promotion exam — breaks level cap / empire merit gate, free', ctx => {
   const u = ctx.u, c = ensureCareer(u), rng = ctx.peace.rng;
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — no exam sat. Usage: .careerexam [5|6]`,
+      [B('🎓 Exam', '.careerexam'), B('💼 My career', '.career')]);
+  if (ctx.args.length === 1 && !/^[56]$/.test(ctx.args[0]))
+    return R(`🎓 Unknown exam “${String(ctx.args[0]).slice(0, 40)}” — empire exams are Tier 5 or 6, cap exam is bare .careerexam. No exam sat.`,
+      [B('🎓 Cap exam', '.careerexam'), B('👑 Tier 5 exam', '.careerexam 5')]);
   const tier = parseInt(ctx.args[0]) || 0;
   if (tier >= 5) {
     if (c.merit < tier * 40)
@@ -240,6 +266,9 @@ cmd('careerexam', 'Promotion exam — breaks level cap / empire merit gate, free
 
 cmd('careerpass', 'Career pass — dormant by law; merit road always open', ctx => {
   const u = ctx.u, c = ensureCareer(u);
+  if (ctx.args.length > 1 || (ctx.args.length === 1 && ctx.args[0] !== 'buy'))
+    return R(`👑 Unknown pass door “${ctx.args.join(' ').slice(0, 40)}” — nothing bought. Usage: .careerpass · .careerpass buy (merit road free: .careerexam)`,
+      [B('🎓 Merit exam', '.careerexam'), B('💼 Ladder', '.careers')]);
   if (!careerPassLive(ctx.peace))
     return R('👑 *Career pass is dormant* — not for sale. Play, love the world first.\n' +
       'Everything it would unlock opens free by merit: shifts → merit → .careerexam. ' +
@@ -280,7 +309,7 @@ cmd('activeworks', 'Active works: pending paycheck, shift timer, exam readiness'
 });
 
 cmd('depositall', 'Deposit whole wallet to bank', ctx => {
-  const u = ctx.u, amt = u.wallet;
+  const u = ctx.u, amt = intOf(u.wallet); u.bank = intOf(u.bank);
   if (amt <= 0) return R('🏦 Wallet empty — nothing to deposit.', [B('▶ Clock in', '.clockin')]);
   u.wallet = 0; u.bank += amt;
   return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)} — robbers eat dust.`,
@@ -297,12 +326,16 @@ cmd('club', 'Club — entry, bottles, flex titles (spend sink)', ctx => {
     [B('🍾 Pop bottle', '.popbottle'), B('👑 Gold bottle', '.popbottle gold'), B('▶ Clock in', '.clockin')]);
 });
 cmd('popbottle', 'Pop a bottle in the club (flex sink)', ctx => {
-  const u = ctx.u, gold = (ctx.args[0] || '') === 'gold';
+  const u = ctx.u;
+  if (ctx.args.length > 1 || (ctx.args.length === 1 && ctx.args[0] !== 'gold'))
+    return refusal(`🍾 Unknown bottle “${ctx.args.join(' ').slice(0, 40)}” — nothing popped, nothing charged.`,
+      'Usage: .popbottle · .popbottle gold');
+  const gold = (ctx.args[0] || '') === 'gold';
   const price = gold ? 2000000 : 250000;
   if (u.wallet < price)
     return refusal(`🍾 ${gold ? 'Gold bottle' : 'Bottle'} is ${fmt(price)} (wallet ${fmt(u.wallet)}).`,
       'Paycheck first, flex after.');
-  u.wallet -= price; u.flex = (u.flex || 0) + price;
+  u.wallet = intOf(u.wallet) - price; u.flex = intOf(u.flex) + price;
   const title = u.flex >= 10000000 ? 'Club Legend' : u.flex >= 2000000 ? 'Big Spender' : 'Club Regular';
   return R(`🍾💥 *${u.name} popped ${gold ? 'a GOLD bottle' : 'a bottle'}!* −${fmt(price)}\n` +
     `Flex total ${fmt(u.flex)} · title: *${title}* · wallet ${fmt(u.wallet)}`,

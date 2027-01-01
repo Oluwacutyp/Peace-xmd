@@ -31,7 +31,10 @@ export const EVENTS = [
 export const SEASON_MS = 7 * 24 * 3600e3;
 export const EVENT_MS = 24 * 3600e3;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString('en-NG');
+const intOf = (v, lo = 0, hi = Number.MAX_SAFE_INTEGER) =>
+  (typeof v === 'number' && Number.isFinite(v)) ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo;
+const REGIONS_DEFAULT = { qinghe:'righteous', bamboo:'righteous', kaifeng:'court', desert:'merchants', ghost:'ghost', abyss:'demonic' };
 
 export const seasonOf = w => SEASONS[((w.season % SEASONS.length) + SEASONS.length) % SEASONS.length];
 export const eventOf = w => EVENTS.find(e => e.id === w.event) || EVENTS[0];
@@ -66,18 +69,23 @@ export function territoryHeld(w, sect) {
 export const territoryMarketMult = (w, sect) => 1 + Math.min(0.10, territoryHeld(w, sect).length * 0.02);
 
 export function chronicle(w, line) {
-  w.chronicle.unshift(line); w.chronicle = w.chronicle.slice(0, 30);
+  if (!Array.isArray(w.chronicle)) w.chronicle = [];
+  w.chronicle.unshift(String(line).slice(0, 240)); w.chronicle = w.chronicle.slice(0, 30);
 }
 export function movePrice(w, good, supplyDelta) {
-  w.supply[good] = Math.max(1, w.supply[good] + supplyDelta);
+  if (!GOODS[good]) return 0;
+  w.supply ??= {}; w.prices ??= {};
+  w.supply[good] = Math.max(1, intOf(w.supply[good], 1) + intOf(supplyDelta, -100000, 100000));
   const target = GOODS[good].base * clamp(100 / w.supply[good], 0.35, 3.2);
-  w.prices[good] = Math.round(w.prices[good] * 0.6 + target * 0.4);
+  const cur = intOf(w.prices[good]) || GOODS[good].base;
+  w.prices[good] = Math.max(1, Math.round(cur * 0.6 + target * 0.4));
   return w.prices[good];
 }
 export function factionRemember(w, faction, who, deed, moodDelta) {
-  const f = w.factions[faction]; if (!f) return;
-  f.mood = clamp(f.mood + moodDelta, -100, 100);
-  f.memory.unshift(`${who}: ${deed}`); f.memory = f.memory.slice(0, 12);
+  const f = w.factions?.[faction]; if (!f) return;
+  f.mood = clamp(intOf(f.mood, -100, 100) + intOf(moodDelta, -100, 100), -100, 100);
+  if (!Array.isArray(f.memory)) f.memory = [];
+  f.memory.unshift(`${String(who).slice(0, 60)}: ${String(deed).slice(0, 120)}`); f.memory = f.memory.slice(0, 12);
 }
 
 // Random tiered raid bosses — never one certain boss, never the same twice
@@ -133,7 +141,30 @@ export function ensureWorld(peace, now = Date.now()) {
     seasonAt: now, eventAt: now,
   };
   const w = peace.db.world;
-  w.seasonAt ??= now; w.eventAt ??= now;
+  // Corrupt world state rendered ₦NaN prices and a NaN buy NaN'd
+  // the wallet. Prices/supply/treasuries are counts or defaults.
+  if (!w.prices || typeof w.prices !== 'object') w.prices = {};
+  if (!w.supply || typeof w.supply !== 'object') w.supply = {};
+  for (const [k, g] of Object.entries(GOODS)) {
+    w.prices[k] = intOf(w.prices[k]) || g.base;
+    w.supply[k] = Math.max(1, intOf(w.supply[k], 1));
+  }
+  if (!w.factions || typeof w.factions !== 'object') w.factions = {};
+  for (const k of Object.keys(FACTIONS)) {
+    const f = (w.factions[k] && typeof w.factions[k] === 'object') ? w.factions[k] : (w.factions[k] = {});
+    f.treasury = intOf(f.treasury); f.mood = intOf(f.mood, -100, 100);
+    f.memory = Array.isArray(f.memory) ? f.memory.filter(m => typeof m === 'string').slice(0, 12) : [];
+  }
+  if (!w.territory || typeof w.territory !== 'object') w.territory = {};
+  for (const [r, d] of Object.entries(REGIONS_DEFAULT))
+    if (!FACTIONS[w.territory[r]]) w.territory[r] = d;
+  w.chronicle = Array.isArray(w.chronicle)
+    ? w.chronicle.filter(c => typeof c === 'string').slice(0, 30) : [];
+  w.season = intOf(w.season); w.tick = intOf(w.tick);
+  if (!EVENTS.some(e => e.id === w.event)) w.event = 'festival';
+  if (!w.gmQuests || typeof w.gmQuests !== 'object' || Array.isArray(w.gmQuests)) w.gmQuests = {};
+  w.seasonAt = Number.isFinite(w.seasonAt) && w.seasonAt > 0 ? w.seasonAt : now;
+  w.eventAt = Number.isFinite(w.eventAt) && w.eventAt > 0 ? w.eventAt : now;
   const rng = peace.rng || Math.random;
   // Lazy auto-rotation: catch up whole intervals, log every turn.
   let guard = 0;
