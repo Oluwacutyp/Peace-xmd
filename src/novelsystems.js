@@ -27638,7 +27638,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'dividendcompound:cite2,claim1,compound2,grow2,precedent2,royalty1;dualpath:mana1,purge1,qi1;' +
   'elderlaw:@1,proxy2;endowmentbid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
   'endowmentlaw:cite2,claim1,compound1,grow1,precedent2,royalty1;enlighten:0;' +
-  'factionpact:accept3,ally3,steal2,theft2,tribute3,truce3;factionwar:declare1,defend1,strike1;' +
+  'factionpact:accept3,ally3,steal2,theft2,tribute3,truce3;factionwar:declare2,defend2,strike2;' +
   'fame:bond2,title1;forfeitappeal:appeal1,claim1,file1,judge2,stipend1,vote2;' +
   'forfeitbid:auction3,bid3,cite2,claim1,precedent2,royalty1;' +
   'forfeitclaim:auction3,bid3,claim1,compoundclaim1;forfeitcompound:compound1,draw1,grow1,yield1;' +
@@ -27828,6 +27828,26 @@ const novelHandDoor = (name, ctx) => {
     if (vi >= 0 && rest.length > vi + 1) return bad(rest[vi + 1], `.${name} auth judge @candidate <approve|reject>`);
     if (vi > 0) return bad(rest[0], `.${name} auth judge @candidate <approve|reject>`);
   }
+  // Value words: catalog ids / kinds / regions / tribute kinds past a
+  // known sub. Bogus values were usage-refused in-body unnamed — or
+  // masked behind pledge/join/mayor/heir/no-pet checks, so the word
+  // was never named at all. Name it, nothing done; bare doors keep
+  // in-body usage/status; clean values reach their branch as before.
+  // .factionwar declare [region] was advertised but Extra-refused by
+  // arity (declare/defend/strike 1->2; body reads args[1] as region,
+  // bogus region silently fell back to the home region).
+  for (const [n2, subs, at, keys, usage] of NOVEL_VALUE) {
+    if (name !== n2 || !subs.split(',').includes(sub)) continue;
+    if (args[at] !== undefined && !keys().includes(String(args[at]).toLowerCase()))
+      return bad(args[at], usage);
+  }
+  // Immortal/native consign kinds sit past market/sealed (or bare).
+  const consignAt = (name === 'immortalsect' && sub === 'market' && act === 'consign')
+    || (name === 'nativewar' && sub === 'sealed' && act === 'consign') ? 2
+    : (name === 'immortalsect' || name === 'nativewar') && sub === 'consign' ? 1 : -1;
+  if (consignAt >= 0 && args[consignAt] !== undefined
+    && !['crystals', 'cores', 'herbs', 'ore'].includes(String(args[consignAt]).toLowerCase()))
+    return bad(args[consignAt], `.${name} ${sub === 'consign' ? 'consign' : sub + ' consign'} <crystals|cores|herbs|ore> <qty> <reserveStones>`);
   // Forgery appeal voices find piece/side in any order past an optional
   // @holder; every other word, and any second piece/side, is named.
   if (name === 'forgeryappeal' && ['vote', 'judge'].includes(sub)) {
@@ -27859,6 +27879,35 @@ const NOVEL_SIDE = [
   ['heirfaction', 'join', null, 1, 'true,rival', '.heirfaction join <true|rival>'],
   ['mayortax', 'set', null, 1, 'progressive,flat', '.mayortax set <progressive|flat>'],
   ['mayortax', 'schedule', null, 1, 'progressive,flat', '.mayortax schedule <progressive|flat>'],
+];
+const NOVEL_VALUE = [
+  ['higherfaction', 'pledge', 1, () => Object.keys(HIGHER_FACTIONS), '.higherfaction pledge <faction id>'],
+  ['higherfaction', 'tribute', 1, () => ['cores', 'stones'], '.higherfaction tribute <cores|stones> <qty>'],
+  ['immortalsect', 'join', 1, () => Object.keys(IMMORTAL_SECTS), '.immortalsect join <sect id>'],
+  ['immortalsect', 'tribute', 1, () => ['stones', 'crystals'], '.immortalsect tribute <stones|crystals> <qty>'],
+  ['higherworld', 'travel', 1, () => Object.keys(HIGHER_REGIONS), '.higherworld travel <region>'],
+  ['worldevo', 'feed', 1, () => ['cores', 'stones'], '.worldevo feed <cores|stones> <qty>'],
+  ['factionwar', 'declare,defend,strike', 1, () => Object.keys(REGIONS), '.factionwar declare [region]'],
+  ['factionpact', 'ally,truce,tribute', 1, () => Object.keys(HIGHER_FACTIONS), '.factionpact ally <faction>'],
+  ['factionpact', 'steal,theft', 1, () => Object.keys(REGIONS), '.factionpact steal [region]'],
+  ['betrayal', 'betray', 1, () => Object.keys(HIGHER_FACTIONS), '.betrayal betray <faction>'],
+  ['nativewar', 'declare', 1, () => Object.keys(IMMORTAL_SECTS), '.nativewar declare <sect>'],
+  ['settlementbuild', 'build,upgrade,repair', 1, () => Object.keys(BUILDINGS), '.settlementbuild build <building>'],
+  ['mayor', 'repair', 1, () => Object.keys(BUILDINGS), '.mayor repair <building>'],
+  ['mayorbudget', 'set,allocate,spend', 1, () => Object.keys(BUILDINGS), '.mayorbudget set <building> <cash>'],
+  ['decree', 'issue', 1, () => Object.keys(DECREES), '.decree issue <decree id>'],
+  ['sectregalia', 'decree,issue', 1, () => Object.keys(SECT_DECREES), '.sectregalia decree <decree id>'],
+  ['regaliarelic', 'decree,issue', 1, () => Object.keys(SECT_DECREES), '.regaliarelic decree <decree id>'],
+  ['sectregalia', 'forge', 1, () => Object.keys(REGALIA), '.sectregalia forge <piece>'],
+  ['regaliarelic', 'list', 1, () => Object.keys(REGALIA), '.regaliarelic list <piece> <reserveStones>'],
+  ['reincarnate', 'spend', 1, () => ['str', 'agi', 'vit', 'int', 'luck', 'per', 'cha', 'wil', 'enlighten', 'citizen'], '.reincarnate spend <stat|enlighten|citizen>'],
+  ['sectshop', 'buy', 1, () => SECT_SHOP.map(x => x[1]), '.sectshop buy <item>'],
+  ['pet', 'evolve', 1, () => Object.keys(PET_BRANCHES), '.pet evolve <swift|armored|arcane>'],
+  ['majorquest', 'choose', 1, () => Object.keys(MAJOR_REWARDS), '.majorquest choose <reward>'],
+  ['antidote', 'brew', 1, () => Object.keys(ANTIDOTE_RECIPES), '.antidote brew <recipe>'],
+  ['auctionhouse', 'consign', 1, () => ['cores', 'stones', 'ore', 'herbs', 'pills'], '.auctionhouse consign <kind> <qty> <startPrice>'],
+  ['meritvault', 'unlock', 1, () => VAULT.map(x => x[0]), '.meritvault unlock <skill>'],
+  ['meritvault', 'deed', 1, () => ['save', 'free', 'defend', 'spare'], '.meritvault deed <save|free|defend|spare>'],
 ];
 const NOVEL_SECOND = {};
 for (const part of ('antiduel:immunity=advance,attempt;antiduel:quest=advance,attempt;' +
