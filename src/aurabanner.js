@@ -1,0 +1,135 @@
+// Peace-xmd aura banner video — raw protocol, mined clean from an
+// owner-shared snippet 2027-01-01. The snippet fetched a video and a
+// still from third-party hosts, hard-gated to one bot number, and
+// relayed one fixed shape. None of that is inherited: any paired
+// number, own bundled media by default, replied media when quoted,
+// no external fetch anywhere.
+//
+// Protocol shape: prepareWAMessageMedia uploads the clip normally,
+// then the videoMessage's DECLARED geometry is rewritten wide
+// (2000x100) and its jpegThumbnail replaced with a matching strip
+// crop (800x40); caption and streamingSidecar are deleted so nothing
+// reflows the bubble. Clients lay the bubble out from the declared
+// dims + thumbnail, so the video renders as a wide aura banner
+// instead of a normal clip. generateWAMessageFromContent +
+// relayMessage carry it, same as livephoto/enccomment.
+//
+// Originated past the snippet:
+//  - three styles (aura 20:1, banner 8:1, ribbon 40:1), each with
+//    its own strip thumbnail geometry;
+//  - reply to any video to banner THAT clip, reply to an image to
+//    use it as the strip still over the house galaxy loop; bare
+//    .aurabanner uses only bundled assets (menu-loop.mp4 +
+//    galaxy-ridge.jpg) — zero network;
+//  - thumbnail via ffmpeg (already a host dependency for
+//    livephoto), no sharp native dep on the 256MB tier;
+//  - honest fallback: prepare/relay failure sends the clip as a
+//    normal video with a plain note, never silent, never fake-wide.
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { withTimeout } from './watchdog.js';
+
+export const AURA_STYLES = {
+  aura:   { width: 2000, height: 100, thumbW: 800, thumbH: 40 },
+  banner: { width: 2000, height: 250, thumbW: 800, thumbH: 100 },
+  ribbon: { width: 2000, height: 50,  thumbW: 800, thumbH: 20 },
+};
+const PREPARE_TIMEOUT_MS = 60000;
+const RELAY_TIMEOUT_MS = 20000;
+const THUMB_TIMEOUT_MS = 20000;
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+
+export function parseAura(arg = '') {
+  const word = String(arg || '').trim().toLowerCase();
+  if (!word) return { style: 'aura' };
+  if (AURA_STYLES[word]) return { style: word };
+  return { error: `🌌 No banner style "${word}". Styles: ` +
+    Object.entries(AURA_STYLES)
+      .map(([n, s]) => `\`.aurabanner ${n}\` (${s.width}×${s.height})`).join(' · ') +
+    '\nReply to a video to banner that clip, or send bare for the Galaxy loop.' };
+}
+
+export function buildAuraVideoMessage(prepared, style = 'aura', thumb = null) {
+  const s = AURA_STYLES[style] || AURA_STYLES.aura;
+  const vm = { ...prepared, mimetype: 'video/mp4',
+    width: s.width, height: s.height, gifPlayback: false };
+  delete vm.caption;
+  delete vm.streamingSidecar;
+  if (thumb?.length) vm.jpegThumbnail = thumb;
+  else delete vm.jpegThumbnail;
+  return vm;
+}
+
+export function stripThumbArgs(input, output, style = 'aura') {
+  const s = AURA_STYLES[style] || AURA_STYLES.aura;
+  const vf = `scale=${s.thumbW}:${s.thumbH}:force_original_aspect_ratio=increase,` +
+    `crop=${s.thumbW}:${s.thumbH}`;
+  return ['-y', '-v', 'error', '-i', input, '-vf', vf,
+    '-frames:v', '1', '-q:v', '4', output];
+}
+
+const stillExt = buf => {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || []);
+  if (b[0] === 0xff && b[1] === 0xd8) return 'jpg';
+  if (b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return 'png';
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  return null;
+};
+
+// Strip thumbnail from a still; null (banner still sends, client
+// falls back to its own preview) on any failure — never a blocker.
+export async function makeStripThumb(stillBuf, style = 'aura',
+  { ffmpegBin = process.env.FFMPEG_BIN || 'ffmpeg' } = {}) {
+  const ext = stillExt(stillBuf);
+  if (!ext) return null;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peace-aura-'));
+  const input = path.join(dir, 'still.' + ext);
+  const output = path.join(dir, 'strip.jpg');
+  try {
+    fs.writeFileSync(input, stillBuf);
+    await new Promise((resolve, reject) =>
+      execFile(ffmpegBin, stripThumbArgs(input, output, style),
+        { timeout: THUMB_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+        err => err ? reject(err) : resolve()));
+    const thumb = fs.readFileSync(output);
+    return thumb.length ? thumb : null;
+  } catch { return null; }
+  finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+}
+
+export async function sendAuraBanner({ chat, botJid, videoBuf, stillBuf,
+  style = 'aura', prepare, upload, generate, relay, sendFallback,
+  makeThumb = makeStripThumb } = {}) {
+  try {
+    const thumb = stillBuf ? await makeThumb(stillBuf, style) : null;
+    const { videoMessage } = await withTimeout(
+      prepare({ video: videoBuf, mimetype: 'video/mp4' }, { upload }),
+      PREPARE_TIMEOUT_MS, { label: 'auraBanner prepare' });
+    const vm = buildAuraVideoMessage(videoMessage, style, thumb);
+    const gen = generate(chat, { videoMessage: vm }, { userJid: botJid });
+    await withTimeout(relay(chat, gen.message, { messageId: gen.key.id }),
+      RELAY_TIMEOUT_MS, { label: 'auraBanner relay' });
+    return { mode: 'banner', id: gen.key.id, style,
+      width: vm.width, height: vm.height, thumb: !!thumb };
+  } catch (e) {
+    const why = String(e?.message || e).slice(0, 160);
+    if (sendFallback) await sendFallback(why);
+    return { mode: 'fallback', why, style };
+  }
+}
+
+export const AURABANNER_COMMANDS = [{
+  name: 'aurabanner', category: 'makers', aliases: ['widebanner', 'auravid'],
+  desc: 'Wide aura banner video (declared 2000×100 + strip thumbnail protocol)',
+  usage: '.aurabanner [aura|banner|ribbon] (reply to a video/image, or bare = Galaxy loop)',
+  ownerOnly: false, groupOnly: false, adminOnly: false,
+  run: ctx => {
+    const p = parseAura(ctx.arg);
+    if (p.error) return R(p.error, { buttons: Object.keys(AURA_STYLES)
+      .map(n => ({ id: `.aurabanner ${n}`, text: `🌌 ${n} banner` })) });
+    return R('', { action: { type: 'auraBanner', style: p.style } });
+  },
+}];

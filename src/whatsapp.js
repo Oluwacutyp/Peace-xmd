@@ -38,6 +38,7 @@ import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
+import { sendAuraBanner } from './aurabanner.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
@@ -1134,6 +1135,36 @@ async function runAction(action, msg, chat, replyText = '') {
       } catch (e) {
         await sock.sendMessage(chat, { text:
           friendlyActionError('encComment', e) }, { quoted: msg });
+      }
+      break; }
+    case 'auraBanner': {
+      // Wide aura banner (src/aurabanner.js): reply to a video to
+      // banner that clip, reply to an image for its strip still over
+      // the house loop, bare = bundled Galaxy loop + ridge art only.
+      try {
+        const q = quotedOf(msg);
+        const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
+        let videoBuf = null, stillBuf = null;
+        if (inner?.videoMessage) videoBuf = await downloadMediaMessage(q, 'buffer', {});
+        else if (msg.message?.videoMessage) videoBuf = await downloadMediaMessage(msg, 'buffer', {});
+        if (inner?.imageMessage) stillBuf = await downloadMediaMessage(q, 'buffer', {});
+        if (!videoBuf) videoBuf = fs.readFileSync(new URL('../assets/menu/menu-loop.mp4', import.meta.url));
+        if (!stillBuf) stillBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
+        const r = await sendAuraBanner({ chat, botJid: sock.user?.id,
+          videoBuf, stillBuf, style: action.style,
+          prepare: prepareWAMessageMedia, upload: sock.waUploadToServer,
+          generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o),
+          sendFallback: async why => {
+            await sock.sendMessage(chat, { video: videoBuf,
+              caption: `🌌 Banner shape could not relay (${why}) — normal video instead. ` +
+                'Reply to a video with `.aurabanner` to retry.' }, { quoted: msg });
+          } });
+        if (r.mode === 'banner')
+          console.log(`auraBanner ${r.style} ${r.width}x${r.height} thumb=${r.thumb} id=${r.id}`);
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          friendlyActionError('auraBanner', e) }, { quoted: msg });
       }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
