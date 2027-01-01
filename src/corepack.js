@@ -55,40 +55,68 @@ export const sameIdentity = (db, a, b) =>
 
 // Outbound send queue: serial pacing + jitter + composing hook, so bursts
 // look human and reconnect ramps instead of flooding (ban-risk reducer).
+const clampInt = (v, lo, hi, dflt) => Number.isFinite(v)
+  ? Math.min(hi, Math.max(lo, Math.floor(v))) : dflt;
 export class SendQueue {
   // Per-chat ordering, independent chats progress under a global cap
   // (audit P1: one slow chat must not hold up unrelated chats).
   // taskTimeoutMs: queue isolation — hung task times out, chain
   // advances; late completion is indeterminate, never re-sent here.
+  // Scale (servercap2): pending work is BOUNDED — a flood sheds with
+  // a named queue_full error (caller answers honestly, never silence)
+  // instead of growing chains/waiters until OOM on the 96MB heap.
+  // Settled chat chains are pruned; invalid config clamps, never
+  // deadlocks (concurrency 0) or unbounds (Infinity).
   constructor({ delay = () => 250 + Math.random() * 650, composing = null,
-    taskTimeoutMs = 25000, onTimeout = null, concurrency = 4 } = {}) {
+    taskTimeoutMs = 25000, onTimeout = null, concurrency = 4,
+    maxPending = 256, maxPerChat = 32 } = {}) {
     this.delay = delay; this.composing = composing;
-    this.taskTimeoutMs = taskTimeoutMs; this.onTimeout = onTimeout;
-    this.concurrency = concurrency; this.active = 0; this.waiters = [];
+    this.taskTimeoutMs = clampInt(taskTimeoutMs, 100, 300000, 25000);
+    this.onTimeout = onTimeout;
+    this.concurrency = clampInt(concurrency, 1, 16, 4);
+    this.maxPending = clampInt(maxPending, 1, 10000, 256);
+    this.maxPerChat = clampInt(maxPerChat, 1, 1000, 32);
+    this.active = 0; this.waiters = []; this.pending = 0;
+    this.perChat = new Map();
     this.chains = new Map(); this.sent = 0; this.failed = 0;
-    this.timedOut = 0;
+    this.timedOut = 0; this.shed = 0;
   }
   async _slot() {
-    if (this.active < this.concurrency) { this.active++; return; }
-    await new Promise(r => this.waiters.push(r)); this.active++;
+    if (this.active < this.concurrency && !this.waiters.length) {
+      this.active++; return;
+    }
+    // Slot is transferred by _release (active unchanged), so a new
+    // arrival cannot steal it and break the concurrency cap.
+    await new Promise(r => this.waiters.push(r));
   }
-  _release() { this.active--;
-    const w = this.waiters.shift(); if (w) w(); }
+  _release() {
+    const w = this.waiters.shift();
+    if (w) w(); else this.active--;
+  }
   enqueue(fn, chat = '', { timeoutMs = this.taskTimeoutMs } = {}) {
+    const key = String(chat ?? '');
+    if (this.pending >= this.maxPending
+        || (this.perChat.get(key) || 0) >= this.maxPerChat) {
+      this.shed++;
+      return Promise.reject(new Error(
+        `queue_full: send backlog at cap (${this.pending}/${this.maxPending})`));
+    }
+    timeoutMs = clampInt(timeoutMs, 100, 300000, this.taskTimeoutMs);
+    this.pending++;
+    this.perChat.set(key, (this.perChat.get(key) || 0) + 1);
     const run = async () => {
       await this._slot();
       try {
         let timer;
         try {
-          // Composing + jitter INSIDE the timeout race, composing
-          // itself bounded 3s: an unbounded presence update before
-          // the race poisoned the whole chat chain forever (no
-          // timeout, no log, every later reply queued behind it).
           const work = (async () => {
             if (this.composing) await Promise.race([
               Promise.resolve().then(() => this.composing(chat)).catch(() => {}),
               new Promise(r => setTimeout(r, Math.min(3000, timeoutMs / 2)))]);
-            await new Promise(r => setTimeout(r, this.delay()));
+            let d = 0;
+            try { d = this.delay(); } catch { d = 0; }
+            d = Number.isFinite(d) ? Math.min(5000, Math.max(0, d)) : 0;
+            await new Promise(r => setTimeout(r, d));
             return fn();
           })();
           const out = await Promise.race([work, new Promise((_, reject) => {
@@ -103,9 +131,17 @@ export class SendQueue {
         } finally { clearTimeout(timer); }
       } finally { this._release(); }
     };
-    const prev = this.chains.get(chat) || Promise.resolve();
+    const prev = this.chains.get(key) || Promise.resolve();
     const p = prev.then(run, run);
-    this.chains.set(chat, p.catch(() => {}));
+    const tail = p.catch(() => {});
+    this.chains.set(key, tail);
+    const settle = () => {
+      this.pending--;
+      const n = (this.perChat.get(key) || 1) - 1;
+      if (n > 0) this.perChat.set(key, n); else this.perChat.delete(key);
+      if (this.chains.get(key) === tail) this.chains.delete(key);
+    };
+    p.then(settle, settle);
     return p;
   }
 }
@@ -118,19 +154,29 @@ export const sendTimeoutForReply = reply =>
   // while a participants update was still running, then the
   // action reported again (live .promote admin, 2027-01-01).
   reply?.media || reply?.action || reply?.actions?.length ? 120000 : 25000;
-// Per-user heavy-command circuit breaker.
+// Per-user heavy-command circuit breaker. Keys bounded (servercap2):
+// a distinct-sender flood evicts oldest keys instead of growing the
+// map forever on the 96MB heap.
 export class RateLimiter {
-  constructor(limit = 6, windowMs = 60000) {
-    this.limit = limit; this.windowMs = windowMs; this.hits = new Map();
+  constructor(limit = 6, windowMs = 60000, maxKeys = 5000) {
+    this.limit = clampInt(limit, 1, 10000, 6);
+    this.windowMs = clampInt(windowMs, 1, 86400000, 60000);
+    this.maxKeys = clampInt(maxKeys, 1, 100000, 5000);
+    this.hits = new Map();
+  }
+  _touch(key, win) {
+    this.hits.delete(key); this.hits.set(key, win);
+    while (this.hits.size > this.maxKeys)
+      this.hits.delete(this.hits.keys().next().value);
   }
   allow(key, nowMs = Date.now()) {
+    if (!Number.isFinite(nowMs)) nowMs = Date.now();
     const win = (this.hits.get(key) || []).filter(t => nowMs - t < this.windowMs);
-    if (win.length >= this.limit) { this.hits.set(key, win); return false; }
-    win.push(nowMs); this.hits.set(key, win); return true;
+    if (win.length >= this.limit) { this._touch(key, win); return false; }
+    win.push(nowMs); this._touch(key, win); return true;
   }
-  // Exact retry for the announcement: when the oldest hit leaves
-  // the window. Shown retry = applied retry, never "wait a minute".
   retryAfterMs(key, nowMs = Date.now()) {
+    if (!Number.isFinite(nowMs)) nowMs = Date.now();
     const win = (this.hits.get(key) || []).filter(t => nowMs - t < this.windowMs);
     if (win.length < this.limit) return 0;
     return Math.max(0, win[0] + this.windowMs - nowMs);

@@ -180,7 +180,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(metricsSnapshot(peace,
       { connected, commands: ALL_COMMANDS.length,
-        queue: { sent: sendQueue.sent, failed: sendQueue.failed },
+        queue: { sent: sendQueue.sent, failed: sendQueue.failed, pending: sendQueue.pending, shed: sendQueue.shed, timedOut: sendQueue.timedOut },
         antiban: (await antiBanGateP).stats() })));
   }
   if (req.url === '/healthz' || req.url === '/') {
