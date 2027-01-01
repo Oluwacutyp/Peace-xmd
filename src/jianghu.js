@@ -71,6 +71,21 @@ export const REGIONS = {
   ghost:   { name:'Ghost Market', danger:5, loot:'stones', desc:'Opens at midnight. Prices are memories and fingers.' },
   abyss:   { name:'Sunken Abyss', danger:7, loot:'ore', desc:'Catacombs under a drowned dynasty. Bring light. And luck.' },
 };
+// Profession/region narration: own story + photoreal art prompt,
+// same treatment as sects/paths. Prewritten, zero-token, bounded;
+// art inspected downstream by mediaguard.
+export const REGION_LORE = {
+  qinghe: ['River mist, woodsmoke, barefoot legends — Qinghe pretends nothing ever happens here.', 'photorealistic sleepy ancient river village at dawn, mist over water, cinematic'],
+  bamboo: ['Ten thousand green spears sway overhead; bandits and pandas share the same paths.', 'photorealistic endless bamboo sea forest, panda and masked bandit silhouettes, green light'],
+  kaifeng: ['Lanterns, ledgers and loaded dice — the capital smiles while it counts your secrets.', 'photorealistic imperial ancient capital at night, lanterns, ghost market crowds, cinematic'],
+  desert: ['The Hexi wind buries caravans and uncovers older armies. Sand keeps every receipt.', 'photorealistic vast desert caravan at golden hour, ancient buried statues in sand'],
+  ghost: ['Midnight stalls sell memories, fingers and futures — haggle carefully, pay exactly.', 'photorealistic midnight ghost market, masked vendors, lanterns and strange wares, noir'],
+  abyss: ['A drowned dynasty sleeps below; its stone generals still guard doors that breathe.', 'photorealistic sunken ancient palace catacombs underwater, stone general statue, god rays'],
+};
+export const regionLoreOf = id => { const k = String(id || '').toLowerCase();
+  return Object.hasOwn(REGION_LORE, k) ? REGION_LORE[k] : null; };
+export const regionArtDoorOf = id => { const l = regionLoreOf(id);
+  return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
 const CONTRACTS = [
   { id:'escort', name:'Escort the silk caravan', danger:2, pay:120000, rep:2 },
   { id:'bandits', name:'Clear Bamboo Sea bandits', danger:3, pay:200000, rep:3 },
@@ -510,16 +525,29 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
 // ── Open world ───────────────────────────────────────────────────────────
 cmd('travel', 'jianghu', 'Travel the open world', ctx => {
   const j = ensureJ(ctx.u), id = (ctx.args[0] || '').toLowerCase();
-  if (ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel <id>`);
   if (id && !Object.hasOwn(REGIONS, id))
     return R(`⚠️ Unknown region “${id.slice(0, 40)}” — you stayed put. Bare .travel lists regions.`);
-  if (!Object.hasOwn(REGIONS, id)) return R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
-    `${rid} — ${r.name} (danger ${'💀'.repeat(r.danger)})\n   ${r.desc}`).join('\n') + `\nYou are in ${REGIONS[j.region].name}. Travel: .travel <id>`,
-    Object.keys(REGIONS).slice(0, 4).map(r => `.travel ${r}`));
+  if (Object.hasOwn(REGIONS, id) && (ctx.args[1] || '').toLowerCase() === 'info') {
+    if (ctx.args.length > 2)
+      return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel ${id} info`);
+    const r = REGIONS[id];
+    return R(`🗺️ *${r.name}*${j.region === id ? ' · you are here' : ''} (danger ${'💀'.repeat(r.danger)} · loot ${r.loot})\n🎙️ ${regionLoreOf(id)[0]}\n${r.desc}`,
+      [{ label: `🐎 Travel to ${r.name}`, id: `.travel ${id}` },
+       { label: '🎨 Photoreal art', id: regionArtDoorOf(id) },
+       { label: '🗺️ All regions', id: '.travel' }]);
+  }
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel <id> · .travel <id> info`);
+  if (!Object.hasOwn(REGIONS, id)) {
+    const out = R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
+      `${rid} — ${r.name} (danger ${'💀'.repeat(r.danger)}) (.travel ${rid} info)\n   🎙️ ${regionLoreOf(rid)[0]}\n   ${r.desc}`).join('\n') + `\nYou are in ${REGIONS[j.region].name}. Travel: .travel <id>`,
+      Object.keys(REGIONS).slice(0, 4).map(r => `.travel ${r}`));
+    out.list = { title: '🗺️ Regions of the Galaxy', sections: [{ title: 'Regions', rows: Object.entries(REGIONS).map(([rid, r]) => ({ id: `.travel ${rid} info`, title: `${r.name}${j.region === rid ? ' · you are here' : ''}`, description: `Danger ${r.danger} · loot ${r.loot} · ${regionLoreOf(rid)[0]}` })) }] };
+    return out;
+  }
   if (!spendEnergy(j, 5)) return R('⚡ Need 5 energy to travel.');
   j.region = id;
-  return R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']);
+  return R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n🎙️ ${regionLoreOf(id)[0]}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']);
 }, ['map', 'regions']);
 cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const j = ensureJ(ctx.u), r = REGIONS[j.region];
@@ -646,7 +674,25 @@ cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
 }, ['pill', 'elixir']);
 
 // ── Professions ──────────────────────────────────────────────────────────
-const PROFS = { healer:'Heal for pay, +rep', scholar:'Sell knowledge, +qi', merchant:'Trade routes, +cash', assassin:'Dark contracts, +chaos', blacksmith:'Forge tier +1', alchemist:'Brew success 90%', arraymaster:'Formations, +stones', beastmaster:'Tame beasts, +cores', talisman:'Talismans, +cash', chef:'Spirit food, +energy', miner:'Mining, +ore/crystals', herbalist:'Gathering, +herbs/cells' };
+export const PROFS = { healer:'Heal for pay, +rep', scholar:'Sell knowledge, +qi', merchant:'Trade routes, +cash', assassin:'Dark contracts, +chaos', blacksmith:'Forge tier +1', alchemist:'Brew success 90%', arraymaster:'Formations, +stones', beastmaster:'Tame beasts, +cores', talisman:'Talismans, +cash', chef:'Spirit food, +energy', miner:'Mining, +ore/crystals', herbalist:'Gathering, +herbs/cells' };
+export const PROF_LORE = {
+  healer: ['Steady hands, silver needles, no questions — the caravan guard lives, the ledger smiles.', 'photorealistic ancient healer with silver needles treating wounded caravan guard, warm lantern light'],
+  scholar: ['He sells answers by the scroll and keeps the dangerous ones priced in qi.', 'photorealistic scholar in ancient library lecturing sect juniors, scrolls and candlelight'],
+  merchant: ['Caravan bells, ghost-market credit — wars pause politely when his prices move.', 'photorealistic merchant lord with caravan and gold scales at desert market dawn'],
+  assassin: ['A name, a price, a shadow that was never there — dark contracts close themselves.', 'photorealistic assassin in black silk on moonlit rooftop above ancient capital, noir'],
+  blacksmith: ['Every hammerfall answers the sky; his blades are born already remembering lightning.', 'photorealistic blacksmith hammering glowing sword in forge, sparks and storm light'],
+  alchemist: ['Nine failures, one golden pill — the furnace coughs, the heavens take notes.', 'photorealistic alchemist tending glowing furnace with herbs and golden pills, mystical smoke'],
+  arraymaster: ['Stones placed like stars, flags like punctuation — the mountain itself obeys grammar.', 'photorealistic array master placing glowing formation stones on mountain peak, energy lines'],
+  beastmaster: ['Cores in his pouch, a tiger at his heel — the wild walks beside him by choice.', 'photorealistic beastmaster beside giant white tiger in misty bamboo forest, cinematic'],
+  talisman: ['Yellow paper, cinnabar ink, one breath held — ghosts read his handwriting and leave.', 'photorealistic talisman master painting glowing yellow talismans, cinnabar ink, temple light'],
+  chef: ['Spirit rice, dragon pepper, broth that fixes meridians — dinner is also medicine.', 'photorealistic spirit chef tossing flaming wok in ancient kitchen, steam and herbs'],
+  miner: ['Pick, lamp, stubbornness — the mountain pays out only to those who knock properly.', 'photorealistic miner with lamp finding glowing crystals in deep ancient mine'],
+  herbalist: ['She knows which leaf heals, which leaf lies, and which leaf negotiates.', 'photorealistic herbalist gathering glowing spirit herbs in misty mountain garden at dawn'],
+};
+export const profLoreOf = id => { const k = String(id || '').toLowerCase();
+  return Object.hasOwn(PROF_LORE, k) ? PROF_LORE[k] : null; };
+export const profArtDoorOf = id => { const l = profLoreOf(id);
+  return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
 cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blacksmith/alchemist', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   // Profession-door coherence: bogus ids fell through to the list
@@ -654,10 +700,18 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
   // PROFS[sub] and bound an undefined profession, and extra words
   // were ignored while choosing/working.
   if (sub && sub !== 'work' && !Object.hasOwn(PROFS, sub))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .profession [<id>|work]`);
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .profession [<id>|<id> info|work]`);
+  if (Object.hasOwn(PROFS, sub) && (ctx.args[1] || '').toLowerCase() === 'info') {
+    if (ctx.args.length > 2)
+      return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub} info`);
+    return R(`🧭 *${sub}*${j.profession === sub ? ' · yours' : ''} — ${PROFS[sub]}\n🎙️ ${profLoreOf(sub)[0]}`,
+      [{ label: `🧭 Become ${sub}`, id: `.profession ${sub}` },
+       { label: '🎨 Photoreal art', id: profArtDoorOf(sub) },
+       { label: '🧭 All professions', id: '.profession' }]);
+  }
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub}`);
-  if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return R(`🧭 Profession: *${sub}* — ${PROFS[sub]}. Work it: .profession work`, ['.profession work']); }
+  if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return R(`🧭 Profession: *${sub}* — ${PROFS[sub]}.\n🎙️ ${profLoreOf(sub)[0]}\nWork it: .profession work`, ['.profession work']); }
   if (sub === 'work') {
     if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
     if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
@@ -681,8 +735,12 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
     else { j.mats.herbs += 2; out = 'Gathered for the furnace. +2 herbs'; }
     return R(`🧭 *${j.profession}* Lv${lv}: ${out}.\n⚒️ Real loop: .jobs shifts with choices/events, .learn exams, .mastery ledger.`, ['.jobs', '.mastery', '.profession work']);
   }
-  return R('🧭 *PROFESSIONS* — .profession <id>, then .profession work\n' +
-    Object.entries(PROFS).map(([id, d]) => `${id} — ${d}`).join('\n') + `\nYours: ${j.profession || 'none'}`, ['.profession merchant', '.profession work']);
+  const out = R('🧭 *PROFESSIONS* — .profession <id>, then .profession work\n' +
+    Object.entries(PROFS).map(([id, d]) => `${id} — ${d} (.profession ${id} info)\n   🎙️ ${profLoreOf(id)[0]}`).join('\n') + `\nYours: ${j.profession || 'none'} · list-menu shows first 10; miner/herbalist info doors above`, ['.profession merchant', '.profession work']);
+  out.list = { title: '🧭 Professions', sections: [
+    { title: 'Professions', rows: Object.entries(PROFS).slice(0, 10).map(([id, d]) => ({ id: `.profession ${id} info`, title: `${id}${j.profession === id ? ' · yours' : ''}`, description: `${d} · ${profLoreOf(id)[0]}` })) },
+  ] };
+  return out;
 }, ['job2', 'prof']);
 
 // ── PvP duel ─────────────────────────────────────────────────────────────
