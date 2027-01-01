@@ -47,10 +47,27 @@ export const SYSTEMS = {
 let valuers = null;
 export const registerValuers = v => { valuers = v; };
 
-const fin = n => (Number.isFinite(Number(n)) ? Number(n) : 0);
+// Corrupt-record law (servercap19): money is a finite number or it
+// is 0 — string/bool/array amounts never coerce, NaN/Infinity never
+// poison a balance, every total caps at the wallet-card 1e15, and
+// corrupt huge collections are scan-capped instead of walked whole
+// on every net-worth/leaderboard call.
+const CAP = 1e15, SCAN = 1000;
+const num = n => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+const fin = n => Math.max(-CAP, Math.min(CAP, num(n)));
+const pos = n => Math.max(0, fin(n));
+const addCap = (a, b) => fin(a + b);
 export const clanVaultOf = (db, id) => {
-  const g = Object.values(db?.gangs || {}).find(x => x?.members?.includes(id));
-  return { gang: g || null, amount: fin(g?.personalVaults?.[id]) };
+  const gangs = db?.gangs && typeof db.gangs === 'object'
+    ? Object.values(db.gangs).slice(0, SCAN) : [];
+  // members must be an array: a corrupt string must not
+  // substring-match a stranger into someone else's vault.
+  const g = gangs.find(x => Array.isArray(x?.members) &&
+    x.members.includes(id));
+  const vaults = g?.personalVaults;
+  return { gang: g || null,
+    amount: vaults && typeof vaults === 'object' &&
+      Object.hasOwn(vaults, id) ? pos(vaults[id]) : 0 };
 };
 
 // ONE net worth oracle (item 25): pocket + bank + safe + clan
@@ -65,19 +82,22 @@ export const DEPRECIATION = { cars: 0.6, items: 0.6, units: 0.5,
   stock: 0.8 }; // cars/items = actual resale doors (.sellcar/.sellall)
 const LAND_CITY_MULT = { yaba: 1, ikeja: 1.05, vi: 1.3, banana: 1.25 };
 export function businessValue(u, now = Date.now()) {
-  const list = Array.isArray(u?.biz) ? u.biz : [];
+  const list = Array.isArray(u?.biz) ? u.biz.slice(0, 100) : [];
+  const at = num(now) || Date.now();
   return list.reduce((a, b) => {
     if (!b || typeof b !== 'object') return a;
-    const ageDays = Math.max(0, (now - (b.equipAt || b.openedAt || now)) / 864e5);
-    const equip = fin(b.equip) * Math.max(0.3, 1 - ageDays / 720);
-    return a + fin(b.till) + fin(b.stock) * fin(b.stockCost) *
-      DEPRECIATION.stock + equip;
+    const since = num(b.equipAt) || num(b.openedAt) || at;
+    const ageDays = Math.max(0, (at - since) / 864e5);
+    const equip = pos(b.equip) * Math.max(0.3, 1 - ageDays / 720);
+    return addCap(a, addCap(pos(b.till),
+      addCap(fin(pos(b.stock) * pos(b.stockCost)) *
+        DEPRECIATION.stock, equip)));
   }, 0);
 }
 export function debtsOf(u) {
-  const list = Array.isArray(u?.debts) ? u.debts : [];
-  return list.reduce((a, d) => a + Math.max(0, fin(d?.owed)), 0) +
-    Math.max(0, fin(u?.taxArrears));
+  const list = Array.isArray(u?.debts) ? u.debts.slice(0, 100) : [];
+  return addCap(list.reduce((a, d) => addCap(a, pos(d?.owed)), 0),
+    pos(u?.taxArrears));
 }
 export function netWorthOf(db, id, u, v = valuers) {
   // Legacy/partial records (missing fields, string/NaN amounts, even a
@@ -86,34 +106,42 @@ export function netWorthOf(db, id, u, v = valuers) {
   u = u && typeof u === 'object' ? u : {};
   const findItem = v?.findItem, findCar = v?.findCar, units = v?.units || {};
   const qty = q => (typeof q === 'number' && Number.isFinite(q) && q > 0)
-    ? Math.floor(q) : 0;
+    ? Math.min(1e9, Math.floor(q)) : 0;
   const sum = (bag, price) => Object.entries(
-      bag && typeof bag === 'object' ? bag : {})
-    .reduce((a, [k, q]) => a + fin(price(k)) * qty(q), 0);
-  const land = sum(u.land, k => fin(findItem?.(k)?.price) *
-    (LAND_CITY_MULT[k] || 1));
-  const items = sum(u.items, k => fin(findItem?.(k)?.price)) *
-    DEPRECIATION.items;
-  const cars = sum(u.cars, k => fin(findCar?.(k)?.price)) *
-    DEPRECIATION.cars;
-  const unitVal = sum(u.units, k => units[k]?.price) * DEPRECIATION.units;
+      bag && typeof bag === 'object' && !Array.isArray(bag) ? bag : {})
+    .slice(0, SCAN)
+    .reduce((a, [k, q]) => addCap(a, fin(pos(price(k)) * qty(q))), 0);
+  const land = sum(u.land, k => pos(findItem?.(k)?.price) *
+    (Object.hasOwn(LAND_CITY_MULT, k) ? LAND_CITY_MULT[k] : 1));
+  const items = fin(sum(u.items, k => findItem?.(k)?.price) *
+    DEPRECIATION.items);
+  const cars = fin(sum(u.cars, k => findCar?.(k)?.price) *
+    DEPRECIATION.cars);
+  const unitVal = fin(sum(u.units, k =>
+    units && typeof units === 'object' && Object.hasOwn(units, k)
+      ? units[k]?.price : 0) * DEPRECIATION.units);
   const { gang, amount: clanVault } = clanVaultOf(db, id);
   // Galaxy at live market price when the world exists, base otherwise.
   const prices = db?.world?.prices;
-  const galaxy = prices
-    ? (() => { const j = u.jianghu || {};
-        return fin(j.stones) * fin(prices.stones || 60000) +
-          fin(j.cores) * fin(prices.cores || 45000) +
-          fin(j.mats?.ore) * fin(prices.ore || 18000) +
-          fin(j.mats?.herbs) * fin(prices.herbs || 12000); })()
-    : galaxyAssetValue(u);
+  const galaxy = prices && typeof prices === 'object'
+    ? (() => { const j = u.jianghu && typeof u.jianghu === 'object'
+          ? u.jianghu : {};
+        const term = (held, price, base) =>
+          fin(pos(held) * (pos(price) || base));
+        return [term(j.stones, prices.stones, 60000),
+          term(j.cores, prices.cores, 45000),
+          term(j.mats?.ore, prices.ore, 18000),
+          term(j.mats?.herbs, prices.herbs, 12000)]
+          .reduce(addCap, 0); })()
+    : fin(galaxyAssetValue(u));
   const business = businessValue(u);
-  const receivable = Math.max(0, fin(u.career?.pendingPay)) * 0.97;
+  const receivable = pos(u.career?.pendingPay) * 0.97;
   const debts = debtsOf(u);
-  const assets = land + items + cars + unitVal + galaxy + business +
-    receivable;
-  const liquid = fin(u.wallet) + fin(u.bank) + fin(u.safe) + clanVault;
-  const total = Math.round(liquid + assets - debts);
+  const assets = [land, items, cars, unitVal, galaxy, business,
+    receivable].reduce(addCap, 0);
+  const liquid = [fin(u.wallet), fin(u.bank), fin(u.safe), clanVault]
+    .reduce(addCap, 0);
+  const total = Math.round(fin(liquid + assets - debts));
   return { total, assets: Math.round(assets), land: Math.round(land),
     items: Math.round(items), cars: Math.round(cars),
     units: Math.round(unitVal), galaxy: Math.round(galaxy),
@@ -125,14 +153,19 @@ export function netWorthOf(db, id, u, v = valuers) {
 // ONE heat: crime heat and Galaxy bounty/chaos are views of the
 // same wantedness. heatOf reconciles; addHeat writes both views.
 export function heatOf(u) {
-  const j = u.jianghu || {};
-  const derived = (j.bounty || 0) * 12 + (j.chaos || 0) * 4;
-  u.heat = Math.min(100, Math.max(u.heat || 0, derived));
+  if (!u || typeof u !== 'object') return 0;
+  const j = u.jianghu && typeof u.jianghu === 'object' ? u.jianghu : {};
+  const derived = pos(j.bounty) * 12 + pos(j.chaos) * 4;
+  u.heat = Math.min(100, Math.max(0, num(u.heat), derived));
   return u.heat;
 }
 export function addHeat(u, n) {
-  u.heat = Math.min(100, Math.max(0, heatOf(u) + n));
-  if (u.jianghu) { // rewrite Galaxy views from the one heat
+  if (!u || typeof u !== 'object') return 0;
+  // A corrupt delta is no delta: NaN heat must never persist.
+  u.heat = Math.min(100, Math.max(0,
+    heatOf(u) + Math.max(-100, Math.min(100, num(n)))));
+  if (u.jianghu && typeof u.jianghu === 'object') {
+    // rewrite Galaxy views from the one heat
     u.jianghu.bounty = Math.floor(u.heat / 25);
     u.jianghu.chaos = Math.floor((u.heat - u.jianghu.bounty * 12) / 4);
   }
@@ -143,13 +176,24 @@ export function addHeat(u, n) {
 // never overdraws, never silent. Buy/hire/train/armoury/gold/pass
 // all pay through here.
 export function payFrom(u, amount) {
+  if (!u || typeof u !== 'object') return { ok: false, pull: 0 };
+  // Hostile amount (NaN/string/Infinity/over-cap) refuses by name:
+  // it must never reach the balances (NaN paid ok:true and turned
+  // wallet+bank NaN; a string wallet concatenated "100-100").
+  if (typeof amount !== 'number' || !Number.isFinite(amount) ||
+      amount > CAP) return { ok: false, pull: 0 };
   amount = Math.round(amount);
   if (amount <= 0) return { ok: true, pull: 0 };
+  const wallet = fin(u.wallet), bank = fin(u.bank);
   // Loan collateral locked in bank is not spendable (item 27).
-  const freeBank = Math.max(0, (u.bank || 0) - (u.bankLocked || 0));
-  if ((u.wallet || 0) + freeBank < amount) return { ok: false, pull: 0 };
-  const pull = Math.max(0, amount - (u.wallet || 0));
-  u.bank -= pull; u.wallet += pull - amount;
+  // A corrupt lock fails closed instead of unlocking collateral.
+  const locked = u.bankLocked === undefined || u.bankLocked === null
+    ? 0 : (typeof u.bankLocked === 'number' &&
+        Number.isFinite(u.bankLocked) ? pos(u.bankLocked) : bank);
+  const freeBank = Math.max(0, bank - locked);
+  if (wallet + freeBank < amount) return { ok: false, pull: 0 };
+  const pull = Math.max(0, amount - wallet);
+  u.bank = bank - pull; u.wallet = wallet + pull - amount;
   return { ok: true, pull };
 }
 export const pullNote = (pay, fmt) => pay?.pull
@@ -160,6 +204,8 @@ export const pullNote = (pay, fmt) => pay?.pull
 export function lootShield(db, targetId, t, net) {
   const notes = [];
   let insured = false;
+  net = Math.round(pos(net));
+  t = t && typeof t === 'object' ? t : {};
   if (t.insured && net > 0) { net = Math.round(net * 0.2); t.insured = false; insured = true;
     notes.push('🛡️ Insurance absorbed 80% of the loot.'); }
   const blast = targetId ? consumeBunkerBlast(db, targetId) : null;
@@ -171,10 +217,13 @@ export function lootShield(db, targetId, t, net) {
 // Geography prices work: same hustle pays node price index,
 // fatigue cuts it, career tier lifts it. Shown = applied.
 export function labourMult(u) {
-  const node = locationOf(u).node;
-  const fatigue = Math.min(100, u.fatigue || 0);
-  const careerTier = u.career?.id ? (u.career.level || 1) : 0;
-  const mult = node.price * (1 - fatigue / 250) * (1 + Math.min(0.3, careerTier * 0.02));
+  const node = locationOf(u && typeof u === 'object' ? u : {}).node;
+  // Negative corrupt fatigue must not mint a >1 work multiplier.
+  const fatigue = Math.max(0, Math.min(100, num(u?.fatigue)));
+  const careerTier = u?.career?.id
+    ? Math.max(0, Math.min(15, num(u.career.level) || 1)) : 0;
+  const price = pos(node.price) || 1;
+  const mult = price * (1 - fatigue / 250) * (1 + Math.min(0.3, careerTier * 0.02));
   return { mult, node, fatigue,
-    text: `📍 ${node.name} price ×${node.price.toFixed(2)}${fatigue ? ` · fatigue −${Math.round(fatigue / 2.5)}%` : ''}${careerTier ? ` · career +${Math.min(30, careerTier * 2)}%` : ''}` };
+    text: `📍 ${node.name} price ×${price.toFixed(2)}${fatigue ? ` · fatigue −${Math.round(fatigue / 2.5)}%` : ''}${careerTier ? ` · career +${Math.min(30, careerTier * 2)}%` : ''}` };
 }
