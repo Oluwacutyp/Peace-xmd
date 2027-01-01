@@ -48,6 +48,26 @@ const payBond = (u, amt) => {
   if (amt - fromWallet) u.bank -= amt - fromWallet;
   return true;
 };
+// servercap23: travel/hospital/regroup doors read the same corrupt
+// rows the court door healed in servercap22. Works levels cap at
+// Lv5 (economy worksOf law), counts are finite-or-0 with a scan
+// cap, and every fare/fee/treatment pays from finite balances
+// only — a corrupt pocket is untouched and never counts.
+const lvl5 = v => clamp(Math.floor(fin(v)), 0, 5);
+const countOf = v => { const n = fin(v);
+  return n > 0 ? Math.min(Math.floor(n), 1e6) : 0; };
+const bagCount = bag => {
+  if (!bag || typeof bag !== 'object' || Array.isArray(bag)) return 0;
+  let total = 0, seen = 0;
+  for (const q of Object.values(bag)) {
+    if (++seen > 512) break;
+    total += countOf(q);
+    if (total >= 1e6) return 1e6;
+  }
+  return total;
+};
+const payAmt = (u, amt) => amt > 0 && Number.isFinite(amt)
+  ? payBond(u, Math.round(amt)) : amt === 0;
 
 // id, name, state, lat, lon, police(0-3), efcc, fbi, hospital(0-3),
 // court, priceIndex, airport, port, road(quality 0.7-1.1)
@@ -108,7 +128,12 @@ export const trafficFactor = (from, to, now = Date.now()) => {
 };
 export function roadClosure(db, nodeId, now = Date.now()) {
   const live = db?.roadClosures?.[nodeId];
-  if (live && live.until > now) return live;
+  if (live && typeof live === 'object' && liveUntil(live.until, now))
+    return { node: nodeId,
+      reason: typeof live.reason === 'string' && live.reason
+        ? live.reason.slice(0, 60) : 'road closure',
+      delayMin: clamp(Math.floor(fin(live.delayMin)), 0, 60),
+      until: live.until };
   const day = Math.floor((now + 3600e3) / 864e5);
   let h = day * 31;
   for (const ch of String(nodeId)) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
@@ -116,8 +141,8 @@ export function roadClosure(db, nodeId, now = Date.now()) {
   return { node: nodeId, reason: ['police operation','flooding','accident cordon','festival barricade'][h % 4],
     delayMin: 3 + (h % 5), until: (day + 1) * 864e5 - 3600e3, daily: true };
 }
-const troopsOf = u => Object.values(u?.units || {}).reduce((a, q) => a + q, 0);
-const carsOf = u => Object.values(u?.cars || {}).reduce((a, q) => a + q, 0);
+const troopsOf = u => bagCount(u?.units);
+const carsOf = u => bagCount(u?.cars);
 
 export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opts = {}) {
   const from = nodeOf(fromId), to = findNode(toId) || nodeOf(toId);
@@ -137,8 +162,10 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
   let cost = Math.round(((m.flat || 0) + km * m.perKm) * to.price);
   // Public works (item 29): road level cuts travel cost, police
   // level raises checkpoint odds — shown in the plan label.
-  const works = opts.db?.cityWorks?.[to.id] || {};
-  if (works.road) cost = Math.round(cost * (1 - works.road * 0.05));
+  const worksRaw = opts.db?.cityWorks?.[to.id];
+  const works = worksRaw && typeof worksRaw === 'object' ? worksRaw : {};
+  const roadLv = lvl5(works.road), policeLv = lvl5(works.police);
+  if (roadLv) cost = Math.round(cost * (1 - roadLv * 0.05));
   // Road closures (item 32): deterministic per WAT day + node, or a
   // live police operation closure in db. Shown in label, applied to
   // minutes + cost — never a silent teleport tax.
@@ -151,11 +178,12 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
   }
   // Checkpoint exposure: heat + strong stations on the destination,
   // convoy/boat shed it, flight manifest feeds federal forces.
-  const heat = u?.heat || 0;
-  const tail = u?.watchlist?.until > now ? Math.min(3, 1 + (u.watchlist.strikes > 1 ? 1 : 0)) : 0;
+  const heat = heatOf(u);
+  const tail = liveUntil(u?.watchlist?.until, now)
+    ? Math.min(3, 1 + (fin(u.watchlist.strikes) > 1 ? 1 : 0)) : 0;
   const checkpoint = clamp(Math.round(
     (heat >= 40 ? 15 : heat >= 20 ? 6 : 0) + to.police * 2 +
-    (works.police || 0) * 2
+    policeLv * 2
     + tail * (mode === 'flight' ? 14 : mode === 'convoy' ? 8 : mode === 'car' ? 6 : 0)
     - (mode === 'convoy' ? 10 : mode === 'boat' ? 8 : 0)), 0, 75);
   const minutesC = closure && mode !== 'flight' ? minutes + closure.delayMin : minutes;
@@ -172,26 +200,52 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
       (tail ? ` · 👁️ watchlist tail lvl ${tail}${mode === 'boat' || mode === 'foot' ? ' — low profile sheds it' : ''}` : '') };
 }
 
-export const geoOf = u => (u.geo ??= { node: 'yaba', since: Date.now() });
+export const geoOf = u => {
+  if (!u.geo || typeof u.geo !== 'object' || Array.isArray(u.geo))
+    u.geo = { node: 'yaba', since: Date.now() };
+  if (typeof u.geo.node !== 'string' || !BY_ID.has(u.geo.node.toLowerCase()))
+    u.geo.node = 'yaba';
+  else u.geo.node = u.geo.node.toLowerCase();
+  return u.geo;
+};
 export function settleTravel(u, now = Date.now()) {
   const g = geoOf(u);
-  if (g.route && now >= g.route.arriveAt) {
-    const route = g.route, arrived = route.to;
-    g.node = arrived; g.since = now; delete g.route;
-    // Tail sheds only on COMPLETED low-profile arrival (starting
-    // travel shed it free, repeatable — audit P0).
-    if (u.watchlist?.until > now && (route.mode === 'boat' || route.mode === 'foot'))
-      u.watchlist.until -= (route.mode === 'boat' ? 12 : 6) * 3600e3;
-    // Checkpoint resolves on arrival, not display-only.
-    let checkpointHit = false;
-    if (route.checkpoint && Math.random() < route.checkpoint && (u.heat || 0) >= 20) {
-      checkpointHit = true;
-      const fine = Math.min(u.wallet || 0, Math.round((u.wallet || 0) * 0.02) + 50000);
-      u.wallet -= fine; u.heat = Math.min(100, (u.heat || 0) + 5);
-      u.lastCheckpoint = { node: arrived, fine, at: now };
+  const route = g.route;
+  if (route !== undefined) {
+    // A corrupt route is not a journey: unknown destination or a
+    // non-finite/absurd arrival would strand the player en route
+    // forever (NaN/Infinity arriveAt never settles).
+    const arriveAt = route && typeof route === 'object' ? fin(route.arriveAt, NaN) : NaN;
+    const dest = route && typeof route === 'object' && typeof route.to === 'string'
+      ? BY_ID.get(route.to.toLowerCase()) : null;
+    if (!dest || !Number.isFinite(arriveAt) || arriveAt > now + 7 * 864e5) {
+      delete g.route;
+      return {};
     }
-    if (u.manifestHeat === arrived) delete u.manifestHeat;
-    return { arrived, checkpointHit };
+    if (now >= arriveAt) {
+      const arrived = dest.id;
+      g.node = arrived; g.since = now; delete g.route;
+      // Tail sheds only on COMPLETED low-profile arrival (starting
+      // travel shed it free, repeatable — audit P0). A corrupt
+      // tail is not live and is left untouched.
+      if (liveUntil(u.watchlist?.until, now) &&
+          (route.mode === 'boat' || route.mode === 'foot'))
+        u.watchlist.until -= (route.mode === 'boat' ? 12 : 6) * 3600e3;
+      // Checkpoint resolves on arrival, not display-only. The
+      // shown risk is a percent: 6 means 6%, never always-hit.
+      let checkpointHit = false;
+      const cp = clamp(fin(route.checkpoint), 0, 75);
+      if (cp && Math.random() * 100 < cp && heatOf(u) >= 20) {
+        checkpointHit = true;
+        const pocket = money(u.wallet);
+        const fine = Math.min(pocket, Math.round(pocket * 0.02) + 50000);
+        if (fine) u.wallet -= fine;
+        u.heat = Math.min(100, heatOf(u) + 5);
+        u.lastCheckpoint = { node: arrived, fine, at: now };
+      }
+      if (u.manifestHeat === arrived) delete u.manifestHeat;
+      return { arrived, checkpointHit };
+    }
   }
   return {};
 }
@@ -205,27 +259,28 @@ export function startTravel(u, toId, mode = 'bike', now = Date.now(), opts = {})
   const g = geoOf(u);
   const plan = travelPlan(u, g.node, toId, mode, now, opts); // reroute from where you ARE
   if (!plan.ok) return plan;
-  if ((u.wallet || 0) + (u.bank || 0) < plan.cost)
+  if (!payAmt(u, plan.cost))
     return { ok: false, why: `Need ${fmt(plan.cost)} for the run — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.` };
-  const fromBank = Math.max(0, plan.cost - (u.wallet || 0));
-  u.wallet -= plan.cost - fromBank; u.bank -= fromBank;
   g.route = { from: plan.from, to: plan.to, mode, departAt: now,
     arriveAt: now + plan.minutes * 60000, checkpoint: plan.checkpoint,
     manifest: plan.manifest };
-  if (plan.manifest && ((u.heat || 0) >= 40 || u.watchlist?.until > now)) u.manifestHeat = plan.to;
+  if (plan.manifest && (heatOf(u) >= 40 || liveUntil(u.watchlist?.until, now))) u.manifestHeat = plan.to;
   return plan; // tail sheds on arrival (settleTravel), never on departure
 }
 
 // --- Fatigue / regroup: the anti-spam is bodies, not clocks. ------
 export const addFatigue = (u, amt) => (u.fatigue = clamp(fin(u.fatigue) + fin(amt), 0, 100));
 export function settleRegroup(u, now = Date.now()) {
-  if (u.regroupUntil && now >= u.regroupUntil) {
-    const rested = Math.round((u.regroupFatigue || 0));
-    u.fatigue = Math.max(0, (u.fatigue || 0) - rested);
+  const until = fin(u.regroupUntil, NaN);
+  if (u.regroupUntil !== undefined && !Number.isFinite(until)) {
+    delete u.regroupUntil; delete u.regroupFatigue;
+  } else if (Number.isFinite(until) && now >= until) {
+    const rested = clamp(Math.round(fin(u.regroupFatigue)), 0, 100);
+    u.fatigue = clamp(clamp(fin(u.fatigue), 0, 100) - rested, 0, 100);
     delete u.regroupUntil; delete u.regroupFatigue;
     return { fatigue: u.fatigue };
   }
-  return { fatigue: u.fatigue || 0 };
+  return { fatigue: clamp(fin(u.fatigue), 0, 100) };
 }
 export const fatiguePenalty = (u, now = Date.now()) => {
   settleRegroup(u, now);
@@ -233,7 +288,7 @@ export const fatiguePenalty = (u, now = Date.now()) => {
 };
 export function startRegroup(u, now = Date.now()) {
   settleRegroup(u, now);
-  const f = u.fatigue || 0;
+  const f = clamp(fin(u.fatigue), 0, 100);
   if (f <= 0) return { ok: false, why: '💪 Fresh already — no regroup needed. Clash, rob, heist.' };
   // Emergent 4/5/16: light skirmish ~4 min, hard fight ~8, a
   // shattered force ~16+. Hospital/HQ nodes regroup faster.
@@ -271,12 +326,14 @@ export function pursuitOdds({ u, heat: heatIn = 0, stakes: stakesIn = 0, node = 
 // --- Turf: presence decays, must be fed by showing up. ------------
 export function turfOf(db, nodeId, now = Date.now()) {
   const t = db?.turf?.[nodeId];
-  if (!t) return null;
-  const days = (now - t.at) / 864e5;
-  return { gang: t.gang, presence: Math.max(0, Math.round(t.presence - days * 4)) };
+  if (!t || typeof t !== 'object') return null;
+  const at = fin(t.at, NaN);
+  const days = Number.isFinite(at) ? clamp((now - at) / 864e5, 0, 3650) : 0;
+  return { gang: typeof t.gang === 'string' ? t.gang : '',
+    presence: clamp(Math.round(fin(t.presence) - days * 4), 0, 100) };
 }
 export function claimTurf(db, nodeId, gang, now = Date.now()) {
-  db.turf ??= {};
+  if (!db.turf || typeof db.turf !== 'object' || Array.isArray(db.turf)) db.turf = {};
   const cur = turfOf(db, nodeId, now);
   const presence = cur?.gang === gang ? clamp(cur.presence + 25, 0, 100) : 40;
   db.turf[nodeId] = { gang, presence, at: now };
@@ -316,10 +373,15 @@ const cmd = (name, desc, run, aliases = []) =>
 cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, from, args, peace }) => {
   const db = peace?.db || {};
   const sub = (args[0] || '').toLowerCase();
-  if ((sub && !['go', 'travel', 'map', 'claim'].includes(sub)) ||
-      (['map', 'claim'].includes(sub) && args.length > 1) ||
+  // servercap23: smuggle/convoy/informant/checkpoint/closure were
+  // implemented below but this guard rejected every one of them —
+  // the doors the road-intel card advertises were dead.
+  if ((sub && !['go', 'travel', 'map', 'claim', 'smuggle', 'convoy',
+        'informant', 'checkpoint', 'closure', 'closures'].includes(sub)) ||
+      (['map', 'claim', 'informant', 'checkpoint', 'closure', 'closures'].includes(sub) && args.length > 1) ||
+      (['smuggle', 'convoy'].includes(sub) && args.length > 2) ||
       (['go', 'travel'].includes(sub) && (args.length > 3 || (args[2] && !MODES[args[2].toLowerCase()]))))
-    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing travelled or claimed. Usage: .whereami · .whereami map · .whereami claim · .whereami go <node> [${Object.keys(MODES).join('|')}]`);
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing travelled or claimed. Usage: .whereami · .whereami map · .whereami claim · .whereami go <node> [${Object.keys(MODES).join('|')}] · .whereami smuggle|convoy <node> · .whereami informant`);
   const loc = locationOf(u);
   if (sub === 'go' || sub === 'travel') {
     const dest = findNode(args[1]);
@@ -342,22 +404,25 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
     if (sub === 'informant' || sub === 'checkpoint' || sub.startsWith('closure')) {
       const fee = sub === 'informant' ? 50000 : 0;
       if (fee) {
-        if ((u.wallet||0) < fee) return R(`🕵️ Informant wants ${fmt(fee)} cash — wallet ${fmt(u.wallet)}.`,
+        if (money(u.wallet) < fee) return R(`🕵️ Informant wants ${fmt(fee)} cash — wallet ${fmt(u.wallet)}.`,
           [{ label:'💰 Wallet', id:'.wallet' }]);
         u.wallet -= fee;
         treasuryIn(db, fee, { kind:'sink', from, detail:'road informant' });
       }
       const rows = NODES.map(n => {
         const cl = roadClosure(db, n.id);
-        const risk = clamp((u.heat||0) >= 40 ? 15 : (u.heat||0) >= 20 ? 6 : 0, 0, 75) + n.police * 2;
+        const risk = clamp(heatOf(u) >= 40 ? 15 : heatOf(u) >= 20 ? 6 : 0, 0, 75) + n.police * 2;
         return cl || n.id === loc.node.id
           ? `│ ${n.name}: 🚧 checkpoint risk ~${risk}%${cl ? ` · ⛔ CLOSED (${cl.reason}, +${cl.delayMin}m)` : ' · road open'}`
           : null;
       }).filter(Boolean);
-      return R(`🕵️ *ROAD INTEL*${fee ? ` — informant paid ${fmt(fee)}` : ''} · your heat ${u.heat||0}/100${u.depositSanctionUntil>Date.now()?' · ⛔ deposit sanction travels with you (fleeing sheds pursuit, never the sanction)':''}\n${rows.join('\n')}\nSmuggle: .whereami smuggle <node> · escorted: .whereami convoy <node> (5+ troops)`,
+      return R(`🕵️ *ROAD INTEL*${fee ? ` — informant paid ${fmt(fee)}` : ''} · your heat ${heatOf(u)}/100${liveUntil(u.depositSanctionUntil)?' · ⛔ deposit sanction travels with you (fleeing sheds pursuit, never the sanction)':''}\n${rows.join('\n')}\nSmuggle: .whereami smuggle <node> · escorted: .whereami convoy <node> (5+ troops)`,
         [{ label:'🗺️ Map', id:'.whereami map' }, { label:'🏃 Flee', id:'.flee' }]);
     }
     // smuggle / convoy run to dest
+    if (args[1] && !findNode(args[1]))
+      return R(`🧭 Unknown node “${String(args[1]).slice(0, 40)}” — nothing run, no fare charged. Nodes: ${NODES.map(n => n.id).join(' · ')}`,
+        [{ label: '🗺️ Map', id: '.whereami map' }]);
     const troops = troopsOf(u);
     if (sub === 'convoy' && troops < 5)
       return R(`🪖 Convoy escort needs 5+ troops deployed (you have ${troops}) — .hire all. Unescorted door: .whereami smuggle ${dest.id}`,
@@ -373,13 +438,15 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
       { to:`city:${plan.to}`, kind:'sink', from, detail:`${sub} run ${plan.from}->${plan.to}` });
     // Checkpoint resolves on the run: heat + sanction + destination
     // police, convoy escort sheds most of it. Seizure is bounded.
-    const sanctioned = u.depositSanctionUntil > Date.now();
+    const sanctioned = !!liveUntil(u.depositSanctionUntil);
     const risk = clamp(plan.checkpoint + (sanctioned ? 15 : 0) +
       (sub === 'smuggle' ? 10 : -15), 2, 80);
-    const hit = Math.random() * 100 < risk && ((u.heat||0) >= 20 || sanctioned || sub === 'smuggle');
+    const hit = Math.random() * 100 < risk && (heatOf(u) >= 20 || sanctioned || sub === 'smuggle');
     if (hit) {
-      const seized = Math.min(u.wallet||0, Math.round((u.wallet||0)*0.05) + 75000);
-      u.wallet -= seized; u.heat = Math.min(100, (u.heat||0) + 8);
+      const pocket = money(u.wallet);
+      const seized = Math.min(pocket, Math.round(pocket * 0.05) + 75000);
+      if (seized) u.wallet -= seized;
+      u.heat = Math.min(100, heatOf(u) + 8);
       treasuryIn(db, seized, { to:`city:${dest.id}`, kind:'seizure', from,
         detail:`checkpoint seizure ${sub}` });
       return R(`🚧 *CHECKPOINT HIT on the ${dest.name} road* — risk was ${risk}%${sanctioned?' (sanction flag raised it)':''}.\nSeized ${fmt(seized)}, heat +8 (now ${u.heat}/100). ${plan.label}\nConvoy escort (5+ troops) sheds checkpoint risk; boat/foot sheds the tail.`,
@@ -392,8 +459,16 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
       (sub === 'convoy' ? 1.3 : 1));
     const pay = treasuryPay(db, margin, { kind:'market', to:from,
       detail:`${sub} arbitrage ${plan.from}->${plan.to}` });
-    u.wallet = (u.wallet||0) + pay.paid;
-    if (sub === 'smuggle') u.heat = Math.min(100, (u.heat||0) + 3);
+    // Margin credits a finite pocket only; a corrupt wallet is
+    // left untouched and the margin lands in a finite bank.
+    if (pay.paid) {
+      if (typeof u.wallet === 'number' && Number.isFinite(u.wallet) && u.wallet >= 0)
+        u.wallet += pay.paid;
+      else if (typeof u.bank === 'number' && Number.isFinite(u.bank) && u.bank >= 0)
+        u.bank += pay.paid;
+      else u.wallet = pay.paid;
+    }
+    if (sub === 'smuggle') u.heat = Math.min(100, heatOf(u) + 3);
     return R(`🧭 *${sub === 'convoy' ? 'CONVOY' : 'SMUGGLING'} RUN CLEAN* — ${plan.label}\nCheckpoint risk was ${risk}% — slipped through. Arbitrage margin ${fmt(pay.paid)}${pay.reduced?` (treasury reduced from ${fmt(margin)})`:''} → wallet ${fmt(u.wallet)}${sub==='smuggle'?` · heat +3 (${u.heat}/100)`:''}${sanctioned?'\n⛔ Deposit sanction still travels with you — geography never sheds it.':''}`,
       [{ label:'📍 Where Am I', id:'.whereami' }, { label:'💰 Wallet', id:'.wallet' }]);
   }
@@ -445,7 +520,7 @@ cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, a
     const options = NODES.filter(n => n.state !== loc.node.state)
       .sort((a, b) => distanceKm(loc.node.id, a.id) / (1 + (3 - a.police)) -
                       distanceKm(loc.node.id, b.id) / (1 + (3 - b.police))).slice(0, 3);
-    return R(`🏃 *FLEE* — heat ${u.heat || 0}/100 in ${loc.node.name} (${loc.node.state}).\nCrossing a state line halves local-police pursuit; EFCC/FBI (heat 40+) follow you anywhere.\n` +
+    return R(`🏃 *FLEE* — heat ${heatOf(u)}/100 in ${loc.node.name} (${loc.node.state}).\nCrossing a state line halves local-police pursuit; EFCC/FBI (heat 40+) follow you anywhere.\n` +
       options.map(n => `• *${n.name}* (${n.state}) ${distanceKm(loc.node.id, n.id)}km · 🚔${n.police} — \`\`\`.flee ${n.id}\`\`\``).join('\n'),
       options.map(n => ({ label: `🏃 Flee to ${n.name}`, id: `.flee ${n.id}` })));
   }
@@ -456,8 +531,8 @@ cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, a
   if (plan.cost > 0 && peace?.db) treasuryIn(peace.db, plan.cost,
     { to: `city:${plan.to}`, kind: 'sink', from,
       detail: `flee ${plan.from}->${plan.to}` });
-  const drop = dest.state !== loc.node.state && (u.heat || 0) < 40;
-  return R(`🏃 *BREAKING CONTACT*\n${plan.label}\n${drop ? '🛂 State line ahead — local police pursuit halves once you cross.' : (u.heat || 0) >= 40 ? '🦅 Federal heat: jurisdiction will not save you — reach a safehouse/bunker or let heat cool.' : 'Clean road.'}`,
+  const drop = dest.state !== loc.node.state && heatOf(u) < 40;
+  return R(`🏃 *BREAKING CONTACT*\n${plan.label}\n${drop ? '🛂 State line ahead — local police pursuit halves once you cross.' : heatOf(u) >= 40 ? '🦅 Federal heat: jurisdiction will not save you — reach a safehouse/bunker or let heat cool.' : 'Clean road.'}`,
     [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🗺️ Map', id: '.whereami map' }]);
 });
 
@@ -466,7 +541,7 @@ cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
     return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing regrouped or cancelled. Usage: .regroup · .regroup cancel`);
   if ((args[0] || '').toLowerCase() === 'cancel' && u.regroupUntil) {
     delete u.regroupUntil; delete u.regroupFatigue;
-    return R(`⚔️ Regroup cut short — fatigue ${Math.round(u.fatigue || 0)}/100 stands. You fight tired at −${Math.round(fatiguePenalty(u) * 100)}% power.`,
+    return R(`⚔️ Regroup cut short — fatigue ${Math.round(clamp(fin(u.fatigue), 0, 100))}/100 stands. You fight tired at −${Math.round(fatiguePenalty(u) * 100)}% power.`,
       [{ label: '🏰 HQ', id: '.hq' }, { label: '📍 Where Am I', id: '.whereami' }]);
   }
   const r = startRegroup(u);
@@ -598,50 +673,52 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
 
 cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args, peace, from }) => {
   const n = locationOf(u).node;
-  const injury = u.injury || 0;
+  // servercap23: negative injury minted treatment money, corrupt
+  // works levels minted more, Infinity wallet paid for free.
+  const injury = countOf(u.injury);
+  const inIcu = !!liveUntil(u.icuUntil);
+  const treatCost = worksLv => Math.max(0, Math.round(
+    (injury * 400_000 + (inIcu ? 2_000_000 : 0)) * n.price /
+    Math.max(1, n.hospital) * (1 - lvl5(worksLv) * 0.1)));
   if (args.length > 1 || (args[0] && !['treat','raid'].includes(args[0].toLowerCase())))
     return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing treated or charged. Usage: .hospital [treat|raid]`);
   if ((args[0] || '').toLowerCase() === 'raid') {
     // Hospital raid: spring an ally from ICU / steal meds — heat and
     // seizure consequences, never a free heal.
     const cost = 200000;
-    if ((u.wallet||0) + (u.bank||0) < cost)
+    if (!payAmt(u, cost))
       return R(`🏥 Hospital raid crew wants ${fmt(cost)} — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`,
         [{ label:'💰 Wallet', id:'.wallet' }]);
-    const fromBank = Math.max(0, cost - (u.wallet||0));
-    u.wallet -= cost - fromBank; u.bank -= fromBank;
-    u.heat = Math.min(100, (u.heat||0) + 12);
+    u.heat = Math.min(100, heatOf(u) + 12);
     if (peace?.db) treasuryIn(peace.db, cost, { to:`city:${n.id}`, kind:'sink', from, detail:'hospital raid crew' });
     if (Math.random() < 0.55) {
       u.injury = 0; delete u.icuUntil;
       return R(`🏥 *HOSPITAL RAID* — meds lifted, injury cleared, ICU door kicked open. Paid ${fmt(cost)}, heat +12 (${u.heat}/100). Cameras got faces; flee or regroup.`,
         [{ label:'🏃 Flee', id:'.flee' }, { label:'🛌 Regroup', id:'.regroup' }]);
     }
-    const seized = Math.min(u.wallet||0, 100000);
-    u.wallet -= seized;
+    const seized = Math.min(money(u.wallet), 100000);
+    if (seized) u.wallet -= seized;
     if (peace?.db && seized) treasuryIn(peace.db, seized, { to:`city:${n.id}`, kind:'seizure', from, detail:'hospital raid seizure' });
     return R(`🏥 *Hospital raid FAILED* — security + police response. ${fmt(cost)} burned, ${fmt(seized)} seized, heat +12 (${u.heat}/100). Legal door: .hospital treat`,
       [{ label:'🏥 Hospital', id:'.hospital' }, { label:'🏃 Flee', id:'.flee' }]);
   }
   if ((args[0] || '').toLowerCase() === 'treat') {
-    if (!injury && !u.icuUntil) return R('🏥 Nothing to treat — you are whole. .whereami · .hq',
+    if (!injury && !inIcu) return R('🏥 Nothing to treat — you are whole. .whereami · .hq',
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);
     if (!n.hospital) return R(`🏥 No hospital in ${n.name} — travel: .whereami go lekki (tier 3)`,
       [{ label: '🗺️ Map', id: '.whereami map' }]);
-    const worksLv = peace?.db?.cityWorks?.[n.id]?.hospital || 0;
-    const cost = Math.round((injury * 400_000 + (u.icuUntil ? 2_000_000 : 0)) * n.price / n.hospital * (1 - worksLv * 0.1));
-    if ((u.wallet || 0) + (u.bank || 0) < cost)
+    const cost = treatCost(peace?.db?.cityWorks?.[n.id]?.hospital);
+    if (!payAmt(u, cost))
       return R(`🏥 Treatment ${fmt(cost)} at ${n.name} (tier ${n.hospital}) — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}. Cheaper tiers: Ajah/Badagry ×0.85.`,
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🗺️ Map', id: '.whereami map' }]);
-    const fromBank = Math.max(0, cost - u.wallet);
-    u.wallet -= cost - fromBank; u.bank -= fromBank;
-    if (peace?.db) treasuryIn(peace.db, cost,
+    if (peace?.db && cost) treasuryIn(peace.db, cost,
       { to: `city:${n.id}`, kind: 'sink', from, detail: 'hospital treatment' });
-    u.injury = 0; delete u.icuUntil; u.fatigue = Math.max(0, (u.fatigue || 0) - 30);
+    u.injury = 0; delete u.icuUntil;
+    u.fatigue = clamp(clamp(fin(u.fatigue), 0, 100) - 30, 0, 100);
     return R(`🏥 *DISCHARGED from ${n.name}* — paid ${fmt(cost)}, injury cleared, fatigue −30. Back to the streets.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);
   }
-  return R(`┌─ム 🏥 *${n.name} HOSPITAL* — tier ${n.hospital}/3 · prices ×${n.price}\n│ Injury: ${injury}${u.icuUntil ? ' · 🚨 in ICU' : ''} · Fatigue ${Math.round(u.fatigue || 0)}/100\n│ Treatment here: ${fmt(Math.round((injury * 400_000 + (u.icuUntil ? 2_000_000 : 0)) * n.price / Math.max(1, n.hospital)))}\n│ Higher tier = faster, dearer. \`\`\`.hospital treat\`\`\`\n╰──────────────────╯`,
+  return R(`┌─ム 🏥 *${n.name} HOSPITAL* — tier ${n.hospital}/3 · prices ×${n.price}\n│ Injury: ${injury}${inIcu ? ' · 🚨 in ICU' : ''} · Fatigue ${Math.round(clamp(fin(u.fatigue), 0, 100))}/100\n│ Treatment here: ${fmt(treatCost(peace?.db?.cityWorks?.[n.id]?.hospital))}\n│ Higher tier = faster, dearer. \`\`\`.hospital treat\`\`\`\n╰──────────────────╯`,
     [{ label: '🏥 Get Treated', id: '.hospital treat' },
      { label: '🗺️ Map', id: '.whereami map' }, { label: '🛌 Regroup', id: '.regroup' }]);
 });
