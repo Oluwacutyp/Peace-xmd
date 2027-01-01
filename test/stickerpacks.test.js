@@ -54,3 +54,90 @@ test('command registered + card', async () => {
   assert.equal(r2.action.type, 'stickerpack');
   assert.equal(r2.action.pack, 'peacexmd');
 });
+
+import { isAnimatedWebp, stickerMeta, buildNativePackZip,
+  sendNativeStickerPack } from '../src/stickerpacks.js';
+import os from 'node:os'; import path from 'node:path';
+
+const vp8x = flags => { const b = Buffer.alloc(30);
+  b.write('RIFF', 0); b.write('WEBP', 8); b.write('VP8X', 12);
+  b[20] = flags; return b; };
+
+test('animated webp detection: VP8X flag + ANIM chunk, static no', () => {
+  assert.equal(isAnimatedWebp(vp8x(0x02)), true);
+  assert.equal(isAnimatedWebp(vp8x(0x00)), false);
+  const anim = Buffer.concat([vp8x(0), Buffer.from('ANIMxxxx')]);
+  assert.equal(isAnimatedWebp(anim), true);
+  assert.equal(isAnimatedWebp(Buffer.from('notwebp')), false);
+  assert.equal(isAnimatedWebp(null), false);
+});
+
+test('native pack zip + metadata: sticker-N names, tray, labels, animated', () => {
+  const pack = PACKS[0];
+  const files = pack.stickers.map((s, i) => ({ buffer: i === 1 ? vp8x(2) : vp8x(0),
+    emojis: s.emojis, label: s.label }));
+  const zip = buildNativePackZip(pack, files, vp8x(0));
+  for (let i = 1; i <= files.length; i++)
+    assert.ok(zip.includes(Buffer.from(`sticker-${i}.webp`)), i);
+  assert.ok(zip.includes(Buffer.from('tray_icon.webp')));
+  const meta = stickerMeta(pack, files);
+  assert.equal(meta[0].fileName, 'sticker-1.webp');
+  assert.equal(meta[0].isAnimated, false);
+  assert.equal(meta[1].isAnimated, true);
+  assert.equal(meta[0].isLottie, false);
+  assert.equal(meta[0].mimetype, 'image/webp');
+  assert.ok(meta[0].accessibilityLabel.length > 3);
+  assert.deepEqual(meta[0].emojis, pack.stickers[0].emojis);
+  assert.throws(() => buildNativePackZip(pack, files.slice(0, 2), vp8x(0)), /3/);
+});
+
+test('native relay: encrypted sticker-pack upload, any bot number, cleanup', async () => {
+  const pack = PACKS[1];
+  const files = pack.stickers.map((s, i) => ({ buffer: i < 2 ? vp8x(2) : vp8x(0),
+    emojis: s.emojis, label: s.label }));
+  const encPath = path.join(os.tmpdir(), `peace-enc-${process.pid}.bin`);
+  fs.writeFileSync(encPath, 'enc');
+  const seen = {};
+  const baileys = { MEDIA_HKDF_KEY_MAPPING: {}, MEDIA_PATH_MAP: {},
+    encryptedStream: async (zip, type, opts) => { seen.zip = zip; seen.type = type;
+      seen.logger = opts.logger;
+      return { encFilePath: encPath, fileLength: zip.length,
+        fileSha256: Buffer.alloc(32, 1), fileEncSha256: Buffer.alloc(32, 2),
+        mediaKey: Buffer.alloc(32, 3) }; } };
+  const sock = { user: { id: '2348000000000:4@s.whatsapp.net' }, logger: console,
+    waUploadToServer: async (p, o) => { seen.uploadPath = p; seen.uploadOpts = o;
+      return { directPath: '/v/t62/sticker-pack.enc' }; },
+    relayMessage: async (chat, message, opts) => { seen.chat = chat;
+      seen.message = message; seen.relayOpts = opts; } };
+  const generate = (chat, content, opts) => { seen.genChat = chat;
+    seen.genOpts = opts; return { key: { id: 'MSG1' }, message: content }; };
+  const r = await sendNativeStickerPack({ sock, chat: '123@g.us', pack, files,
+    trayWebp: vp8x(0), baileys, generate, now: 1700000000000 });
+  assert.equal(r.ok, true); assert.equal(r.animated, 2);
+  assert.equal(seen.type, 'sticker-pack');
+  assert.equal(baileys.MEDIA_HKDF_KEY_MAPPING['sticker-pack'], 'Sticker Pack');
+  assert.equal(baileys.MEDIA_PATH_MAP['sticker-pack'], '/mms/sticker-pack');
+  assert.equal(seen.uploadOpts.mediaType, 'sticker-pack');
+  assert.equal(seen.uploadOpts.fileEncSha256B64, Buffer.alloc(32, 2).toString('base64'));
+  assert.equal(fs.existsSync(encPath), false); // encrypted temp cleaned
+  const sp = seen.message.stickerPackMessage;
+  assert.equal(sp.name, pack.name); assert.equal(sp.publisher, 'peacethefirst');
+  assert.equal(sp.stickers.length, files.length);
+  assert.equal(sp.stickers.filter(s => s.isAnimated).length, 2);
+  assert.equal(sp.directPath, '/v/t62/sticker-pack.enc');
+  assert.equal(sp.trayIconFileName, 'tray_icon.webp');
+  assert.equal(sp.stickerPackSize, seen.zip.length);
+  assert.equal(sp.mediaKeyTimestamp, 1700000000);
+  assert.match(sp.stickerPackId, /^peacexmd-/);
+  assert.equal(seen.relayOpts.messageId, 'MSG1');
+  assert.equal(seen.genOpts.userJid, sock.user.id);
+});
+
+test('no hardcoded bot number / external pack host in source', () => {
+  const src = fs.readFileSync(new URL('../src/stickerpacks.js', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('../src/whatsapp.js', import.meta.url), 'utf8');
+  assert.ok(!src.includes('923196201575'));
+  assert.ok(!src.includes('workers.dev'));
+  assert.ok(!src.includes('SILENT TECH'));
+  assert.match(packCard(PACKS[0]), /native|tap.*add/i);
+});

@@ -1,34 +1,42 @@
-// Sticker packs — peacethefirst + Peace-xmd galaxy art, .wastickers
-// export (contents.json + tray.png + 512 webp), per-user packs.
-// WhatsApp has no bot API to install a pack directly: we send every
-// sticker (tap → add to favourites) AND the .wastickers file for
-// sticker-maker apps that import packs whole. Honest, both paths.
+// Sticker packs — peacethefirst + Peace-xmd galaxy art, native
+// stickerPackMessage relay (owner-shared protocol snippet mined
+// clean 2027-01-01: zip of sticker-N.webp + tray_icon.webp,
+// encryptedStream 'sticker-pack' media type, waUploadToServer,
+// generateWAMessageFromContent + relayMessage; animated/label
+// metadata per sticker). NOT inherited: the snippet's hardcoded
+// bot-number gate (works on any paired number), its external
+// pack zip host + third-party art/branding (own packs built from
+// repo assets only). Fallback stays honest: loose stickers +
+// .wastickers import file if the native relay fails.
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import { withTimeout } from './watchdog.js';
 const A = 'assets/';
 export const PACKS = [
   { id: 'peacethefirst', name: 'peacethefirst 🌌', publisher: 'peacethefirst',
     tray: A + 'house/peacethefirst-avatar-1024.png',
     stickers: [
-      ['house/peacethefirst-avatar-1024.png', ['🥷🏼', '🌌']],
-      ['menu/galaxy-portrait.jpg', ['🌌', '✨']],
-      ['menu/galaxy-planet.jpg', ['🪐', '🌌']],
-      ['menu/galaxy-ridge.jpg', ['🌌', '🏔️']],
-      ['cards/breakthrough-lotus.jpg', ['🪷', '☯️']],
-      ['house/peace-xmd-square-1080.png', ['🥷🏼', '💜']],
-      ['cards/land-market.jpg', ['🏙️', '🌅']],
-      ['cards/cars-dealership.jpg', ['🏎️', '🌌']],
-    ].map(([f, emojis]) => ({ file: A + f, emojis })) },
+      ['house/peacethefirst-avatar-1024.png', ['🥷🏼', '🌌'], 'peacethefirst galaxy avatar'],
+      ['menu/galaxy-portrait.jpg', ['🌌', '✨'], 'galaxy portrait'],
+      ['menu/galaxy-planet.jpg', ['🪐', '🌌'], 'galaxy planet walk'],
+      ['menu/galaxy-ridge.jpg', ['🌌', '🏔️'], 'galaxy ridge'],
+      ['cards/breakthrough-lotus.jpg', ['🪷', '☯️'], 'breakthrough lotus galaxy'],
+      ['house/peace-xmd-square-1080.png', ['🥷🏼', '💜'], 'Peace-xmd galaxy emblem'],
+      ['cards/land-market.jpg', ['🏙️', '🌅'], 'Lagos land market galaxy'],
+      ['cards/cars-dealership.jpg', ['🏎️', '🌌'], 'galaxy cars dealership'],
+    ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
   { id: 'peacexmd', name: 'Peace-xmd 🥷🏼', publisher: 'peacethefirst',
     tray: A + 'house/peace-xmd-square-1080.png',
     stickers: [
-      ['house/peace-xmd-square-1080.png', ['🥷🏼', '🌌']],
-      ['house/peace-xmd-menu-1080x1350.png', ['📋', '🌌']],
-      ['house/peace-xmd-banner-1500x500.png', ['🌌', '✨']],
-      ['cards/breakthrough-lotus.jpg', ['🪷', '⚡']],
-      ['cards/weapon.jpg', ['⚔️', '🔫']],
-      ['cards/cars-dealership.jpg', ['🏎️', '💜']],
-      ['cards/land-market.jpg', ['🏦', '🏙️']],
-      ['menu/galaxy-portrait.jpg', ['🌌', '🥷🏼']],
-    ].map(([f, emojis]) => ({ file: A + f, emojis })) },
+      ['house/peace-xmd-square-1080.png', ['🥷🏼', '🌌'], 'Peace-xmd galaxy emblem'],
+      ['house/peace-xmd-menu-1080x1350.png', ['📋', '🌌'], 'Peace-xmd galaxy menu'],
+      ['house/peace-xmd-banner-1500x500.png', ['🌌', '✨'], 'Peace-xmd galaxy banner'],
+      ['cards/breakthrough-lotus.jpg', ['🪷', '⚡'], 'breakthrough lotus galaxy'],
+      ['cards/weapon.jpg', ['⚔️', '🔫'], 'galaxy weapon'],
+      ['cards/cars-dealership.jpg', ['🏎️', '💜'], 'galaxy cars dealership'],
+      ['cards/land-market.jpg', ['🏦', '🏙️'], 'Lagos land market galaxy'],
+      ['menu/galaxy-portrait.jpg', ['🌌', '🥷🏼'], 'galaxy portrait'],
+    ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
 ];
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)
@@ -37,7 +45,7 @@ export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerC
 export function packCard(p) {
   return `🌌 *${p.name}* sticker pack\n👤 Publisher: ${p.publisher}\n` +
     `🎨 ${p.stickers.length} galaxy stickers\n` +
-    `Tap each sticker → ⭐ add to favourites, or import the .wastickers file in a sticker-maker app to install the whole pack.`;
+    `Native pack below — tap it to add the whole pack to WhatsApp.`;
 }
 export function packsCard() {
   return `🌌 *Sticker Packs*\n\n` + PACKS.map(p =>
@@ -52,6 +60,7 @@ export function contentsJson(pack, files) {
       publisher: pack.publisher, tray_image_file: 'tray.png',
       publisher_email: '', publisher_website: 'https://github.com/Oluwacutyp',
       privacy_policy_website: '', license_agreement_website: '',
+      animated_sticker_pack: files.some(f => f.animated ?? isAnimatedWebp(f.buffer)),
       stickers: files.map(f => ({ image_file: f.name, emojis: f.emojis || ['🌌'] })) }] };
 }
 
@@ -95,6 +104,105 @@ export function buildWastickers(pack, files, trayPng) {
     { name: 'tray.png', buffer: trayPng },
     ...files.map(f => ({ name: f.name, buffer: f.buffer })),
   ]);
+}
+
+
+// ── Native stickerPackMessage protocol ───────────────────────────
+// Animated WebP: VP8X feature flags byte (offset 20) bit 0x02, or
+// an ANIM chunk anywhere after the RIFF header.
+export function isAnimatedWebp(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 21) return false;
+  if (buf.toString('ascii', 0, 4) !== 'RIFF'
+    || buf.toString('ascii', 8, 12) !== 'WEBP') return false;
+  if (buf.toString('ascii', 12, 16) === 'VP8X' && (buf[20] & 0x02)) return true;
+  return buf.includes(Buffer.from('ANIM'));
+}
+export const NATIVE_PACK_MIN = 3; // WhatsApp pack floor; cap = USER_PACK_CAP
+export function stickerMeta(pack, files) {
+  return files.map((f, i) => ({
+    fileName: `sticker-${i + 1}.webp`,
+    isAnimated: f.animated ?? isAnimatedWebp(f.buffer),
+    emojis: f.emojis || ['🌌'],
+    accessibilityLabel: f.label || pack.stickers?.[i]?.label
+      || `${pack.name} sticker ${i + 1}`,
+    isLottie: false, mimetype: 'image/webp',
+  }));
+}
+export function buildNativePackZip(pack, files, trayWebp) {
+  if (!Array.isArray(files) || files.length < NATIVE_PACK_MIN)
+    throw new Error(`native sticker pack needs at least ${NATIVE_PACK_MIN} stickers`);
+  if (files.length > USER_PACK_CAP)
+    throw new Error(`native sticker pack cap is ${USER_PACK_CAP} stickers`);
+  const meta = stickerMeta(pack, files);
+  return zipStore([
+    ...files.map((f, i) => ({ name: meta[i].fileName, buffer: f.buffer })),
+    ...(trayWebp ? [{ name: 'tray_icon.webp', buffer: trayWebp }] : []),
+  ]);
+}
+// Baileys media maps lack 'sticker-pack' — register it (idempotent,
+// the one mutation the protocol needs; HKDF info + MMS path).
+export function ensureStickerPackMediaType(baileys) {
+  try {
+    if (baileys?.MEDIA_HKDF_KEY_MAPPING)
+      baileys.MEDIA_HKDF_KEY_MAPPING['sticker-pack'] ??= 'Sticker Pack';
+    if (baileys?.MEDIA_PATH_MAP)
+      baileys.MEDIA_PATH_MAP['sticker-pack'] ??= '/mms/sticker-pack';
+  } catch { /* frozen maps: encryptedStream errors honestly below */ }
+}
+export function buildStickerPackMessage({ pack, files, enc, upload,
+  zipLength, packId, now = Date.now() } = {}) {
+  return { stickerPackMessage: {
+    stickerPackId: packId
+      || `${pack.id}-${randomBytes(4).toString('hex')}`,
+    name: pack.name, publisher: pack.publisher,
+    stickers: stickerMeta(pack, files),
+    fileLength: enc.fileLength, fileSha256: enc.fileSha256,
+    fileEncSha256: enc.fileEncSha256, mediaKey: enc.mediaKey,
+    directPath: upload.directPath,
+    packDescription: pack.description
+      || `${pack.name} — galaxy sticker pack by ${pack.publisher}`,
+    mediaKeyTimestamp: Math.floor(now / 1000),
+    trayIconFileName: 'tray_icon.webp',
+    stickerPackSize: zipLength, stickerPackOrigin: 2,
+  } };
+}
+// Full native send: own zip → encrypted 'sticker-pack' upload →
+// relay. No bot-number gate: any paired account can send its packs.
+export async function sendNativeStickerPack({ sock, chat, pack, files,
+  trayWebp, baileys, generate, now = Date.now(), timeoutMs = 30000 } = {}) {
+  if (!sock?.user?.id) throw new Error('sticker pack: bot not connected');
+  if (typeof sock.relayMessage !== 'function'
+    || typeof sock.waUploadToServer !== 'function')
+    throw new Error('sticker pack: relay/upload missing');
+  if (typeof baileys?.encryptedStream !== 'function' || !generate)
+    throw new Error('sticker pack: baileys media helpers missing');
+  const zip = buildNativePackZip(pack, files, trayWebp);
+  ensureStickerPackMediaType(baileys);
+  const enc = await withTimeout(
+    baileys.encryptedStream(zip, 'sticker-pack',
+      { logger: sock.logger || console }),
+    timeoutMs, { label: 'stickerpack-encrypt' });
+  let upload;
+  try {
+    upload = await withTimeout(sock.waUploadToServer(enc.encFilePath,
+      { mediaType: 'sticker-pack',
+        fileEncSha256B64: enc.fileEncSha256.toString('base64') }),
+      timeoutMs, { label: 'stickerpack-upload' });
+  } finally {
+    if (enc.encFilePath) fs.unlink(enc.encFilePath, () => {});
+  }
+  if (!upload?.directPath)
+    throw new Error('sticker pack: upload returned no directPath');
+  const content = buildStickerPackMessage({ pack, files, enc, upload,
+    zipLength: zip.length, now });
+  const msg = generate(chat, content, { userJid: sock.user.id });
+  await withTimeout(sock.relayMessage(chat, msg.message,
+    { messageId: msg.key.id }), timeoutMs, { label: 'stickerpack-relay' });
+  const meta = content.stickerPackMessage.stickers;
+  return { ok: true, count: meta.length,
+    animated: meta.filter(m => m.isAnimated).length,
+    packId: content.stickerPackMessage.stickerPackId,
+    msgId: msg.key.id, zipLength: zip.length };
 }
 
 // Per-user pack: base64 webp strings on the user record, cap 30 (WA max).

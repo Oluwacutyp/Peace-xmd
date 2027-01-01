@@ -8,6 +8,7 @@
 import makeWASocket, { useMultiFileAuthState, DisconnectReason,
   fetchLatestBaileysVersion, downloadMediaMessage,
   generateWAMessageFromContent, prepareWAMessageMedia, proto,
+  encryptedStream, MEDIA_HKDF_KEY_MAPPING, MEDIA_PATH_MAP,
   encodeSignedDeviceIdentity } from '@whiskeysockets/baileys';
 import { AlbumStore, clampAlbumCount, collectAlbum, sendVoAlbum }
   from './voalbum.js';
@@ -63,7 +64,8 @@ import { revealViewOnce, vaultRecord } from './viewonce.js';
 import { prewarmYtdlp } from './download.js';
 import { lowMem, startMemTimeline, memLine } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
-import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
+import { packById, packCard, buildWastickers, userPackAdd,
+  sendNativeStickerPack } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
 // .listonline) must bypass the queue — re-entering the serial queue
@@ -473,8 +475,25 @@ async function runAction(action, msg, chat, replyText = '') {
         const mine = u.stickerPack || [];
         if (!mine.length) { await sock.sendMessage(chat, { text:
           '🎒 Your pack is empty. Reply to an image with `.stickerpack add`, or grab `.stickerpack peacethefirst`.' }, { quoted: msg }); break; }
-        await sock.sendMessage(chat, { text: `🎒 *Your sticker pack* — ${mine.length} sticker(s)` });
-        for (const b64 of mine) await sock.sendMessage(chat, { sticker: Buffer.from(b64, 'base64') });
+        const myFiles = mine.map((b64, i) => ({ buffer: Buffer.from(b64, 'base64'),
+          emojis: ['🌌'], label: `my Peace sticker ${i + 1}` }));
+        // Native pack first (tap → add whole pack); loose stickers
+        // only as honest fallback / below the 3-sticker WA floor.
+        let native = null;
+        if (myFiles.length >= 3) {
+          try { native = await sendNativeStickerPack({ sock, chat,
+            pack: { id: 'peace-my-pack', name: 'My Peace Pack 🌌',
+              publisher: 'peacethefirst',
+              description: 'My own Peace-xmd sticker pack' },
+            files: myFiles, trayWebp: myFiles[0].buffer,
+            baileys: { encryptedStream, MEDIA_HKDF_KEY_MAPPING, MEDIA_PATH_MAP },
+            generate: generateWAMessageFromContent }); }
+          catch (e) { console.error('stickerpack mine native:', e.message); }
+        }
+        if (native) { await sock.sendMessage(chat, { text:
+          `🎒 *Your sticker pack* — ${native.count} sticker(s)${native.animated ? ` · ${native.animated} animated` : ''}\nTap the pack above to add it whole.` }); break; }
+        await sock.sendMessage(chat, { text: `🎒 *Your sticker pack* — ${mine.length} sticker(s)${mine.length < 3 ? ' · add ' + (3 - mine.length) + ' more for a native tap-to-add pack' : ''}` });
+        for (const f of myFiles) await sock.sendMessage(chat, { sticker: f.buffer });
         break;
       }
       const pack = packById(action.pack);
@@ -483,14 +502,25 @@ async function runAction(action, msg, chat, replyText = '') {
       const files = [];
       for (const [i, st] of pack.stickers.entries()) {
         const webp = await toSticker(fs.readFileSync(st.file));
-        files.push({ name: `${i}.webp`, buffer: webp, emojis: st.emojis });
-        await sock.sendMessage(chat, { sticker: webp });
+        files.push({ name: `${i}.webp`, buffer: webp, emojis: st.emojis,
+          label: st.label });
       }
+      // Native stickerPackMessage first: one tap adds the whole
+      // pack (animated metadata rides along). Loose stickers +
+      // .wastickers only if the native relay honestly fails.
+      let native = null;
+      try { native = await sendNativeStickerPack({ sock, chat, pack, files,
+        trayWebp: await toSticker(fs.readFileSync(pack.tray)),
+        baileys: { encryptedStream, MEDIA_HKDF_KEY_MAPPING, MEDIA_PATH_MAP },
+        generate: generateWAMessageFromContent }); }
+      catch (e) { console.error('stickerpack native:', e.message); }
+      if (native) break;
+      for (const f of files) await sock.sendMessage(chat, { sticker: f.buffer });
       const tray = await ffmpegPipe(['-i', 'pipe:0', '-vf', 'scale=96:96', '-frames:v', '1',
         '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], fs.readFileSync(pack.tray));
       await sock.sendMessage(chat, { document: buildWastickers(pack, files, tray),
         fileName: `${pack.id}.wastickers`, mimetype: 'application/octet-stream',
-        caption: `🌌 ${pack.name} — import in a sticker-maker app to install the whole pack` });
+        caption: `🌌 ${pack.name} — native pack could not send, import this in a sticker-maker app to install the whole pack` });
       break; }
     case 'fakecall': {
       if (action.arg === 'stop') {
