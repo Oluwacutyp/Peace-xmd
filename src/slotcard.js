@@ -45,8 +45,14 @@ export function slotReply({ spin, bet, win, mult, wallet, name } = {}) {
   const faces = (Array.isArray(spin) ? spin.slice(0, 3) : []).map(f => clean(f, 8));
   const m = multFmt(mult);
   const caption = `🎰 ${faces.join(' | ')}\n${win ? `Won ${money(win)}${m}` : `Lost ${money(bet)}`}. Wallet: ${money(wallet)}`;
-  return { text: caption,
+  // exactButtons: spin-again is the current command repeated —
+  // the decorator drops self-buttons unless the set is designed.
+  return { text: caption, exactButtons: true,
     media: { type: 'image', buffer: Buffer.from(slotCardSvg({ spin, bet, win, mult, wallet, name })),
       mimetype: 'image/svg+xml', caption },
-    buttons: [Number.isFinite(bet) && bet > 0 ? `🎰 Spin again: .slots ${Math.floor(Math.min(bet, 1e15))}` : '🎰 Spin again: .slots', '👑 Forbes: .forbes'] };
+    // Button ids are the command sent on tap — label text as id
+    // ("🎰 Spin again: .slots 1000") was a dead door.
+    buttons: [{ label: '🎰 Spin again',
+      id: Number.isFinite(bet) && bet > 0 ? `.slots ${Math.floor(Math.min(bet, 1e15))}` : '.slots' },
+      { label: '👑 Forbes', id: '.forbes' }] };
 }

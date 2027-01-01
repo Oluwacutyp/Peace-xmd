@@ -38,6 +38,10 @@ import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
+// .menu is a real door but not a census primary; help/getcmd still
+// answer for it instead of claiming it does not exist.
+META_ALL.set('menu', { name: 'menu', category: 'economy',
+  desc: 'Command menu by category', usage: '.menu [category|all|me]' });
 const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','bank','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
 const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second 8k-entry set
 
@@ -527,7 +531,9 @@ export class Peace {
   cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
   static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
 
-  allCommands() { return COMMANDS; }
+  // Full registry incl. the 42 economy primaries — COMMANDS alone
+  // made .getcmd call wallet/ping/slots "Unknown command".
+  allCommands() { return ALL_COMMANDS; }
   dueSchedules() {
     const nowMs = Date.now();
     const clean = sanitizeQueue(this.db.schedules);

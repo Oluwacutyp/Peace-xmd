@@ -636,7 +636,9 @@ cmd('getcmd', 'coding', 'Command info from registry', ctx => {
   if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing shown. Usage: .getcmd <name>`);
   const name = (ctx.args[0] || '').toLowerCase().replace(/^\./, '');
   const all = ctx.peace.allCommands?.() || [];
-  const c = all.find(x => x.name === name || x.aliases?.includes(name));
+  const c = all.find(x => x.name === name || x.aliases?.includes(name))
+    || (name === 'menu' ? { name: 'menu', category: 'economy',
+      desc: 'Command menu by category', usage: '.menu [category|all|me]' } : null);
   if (!c) return R(`Unknown command. Try .menu`);
   return R(`🧩 *.${c.name}* (${c.category})\n${c.desc}\nUsage: ${c.usage}` +
     (c.aliases?.length ? `\nAliases: ${c.aliases.join(', ')}` : '') +

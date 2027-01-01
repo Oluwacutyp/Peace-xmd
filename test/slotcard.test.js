@@ -7,6 +7,7 @@ test('gold slot card: outcome wager wallet spin-again forbes in image', () => {
     assert.ok(svg.includes(x), x);
   const r = slotReply({ spin: ['🍒','🍋','🔔'], bet: 1000, win: 0, mult: 0, wallet: 9000 });
   assert.equal(r.media.mimetype, 'image/svg+xml');
-  assert.deepEqual(r.buttons, ['🎰 Spin again: .slots 1000', '👑 Forbes: .forbes']);
+  assert.deepEqual(r.buttons, [{ label: '🎰 Spin again', id: '.slots 1000' },
+    { label: '👑 Forbes', id: '.forbes' }]); // ids are tappable commands, not label text
   assert.ok(r.text.includes('Lost ₦1,000'));
 });

@@ -38,7 +38,7 @@ const SAMPLE_CMD = {
   gfilter: '234', exif: 'Peace|Galaxy', readmore: 'Peace|hidden part',
   support: 'the wallet button did nothing', suggest: 'a daily quiz',
   statusreact: '🔥 Galaxy rising', enccomment: 'Galaxy thread | first comment',
-  groupstatus: 'Galaxy rising purple', delschedule: '1',
+  groupstatus: 'Galaxy rising purple', delschedule: '1', getcmd: 'wallet',
 };
 const SAMPLE_PH = [
   // Specific shapes first: "country code" must not fall into the

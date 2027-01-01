@@ -34,8 +34,8 @@ test('slots win/lose caption and text narrate in sync, card kept', async () => {
     assert.ok(String(r.media.buffer).includes('PEACE SLOTS'));
     assert.equal(r.media.caption, r.text, 'caption in sync with text');
     narrated(r, '.slots 100');
-    assert.ok(r.buttons.some(b => /Spin again/.test(b.id)));
-    assert.ok(r.buttons.some(b => b.id === '👑 Forbes: .forbes'));
+    assert.ok(r.buttons.some(b => /Spin again/.test(b.label) && b.id === '.slots 100'));
+    assert.ok(r.buttons.some(b => b.id === '.forbes'));
   }
   const { p } = fresh();
   const alias = await H(p, '.slot 100');
