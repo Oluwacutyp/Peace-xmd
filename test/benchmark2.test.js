@@ -101,5 +101,5 @@ test('heist: consumes ammo, loot split wallet/vault, clan heat, shard chance sho
 
 test('registry: shoot primary, count honest', () => {
   assert.ok(ALL_COMMANDS.some(c => c.name === 'shoot'));
-  assert.equal(ALL_COMMANDS.length, 3630);
+  assert.equal(ALL_COMMANDS.length, 3639);
 });
