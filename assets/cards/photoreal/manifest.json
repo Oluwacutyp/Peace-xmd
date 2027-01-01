@@ -306,6 +306,42 @@
    "prompt": "photorealistic spirit grade blade glowing on dark wood rack, lantern-lit sect store",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-blood.jpg": {
+   "sha256": "73644abb07059af71e529e837ccda97ddb732720ecb5fe7cecec494b5bb15cb6",
+   "bytes": 117412,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic blood sect cultivators in crimson robes around glowing red qi pool, cavern temple",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-merchant.jpg": {
+   "sha256": "31e03c14d16b0b9a1140349a3db2e3889670c6421c91994b56fa2b376955e6fd",
+   "bytes": 138921,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic merchant cultivator leading treasure caravan through lantern market at dusk",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-beastmaster.jpg": {
+   "sha256": "01649b5c072cd7bfba5c0d6e01970950a3479e47fb749c8c63dc2948d6446c0f",
+   "bytes": 127518,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic beastmaster with giant spirit tiger and white crane, misty mountain dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/store-jadeslip.jpg": {
+   "sha256": "79f03dd5c1331c492aa1ee6e88eaae3d9fdbd03758e1ec93f86e86f0c3fd3f12",
+   "bytes": 81223,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic glowing green jade slip on dark silk, lantern-lit sect store",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
