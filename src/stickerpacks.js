@@ -90,7 +90,7 @@ export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerC
 export function packCard(p) {
   return `🌌 *${cleanPackText(p.name, 60)}* sticker pack\n👤 Publisher: ${cleanPackText(p.publisher, 60)}\n` +
     (p.description ? `🎙️ ${cleanPackText(p.description, 200)}\n` : '') +
-    `🎨 ${p.stickers.length} galaxy stickers\n` +
+    `🎨 ${p.stickers.length} galaxy stickers · 🎞️ still pack (no fake animation)\n` +
     `Native pack below — tap it to add the whole pack to WhatsApp.`;
 }
 export function packsCard() {
@@ -106,7 +106,7 @@ export function contentsJson(pack, files) {
       publisher: cleanPackText(pack.publisher, 60), tray_image_file: 'tray.png',
       publisher_email: '', publisher_website: 'https://github.com/Oluwacutyp',
       privacy_policy_website: '', license_agreement_website: '',
-      animated_sticker_pack: files.some(f => f.animated ?? isAnimatedWebp(f.buffer)),
+      animated_sticker_pack: files.some(f => isAnimatedWebp(f.buffer)),
       stickers: files.slice(0, USER_PACK_CAP).map(f => ({ image_file: f.name, emojis: cleanEmojis(f.emojis).length ? cleanEmojis(f.emojis) : ['🌌'] })) }] };
 }
 
@@ -167,20 +167,75 @@ export function buildWastickers(pack, files, trayPng) {
 
 
 // ── Native stickerPackMessage protocol ───────────────────────────
-// Animated WebP: VP8X feature flags byte (offset 20) bit 0x02, or
-// an ANIM chunk anywhere after the RIFF header.
+// Premium-sticker own road (Stephanie via Merlin 2027-01-01):
+// animation truth comes from the bytes, never a caller flag and
+// never a naive byte search (a still sticker whose EXIF/metadata
+// contains the letters ANIM is not animated). Proper bounded
+// RIFF chunk walk: VP8X canvas/flags, ANIM loop count, ANMF
+// frame count + per-frame durations. Truncated/overrunning
+// chunks read as unreadable, not as animation. Lottie honesty:
+// only WebP rides this protocol, so isLottie:false below is a
+// fact about enforced bytes, not a hardcoded hope — lottie/JSON
+// input is refused by name in buildNativePackZip.
+export const ANIMATED_MAX_FRAMES = 360;
+export const ANIMATED_MAX_DURATION_MS = 15000;
+export function webpInfo(buf) {
+  if (!isWebp(buf)) return null;
+  const riffEnd = 8 + buf.readUInt32LE(4);
+  if (riffEnd > buf.length || riffEnd < 12) return null;
+  let width = 0, height = 0, loop = null, frames = 0, durationMs = 0;
+  let vp8xAnim = false, sawAnim = false;
+  let off = 12, chunks = 0;
+  while (off + 8 <= riffEnd) {
+    if (++chunks > 4096) return null; // bounded walk, 256MB-safe
+    const type = buf.toString('ascii', off, off + 4);
+    const size = buf.readUInt32LE(off + 4);
+    const start = off + 8, end = start + size;
+    if (end > riffEnd) return null; // truncated chunk: unreadable
+    if (type === 'VP8X' && size >= 10) {
+      vp8xAnim = !!(buf[start] & 0x02);
+      width = buf.readUIntLE(start + 4, 3) + 1;
+      height = buf.readUIntLE(start + 7, 3) + 1;
+    } else if (type === 'ANIM' && size >= 6) {
+      sawAnim = true;
+      loop = buf.readUInt16LE(start + 4); // 0 = loop forever
+    } else if (type === 'ANMF' && size >= 16) {
+      frames++;
+      durationMs += buf.readUIntLE(start + 12, 3);
+      if (frames > ANIMATED_MAX_FRAMES * 4) break; // count capped
+    }
+    off = end + (size % 2);
+  }
+  // Animated only when the structure agrees: ANIM chunk + real
+  // frames. A lone VP8X flag or stray ANIM letters never count.
+  const animated = sawAnim && frames > 0;
+  return { animated, frames: animated ? frames : 0,
+    durationMs: animated ? durationMs : 0,
+    loop: animated ? loop : null, width, height,
+    vp8xAnimFlag: vp8xAnim };
+}
 export function isAnimatedWebp(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 21) return false;
-  if (buf.toString('ascii', 0, 4) !== 'RIFF'
-    || buf.toString('ascii', 8, 12) !== 'WEBP') return false;
-  if (buf.toString('ascii', 12, 16) === 'VP8X' && (buf[20] & 0x02)) return true;
-  return buf.includes(Buffer.from('ANIM'));
+  return !!webpInfo(buf)?.animated;
+}
+// House premium bound: an animated sticker past it is refused in
+// words before it can bloat a pack or stall a 256MB host.
+export function animatedBound(buf) {
+  const info = webpInfo(buf);
+  if (!info) return { ok: false, why: 'that sticker is unreadable' };
+  if (!info.animated) return { ok: true, info };
+  if (info.frames > ANIMATED_MAX_FRAMES)
+    return { ok: false, info,
+      why: `animated sticker too long (${info.frames} frames, cap ${ANIMATED_MAX_FRAMES})` };
+  if (info.durationMs > ANIMATED_MAX_DURATION_MS)
+    return { ok: false, info,
+      why: `animated sticker too long (${Math.round(info.durationMs / 100) / 10}s, cap ${ANIMATED_MAX_DURATION_MS / 1000}s)` };
+  return { ok: true, info };
 }
 export const NATIVE_PACK_MIN = 3; // WhatsApp pack floor; cap = USER_PACK_CAP
 export function stickerMeta(pack, files) {
   return files.map((f, i) => ({
     fileName: `sticker-${i + 1}.webp`,
-    isAnimated: f.animated ?? isAnimatedWebp(f.buffer),
+    isAnimated: isAnimatedWebp(f.buffer), // bytes win, never a flag
     emojis: cleanEmojis(f.emojis).length ? cleanEmojis(f.emojis) : ['🌌'],
     accessibilityLabel: cleanPackText(f.label || pack.stickers?.[i]?.label
       || `${cleanPackText(pack.name, 40)} sticker ${i + 1}`, 80),
@@ -193,9 +248,12 @@ export function buildNativePackZip(pack, files, trayWebp) {
   if (files.length > USER_PACK_CAP)
     throw new Error(`native sticker pack cap is ${USER_PACK_CAP} stickers`);
   for (const f of files) {
-    if (!isWebp(f?.buffer)) throw new Error('native sticker pack needs webp stickers');
+    if (!isWebp(f?.buffer))
+      throw new Error('native sticker pack needs webp stickers (lottie/premium JSON not supported — no fake premium)');
     if (f.buffer.length > 1024 * 1024)
       throw new Error('native sticker too large (1MB bound)');
+    const bound = animatedBound(f.buffer);
+    if (!bound.ok) throw new Error(bound.why);
   }
   if (trayWebp && (!isWebp(trayWebp) || trayWebp.length > 1024 * 1024))
     throw new Error('native sticker tray webp bound refused');
@@ -328,9 +386,16 @@ export function userPackListCard(u) {
   if (!files.length)
     return '🎒 Your pack is empty. Reply to an image/sticker with ' +
       '`.stickerpack add`, or grab `.stickerpack peacethefirst`.';
+  const animated = files.filter(f => isAnimatedWebp(f.buffer)).length;
   return `🎒 *Your sticker pack*${ex.name ? ` — ${ex.name}` : ''}` +
-    `${ex.publisher ? ` by ${ex.publisher}` : ''} (${files.length}/30)\n` +
-    files.map((f, i) => `${i + 1}. sticker ${i + 1}`).join('\n') +
+    `${ex.publisher ? ` by ${ex.publisher}` : ''} (${files.length}/30)` +
+    `${animated ? ` · 🎞️ ${animated} animated` : ' · still pack'}\n` +
+    files.map((f, i) => {
+      const info = webpInfo(f.buffer);
+      return `${i + 1}. sticker ${i + 1}` + (info?.animated
+        ? ` 🎞️ animated (${info.frames} frames · ${Math.round(info.durationMs / 100) / 10}s${info.loop === 0 ? ' · loops' : ''})`
+        : '');
+    }).join('\n') +
     (dropped ? `\n⚠️ ${dropped} unreadable/over-cap skipped` : '') +
     '\n`.stickerpack mine` sends it · `.stickerpack remove <n>` drops one.';
 }
@@ -364,6 +429,8 @@ export function userPackAdd(u, b64) {
   const norm = normalizePack(u);
   if (!norm || !validStickerB64(b64))
     return { ok: false, why: 'that sticker is too large or unreadable' };
+  const bound = animatedBound(Buffer.from(b64, 'base64'));
+  if (!bound.ok) return { ok: false, why: bound.why };
   const { list } = norm;
   if (list.includes(b64)) return { ok: false, why: 'already in your pack' };
   if (list.length >= USER_PACK_CAP) return { ok: false, why: `pack full (${USER_PACK_CAP})` };
