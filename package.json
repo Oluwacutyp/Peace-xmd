@@ -2,7 +2,7 @@
   "name": "peace-xmd",
   "version": "2.3.0",
   "type": "module",
-  "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Galaxy living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (3374 commands)",
+  "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Galaxy living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (3383 commands)",
   "main": "src/whatsapp.js",
   "scripts": {
     "start": "node --max-old-space-size=96 --max-semi-space-size=4 src/whatsapp.js",
