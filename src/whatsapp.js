@@ -49,7 +49,7 @@ import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
 import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
-import { sendNativeCard, sendCardWithFallback, BIZ_INTERACTIVE_NODES, isChannelJid, channelPayload } from './nativecard.js';
+import { sendNativeCard, sendCardWithFallback, bizNodesFor, isChannelJid, channelPayload } from './nativecard.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
   admitSelfMessage, selfReplyEnabled, ensureDotReply } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
@@ -1349,7 +1349,7 @@ async function sendReplyNow(reply, msg, chat) {
       sendInteractive: async () => {
         if (!payload) throw new Error('no interactive payload');
         return sendBounded(chat, payload,
-          { quoted: msg, additionalNodes: BIZ_INTERACTIVE_NODES },
+          { quoted: msg, additionalNodes: bizNodesFor(chat) },
           'card send', 20000);
       },
       relayCard: () => sendNativeCard(sock, chat, r, cardDeps),

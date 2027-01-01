@@ -16,9 +16,20 @@ import { withTimeout } from './watchdog.js';
 // header as a direct image/download prompt). Without this node the
 // viewOnce-wrapped card arrived as plain media — "all cards not
 // working" live even after the wrapper (owner 2026-12-31).
+// Generic buttons (quick_reply/cta_*) classify as native_flow
+// v=9 name=mixed — the shape WA Web/Android/iPhone render.
+// v=2+button-name is only for special flows (cta_catalog,
+// send_location...); quick_reply under v2 = buttons invisible
+// (research 2027-01-01, baileys.wiki interactive-internals).
 export const BIZ_INTERACTIVE_NODES = [{ tag: 'biz', attrs: {}, content: [
   { tag: 'interactive', attrs: { type: 'native_flow', v: '1' }, content: [
-    { tag: 'native_flow', attrs: { v: '2', name: 'quick_reply' } }] }] }];
+    { tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }] }] }];
+
+// Private chats also carry the bot node; groups biz only.
+export const bizNodesFor = chat => String(chat || '').endsWith('@g.us')
+  || String(chat || '').endsWith('@newsletter')
+  ? BIZ_INTERACTIVE_NODES
+  : [...BIZ_INTERACTIVE_NODES, { tag: 'bot', attrs: { biz_bot: '1' } }];
 
 export const isChannelJid = jid => String(jid || '').endsWith('@newsletter');
 
@@ -28,7 +39,9 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
     hasMediaAttachment: !!(mediaMsg.imageMessage || mediaMsg.videoMessage),
     ...(mediaMsg.imageMessage ? { imageMessage: mediaMsg.imageMessage } : {}),
     ...(mediaMsg.videoMessage ? { videoMessage: mediaMsg.videoMessage } : {}) };
-  return { viewOnceMessage: { message: { interactiveMessage: {
+  // Unwrapped: viewOnce-wrapped interactive is blocked on
+  // WhatsApp Web/iOS and couldn't-load live (2026-12-31).
+  return { interactiveMessage: {
     header,
     body: { text: reply.text },
     footer: { text: BUTTON_FOOTER },
@@ -37,7 +50,7 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
       buttonParamsJson: JSON.stringify({ display_text: String(b.label).slice(0, 40), id: b.id }),
     })) },
     ...(mentions.length ? { contextInfo: { mentionedJid: mentions } } : {}),
-  } } } };
+  } };
 }
 
 // Channels (newsletters) accept plain posts only: no interactive
@@ -82,7 +95,7 @@ export async function sendNativeCard(sock, chat, reply, deps) {
   const t0 = Date.now();
   await withTimeout(
     deps.relay(chat, msg.message, { messageId: msg.key.id,
-      additionalNodes: BIZ_INTERACTIVE_NODES }),
+      additionalNodes: bizNodesFor(chat) }),
     timeoutMs, { label: 'card relay' });
   console.log(`card relay ok chat=${chat} ms=${Date.now() - t0}`);
   return msg;

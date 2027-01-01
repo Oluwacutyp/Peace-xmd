@@ -31,7 +31,10 @@ test('catalog first, hidden filtered; no catalog = honest Peace products', async
   calls.length = 0;
   const r2 = await sendProductList({ sock: noCat, chat: '1@g.us', headerImage: Buffer.from('i'), prepare, generate });
   assert.match(r2.source, /Peace/); assert.equal(r2.count, PEACE_PRODUCTS.length);
-  assert.match(calls[0][0].listMessage.description, /catalog/i);
+  // No real catalog: invented ids render as broken placeholder
+  // tiles, so showcase is the honest text card, never a relay.
+  assert.equal(calls[0][0], 'send');
+  assert.match(calls[0][1].text, /catalog/i);
   assert.match(productsCard(PEACE_PRODUCTS, r2.source), /Galaxy Pass/);
 });
 

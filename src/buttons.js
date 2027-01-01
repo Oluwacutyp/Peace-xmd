@@ -71,6 +71,8 @@ export function interactiveContent(text, buttons, mentions = []) {
       body: { text },
       footer: { text: BUTTON_FOOTER },
       nativeFlowMessage: {
+        // Web shows placeholder/nothing without messageVersion 1.
+        messageVersion: 1,
         buttons: btns.map(b => ({
           name: 'quick_reply',
           buttonParamsJson: JSON.stringify({ display_text: b.label.slice(0, 40), id: b.id }),

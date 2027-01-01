@@ -36,7 +36,12 @@ test('send via relay with polltype meta, fallback normal poll', async () => {
   const bad = { user: { id: '9@s.whatsapp.net' },
     relayMessage: async () => { throw new Error('nope'); },
     sendMessage: async (chat, content) => calls.push(['fallback', content]) };
+  // Plain poll never relays V6 (couldn't-load on Web/no-rollout
+  // accounts): normal poll shape directly, even if relay is down.
   const r2 = await sendPollV6({ sock: bad, chat: '1@g.us', poll: parsePollArgs('Q? | A | B') });
-  assert.equal(r2.ok, false); assert.equal(r2.fallback, true);
+  assert.equal(r2.ok, true); assert.equal(r2.v6, false);
   assert.equal(calls.at(-1)[1].poll.name, 'Q?');
+  // Extended poll with relay down falls back to normal poll.
+  const r3 = await sendPollV6({ sock: bad, chat: '1@g.us', poll: parsePollArgs('Q? | A | B --hide') });
+  assert.equal(r3.ok, false); assert.equal(r3.fallback, true);
 });

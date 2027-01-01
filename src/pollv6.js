@@ -45,6 +45,16 @@ export function buildPollV6({ question, options, hide, add, selectable = 1,
 
 export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
   now = Date.now(), timeoutMs = 15000 } = {}) {
+  // V6 only when an extended feature is actually used: hide/add/
+  // ends/quote-image polls show "couldn't load" on Web/accounts
+  // without the rollout; a plain poll must stay the plain shape
+  // every client renders (research 2027-01-01).
+  const extended = !!(poll.hide || poll.add || poll.endsMs || poll.quoteImage);
+  if (!extended) {
+    const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
+      values: poll.options, selectableCount: poll.selectable || 1 } });
+    return { ok: true, v6: false, msgId: sent?.key?.id || null };
+  }
   try {
     if (typeof sock?.relayMessage !== 'function') throw new Error('relayMessage missing');
     let quotedImage = null;

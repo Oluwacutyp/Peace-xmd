@@ -144,15 +144,15 @@ export async function makeThumb(imageBuf, geometry = 'square',
     fs.writeFileSync(input, imageBuf);
     // Clients drop oversized inline thumbs; step quality down until
     // the designed preview fits a sane inline budget.
-    for (const q of ['5', '10', '16', '24']) {
+    for (const q of ['5', '10', '16', '24', '30']) {
       await new Promise((resolve, reject) =>
         execFile(ffmpegBin, ['-y', '-v', 'error', '-i', input, '-vf', vf,
           '-frames:v', '1', '-q:v', q, output],
           { timeout: THUMB_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
           err => err ? reject(err) : resolve()));
       const thumb = fs.readFileSync(output);
-      if (thumb.length && thumb.length <= 64 * 1024) return thumb;
-      if (q === '24') return thumb.length ? thumb : null;
+      if (thumb.length && thumb.length <= 16 * 1024) return thumb;
+      if (q === '30') return thumb.length ? thumb : null;
     }
     return null;
   } catch { return null; }

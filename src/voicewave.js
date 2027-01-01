@@ -96,8 +96,11 @@ export async function toOggOpus(buf, { ffmpegBin = process.env.FFMPEG_BIN || 'ff
   try {
     fs.writeFileSync(input, buf);
     await runFfmpeg(['-y', '-v', 'error', '-i', input, '-vn',
-      '-af', 'aresample=48000', '-c:a', 'libopus', '-b:a', '48k',
-      '-ac', '1', '-ar', '48000', '-f', 'ogg', output], ffmpegBin);
+      // WA voice shape: mono Ogg Opus 16kHz, 60ms packets.
+      // iPhone refuses ffmpeg 48kHz / 20ms-frame files.
+      '-af', 'aresample=16000', '-c:a', 'libopus', '-b:a', '32k',
+      '-frame_duration', '60',
+      '-ac', '1', '-ar', '16000', '-f', 'ogg', output], ffmpegBin);
     const ogg = fs.readFileSync(output);
     if (!ogg.length) throw new Error('conversion produced no audio');
     return ogg;
@@ -117,7 +120,8 @@ export async function houseChimeOgg({ ffmpegBin = process.env.FFMPEG_BIN || 'ffm
       '[0]volume=0.25[a];[1]volume=0.18,adelay=350|350[b];' +
       '[2]volume=0.12,adelay=700|700[c];[a][b][c]amix=inputs=3,' +
       'afade=t=in:st=0:d=0.15,afade=t=out:st=2.2:d=0.8',
-      '-c:a', 'libopus', '-b:a', '48k', '-ac', '1', '-ar', '48000',
+      '-c:a', 'libopus', '-b:a', '32k', '-frame_duration', '60',
+      '-ac', '1', '-ar', '16000',
       '-f', 'ogg', output], ffmpegBin);
     const ogg = fs.readFileSync(output);
     if (!ogg.length) throw new Error('chime synthesis produced no audio');

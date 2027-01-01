@@ -82,7 +82,16 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
       if (products.length) source = 'bot catalog';
     } catch (e) { console.error('products catalog:', e.message); }
   }
-  if (!products.length) products = PEACE_PRODUCTS;
+  if (!products.length) {
+    // No real catalog: invented product ids resolve against the
+    // business catalog server-side and render as broken
+    // placeholder tiles (owner live group). Honest text card
+    // instead — never fake a catalog.
+    const sent = await sock.sendMessage(chat,
+      { text: productsCard(PEACE_PRODUCTS, source) });
+    return { ok: false, fallback: true, source,
+      count: PEACE_PRODUCTS.length, msgId: sent?.key?.id || null };
+  }
   try {
     if (typeof sock?.relayMessage !== 'function') throw new Error('relayMessage missing');
     let thumb;
