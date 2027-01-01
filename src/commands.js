@@ -956,19 +956,29 @@ cmd('unblock', 'owner', 'Unblock a user', ctx => {
   const t = ctx.mentions[0]; if (!t) return R('Usage: .unblock @user');
   return R(`✅ Unblocked @${t.split('@')[0]}`, { mentions: [t], action: act('block', { target: t, op: 'unblock' }) });
 }, { ownerOnly: true, usage: '.unblock @user' });
-cmd('poststatus', 'owner', 'Post a WhatsApp status', ctx => ctx.arg
-  ? R('📸 Status posted.', { action: act('status', { text: ctx.arg }) })
-  : R('Usage: .poststatus <text>'), { ownerOnly: true, usage: '.poststatus <text>', aliases: ['status'] });
+const STATUS_TEXT_CAP = 700; // WhatsApp status text ceiling, code points
+cmd('poststatus', 'owner', 'Post a WhatsApp status', ctx => {
+  const text = String(ctx.arg || '').trim();
+  if (!text) return R('Usage: .poststatus <text>');
+  if ([...text].length > STATUS_TEXT_CAP)
+    return R(`📸 Status text is ${[...text].length} characters — WhatsApp statuses cap at ${STATUS_TEXT_CAP}. Nothing posted; shorten it and retry.`);
+  return R('📸 Status posted.', { action: act('status', { text }) });
+}, { ownerOnly: true, usage: '.poststatus <text>', aliases: ['status'] });
 cmd('statusreact', 'owner', 'Status with tap-emoji reaction sticker', ctx => {
   const p = parseStatusReactCommand(ctx.arg);
-  return p ? R(`📸 Reaction status posted — viewers tapping get flooded ${p.emoji}, reactions come to you privately.`,
-      { action: act('statusreact', p) })
-    : R('Usage: .statusreact <emoji> [caption] — reply to an image to use it, else black card');
+  if (!p) return R('Usage: .statusreact <emoji> [caption] — reply to an image to use it, else black card');
+  if ([...p.caption].length > STATUS_TEXT_CAP)
+    return R(`📸 Caption is ${[...p.caption].length} characters — WhatsApp statuses cap at ${STATUS_TEXT_CAP}. Nothing posted; shorten it and retry.`);
+  return R(`📸 Reaction status posted — viewers tapping get flooded ${p.emoji}, reactions come to you privately.`,
+    { action: act('statusreact', p) });
 }, { ownerOnly: true, usage: '.statusreact <emoji> [caption]', aliases: ['reactstatus'] });
 cmd('presence', 'owner', 'Set bot presence', ctx => {
   const STATES = ['online', 'typing', 'recording', 'unavailable'];
   const saved = ctx.peace.db.settings.presence;
   const cur = STATES.includes(saved?.value) ? saved.value : null;
+  // Persisted scope is untrusted: only the two values Peace writes
+  // may render (corrupt scope pasted 500 chars + a raw JID).
+  const scope = ['a group', 'DM'].includes(saved?.scope) ? saved.scope : null;
   const doors = except => [...STATES.filter(x => x !== except).map(x => `.presence ${x}`),
     ...(except === 'status' ? [] : ['.presence status'])];
   const p = (ctx.args[0] || 'status').toLowerCase();
@@ -977,12 +987,13 @@ cmd('presence', 'owner', 'Set bot presence', ctx => {
       { buttons: doors(cur), exactButtons: true });
   if (p === 'status')
     return R(cur
-      ? `👁️ Presence last set to *${cur}*${saved.scope ? ` (from ${saved.scope})` : ''}. Typing/recording presence expires on WhatsApp's side, so this is the last state Peace set, not a live read-back. Tap a state below to set it again.`
+      ? `👁️ Presence last set to *${cur}*${scope ? ` (from ${scope})` : ''}. Typing/recording presence expires on WhatsApp's side, so this is the last state Peace set, not a live read-back. Tap a state below to set it again.`
       : '👁️ Presence has not been set yet — Peace has not sent a presence state this install. Tap a state below to set one: online, typing, recording or unavailable.',
       { buttons: doors('status'), exactButtons: true });
+  const prev = cur ? { value: cur, ...(scope ? { scope } : {}) } : null;
   ctx.peace.db.settings.presence = { value: p, scope: ctx.isGroup ? 'a group' : 'DM' };
   return R(`👁️ Presence: ${p} — sent for this ${ctx.isGroup ? 'group' : 'chat'}. Typing/recording expires on WhatsApp's side; .presence status reads the last set state.`,
-    { action: act('presence', { value: p === 'online' ? 'available' : p }),
+    { action: act('presence', { value: p === 'online' ? 'available' : p, prev }),
       buttons: doors(p), exactButtons: true });
 }, { ownerOnly: true, usage: '.presence online|typing|recording|unavailable|status' });
 cmd('stats', 'owner', 'Bot statistics', ctx => R(

@@ -93,9 +93,18 @@ export async function handleStatusAuto({ sock, db, msg, type,
   if (!isStatusPost(msg)) return { skipped: 'not-post' };
   const ts = Number(msg.messageTimestamp) * 1000;
   if (ts && now - ts > 24 * 3600 * 1000) return { skipped: 'expired' };
+  // A far-future timestamp is clock skew/forgery, not a fresh status:
+  // viewing/reacting to it burns the dedupe slot for the real post.
+  if (ts && ts - now > 5 * 60 * 1000) return { skipped: 'future' };
   const participant = msg.key.participant || '';
   if (!participant) return { skipped: 'no-participant' };
-  db.statusAuto ??= { seen: [], last: null };
+  // Persisted state is untrusted: a corrupt seen (string/object)
+  // threw on push and killed every status; junk entries bloat it.
+  if (!db.statusAuto || typeof db.statusAuto !== 'object')
+    db.statusAuto = { seen: [], last: null };
+  if (!Array.isArray(db.statusAuto.seen)) db.statusAuto.seen = [];
+  db.statusAuto.seen = db.statusAuto.seen
+    .filter(k => typeof k === 'string' && k.length <= 128).slice(-SEEN_CAP);
   // Dedupe on BOTH identities (LID + phone alt): same status can be
   // redelivered addressed either way. Seen is marked only AFTER a
   // successful view/react — marking first meant one failed receipt
@@ -156,16 +165,32 @@ export async function handleStatusAuto({ sock, db, msg, type,
 
 export function statusAutoReport(db) {
   const st = db?.settings || {};
-  const last = db?.statusAuto?.last;
-  const mode = st.statusReactMode || 'content';
+  const rawLast = db?.statusAuto?.last;
+  const last = rawLast && typeof rawLast === 'object' ? rawLast : null;
+  const mode = ['content', 'random', 'fixed'].includes(st.statusReactMode)
+    ? st.statusReactMode : 'content';
+  const fixed = isEmojiToken(st.statusReactEmoji || '')
+    ? st.statusReactEmoji : '❤️';
+  // Name, never a raw JID: known realm name, else honest @digits.
+  const from = String(last?.from || '');
+  const known = String(db?.users?.[from]?.name || '').trim()
+    .replace(/[\u0000-\u001f]/g, '').slice(0, 64);
+  const who = known || (from ? '@' + from.split('@')[0].replace(/\D/g, '')
+    .slice(-15) : 'unknown');
+  const reacted = isEmojiToken(String(last?.reacted || ''))
+    ? last.reacted : '-';
+  const errors = (Array.isArray(last?.errors) ? last.errors : [])
+    .filter(e => typeof e === 'string').slice(-2)
+    .map(e => e.replace(/[\w.+-]+@(s\.whatsapp\.net|lid|g\.us|newsletter)/g,
+      m => '@' + m.split('@')[0].replace(/\D/g, '').slice(-15)).slice(0, 160));
   return `👁️ *Status automation*\n` +
     `view: ${(st.autostatus || st.autoview) ? 'on' : 'off'} · ` +
     `react: ${(st.autostatus || st.autolike) ? 'on' : 'off'} ` +
-    `(${mode}${mode === 'fixed' ? ' ' + (st.statusReactEmoji || '❤️') : ''})\n` +
-    (last ? `Last: ${last.from} · viewed=${last.viewed} ` +
-      `reacted=${last.reacted || '-'} (${last.type})` +
-      (last.errors?.length ? `\n⚠️ ${last.errors.join('; ')}` : '')
+    `(${mode}${mode === 'fixed' ? ' ' + fixed : ''})\n` +
+    (last ? `Last: ${who} · viewed=${!!last.viewed} ` +
+      `reacted=${reacted} (${last.type === 'append' ? 'append' : 'notify'})` +
+      (errors.length ? `\n⚠️ ${errors.join('; ')}` : '')
       : 'Last: no status processed yet — post one from another number and check again.') +
-    `\nSet: .autostatus on|off · .autoview on|off · ` +
-    `.autolike on|off|content|random|<emoji>`;
+    `\nSet: .autostatus on|off|status · .autoview on|off|status · ` +
+    `.autolike on|off|status|content|random|<emoji>`;
 }

@@ -38,7 +38,7 @@ test('presence: persisted last-set state, status door, all four states offered',
   for (const s of ['online', 'typing', 'recording', 'unavailable'])
     assert.ok(ids(r).includes(`.presence ${s}`), s);
   r = await say('.presence typing');
-  assert.deepEqual(r.action, { type: 'presence', value: 'typing' });
+  assert.deepEqual(r.action, { type: 'presence', value: 'typing', prev: null });
   assert.equal(p.db.settings.presence.value, 'typing');
   assert.ok(!ids(r).includes('.presence typing'));
   r = await say('.presence status');

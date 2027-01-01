@@ -144,7 +144,7 @@ test('poll choices: exact labels, up to 12, no reset, one voter', () => {
 
 test('whatsapp wiring: confirm-after ghost, creation proto, cancel', () => {
   const wa = readFileSync(new URL('../src/whatsapp.js', import.meta.url), 'utf8');
-  assert.match(wa, /'ghostpoll'\]\);/);
+  assert.match(wa, /'ghostpoll',/); // + status family, statuscoherence
   assert.match(wa, /message: creation, pollUpdates/);
   assert.doesNotMatch(wa, /message: creation\.message/);
   assert.match(wa, /cancelGhost\(peace\.db, action\.recId\)/);

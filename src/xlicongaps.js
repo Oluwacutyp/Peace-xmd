@@ -231,25 +231,39 @@ cmd('groupstatus', 'group', 'Post a silent group status (text or quoted media)',
     color = GST_COLORS[last]; text = ctx.args.slice(0, -1).join(' ');
   }
   if (!ctx.isGroup) { // DM: first arg is the group JID
-    if (!/^\d+(-\d+)?@g\.us$/.test(ctx.args[0] || ''))
+    // Real group JIDs only: 123@g.us relayed into the void under a
+    // "Posting…" claim.
+    if (!/^\d{10,20}(-\d{6,})?@g\.us$/.test(ctx.args[0] || ''))
       return R('Usage: in-group .groupstatus <text> [colour] · DM .groupstatus <groupJid> <text> [colour]. Reply to media to post it.');
     chat = ctx.args[0];
-    text = ctx.args.slice(1, GST_COLORS[last] ? -1 : undefined).join(' ');
+    text = ctx.args.slice(1, GST_COLORS[last] && ctx.args.length > 2 ? -1 : undefined).join(' ');
+    if (GST_COLORS[last] && ctx.args.length > 2) color = GST_COLORS[last];
   }
   if (!String(text || '').trim() && !ctx.quotedFrom)
     return R('Usage: in-group .groupstatus <text> [colour] · DM .groupstatus <groupJid> <text> [colour]. Reply to media to post it.',
       { buttons: [{ id: '.groupstatus Galaxy rising purple', text: '📣 Try a status' }] });
-  return R('📣 Posting group status…',
+  if ([...String(text || '')].length > 700)
+    return R(`📣 Group status text is ${[...String(text)].length} characters — statuses cap at 700. Nothing posted; shorten it and retry.`);
+  return R('📣 Group status posted.',
     { action: { type: 'groupStatus', chat, text, color } });
 }, { ownerOnly: true, aliases: ['gstatus'],
   usage: '.groupstatus <text> [green|purple|gold|red|blue|black|white]' });
 cmd('antigst', 'group', 'Auto-delete group-status messages here on/off', ctx => {
+  const g = gset(ctx);
   const on = (ctx.args[0] || '').toLowerCase();
-  if (!['on', 'off'].includes(on))
-    return R(`Usage: .antigst on|off (now: ${gset(ctx).antigst ? 'on' : 'off'})`);
-  gset(ctx).antigst = on === 'on';
-  return R(`${on === 'on' ? '🛡️' : '⚪'} Anti group-status ${on}.`);
-}, { groupOnly: true, adminOnly: true, aliases: ['agst'], usage: '.antigst on|off' });
+  const cur = !!g.antigst;
+  if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+    return R(`🛡️ Anti group-status is ${cur ? 'on' : 'off'} here — nothing changed. Use .antigst on, off or status.`,
+      { buttons: [`.antigst ${cur ? 'off' : 'on'}`, '.antigst status'],
+        exactButtons: true });
+  if (!on || on === 'status')
+    return R(`🛡️ Anti group-status: ${cur ? 'on' : 'off'} here — nothing changed.`,
+      { buttons: [`.antigst ${cur ? 'off' : 'on'}`], exactButtons: true });
+  g.antigst = on === 'on';
+  return R(`${on === 'on' ? '🛡️' : '⚪'} Anti group-status ${on}.`,
+    { buttons: [`.antigst ${on === 'on' ? 'off' : 'on'}`, '.antigst status'],
+      exactButtons: true });
+}, { groupOnly: true, adminOnly: true, aliases: ['agst'], usage: '.antigst on|off|status' });
 
 // ── Football scores (public livescore feed, defensive parse) ───────────
 export function parseScores(j) {

@@ -166,13 +166,37 @@ const AUTO = [
 for (const [name, label] of AUTO) {
   if (name === 'autolike') continue; // richer handler below
   cmd(name, 'owner', `${label} on/off`, ctx => {
+    const s = settings(ctx);
     const on = (ctx.args[0] || '').toLowerCase();
-    if (!['on', 'off'].includes(on))
-      return R(`Usage: .${name} on|off (now: ${settings(ctx)[name] ? 'on' : 'off'})`);
-    settings(ctx)[name] = on === 'on';
+    const cur = !!s[name];
+    const doors = [`${name} ${cur ? 'off' : 'on'}`, `${name} status`]
+      .map(x => '.' + x);
+    if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+      return R(`🤖 ${label} is ${cur ? 'on' : 'off'} — nothing changed. Use .${name} on, .${name} off or .${name} status.`,
+        { buttons: doors, exactButtons: true });
+    if (!on || on === 'status')
+      return R(`🤖 ${label}: ${cur ? 'on' : 'off'} — nothing changed.`,
+        { buttons: doors.filter(d => !d.endsWith(' status')),
+          exactButtons: true });
+    s[name] = on === 'on';
+    // Stealth sends a real presence state: keep .presence status
+    // (last-set) truthful instead of naming the pre-stealth state.
+    let prev;
+    if (name === 'stealth') {
+      const saved = s.presence;
+      prev = ['online', 'typing', 'recording', 'unavailable']
+        .includes(saved?.value) ? saved : null;
+      s.presence = { value: on === 'on' ? 'unavailable' : 'online',
+        scope: ctx.isGroup ? 'a group' : 'DM' };
+    }
     return R(`${on === 'on' ? '🤖' : '⚪'} ${label} ${on}.`,
-      name === 'stealth' ? { action: act('presence', { value: on === 'on' ? 'unavailable' : 'available' }) } : {});
-  }, { ownerOnly: true, usage: `.${name} on|off` });
+      { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
+        exactButtons: true,
+        ...(name === 'stealth'
+          ? { action: act('presence',
+              { value: on === 'on' ? 'unavailable' : 'available', prev }) }
+          : {}) });
+  }, { ownerOnly: true, usage: `.${name} on|off|status` });
 }
 // Auto-like statuses: mode is settable — content (emoji matches the
 // post), random (curated pool), or a fixed emoji. src/statusauto.js.
@@ -180,27 +204,39 @@ import { isEmojiToken } from './statusreact.js';
 cmd('autolike', 'owner', 'Auto-react to statuses: on/off/content/random/<emoji>', ctx => {
   const s = settings(ctx);
   const a = (ctx.args[0] || '').toLowerCase();
-  const mode = s.statusReactMode || 'content';
-  if (!a) return R(`💟 Auto-like statuses: ${s.autolike || s.autostatus ? 'on' : 'off'} ` +
-    `· mode ${mode}${mode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''}\n` +
+  const mode = ['content', 'random', 'fixed'].includes(s.statusReactMode)
+    ? s.statusReactMode : 'content';
+  const doors = ['.autolike on', '.autolike off', '.autolike content',
+    '.autolike random'];
+  if (ctx.args.length > 1)
+    return R(`💟 Auto-like statuses: ${s.autolike || s.autostatus ? 'on' : 'off'} · mode ${mode} — nothing changed. One word only: .autolike on, off, status, content, random or one emoji.`,
+      { buttons: doors, exactButtons: true });
+  if (!a || a === 'status') return R(`💟 Auto-like statuses: ${s.autolike || s.autostatus ? 'on' : 'off'} ` +
+    `· mode ${mode}${mode === 'fixed' ? ' ' + (isEmojiToken(s.statusReactEmoji || '') ? s.statusReactEmoji : '❤️') : ''}\n` +
     `Set: .autolike on|off|content|random|<emoji> — content matches the ` +
-    `post (birthday 🎂, song 🎵…), random varies, emoji fixes one.`);
+    `post (birthday 🎂, song 🎵…), random varies, emoji fixes one.`,
+    { buttons: doors, exactButtons: true });
   if (a === 'on' || a === 'off') {
     s.autolike = a === 'on';
-    return R(`${a === 'on' ? '💟' : '⚪'} Auto-like statuses ${a} (mode ${mode}).`);
+    return R(`${a === 'on' ? '💟' : '⚪'} Auto-like statuses ${a} (mode ${mode}).`,
+      { buttons: [`.autolike ${a === 'on' ? 'off' : 'on'}`, '.autolike status'],
+        exactButtons: true });
   }
   if (a === 'content' || a === 'random') {
     s.autolike = true; s.statusReactMode = a;
     return R(`💟 Auto-like on — ${a} emoji ${a === 'content'
-      ? 'matching each post' : 'from the pool, different every time'}.`);
+      ? 'matching each post' : 'from the pool, different every time'}.`,
+      { buttons: ['.autolike off', '.autolike status'], exactButtons: true });
   }
   if (isEmojiToken(ctx.args[0])) {
     s.autolike = true; s.statusReactMode = 'fixed';
     s.statusReactEmoji = ctx.args[0];
-    return R(`💟 Auto-like on — fixed ${ctx.args[0]} on every status.`);
+    return R(`💟 Auto-like on — fixed ${ctx.args[0]} on every status.`,
+      { buttons: ['.autolike off', '.autolike status'], exactButtons: true });
   }
-  return R(`Usage: .autolike on|off|content|random|<emoji> (now mode ${mode})`);
-}, { ownerOnly: true, usage: '.autolike on|off|content|random|<emoji>' });
+  return R(`💟 Auto-like statuses: ${s.autolike || s.autostatus ? 'on' : 'off'} · mode ${mode} — nothing changed. Use .autolike on, off, status, content, random or one emoji.`,
+    { buttons: doors, exactButtons: true });
+}, { ownerOnly: true, usage: '.autolike on|off|status|content|random|<emoji>' });
 // .selfreply — bot answers its OWN dot commands in groups/DMs, so
 // Muse can test from the bot account in the group (owner 2026-12-31).
 // Default off: own commands only in self-chat. Loop-guarded in
@@ -239,12 +275,23 @@ cmd('autoreact', 'owner', 'Auto-react to messages with emoji', ctx => {
   return R(settings(ctx).autoreact ? `💟 Auto-react ${a} on.` : '⚪ Auto-react off.');
 }, { ownerOnly: true, usage: '.autoreact <emoji>|off', aliases: ['reaction'] });
 cmd('gcpresence', 'owner', 'Typing/recording presence in groups before replies', ctx => {
+  const s = settings(ctx);
+  const cur = s.gcpresence === 'composing' ? 'typing'
+    : s.gcpresence === 'recording' ? 'recording' : 'off';
+  const doors = ['typing', 'recording', 'off'].filter(x => x !== cur)
+    .map(x => `.gcpresence ${x}`);
   const v = (ctx.args[0] || '').toLowerCase();
-  if (!['typing', 'recording', 'off'].includes(v))
-    return R(`Usage: .gcpresence typing|recording|off (now: ${settings(ctx).gcpresence || 'off'})`);
-  settings(ctx).gcpresence = v === 'off' ? null : v === 'typing' ? 'composing' : 'recording';
-  return R(`👁️ Group presence: ${v}.`);
-}, { ownerOnly: true, usage: '.gcpresence typing|recording|off' });
+  if (ctx.args.length > 1 || (v && !['typing', 'recording', 'off', 'status'].includes(v)))
+    return R(`👁️ Group presence is ${cur} — nothing changed. Use .gcpresence typing, recording, off or status.`,
+      { buttons: doors, exactButtons: true });
+  if (!v || v === 'status')
+    return R(`👁️ Group presence: ${cur} — nothing changed.`,
+      { buttons: doors, exactButtons: true });
+  s.gcpresence = v === 'off' ? null : v === 'typing' ? 'composing' : 'recording';
+  return R(`👁️ Group presence: ${v}.`,
+    { buttons: ['typing', 'recording', 'off'].filter(x => x !== v)
+        .map(x => `.gcpresence ${x}`), exactButtons: true });
+}, { ownerOnly: true, usage: '.gcpresence typing|recording|off|status' });
 cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   const s = settings(ctx);
   const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver', 'selfreply']

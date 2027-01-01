@@ -40,16 +40,24 @@ export function buildStatusReaction(key, emoji) {
     key, stickerKey: String(emoji), type: 1 } }; // 1 = REACTION
 }
 
+const USER_JID_RE = /^\d{5,20}(:\d+)?@(s\.whatsapp\.net|lid)$/;
 export function parseStatusReaction(msg) {
   if (msg?.key?.remoteJid !== 'status@broadcast') return null;
   const from = msg.key.participant || '';
-  if (!from) return null; // no viewer to name/notify — not a usable reaction
+  // No viewer to name/notify, or a non-user participant (group/channel
+  // JID dressed as a viewer) — not a usable reaction.
+  if (!USER_JID_RE.test(from)) return null;
   const inter = msg.message?.statusStickerInteractionMessage;
-  if (inter?.stickerKey) return { from, emoji: inter.stickerKey,
-    statusId: inter.key?.id || '', kind: 'sticker' };
+  // type 1 = REACTION; other interaction types and non-emoji sticker
+  // keys are not reactions — recording them notified the owner with
+  // junk (500-char stickerKey, type 99) as a tap.
+  if (inter?.stickerKey && inter.type === 1 && isEmojiToken(inter.stickerKey))
+    return { from, emoji: inter.stickerKey,
+      statusId: String(inter.key?.id || '').slice(0, 128), kind: 'sticker' };
   const react = msg.message?.reactionMessage;
-  if (react?.text) return { from, emoji: react.text,
-    statusId: react.key?.id || '', kind: 'reaction' };
+  if (react?.text && isEmojiToken(react.text))
+    return { from, emoji: react.text,
+      statusId: String(react.key?.id || '').slice(0, 128), kind: 'reaction' };
   return null;
 }
 
@@ -67,7 +75,12 @@ export const STATUS_REACTION_CAP = 500;
 export function recordStatusReaction(db, reaction, at = Date.now()) {
   if (!db || !reaction) return null;
   if (!Array.isArray(db.statusReactions)) db.statusReactions = [];
-  const row = { ...reaction, at };
+  // Sanitized row only: a junk reaction object must not persist
+  // unbounded fields into peace.json.
+  const row = { from: String(reaction.from || '').slice(0, 64),
+    emoji: String(reaction.emoji || '').slice(0, 32),
+    statusId: String(reaction.statusId || '').slice(0, 128),
+    kind: reaction.kind === 'sticker' ? 'sticker' : 'reaction', at };
   db.statusReactions.push(row);
   if (db.statusReactions.length > STATUS_REACTION_CAP)
     db.statusReactions.splice(0,

@@ -508,14 +508,19 @@ async function runAction(action, msg, chat, replyText = '') {
       }
       await sock.sendMessage(chat, { text: formatCommunity(groups, chat, parent) }).catch(() => {});
       break; }
-    case 'status':
+    case 'status': {
+      // Fanout list is user JIDs only, bounded: junk keys in the
+      // users map (group/channel/LID-shaped rows) must not ride it.
+      const statusJidList = Object.keys(peace.db.users || {})
+        .filter(j => /^\d{5,20}(:\d+)?@s\.whatsapp\.net$/.test(j))
+        .slice(-5000);
       await sock.sendMessage('status@broadcast', { text: action.text },
-        { statusJidList: Object.keys(peace.db.users) }); break;
+        { statusJidList }); break; }
     case 'statusreact': {
       // Full-screen reaction annotation: any viewer tap floods the emoji
       // and sends a private sticker reaction back to this account.
       const annotation = buildReactionAnnotation(action.emoji);
-      if (!annotation) break;
+      if (!annotation) throw new Error('reaction emoji not usable');
       const q = quotedOf(msg);
       const inner = q?.message?.viewOnceMessageV2?.message
         || q?.message?.viewOnceMessage?.message || q?.message;
@@ -529,10 +534,24 @@ async function runAction(action, msg, chat, replyText = '') {
         payload = { image: await toPng(Buffer.from(statusCardSvg(action.caption))),
           caption: '', interactiveAnnotations: [annotation] };
       }
+      const statusJidList = Object.keys(peace.db.users || {})
+        .filter(j => /^\d{5,20}(:\d+)?@s\.whatsapp\.net$/.test(j))
+        .slice(-5000);
       await sock.sendMessage('status@broadcast', payload,
-        { statusJidList: Object.keys(peace.db.users) });
+        { statusJidList });
       break; }
-    case 'presence': await sock.sendPresenceUpdate(action.value, chat); break;
+    case 'presence':
+      try { await sock.sendPresenceUpdate(action.value, chat); }
+      catch (e) {
+        // Last-set was persisted before delivery: restore the
+        // previous state so .presence status stays truthful.
+        if ('prev' in action) {
+          if (action.prev) peace.db.settings.presence = action.prev;
+          else delete peace.db.settings.presence;
+        }
+        throw e;
+      }
+      break;
     case 'viewonce': {
       const dlCtx = typeof sock.updateMediaMessage === 'function'
         ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
@@ -1090,16 +1109,16 @@ async function runAction(action, msg, chat, replyText = '') {
         inner = { extendedTextMessage: { text: action.text,
           backgroundArgb: action.color, font: 1 } };
       } else {
-        await sock.sendMessage(chat,
-          { text: '📣 .groupstatus <text> [colour], or reply to media.' }, { quoted: msg });
-        break;
+        // Quoted non-media with no text: nothing postable. Throw so
+        // confirm-after sends one honest line, not usage + claim.
+        throw new Error('group status needs text or quoted media');
       }
+      if (!/^\d{10,20}(-\d{6,})?@g\.us$/.test(action.chat || ''))
+        throw new Error('group status target is not a group');
       const gen = generateWAMessageFromContent(action.chat,
         proto.Message.fromObject({ groupStatusMessageV2: { message: inner } }),
         { userJid: sock.user.id });
       await sock.relayMessage(action.chat, gen.message, { messageId: gen.key.id });
-      if (action.chat !== chat)
-        await sock.sendMessage(chat, { text: '📣 Group status sent.' }, { quoted: msg });
       break; }
     case 'ocr': {
       const key = process.env.OCR_API_KEY;
@@ -1438,9 +1457,13 @@ const CONFIRM_AFTER = new Set(['participants', 'groupSetting',
   'bizcard',
   // ghostpoll text claims the poll is open and closes later:
   // send the poll first, announce after, cancel on failure.
-  'ghostpoll']);
+  'ghostpoll',
+  // status/statusreact/groupStatus text claims posted; presence
+  // claims sent (and last-set persisted): deliver first, announce
+  // after, one honest line on failure — no false posted/sent.
+  'status', 'statusreact', 'groupStatus', 'presence']);
 const SILENT_ACTION_FAIL = new Set(['deleteCurrent', 'restart',
-  'presence', 'autobio', 'deleteQuoted']);
+  'autobio', 'deleteQuoted']);
 // Run reply actions bounded; failure = ONE friendly line (raw
 // e.message — query ids, codes — stays in the log). Returns
 // false when any action failed.
