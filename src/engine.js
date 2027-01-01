@@ -51,7 +51,7 @@ import { resolveForces, forceTier } from './forces.js';
 import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
 import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
-import { rankCompare, freezeSeasonSnapshot, snapshotText } from './coherence.js';
+import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -674,7 +674,7 @@ export class Peace {
           galaxyHeader('Galaxy Treasury'),
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
           `│ 🌌 Realm: ${realmName(this.db, this.currentScope(), chat)} — each realm its own wallet (.myaccounts)`,
-          `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
+          `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
           `│ 💰 Wallet ${fmt(u.wallet)} — pocket cash, spendable, robbable`,
           `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
           ...(u.safe ? [`│ 🔐 Safe ${fmt(u.safe)} — locked away`] : []),
@@ -1356,7 +1356,7 @@ export class Peace {
       case 'titles': {
         const t = target() || u, tid = mentions[0] || from;
         const worth = netWorthOf(this.db, tid, t).total;
-        const earned = earnedTitles(t, worth, { firstForbes: this.db.firstForbes === tid });
+        const earned = earnedTitles(t, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === tid });
         const assigned = this.db.titles?.[tid];
         const lines = [`🏷️ *${goldName(t)}* titles`,
           assigned ? `👑 Owner-assigned: *${assigned}* (displays first)` : null,
@@ -1390,19 +1390,19 @@ export class Peace {
         if ((args[0] || '').toLowerCase() === 'snapshot') {
           const month = /^\d{4}-\d{2}$/.test(args[1] || '') ? args[1]
             : new Date().toISOString().slice(0, 7);
-          return R(snapshotText(this.db, month, fmt),
+          return R(snapshotText(this.db, month, fmt, this.currentScope()),
             [{ label: '🏆 Leaderboard', id: '.leaderboard' }, { label: '♛ Forbes', id: '.forbes' }]);
         }
         const ranked0 = Object.entries(this.db.users)
           .filter(([, x]) => x && typeof x === 'object')
           .map(([id, x]) => { const worth = netWorthOf(this.db, id, x).total;
-            const et = earnedTitles(x, worth, { firstForbes: this.db.firstForbes === id });
+            const et = earnedTitles(x, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === id });
             const dt = displayTitle(this.db.titles?.[id], et);
             const level = Math.max(1, Math.floor(Number(x.level)) || 1);
             return { id, name: goldName(x) + (dt ? ` · ${dt}` : ''), worth, level, me: id === from, tier: tierOf(worth) }; })
           .sort(rankCompare)
           .map((x, i) => ({ ...x, rank: i + 1 }));
-        const snap = freezeSeasonSnapshot(this.db, ranked0);
+        const snap = freezeSeasonSnapshot(this.db, ranked0, Date.now(), this.currentScope());
         const prevRank = Object.fromEntries((snap.rows || []).map(x => [x.id, x.rank]));
         const ranked = ranked0.map(x => ({ ...x,
           delta: prevRank[x.id] ? prevRank[x.id] - x.rank : 0 }));
@@ -1424,8 +1424,7 @@ export class Peace {
             (ranked.length > 10 + page * 20 ? `\nMore: .leaderboard ${page + 1}` : '')
           : '';
         let announce = '';
-        if (isForbes && qualified[0] && !this.db.firstForbes) {
-          this.db.firstForbes = qualified[0].id;
+        if (isForbes && qualified[0] && claimFirstForbes(this.db, this.currentScope(), qualified[0].id)) {
           announce = `\n🎉 *${qualified[0].name}* is the FIRST to enter Forbes — 👑 First Crown earned! (receipt: ${fmt(qualified[0].worth)} net worth)`;
         }
         const crown = isForbes && qualified[0]
@@ -1436,8 +1435,8 @@ export class Peace {
           : `\n${ranked.length} ranked · top 10 on card, rest below · 📸 ${snap.month} snapshot frozen (▲▼ vs receipt) — .leaderboard snapshot`;
         this.save();
         const ranks = ranksReply({ title, rows: top,
-          subtitle: cmd === 'forbes' ? 'Richest in the Galaxy · net worth (cash+bank+land)' : 'Galaxy standings · net worth',
-          caption: `🏆 *${cmd === 'forbes' ? 'Forbes' : 'Leaderboard'}*\n${rows.join('\n') || (isForbes ? 'No one has entered Forbes yet — first to $300,000 net worth takes the crown 👑' : 'No players yet.')}${rest}${cutoff}`,
+          subtitle: cmd === 'forbes' ? 'Richest in this realm · net worth (cash+bank+safe+assets)' : 'Realm standings · net worth',
+          caption: `🏆 *${cmd === 'forbes' ? 'Forbes' : 'Leaderboard'}*\n🌌 Realm: ${realmName(this.db, this.currentScope(), chat)} — standings are this realm only (.myaccounts)\n${rows.join('\n') || (isForbes ? 'No one has entered Forbes yet — first to $300,000 net worth takes the crown 👑' : 'No players yet.')}${rest}${cutoff}`,
           buttons: [{ label: '💰 Wallet', id: '.wallet' }, { label: '🎁 Daily', id: '.daily' },
             { label: '🌌 Galaxy', id: '.galaxy' }] });
         ranks.nativeCard = true;

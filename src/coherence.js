@@ -25,27 +25,45 @@ export const sortRanked = rows => [...rows].sort(rankCompare);
 // freezes the top-10 receipt; later views never rewrite it, and
 // rank delta is measured against the frozen receipt — not against
 // whoever happened to look last. Returns {month, rows, fresh}.
-export function freezeSeasonSnapshot(db, ranked, nowMs = Date.now()) {
+// Realm-scoped (galaxy lane): users are per-realm, so the receipt
+// must be too — a global store leaked Arena names/worth into an
+// isolated group's snapshot and stole its freeze. Arena keeps the
+// legacy db.rankSeasons shape; other realms store on their scope.
+const seasonStore = (db, scope) => scope && scope !== 'arena'
+  ? ((db.scopes ??= {})[scope] ??= { users: {} }).rankSeasons ??= {}
+  : db.rankSeasons ??= {};
+export function freezeSeasonSnapshot(db, ranked, nowMs = Date.now(), scope = 'arena') {
   const month = new Date(nowMs).toISOString().slice(0, 7);
-  db.rankSeasons ??= {};
-  if (!db.rankSeasons[month]) {
-    db.rankSeasons[month] = { month, frozenAt: nowMs,
+  const store = seasonStore(db, scope);
+  if (!store[month]) {
+    store[month] = { month, frozenAt: nowMs,
       rows: ranked.slice(0, 10).map((x, i) => ({ rank: fin(x.rank) || i + 1, id: x.id,
         name: String(x.name || '').trim() || 'Player', worth: fin(x.worth) })) };
-    return { ...db.rankSeasons[month], fresh: true };
+    return { ...store[month], fresh: true };
   }
-  // Legacy shape (bare array from the pre-freeze lane) reads as rows.
-  const cur = db.rankSeasons[month];
+  const cur = store[month];
   return Array.isArray(cur) ? { month, rows: cur, fresh: false } : { ...cur, fresh: false };
 }
-export function snapshotText(db, month, fmt) {
-  const snap = db.rankSeasons?.[month];
+export function snapshotText(db, month, fmt, scope = 'arena') {
+  const snap = seasonStore(db, scope)[month];
   const rows = Array.isArray(snap) ? snap : snap?.rows;
   if (!rows?.length)
     return `📸 *Season snapshot ${month}* — none frozen yet. First .leaderboard view of the month freezes the receipt.`;
   return [`📸 *SEASON SNAPSHOT ${month}* — frozen receipt, never rewrites`,
     ...rows.map((x, i) => `${fin(x?.rank) || i + 1}. ${String(x?.name || '').trim() || 'Player'} — ${fmt(fin(x?.worth))}`),
     `Live standings move; this receipt does not. .leaderboard · .forbes`].join('\n');
+}
+// First Crown, realm-scoped for the same reason: an isolated-group
+// whale must not claim Arena's first-Forbes crown (or vice versa).
+// Arena keeps legacy db.firstForbes; other realms store on scope.
+export const firstForbesOf = (db, scope = 'arena') =>
+  scope && scope !== 'arena' ? db.scopes?.[scope]?.firstForbes : db.firstForbes;
+export function claimFirstForbes(db, scope, id) {
+  if (firstForbesOf(db, scope)) return false;
+  if (scope && scope !== 'arena')
+    ((db.scopes ??= {})[scope] ??= { users: {} }).firstForbes = id;
+  else db.firstForbes = id;
+  return true;
 }
 
 // Card text-fallback receipt: when the image/card path fails, the
