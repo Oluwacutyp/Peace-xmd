@@ -8,6 +8,16 @@
 // "card still don't work" (owner live 2026-12-31).
 import { replyButtons, BUTTON_FOOTER } from './buttons.js';
 
+// The biz/interactive/native_flow stanza node WhatsApp requires to
+// render an interactiveMessage as a card. Raw relayMessage does NOT
+// add it (sendMessage({interactive}) does, but that shape renders the
+// header as a direct image/download prompt). Without this node the
+// viewOnce-wrapped card arrived as plain media — "all cards not
+// working" live even after the wrapper (owner 2026-12-31).
+export const BIZ_INTERACTIVE_NODES = [{ tag: 'biz', attrs: {}, content: [
+  { tag: 'interactive', attrs: { type: 'native_flow', v: '1' }, content: [
+    { tag: 'native_flow', attrs: { v: '2', name: 'quick_reply' } }] }] }];
+
 export const isChannelJid = jid => String(jid || '').endsWith('@newsletter');
 
 export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
@@ -51,7 +61,9 @@ export async function sendNativeCard(sock, chat, reply, deps) {
       throw new Error('card media prepare failed');
   }
   const content = nativeCardContent(reply, mediaMsg, reply.mentions || []);
-  const msg = deps.generate(chat, content, { userJid: deps.userJid });
-  await deps.relay(chat, msg.message, { messageId: msg.key.id });
+  const msg = deps.generate(chat, content, { userJid: deps.userJid,
+    ...(deps.quoted ? { quoted: deps.quoted } : {}) });
+  await deps.relay(chat, msg.message, { messageId: msg.key.id,
+    additionalNodes: BIZ_INTERACTIVE_NODES });
   return msg;
 }

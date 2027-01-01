@@ -59,7 +59,7 @@ import { dueInvent, ghostCloseCard, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList } from './products.js';
-import { revealViewOnce } from './viewonce.js';
+import { revealViewOnce, vaultRecord } from './viewonce.js';
 import { prewarmYtdlp } from './download.js';
 import { lowMem, startMemTimeline, memLine } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
@@ -266,7 +266,10 @@ function quotedOf(msg) {
   const ctx = msg.message?.extendedTextMessage?.contextInfo
     || Object.values(msg.message || {}).find(v => v?.contextInfo?.quotedMessage)?.contextInfo;
   if (!ctx?.quotedMessage) return null;
-  return { key: { remoteJid: msg.key.remoteJid, id: ctx.stanzaId, participant: ctx.participant },
+  return { key: { remoteJid: msg.key.remoteJid,
+      remoteJidAlt: msg.key.remoteJidAlt, id: ctx.stanzaId,
+      participant: ctx.participant,
+      participantAlt: ctx.participantAlt || msg.key.participantAlt },
     message: ctx.quotedMessage };
 }
 
@@ -423,7 +426,9 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'viewonce': {
       const dlCtx = typeof sock.updateMediaMessage === 'function'
         ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
-      await revealViewOnce({ quoted: quotedOf(msg), store: albumStore, chat, msg,
+      const qv = quotedOf(msg);
+      await revealViewOnce({ quoted: qv, store: albumStore, chat, msg,
+        vault: peace.db, waMsg: qv?.key?.id ? waMsgStore.get(qv.key.id) : null,
         download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx),
         send: payload => sock.sendMessage(chat, payload, { quoted: msg }) });
       break; }
@@ -1033,7 +1038,8 @@ async function sendReplyNow(reply, msg, chat) {
   if (isChannelJid(chat)) {
     await sock.sendMessage(chat, channelPayload(reply));
     for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-      await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(e => console.error('action', a.type, e.message));
+      await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
+        await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}). Try again.` }).catch(() => {}); });
     return;
   }
   if (reply.nativeCard && process.env.PEACE_NATIVE_BUTTONS !== 'off') {
@@ -1042,18 +1048,23 @@ async function sendReplyNow(reply, msg, chat) {
       try {
         // viewOnce-wrapped interactive relay — the card shape phones
         // render; sendMessage interactive header was download-prompt.
-        await sendNativeCard(sock, chat, reply, {
-          prepare: prepareWAMessageMedia,
+        const cardDeps = { prepare: prepareWAMessageMedia,
           generate: generateWAMessageFromContent,
           relay: (c, m, o) => sock.relayMessage(c, m, o),
-          userJid: sock.user?.id });
+          userJid: sock.user?.id, quoted: msg };
+        await sendNativeCard(sock, chat, reply, cardDeps);
         if (pair[1]) {
-          const sent = await sock.sendMessage(chat, pair[1], { quoted: msg });
+          // Quick Actions also relayed card-shape + biz node, not
+          // sendMessage interactive (same broken family).
+          const sent = await sendNativeCard(sock, chat,
+            { text: '⚡ *Quick Actions:* Tap below to interact',
+              buttons: replyButtons(reply), mentions: reply.mentions || [] },
+            cardDeps);
           registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
             owner: reply.choiceOwner || null });
         }
         for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-          await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(async e => { console.error('action', a.type, e.message);
+          await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
             if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
               await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
         return;
@@ -1064,11 +1075,18 @@ async function sendReplyNow(reply, msg, chat) {
     ? null : interactivePayload(reply, reply.mentions || []);
   if (payload) {
     try {
-      const sent = await sock.sendMessage(chat, payload, { quoted: msg });
+      // ALL button replies use the relayed card shape + biz node —
+      // sendMessage({interactive}) was the broken card family for
+      // every non-nativeCard reply too (menu/help/imagine/buttons).
+      const sent = await sendNativeCard(sock, chat, reply, {
+        prepare: prepareWAMessageMedia,
+        generate: generateWAMessageFromContent,
+        relay: (c, m, o) => sock.relayMessage(c, m, o),
+        userJid: sock.user?.id, quoted: msg });
       registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
       for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-        await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(async e => { console.error('action', a.type, e.message);
+        await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
             if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
               await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
       return;
@@ -1104,7 +1122,7 @@ async function sendReplyNow(reply, msg, chat) {
         options: reply.poll.options }); }
   }
   for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-    await withTimeout(runAction(a, msg, chat, reply.text), 15000, { label: 'action:' + a.type, fallback: null }).catch(async e => { console.error('action', a.type, e.message);
+    await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
             if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
               await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
 }
@@ -1308,6 +1326,11 @@ async function start() {
           albumStore.record({ id: msg.key.id, chat,
             participant: msg.key.participant, fromMe: !!msg.key.fromMe,
             message: msg.message });
+        // View-once vault: persist original envelope at receipt —
+        // append backlog and own (selfreply) view-once included, so
+        // .vv survives restarts and stripped quoted copies.
+        if (chat && chat !== 'status@broadcast' && vaultRecord(peace.db, msg))
+          peace.save();
         const st = peace.db.settings || {};
         if (chat === 'status@broadcast' && !msg.key.fromMe) {
           // Explicit read receipt (class status) + content/random/
@@ -1462,11 +1485,15 @@ async function start() {
           if (st.gcpresence && body)
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
+        const heavyCmd = /^\.(play|song|video|ytmp3|ytmp4|download|tiktok|instagram|livephoto|imagine|flux|draw)\b/i.test(body.trim());
+        if (heavyCmd) await sock.sendMessage(chat,
+          { text: '⏳ Working on it — downloading/generating, give me a moment…' },
+          { quoted: msg }).catch(() => {});
         const reply = await withTimeout(peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           name: msg.pushName || '', chat,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
-          20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
+          heavyCmd ? 120000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
         if (reply) await sendReply(reply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});

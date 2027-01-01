@@ -22,7 +22,18 @@ export function revealKindOf(message) {
 
 // Pick the envelope to download from. Returns {envelope, kind, source}
 // or null when nothing quoted/stored carries media.
-export function pickReveal({ quoted, store, chat, msg } = {}) {
+export function pickReveal({ quoted, store, chat, msg, vault, waMsg } = {}) {
+  const vid = quoted?.key?.id;
+  if (vid && vault) {
+    const env = vaultEnvelope(vault, chat, vid);
+    const kind = env && revealKindOf(env.message);
+    if (kind) return { envelope: env, kind, source: 'vault' };
+  }
+  if (vid && waMsg) {
+    const kind = revealKindOf(waMsg);
+    if (kind) return { kind, source: 'wamsg',
+      envelope: { key: quoted.key, message: waMsg } };
+  }
   const id = quoted?.key?.id;
   if (id && store?.get) {
     const hit = store.get(chat, id);
@@ -44,8 +55,8 @@ export const VV_HELP = '👁️ *View-once reveal*\n' +
   're-send it as normal media you can keep.\n' +
   'Example: long-press the view-once → Reply → type `.vv`';
 
-export async function revealViewOnce({ quoted, store, chat, msg, download, send }) {
-  const picked = pickReveal({ quoted, store, chat, msg });
+export async function revealViewOnce({ quoted, store, chat, msg, download, send, vault, waMsg }) {
+  const picked = pickReveal({ quoted, store, chat, msg, vault, waMsg });
   if (!picked) {
     await send({ text: VV_HELP });
     return { ok: false, why: 'no-media' };
@@ -75,4 +86,54 @@ export async function revealViewOnce({ quoted, store, chat, msg, download, send 
   if (picked.kind === 'audio') { payload.ptt = true; delete payload.caption; }
   await send(payload);
   return { ok: true, kind: picked.kind, source: picked.source };
+}
+
+// ── Persistent view-once vault ─────────────────────────────────────
+// Live failure shape: owner sends view-once, bot restarts/OOMs or the
+// message arrives in the offline 'append' backlog, the in-memory
+// albumStore never holds it (or loses it), and WhatsApp strips
+// mediaKey/url from the QUOTED copy — so .vv download had nothing
+// real to decrypt. The vault persists the original envelope (bounded,
+// in db, JSON-safe) at receipt, append included, fromMe included
+// (selfreply own view-once), so reveal survives restarts.
+const VAULT_CAP = 60;
+const BUF_MARK = '__vvbuf';
+function encodeBufs(v) {
+  if (Buffer.isBuffer(v)) return { [BUF_MARK]: v.toString('base64') };
+  if (v && typeof v === 'object' && v.type === 'Buffer' && Array.isArray(v.data))
+    return { [BUF_MARK]: Buffer.from(v.data).toString('base64') };
+  if (Array.isArray(v)) return v.map(encodeBufs);
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, encodeBufs(x)]));
+  return v;
+}
+function decodeBufs(v) {
+  if (Array.isArray(v)) return v.map(decodeBufs);
+  if (v && typeof v === 'object') {
+    if (typeof v[BUF_MARK] === 'string' && Object.keys(v).length === 1)
+      return Buffer.from(v[BUF_MARK], 'base64');
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decodeBufs(x)]));
+  }
+  return v;
+}
+export const isViewOnceMessage = message =>
+  !!(message?.viewOnceMessage || message?.viewOnceMessageV2
+    || message?.viewOnceMessageV2Extension);
+export function vaultRecord(db, msg) {
+  if (!db || !msg?.key?.id || !msg.key.remoteJid) return false;
+  if (!isViewOnceMessage(msg.message) || !revealKindOf(msg.message)) return false;
+  db.vvVault ??= {};
+  const k = `${msg.key.remoteJid}:${msg.key.id}`;
+  delete db.vvVault[k];
+  db.vvVault[k] = { at: Date.now(), key: encodeBufs({ ...msg.key }),
+    message: encodeBufs(msg.message) };
+  const keys = Object.keys(db.vvVault);
+  while (keys.length > VAULT_CAP) delete db.vvVault[keys.shift()];
+  return true;
+}
+export function vaultEnvelope(db, chat, id) {
+  const hit = db?.vvVault?.[`${chat}:${id}`]
+    || Object.values(db?.vvVault || {}).find(v => v.key?.id === id);
+  if (!hit) return null;
+  return { key: decodeBufs(hit.key), message: decodeBufs(hit.message) };
 }
