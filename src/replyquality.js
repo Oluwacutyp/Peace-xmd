@@ -62,9 +62,30 @@ const SAMPLE_PH = [
 ];
 // Placeholder alternatives that are meta-words, not literal values:
 // <domain|ip> tapped as ".whois domain" is incoherent.
-const ALT_SAMPLE = { domain: 'example.com', ip: '8.8.8.8',
-  year: '2026', season: 'winter', day: 'monday', filter: 'airing',
-  code: '234', link: '<link>', url: '<link>' };
+// Date-shaped samples derive from WAT today, never a hard-coded
+// year/season/day: the frozen 2026/winter/monday set had the bot
+// suggesting ".seasonal 2026 winter" in 2027 (next39 probe).
+export function dateSamples(now = new Date()) {
+  const wat = new Date(now.getTime() + 3600e3); // Africa/Lagos = UTC+1
+  const month = wat.getUTCMonth();
+  return { year: String(wat.getUTCFullYear()),
+    season: ['winter', 'winter', 'winter', 'spring', 'spring', 'spring',
+      'summer', 'summer', 'summer', 'fall', 'fall', 'fall'][month],
+    day: ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday',
+      'friday', 'saturday'][wat.getUTCDay()] };
+}
+const altSample = () => {
+  const d = dateSamples();
+  // "[monday|tuesday|...]" / "[winter|spring|...]" meta lists: the
+  // example is today / this season, not the list's first entry.
+  const meta = {};
+  for (const w of ['monday', 'tuesday', 'wednesday', 'thursday',
+    'friday', 'saturday', 'sunday']) meta[w] = d.day;
+  for (const w of ['winter', 'spring', 'summer', 'fall', 'autumn'])
+    meta[w] = d.season;
+  return { domain: 'example.com', ip: '8.8.8.8', ...d, ...meta,
+    filter: 'airing', code: '234', link: '<link>', url: '<link>' };
+};
 const amt = (state, cap = 100000) =>
   String(Math.max(1000, Math.min(cap, Math.floor((state?.wallet || 0) / 5) || cap)));
 
@@ -113,8 +134,8 @@ function examplesFor(cmd, usage, state, retry = false) {
     const alt = rest.match(/^<?([a-z0-9_-]+(?:\|[a-z0-9_-]+)+)>?$/i);
     if (alt) {
       for (const a of alt[1].split('|').slice(0, 3))
-        push(`.${cmd} ${/amount|bet/.test(a) ? amt(state) : (ALT_SAMPLE[a.toLowerCase()] || a)}`,
-          !ALT_SAMPLE[a.toLowerCase()]?.includes('<'));
+        push(`.${cmd} ${/amount|bet/.test(a) ? amt(state) : (altSample()[a.toLowerCase()] || a)}`,
+          !altSample()[a.toLowerCase()]?.includes('<'));
       continue;
     }
     // Fill placeholders one by one; unfillable (link/@user) = text-only.
@@ -125,7 +146,7 @@ function examplesFor(cmd, usage, state, retry = false) {
       if (p.includes('|')) { // <amount|all> handled above only when alone
         const opts = p.split('|');
         if (opts.includes('all')) return 'all';
-        const s = ALT_SAMPLE[opts[0].trim()];
+        const s = altSample()[opts[0].trim()];
         if (s) { if (s.includes('<')) button = false; return s; }
         return opts[0];
       }
@@ -145,7 +166,7 @@ function examplesFor(cmd, usage, state, retry = false) {
       if (/qty|number|count/.test(p)) return '2';
       // "[year winter|spring|…]" / "[monday|…]" meta alternatives.
       const first = ph.split('|')[0].trim();
-      return first.split(/\s+/).map(w => ALT_SAMPLE[w.toLowerCase()] || w).join(' ');
+      return first.split(/\s+/).map(w => altSample()[w.toLowerCase()] || w).join(' ');
     });
     if (filled && !/^(<|\[)/.test(filled)) push(`.${cmd} ${filled}`, button);
     // Second variant for amount|all shapes: the numeric twin.

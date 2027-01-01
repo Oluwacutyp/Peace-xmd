@@ -323,11 +323,19 @@ cmd('wcg', 'games', 'Word chain: next word starts with last letter', ctx => {
 // ── Football table (DULLAH league tables, one command) ────────────────────
 const LEAGUES = { epl: '4328', laliga: '4335', seriea: '4332', bundesliga: '4331',
   ligue1: '4334', eredivisie: '4337' };
+// Season derives from the date (Aug-Jul), never hard-coded: the
+// frozen 2026-2027 would serve last season's table forever after
+// Aug 2027. WAT month decides the boundary.
+export function tableSeason(now = new Date()) {
+  const wat = new Date(now.getTime() + 3600e3);
+  const y = wat.getUTCFullYear();
+  return wat.getUTCMonth() >= 7 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+}
 cmd('table', 'search', 'Football league table', guarded(async ctx => {
   const league = (ctx.args[0] || 'epl').toLowerCase();
   if (!LEAGUES[league]) return R(`Usage: .table <${Object.keys(LEAGUES).join('|')}>`);
   const j = await getJSON(ctx,
-    `https://www.thesportsdb.com/api/v1/json/3/lookuptable.php?l=${LEAGUES[league]}&s=2026-2027`);
+    `https://www.thesportsdb.com/api/v1/json/3/lookuptable.php?l=${LEAGUES[league]}&s=${tableSeason()}`);
   const rows = (j.table || []).slice(0, 10);
   if (!rows.length) return R(`No table data for ${league} yet.`);
   return R(`⚽ *${league.toUpperCase()}*\n` + rows.map(t =>

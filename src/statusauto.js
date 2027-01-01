@@ -27,7 +27,7 @@ export const STATUS_RANDOM_POOL = ['❤️', '🔥', '😍', '🌌', '✨', '�
 const CONTENT_RULES = [
   [/birthday|bday|🎂/i, '🎂'], [/wedding|married|bride|groom|💍/i, '💍'],
   [/baby|newborn|👶/i, '👶'], [/congrat|graduat|passed|admission|🎓/i, '🎉'],
-  [/christmas|xmas|🎄/i, '🎄'], [/new year|2027|🎆/i, '🎆'],
+  [/christmas|xmas|🎄/i, '🎄'], [/new year|happy 20\d{2}|🎆/i, '🎆'],
   [/love|valentine|my heart|❤️|💕/i, '❤️'], [/sad|rip|rest in peace|miss you|😢|💔/i, '😢'],
   [/pray|god|allah|jesus|church|mosque|blessed|🙏/i, '🙏'],
   [/money|rich|cash|alert|paid|💸|🤑/i, '💸'], [/food|jollof|suya|eat|🍔|🍕/i, '😋'],
