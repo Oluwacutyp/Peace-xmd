@@ -149,8 +149,25 @@ const cacheMsg = (chat, id, from, text) => {
   while (msgCache.size > 300) msgCache.delete(msgCache.keys().next().value);
 };
 
-http.createServer(async (req, res) => {
+const healthServer = http.createServer(async (req, res) => {
+  // Token/QR/health answers must never be cached or framed; a
+  // throw anywhere below must answer 500, not hang the socket or
+  // reject unhandled and take the bot down with the health port.
+  res.setHeader('cache-control', 'no-store');
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'no-referrer');
+  res.setHeader('x-frame-options', 'DENY');
+  try {
   const path = routePath(req.url);
+  const methodOk = path === '/pair'
+    ? (req.method === 'GET' || req.method === 'POST')
+    : (req.method === 'GET' || req.method === 'HEAD');
+  if ((path === '/pair' || path === '/metrics' ||
+       path === '/healthz' || path === '/') && !methodOk) {
+    res.writeHead(405, { 'content-type': 'text/plain',
+      allow: path === '/pair' ? 'GET, POST' : 'GET, HEAD' });
+    return res.end('Method not allowed.');
+  }
   if (path === '/pair') {
     if (!webAuthorized(req.url, process.env.PEACE_WEB_TOKEN)) {
       res.writeHead(403, { 'content-type': 'text/plain' });
@@ -162,7 +179,9 @@ http.createServer(async (req, res) => {
         body += chunk;
         if (body.length > 4096) {
           res.writeHead(413, { 'content-type': 'text/plain' });
-          return res.end('Pairing form too large.');
+          res.end('Pairing form too large.');
+          req.destroy();
+          return;
         }
       }
       const params = new URLSearchParams(body);
@@ -182,7 +201,8 @@ http.createServer(async (req, res) => {
           `<p>WhatsApp → Linked devices → Link with phone number instead</p></body>`);
       } catch (e) {
         res.writeHead(500, { 'content-type': 'text/plain' });
-        return res.end('Pairing failed: ' + e.message);
+        console.error('pairing failed:', e.message);
+        return res.end('Pairing failed — retry shortly.');
       }
     }
     const url = new URL(req.url, 'http://x');
@@ -220,7 +240,17 @@ http.createServer(async (req, res) => {
           users: Object.keys(peace.db.scopes?.arena?.users || {}).length }
       : { ok: true, connected }));
   } else { res.writeHead(404); res.end(); }
-}).on('error', e => console.error('health server error:', e.message))
+  } catch (e) {
+    console.error('health handler error:', e.message);
+    if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain' });
+    if (!res.writableEnded) res.end('Internal error.');
+  }
+});
+healthServer.headersTimeout = 10000;
+healthServer.requestTimeout = 30000;
+healthServer.keepAliveTimeout = 5000;
+healthServer.maxRequestsPerSocket = 100;
+healthServer.on('error', e => console.error('health server error:', e.message))
   .listen(resolvePort(process.env.PORT));
 
 async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {

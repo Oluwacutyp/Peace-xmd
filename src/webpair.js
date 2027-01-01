@@ -9,11 +9,16 @@ import { timingSafeEqual } from 'node:crypto';
 // on a unix socket path (or crash EROFS) — health checks dead while
 // the bot looked up. Only a plain decimal 1-65535 is a port.
 export function resolvePort(value, fallback = 8080) {
-  const s = typeof value === 'number' ? String(value)
-    : typeof value === 'string' ? value.trim() : '';
-  if (!/^\d+$/.test(s)) return fallback;
-  const n = Number(s);
-  return n >= 1 && n <= 65535 ? n : fallback;
+  const parse = v => {
+    const s = typeof v === 'number' ? String(v)
+      : typeof v === 'string' ? v.trim() : '';
+    if (!/^\d+$/.test(s)) return null;
+    const n = Number(s);
+    return n >= 1 && n <= 65535 ? n : null;
+  };
+  // Fallback validated too: a garbage fallback reintroduced the
+  // unix-socket-path listen this guard exists to prevent.
+  return parse(value) ?? parse(fallback) ?? 8080;
 }
 
 // Exact pathname routing: '/healthz?token=' 404'd (detail branch
@@ -24,8 +29,13 @@ export function routePath(url) {
 }
 
 export function webAuthorized(url, token) {
-  if (!token) return false;
-  const given = new URL(url, 'http://x').searchParams.get('token') || '';
+  // Never throws: a malformed absolute-form URL or non-string token
+  // used to reject the async health handler (hang / crash mode).
+  if (typeof token !== 'string' || !token || typeof url !== 'string')
+    return false;
+  let given;
+  try { given = new URL(url, 'http://x').searchParams.get('token') || ''; }
+  catch { return false; }
   const a = Buffer.from(given), b = Buffer.from(token);
   return a.length === b.length && timingSafeEqual(a, b);
 }
