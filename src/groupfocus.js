@@ -45,6 +45,9 @@ export function orderCats(cats, emphasis) {
 // other profiles surface their doors first (deduped, cap 6).
 export function applyEmphasis(reply, emphasis) {
   if (!reply || typeof reply !== 'object' || !reply.text) return reply;
+  // exactButtons is a contract (state doors, native cards, confirm
+  // pairs): profile doors must not pad it and quiet must not slice it.
+  if (reply.exactButtons) return reply;
   const p = PROFILES[emphasis] || PROFILES.galaxy;
   if (emphasis === 'quiet') {
     reply.buttons = (reply.buttons || []).slice(0, 2);
