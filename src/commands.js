@@ -989,17 +989,29 @@ cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
     : `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} was not banned in this group — nothing changed.`,
     { mentions: targets });
 }, { usage: '.unban @user' });
+// Owner money doors: exactly one mention + one canonical amount.
+// The old digit-scavenge (.addmoney junk 5000 extra, two amounts,
+// 10^20) minted whatever number it found first.
+const ownerMoneyDoor = (ctx, verb) => {
+  const rest = ctx.args.filter(a => !/^@/.test(a));
+  if (ctx.mentions.length !== 1 || rest.length !== 1
+      || !/^[1-9]\d{0,11}$/.test(rest[0] || ''))
+    return { error: R(`⚠️ Usage: .${verb} @user <amount> — one person, one amount (max ₦999,999,999,999). Nothing ${verb === 'addmoney' ? 'added' : 'taken'}.`) };
+  return { t: ctx.mentions[0], amt: parseInt(rest[0]) };
+};
 cmd('addmoney', 'owner', 'Give user cash', ctx => {
-  const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
-  if (!t || !amt) return R('Usage: .addmoney @user <amount>');
+  const { t, amt, error } = ownerMoneyDoor(ctx, 'addmoney');
+  if (error) return error;
   const tu = ctx.peace.user(t); mintMoney(ctx.peace.db, tu, { from: t, amount: amt, role: 'owner', detail: 'addmoney' }); tu.tainted = (tu.tainted||0) + amt; tu.ownerGranted = true;
-  return R(`💸 +₦${amt.toLocaleString()} → @${t.split('@')[0]} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
+  return R(`💸 +₦${amt.toLocaleString()} → ${tu.name || 'user'} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
 }, { ownerOnly: true, usage: '.addmoney @user <amt>' });
 cmd('takemoney', 'owner', 'Take user cash', ctx => {
-  const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
-  if (!t || !amt) return R('Usage: .takemoney @user <amount>');
-  const tu = ctx.peace.user(t); tu.wallet = Math.max(0, tu.wallet - amt);
-  return R(`💸 -₦${amt.toLocaleString()} from @${t.split('@')[0]} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
+  const { t, amt, error } = ownerMoneyDoor(ctx, 'takemoney');
+  if (error) return error;
+  const tu = ctx.peace.user(t);
+  const before = (typeof tu.wallet === 'number' && Number.isFinite(tu.wallet) && tu.wallet > 0) ? Math.floor(tu.wallet) : 0;
+  const taken = Math.min(before, amt); tu.wallet = before - taken;
+  return R(`💸 -₦${taken.toLocaleString()} from ${tu.name || 'user'}${taken < amt ? ` (asked ₦${amt.toLocaleString()} — wallet only held ₦${before.toLocaleString()})` : ''} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
 }, { ownerOnly: true, usage: '.takemoney @user <amt>' });
 cmd('setprefix', 'owner', 'Change command prefix', ctx => {
   const p = ctx.args[0];

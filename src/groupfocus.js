@@ -160,9 +160,16 @@ export const finderModeOf = (db, chat) =>
 // Every mint/burn/transfer writes debit+credit legs. Printing money
 // is allowed for president/clan-boss/owner — recorded as issuance
 // against a treasury liability, raising supply + inflation pressure.
+const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+  ? Math.floor(v) : 0;
 export function ensureLedger(db) {
-  db.ledger ??= [];
-  db.supply ??= { issued: 0, burned: 0, godIssued: 0, liability: 0, seq: 0 };
+  if (!Array.isArray(db.ledger)) db.ledger = [];
+  if (!db.supply || typeof db.supply !== 'object') db.supply = {};
+  // Corrupt persisted supply (junk string, NaN, negative) rendered
+  // NaN% inflation / ₦-5 burned. Money fields are counts: finite
+  // non-negative integers or 0, never rendered raw.
+  for (const k of ['issued', 'burned', 'godIssued', 'liability', 'seq'])
+    db.supply[k] = moneyOf(db.supply[k]);
   return db.supply;
 }
 export function recordLedger(db, { kind, from = '', to = '', amount = 0, detail = '' }) {
@@ -180,7 +187,7 @@ export function recordLedger(db, { kind, from = '', to = '', amount = 0, detail 
 export function supplyOf(db) {
   const s = ensureLedger(db);
   const circulating = Object.values(db.users || {})
-    .reduce((a, u) => a + (Number(u.wallet) || 0) + (Number(u.bank) || 0), 0);
+    .reduce((a, u) => a + moneyOf(u?.wallet) + moneyOf(u?.bank), 0);
   const base = Math.max(1, circulating - s.issued);
   return { ...s, circulating,
     inflationPct: Math.round(s.issued / base * 1000) / 10,
@@ -197,8 +204,8 @@ export function mintRole(db, from, isOwner) {
   return null;
 }
 export function mintMoney(db, user, { from, amount, role, detail = '' }) {
-  const amt = Math.round(Number(amount) || 0);
-  user.wallet = (Number(user.wallet) || 0) + amt;
+  const amt = moneyOf(amount);
+  user.wallet = moneyOf(user.wallet) + amt;
   if (role === 'owner') ensureLedger(db).godIssued += amt;
   const entry = recordLedger(db, { kind: 'mint', from, to: from, amount: amt,
     detail: `${role}-issuance ${detail}`.trim() });
@@ -284,6 +291,9 @@ cmd('find', 'tools', 'Find a command in plain words — local, zero AI tokens (.
 
 cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded issuance, supply + inflation (.mint <amount> · .mint supply)', ctx => {
   const db = ctx.peace.db;
+  if (ctx.args.length > 1)
+    return R(`🏦 Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing printed or shown. Usage: .mint <amount> · .mint supply`,
+      { buttons: [{ label: '🏦 Supply', id: '.mint supply' }] });
   if ((ctx.args[0] || '').toLowerCase() === 'supply' || !ctx.args.length) {
     const s = supplyOf(db);
     return R(`🏦 *Money supply*\nIssued (printed): ${fmt(s.issued)} · God-issued (owner): ${fmt(s.godIssued)}\n` +
@@ -295,8 +305,11 @@ cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded is
   const role = mintRole(db, ctx.from, ctx.isOwner);
   if (!role) return R('🏦 Printing money is for the president, clan Boss/Co-Boss or owner. Earn instead: .work · .daily · .heist',
     { buttons: [{ label: '💼 Work', id: '.work' }, { label: '🏦 Supply', id: '.mint supply' }] });
-  const amt = Math.round(Number(String(ctx.args[0]).replace(/[,₦]/g, '')) || 0);
-  if (amt <= 0) return R('🏦 Usage: .mint <amount> — e.g. .mint 5000000 · .mint supply');
+  // Canonical amount only: 1e6 / 100.9 / ₦,100 used to print a
+  // different number than typed.
+  if (!/^[1-9]\d{0,14}$/.test(ctx.args[0] || ''))
+    return R(`🏦 “${String(ctx.args[0]).slice(0, 40)}” is not an amount — nothing printed. Usage: .mint <amount> — e.g. .mint 5000000 · .mint supply`);
+  const amt = parseInt(ctx.args[0]);
   const cap = role === 'owner' ? Infinity : (db.settings?.mintCap || MINT_CAPS[role] || MINT_CAPS.boss);
   if (amt > cap) return R(`🏦 Print limit for ${role}: ${fmt(cap)} per issuance. Nothing printed. Split it — every print heats trust and prices.`,
     { buttons: [{ label: '🏦 Supply', id: '.mint supply' }] });

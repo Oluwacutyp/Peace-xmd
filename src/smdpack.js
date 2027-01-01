@@ -75,7 +75,14 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
   return { recorded: true, entry };
 }
 export function ledgerSummary(db, from) {
-  const rows = (db.eventLog || []).filter(e => e.from === from && e.amount !== 0);
+  // Corrupt event rows (junk/NaN amount, non-object) must not NaN
+  // the totals or render raw.
+  const rows = (Array.isArray(db.eventLog) ? db.eventLog : [])
+    .filter(e => e && typeof e === 'object' && e.from === from
+      && typeof e.amount === 'number' && Number.isFinite(e.amount)
+      && e.amount !== 0)
+    .map(e => ({ ...e, amount: Math.round(e.amount),
+      type: String(e.type || 'movement').slice(0, 40) }));
   return { entries: rows.length,
     in: rows.filter(e => e.amount > 0).reduce((a, e) => a + e.amount, 0),
     out: rows.filter(e => e.amount < 0).reduce((a, e) => a - e.amount, 0),
@@ -174,8 +181,12 @@ cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; gr
 
 cmd('moneyledger', 'economy', 'Your money ledger: sources, sinks, recent movements', ctx => {
   const s = ledgerSummary(ctx.peace.db, ctx.from);
-  const sup = ctx.peace.db.supply || { issued: 0, godIssued: 0, burned: 0, liability: 0 };
-  const fmt = n => '₦' + n.toLocaleString('en-NG');
+  const rawSup = ctx.peace.db.supply || {};
+  const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+    ? Math.floor(v) : 0;
+  const sup = { issued: moneyOf(rawSup.issued), godIssued: moneyOf(rawSup.godIssued),
+    burned: moneyOf(rawSup.burned), liability: moneyOf(rawSup.liability) };
+  const fmt = n => '₦' + moneyOf(n).toLocaleString('en-NG');
   if (!s.entries) return R(renderCard({ title: 'Ledger', rows: [['Movements', 'none recorded yet']],
     note: 'Work, daily, buys and sales land here from now on.', next: ['.work', '.daily', '.wallet'] }));
   return R(renderCard({ title: 'Ledger — sources & sinks',

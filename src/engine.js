@@ -181,6 +181,10 @@ function freshUser(name) {
 // NaN XP. No live path legitimately overdraws (payFrom/fines clamp),
 // so negative/non-finite money is corruption: reset to 0 and NAME it
 // repaired — never present the reset as a vouched-for balance.
+// Corrupt persisted quantities (junk string, NaN, negative) must
+// never render ×junk, throw in rent, or NaN a wallet in sellall.
+export const qtyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+  ? Math.floor(v) : 0;
 export function sanitizeUserState(u) {
   if (!u || typeof u !== 'object') return u;
   const repaired = [];
@@ -718,7 +722,7 @@ export class Peace {
         'sticker','toimg','viewonce','approveall','rejectall','pin','unpin','clearchat','transcribe','hdimage','cleartmp','leavegc','fullpp','save',
         // Jianghu/novel display/action doors (handlers take no argument):
         'galaxy','cultivator','cultivate','breakthrough','explore','contracts','cook','aura','hiddenquest','transform','evolve','attrs','quests','shift','worktable','manasteel',
-        'grouplock','groupunlock','groupunmute'];
+        'grouplock','groupunlock','groupunmute','moneyledger'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
@@ -754,7 +758,7 @@ export class Peace {
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
       return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
-    if (['ping','stop','start','register','wallet','balance','bal','bank'].includes(cmd) && args.length)
+    if (['ping','stop','start','register','wallet','balance','bal','bank','inventory','inv','land','cars','garage','quicktrade'].includes(cmd) && args.length)
       return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${cmd} takes no argument, nothing changed or shown. Usage: .${cmd}`);
     switch (cmd) {
       case 'ping': {
@@ -848,7 +852,7 @@ export class Peace {
         if (u.depositSanctionUntil > Date.now())
           return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
             [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
-        if (args[0] !== 'all' && !/^\d+$/.test(args[0] || '')) return R(`Usage: .deposit <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing deposited.`);
+        if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .deposit <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing deposited.`);
         const amt = args[0] === 'all' ? u.wallet : parseInt(args[0]);
         if (amt <= 0) return R('Usage: .deposit <amount|all>');
         if (amt > u.wallet) return R(`That is more than your wallet (${fmt(u.wallet)}). Nothing deposited — try .deposit all.`);
@@ -856,7 +860,7 @@ export class Peace {
       }
       case 'withdraw': case 'with': {
         { const tr = trailing(1, 'withdrawn', '.withdraw <amount|all>'); if (tr) return tr; }
-        if (args[0] !== 'all' && !/^\d+$/.test(args[0] || '')) return R(`Usage: .withdraw <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing withdrawn.`);
+        if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .withdraw <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing withdrawn.`);
         const amt = args[0] === 'all' ? u.bank : parseInt(args[0]);
         if (amt <= 0) return R('Usage: .withdraw <amount|all>');
         if (amt > u.bank) return R(`That is more than your bank (${fmt(u.bank)}). Nothing withdrawn — try .withdraw all.`);
@@ -864,10 +868,14 @@ export class Peace {
       }
       case 'give': case 'pay': {
         const rest = args.filter(a => !/^@/.test(a));
-        if (rest.length > 1 || (rest.length === 1 && !/^\d+$/.test(rest[0])))
+        if (rest.length > 1 || (rest.length === 1 && !/^[1-9]\d*$/.test(rest[0])))
           return R(`⚠️ Usage: .give @user <amount> — “${rest.join(' ').slice(0, 40)}” is not just an amount. Nothing sent.`);
+        if (mentions.length > 1)
+          return R('⚠️ Usage: .give @user <amount> — one person at a time. Nothing sent.');
         const t = target(), amt = parseInt(rest[0]) || 0;
         if (!t || amt <= 0) return R('Usage: .give @user <amount>');
+        if (mentions[0] === from)
+          return R('🤝 Giving to yourself moves nothing and burns your daily transfer cap — nothing sent. Name someone else: .give @user <amount>');
         if (u.wallet < amt) return R(`Not enough. Wallet: ${fmt(u.wallet)}`);
         const day = Math.floor((now() + 3600e3) / 864e5);
         if (u.giveDay !== day) { u.giveDay = day; u.givenToday = 0; }
@@ -985,6 +993,8 @@ export class Peace {
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'shop': case 'quicktrade': {
+        if (cmd === 'shop' && args.length > 1)
+          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .shop [weapons|defence|tools|land]`);
         const ev = marketEvent();
         const evLine = (ev ? `📉 Market event: *${ev.name}* ${ev.pct > 0 ? '+' : ''}${ev.pct}% — ${ev.note}` : '📊 Market: stable today') + ` · 🌌 ${realmName(this.db, this.currentScope(), chat)}`;
         const cat = (args[0] || '').toLowerCase();
@@ -1039,9 +1049,9 @@ export class Peace {
       case 'cars': case 'garage': {
         u.cars ??= {};
         const ev=marketEvent();
-        const rows=CARS.map(c=>{const price=priceOf(c),own=u.cars[c.id]||0;
+        const rows=CARS.map(c=>{const price=priceOf(c),own=qtyOf(u.cars[c.id]);
           return `│ ${price<=u.wallet+u.bank?'✅':'❌'} *${c.name}* · ${fmt(price)}${own?` · owned ${own}`:''}\n│   upkeep ${fmt(c.upkeep)}/day · clout +${c.clout}\n│   \`\`\`.buycar ${c.id}\`\`\``;});
-        const owned=Object.entries(u.cars).filter(([,q])=>q).map(([id,q])=>`${findCar(id).name} ×${q}`);
+        const owned=Object.entries(u.cars).filter(([id,q])=>qtyOf(q)&&findCar(id)).map(([id,q])=>`${findCar(id).name} ×${qtyOf(q)}`);
         const text=[`┌─ム 🚗 *LUXURY CARS DEALERSHIP* · ₦ Naira`,
           `│ 💰 Pocket ${fmt(u.wallet)} · 🏦 Bank ${fmt(u.bank)} · 🚗 Clout ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day`,
           `│ ${ev?`📉 FX event: ${ev.name} ${ev.pct>0?'+':''}${ev.pct}% — shown price = applied price`:'📊 Market stable today'}`,
@@ -1079,30 +1089,36 @@ export class Peace {
       }
       case 'sellall': {
         if (args[0] !== undefined) return R(`⚠️ .sellall takes no argument (“${args[0]}”) — nothing sold. Bare .sellall sells everything.`);
-        let total = 0, sold = [];
-        for (const [id, q] of Object.entries(u.items)) {
-          const i = findItem(id); if (!i || !q) continue;
+        let total = 0, sold = [], corrupt = 0;
+        for (const [id, rawQ] of Object.entries(u.items || {})) {
+          const i = findItem(id), q = qtyOf(rawQ);
+          if (!i || !q) { if (rawQ) corrupt++; continue; }
           const val = Math.round(priceOf(i) * 0.6) * q; total += val; sold.push(`${q}× ${i.name}`);
           delete u.items[id];
         }
-        if (!sold.length) return R('🎒 Nothing to sell. .quicktrade to buy gear.');
+        const corruptNote = corrupt ? ` ⚠️ ${corrupt} corrupt entr${corrupt === 1 ? 'y' : 'ies'} skipped — not sold, not counted.` : '';
+        if (!sold.length) return R(`🎒 Nothing to sell.${corruptNote} .quicktrade to buy gear.`);
         // Ammo belongs to weapons: selling the arsenal sells its charges
         // too (kept ammo + rebuy = free charges exploit).
         const soldWeapons = sold.some(x => /Pistol|Rifle|ODM|Nichirin|Shadow|Plasma|Sarmat|Tsar/.test(x));
         if (soldWeapons && !hasWeapon(u)) u.ammo = 0;
         u.wallet += total; recordEvent(this.db,{type:'shop.sell',from,amount:total,detail:sold.join(',')});
-        return R(`💸 Sold ${sold.join(', ')} for ${fmt(total)} (60% market). Wallet: ${fmt(u.wallet)}`, ['.quicktrade', '.wallet']);
+        return R(`💸 Sold ${sold.join(', ')} for ${fmt(total)} (60% market).${corruptNote} Wallet: ${fmt(u.wallet)}`, ['.quicktrade', '.wallet']);
       }
       case 'inventory': case 'inv': {
-        const items = Object.entries(u.items).map(([id, q]) => `${findItem(id)?.name || id} ×${q}`);
-        const land = Object.entries(u.land).map(([id, q]) => `${findItem(id)?.name || id} ×${q}`);
-        return R(`🎒 *${u.name}*\n${items.join('\n') || 'No items.'}${land.length ? '\n🏠 ' + land.join(', ') : ''}${u.insured ? '\n🛡️ Insured' : ''}\nSell everything: \`\`\`.sellall\`\`\``, ['.sellall', '.quicktrade', '.hq']);
+        const rowOf = ([id, rawQ]) => { const q = qtyOf(rawQ), i = findItem(id);
+          return q && i ? `${i.name} ×${q}` : null; };
+        const items = Object.entries(u.items || {}).map(rowOf).filter(Boolean);
+        const land = Object.entries(u.land || {}).map(rowOf).filter(Boolean);
+        const corruptInv = [...Object.entries(u.items || {}), ...Object.entries(u.land || {})]
+          .filter(([id, q]) => q && !rowOf([id, q])).length;
+        return R(`🎒 *${u.name}*\n${items.join('\n') || 'No items.'}${land.length ? '\n🏠 ' + land.join(', ') : ''}${u.insured ? '\n🛡️ Insured' : ''}${corruptInv ? `\n⚠️ ${corruptInv} corrupt entr${corruptInv === 1 ? 'y' : 'ies'} hidden — not counted as owned.` : ''}\nSell everything: \`\`\`.sellall\`\`\``, ['.sellall', '.quicktrade', '.hq']);
       }
       case 'land': {
         const ev = marketEvent();
-        const ownedPlots = Object.values(u.land).reduce((a,q)=>a+q,0);
-        const dailyRent = Object.entries(u.land).reduce((a,[id,q])=>a+(findItem(id)?.rent||0)*q,0);
-        const rows = SHOP.land.map(i=>{ const price=priceOf(i), own=u.land[i.id]||0;
+        const ownedPlots = Object.values(u.land || {}).reduce((a,q)=>a+qtyOf(q),0);
+        const dailyRent = Object.entries(u.land || {}).reduce((a,[id,q])=>a+(findItem(id)?.rent||0)*qtyOf(q),0);
+        const rows = SHOP.land.map(i=>{ const price=priceOf(i), own=qtyOf(u.land?.[i.id]);
           return `│ ${price <= u.wallet+u.bank ? '✅':'❌'} *${i.name}* · ${fmt(price)} · owned ${own}\n│   rent ${fmt(i.rent)}/day · yield ${(i.rent/price*100).toFixed(1)}%/day · pays back ~${Math.ceil(price/i.rent)}d\n│   \`\`\`.buy ${i.id}\`\`\``; });
         const text=[`┌─ム 🏙️ *LUXURY REAL ESTATE MARKET* · ₦ Naira`,
           `│ 💰 Pocket ${fmt(u.wallet)} · 🏦 Bank ${fmt(u.bank)} · plots owned ${ownedPlots} · rent ${fmt(dailyRent)}/day`,
@@ -1122,7 +1138,7 @@ export class Peace {
         const left = this.cool(u, 'rent', 20 * H);
         if (left) return R(`⏳ Rent again in ${Peace.wait(left)}.`);
         let total = 0;
-        for (const [id, q] of Object.entries(u.land)) total += findItem(id).rent * q;
+        for (const [id, q] of Object.entries(u.land || {})) total += (findItem(id)?.rent || 0) * qtyOf(q);
         if (!total) return R('No land paying rent. .shop land');
         const tax = Math.round(total * 0.1); u.wallet += total - tax; u.last.rent = now(); recordEvent(this.db,{type:'land.rent',from,amount:total-tax,detail:`tax ${tax}`});
         return R(`🏠 Rent ${fmt(total)} − tax ${fmt(tax)} = ${fmt(total - tax)}. Wallet: ${fmt(u.wallet)}`);
@@ -1409,6 +1425,8 @@ export class Peace {
       }
       case 'math': {
         const tierArg = (args[0] || '').toLowerCase();
+        if (args.length > 1)
+          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — no challenge started. Usage: .math [easy|medium|hard|extreme|impossible|tiers]`);
         if (tierArg === 'tiers' || tierArg === 'help') {
           const rows = Object.entries(MATH_TIERS).map(([k, v]) =>
             `• *${k}* — ${fmt(v.prize)} (+ up to ${fmt(v.speedBonus)} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
@@ -1427,6 +1445,8 @@ export class Peace {
         return R(`🧮 First correct wins ${fmt(25000)}: *${a} ${op} ${b} = ?*\nAnswer with .ans <number> · Harder: .math easy|medium|hard|extreme|impossible`);
       }
       case 'ans': {
+        if (args.length > 1)
+          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — answer not counted. Usage: .ans <number>`);
         const key = chat || from;
         const game = this.db.math[key];
         if (!game) return R('No live math game. .math [easy|medium|hard|extreme|impossible]');
@@ -1541,6 +1561,9 @@ export class Peace {
           ...(self ? { action: { type: 'adminbadge', on: true, label } } : {}) };
       }
       case 'titles': {
+        const titleRest = args.filter(a => !/^@/.test(a));
+        if (titleRest.length || mentions.length > 1)
+          return R(`⚠️ Extra “${titleRest.join(' ').slice(0, 40) || 'second person'}” — nothing shown. Usage: .titles [@user]`);
         const t = target() || u, tid = mentions[0] || from;
         const worth = netWorthOf(this.db, tid, t).total;
         const earned = earnedTitles(t, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === tid });
@@ -1574,9 +1597,12 @@ export class Peace {
         // (coherence rankCompare) + season snapshot that actually
         // freezes: first view of the month locks the receipt, delta
         // is vs that frozen receipt, .leaderboard snapshot re-reads it.
+        if (args.length && (args[0] || '').toLowerCase() !== 'snapshot')
+          return R(`⚠️ “${args.join(' ').slice(0, 40)}” is not a leaderboard door — nothing shown. Usage: .${cmd} · .${cmd} snapshot [YYYY-MM]`);
         if ((args[0] || '').toLowerCase() === 'snapshot') {
-          const month = /^\d{4}-\d{2}$/.test(args[1] || '') ? args[1]
-            : new Date().toISOString().slice(0, 7);
+          if (args.length > 2 || (args[1] && !/^\d{4}-(0[1-9]|1[0-2])$/.test(args[1])))
+            return R(`⚠️ “${args.slice(1).join(' ').slice(0, 40)}” is not a month — nothing shown. Usage: .${cmd} snapshot [YYYY-MM]`);
+          const month = args[1] || new Date().toISOString().slice(0, 7);
           return R(snapshotText(this.db, month, fmt, this.currentScope()),
             [{ label: '🏆 Leaderboard', id: '.leaderboard' }, { label: '♛ Forbes', id: '.forbes' }]);
         }
