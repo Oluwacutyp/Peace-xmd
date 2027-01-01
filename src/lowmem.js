@@ -58,7 +58,9 @@ export function boundPayload(payload, { maxBytes = 65536, maxItems = 50 } = {}) 
   if (payload == null || typeof payload !== 'object') return { ok: false, error: 'payload_not_object' };
   const out = Array.isArray(payload.items)
     ? { ...payload, items: payload.items.slice(0, maxItems), truncated: payload.items.length > maxItems } : payload;
-  let bytes; try { bytes = Buffer.byteLength(JSON.stringify(out)); }
+  let bytes; try { bytes = Buffer.byteLength(JSON.stringify(out,
+    (k, v) => Buffer.isBuffer(v) || v?.type === 'Buffer' ? { __bufferBytes: v.length ?? v.data?.length ?? 0 } : v))
+    + Object.values(out).reduce((a, v) => a + (Buffer.isBuffer(v) ? v.length : 0), 0); }
   catch { return { ok: false, error: 'payload_unserializable' }; }
   if (bytes > maxBytes) return { ok: false, error: 'payload_too_large', bytes, maxBytes };
   return { ok: true, payload: out, bytes };
@@ -114,11 +116,4 @@ export function outputBound(kind, out = {}) {
   if (!fin(out.bytes)) return { ok: false, reason: 'bad_output' };
   if (out.bytes > caps[kind]) return { ok: false, reason: 'output_too_large', message: 'Converted file came out too large to send — nothing sent.' };
   return { ok: true };
-}
-// Live RSS for send-path decisions; throw/NaN -> null (unknown,
-// never invented as 0).
-export function rssMbSafe(read = () => process.memoryUsage()) {
-  try { const rss = read()?.rss;
-    return Number.isFinite(rss) && rss >= 0 ? Math.round(rss / 1e6) : null;
-  } catch { return null; }
 }

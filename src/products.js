@@ -77,13 +77,26 @@ export const productsCard = (products, source) => {
 
 export async function sendProductList({ sock, chat, headerImage, prepare, generate,
   timeoutMs = 15000 } = {}) {
-  let products = [], source = 'Peace showcase';
+  let products = [], source = 'Peace showcase', route = null;
   if (typeof sock?.getCatalog === 'function') {
+    const businessId = String(sock.user?.id || '').split(':')[0].split('@')[0] || undefined;
     try {
       const catalog = await withTimeout(sock.getCatalog({ limit: 30 }), timeoutMs, { label: 'catalog' });
-      products = normalizeProducts(catalog?.products);
-      if (products.length) source = 'bot catalog';
-    } catch (e) { console.error('products catalog:', e.message); }
+      route = normalizeCatalogRoute(catalog, { businessId, showcase: PEACE_PRODUCTS });
+    } catch (e) {
+      console.error('products catalog:', e.message);
+      route = normalizeCatalogRoute(null, { showcase: PEACE_PRODUCTS });
+      route.error = { code: classifyRouteError(e),
+        retryable: ROUTE_ERRORS[classifyRouteError(e)].retryable };
+      route.cardText = ROUTE_ERRORS[route.error.code].card +
+        " Showing a general showcase instead — these are not this business's live products.";
+    }
+    if (route.ok) {
+      products = route.products.map(p => ({ id: p.id, name: p.name,
+        note: p.note || undefined, price: p.price ?? undefined,
+        currency: p.currency ?? undefined }));
+      source = 'bot catalog';
+    }
   }
   if (!products.length) {
     // No real catalog: invented product ids resolve against the
@@ -92,8 +105,9 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     // instead — never fake a catalog.
     try {
       const sent = await sock.sendMessage(chat,
-        { text: productsCard(PEACE_PRODUCTS, source) });
-      return { ok: false, fallback: true, source,
+        { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(PEACE_PRODUCTS, source) });
+      return { ok: false, fallback: true, source, routeError: route?.error?.code || null,
+        dropped: route?.dropped || {},
         count: PEACE_PRODUCTS.length, msgId: sent?.key?.id || null };
     } catch (e2) {
       console.error('products showcase fallback failed:', e2.message);
@@ -116,7 +130,7 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     const msg = generate(chat, content, { userJid: sock.user.id });
     await withTimeout(sock.relayMessage(chat, msg.message,
       { messageId: msg.key.id, additionalNodes }), timeoutMs, { label: 'products' });
-    return { ok: true, source, count: products.length, msgId: msg.key.id };
+    return { ok: true, source, count: products.length, dropped: route?.dropped || {}, msgId: msg.key.id };
   } catch (e) {
     console.error('products fallback:', e.message);
     try {
@@ -186,8 +200,8 @@ export function normalizeCatalogRoute(payload, ctx = {}) {
     if (!id) { drop('bad_id'); continue; }
     if (seen.has(id)) { drop('duplicate_id'); continue; }
     if (ctx.businessId && entry.businessId != null && String(entry.businessId) !== String(ctx.businessId)) { drop('foreign_business'); continue; }
-    const name = sanitizeRouteText(entry.name ?? entry.title, 80);
-    if (!name) { drop('no_name'); continue; }
+    if (entry.isHidden) { drop('hidden'); continue; }
+    const name = sanitizeRouteText(entry.name ?? entry.title, 80) || id;
     let price = null;
     if (entry.price != null) {
       const n = typeof entry.price === 'number' ? entry.price

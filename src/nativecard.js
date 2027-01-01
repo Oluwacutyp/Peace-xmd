@@ -10,6 +10,7 @@
 import { createReadStream } from 'node:fs';
 import { replyButtons, BUTTON_FOOTER } from './buttons.js';
 import { withTimeout } from './watchdog.js';
+import { boundPayload } from './lowmem.js';
 
 // The biz/interactive/native_flow stanza node WhatsApp requires to
 // render an interactiveMessage as a card. Raw relayMessage does NOT
@@ -56,19 +57,27 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
 
 // Channels (newsletters) accept plain posts only: no interactive
 // buttons, no quoted reply, no polls. Caption carries the body.
-export function channelPayload(reply) {
+export function channelPayload(reply, { maxMediaBytes = 16e6,
+  maxCaption = 1024, maxText = 4096 } = {}) {
   const m = reply.media;
-  if (m?.buffer && m.mimetype?.startsWith('image/'))
-    return { image: m.buffer, caption: reply.text || '' };
-  if (m?.buffer && m.mimetype?.startsWith('video/'))
-    return { video: m.buffer, caption: reply.text || '' };
-  if (m?.filePath && m.mimetype?.startsWith('video/'))
-    return { video: { stream: createReadStream(m.filePath) },
-      caption: reply.text || '' };
-  if (m?.filePath && m.mimetype?.startsWith('audio/'))
-    return { audio: { stream: createReadStream(m.filePath) },
-      mimetype: m.mimetype };
-  return { text: reply.text || '' };
+  const raw = String(reply.text || '');
+  const trunc = (t, cap) => t.length > cap
+    ? t.slice(0, cap - 14) + '… (truncated)' : t;
+  if (m?.buffer && m.buffer.length > maxMediaBytes)
+    return { text: trunc(raw + '\n(media omitted — too large for a channel post)', maxText) };
+  const caption = trunc(raw, maxCaption);
+  const payload = m?.buffer && m.mimetype?.startsWith('image/')
+    ? { image: m.buffer, caption }
+    : m?.buffer && m.mimetype?.startsWith('video/')
+    ? { video: m.buffer, caption }
+    : m?.filePath && m.mimetype?.startsWith('video/')
+    ? { video: { stream: createReadStream(m.filePath) }, caption }
+    : m?.filePath && m.mimetype?.startsWith('audio/')
+    ? { audio: { stream: createReadStream(m.filePath) }, mimetype: m.mimetype }
+    : { text: trunc(raw, maxText) };
+  const bound = boundPayload(payload, { maxBytes: maxMediaBytes + maxText });
+  return bound.ok ? payload
+    : { text: trunc(raw + '\n(media omitted — payload too large)', maxText) };
 }
 
 // deps injectable for tests: {prepare, generate, relay, userJid, timeoutMs}
