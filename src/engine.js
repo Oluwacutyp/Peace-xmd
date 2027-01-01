@@ -780,13 +780,17 @@ export class Peace {
         if (u.depositSanctionUntil > Date.now())
           return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
             [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
-        const amt = args[0] === 'all' ? u.wallet : Math.min(u.wallet, parseInt(args[0]) || 0);
+        if (args[0] !== 'all' && !/^\d+$/.test(args[0] || '')) return R(`Usage: .deposit <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing deposited.`);
+        const amt = args[0] === 'all' ? u.wallet : parseInt(args[0]);
         if (amt <= 0) return R('Usage: .deposit <amount|all>');
+        if (amt > u.wallet) return R(`That is more than your wallet (${fmt(u.wallet)}). Nothing deposited — try .deposit all.`);
         u.wallet -= amt; u.bank += amt; return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)}`);
       }
       case 'withdraw': case 'with': {
-        const amt = args[0] === 'all' ? u.bank : Math.min(u.bank, parseInt(args[0]) || 0);
+        if (args[0] !== 'all' && !/^\d+$/.test(args[0] || '')) return R(`Usage: .withdraw <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing withdrawn.`);
+        const amt = args[0] === 'all' ? u.bank : parseInt(args[0]);
         if (amt <= 0) return R('Usage: .withdraw <amount|all>');
+        if (amt > u.bank) return R(`That is more than your bank (${fmt(u.bank)}). Nothing withdrawn — try .withdraw all.`);
         u.bank -= amt; u.wallet += amt; return R(`💸 Withdrew ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'give': case 'pay': {

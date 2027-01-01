@@ -163,7 +163,10 @@ export const AHMED_COMMANDS = [
     return R(a.toLowerCase().split('').map(c => MORSE[c] || '').filter(Boolean).join(' '));
   }),
   cmd('passgen', 'tools', 'Strong password .passgen [length]', (ctx) => {
-    const len = Math.min(64, Math.max(8, Number(ctx.arg) || 16));
+    const rawLen = (ctx.arg || '').trim();
+    if (rawLen && !/^\d+$/.test(rawLen)) return R(`Usage: .passgen [length 8-64] — '${rawLen.slice(0, 40)}' is not a length. Nothing generated.`);
+    const len = rawLen ? parseInt(rawLen) : 16;
+    if (len < 8 || len > 64) return R(`Usage: .passgen [length 8-64] — ${len} is outside 8-64. Nothing generated.`);
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*';
     const bytes = new Uint8Array(len); globalThis.crypto.getRandomValues(bytes);
     return R(`🔐 \`${[...bytes].map(b => chars[b % chars.length]).join('')}\``);

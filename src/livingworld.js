@@ -40,7 +40,11 @@ cmd('world', 'Living world: market, factions, territory, season, chronicle', ctx
 cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase(), good = (ctx.args[1] || '').toLowerCase();
-  const qty = Math.min(1000, Math.max(1, parseInt(ctx.args[2]) || 1)); // liquidity cap/trade
+  if ((sub === 'buy' || sub === 'sell') && GOODS[good] && ctx.args[2] !== undefined && !/^\d+$/.test(ctx.args[2]))
+    return R(`Usage: .market ${sub} ${good} <qty 1-1000> — '${String(ctx.args[2]).slice(0, 40)}' is not a quantity. Nothing traded.`);
+  const qty = ctx.args[2] === undefined ? 1 : parseInt(ctx.args[2]);
+  if ((sub === 'buy' || sub === 'sell') && GOODS[good] && (qty < 1 || qty > 1000))
+    return R(`Usage: .market ${sub} ${good} <qty 1-1000> — ${qty} is outside the per-trade cap. Nothing traded.`);
   if ((sub === 'buy' || sub === 'sell') && GOODS[good]) {
     const price = w.prices[good];
     const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : j.mats[good];

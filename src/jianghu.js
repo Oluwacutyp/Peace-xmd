@@ -557,7 +557,10 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
     return R(`💎 Safe! ${game.picked.length} picks · next cashout ${fmt(game.bet * game.mult)} (${game.mult}×)\n${board}\n.mines pick <n> or .mines cashout`,
       ['.mines cashout']);
   }
-  const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0, mines = Math.min(20, Math.max(1, parseInt(ctx.args[1]) || 3));
+  const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
+  if (ctx.args[1] !== undefined && !/^\d+$/.test(ctx.args[1])) return R(`Usage: .mines <bet> [mines 1-20] — '${String(ctx.args[1]).slice(0, 40)}' is not a mine count. Nothing bet.`);
+  const mines = ctx.args[1] === undefined ? 3 : parseInt(ctx.args[1]);
+  if (mines < 1 || mines > 20) return R(`Usage: .mines <bet> [mines 1-20] — ${mines} is outside 1-20. Nothing bet.`);
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .mines <bet> [mines 1-20] · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
   const tiles = Array.from({ length: 25 }, (_, i) => i + 1);

@@ -80,7 +80,9 @@ const cmd = (name, desc, run, aliases = []) =>
 
 cmd('careers', 'Career ladder: 6 tiers, 48 careers, licenses, pay bands', ctx => {
   const c = ensureCareer(ctx.u);
-  const arg = parseInt(ctx.args[0]) || 0;
+  if (ctx.args[0] !== undefined && !/^[1-6]$/.test(ctx.args[0]))
+    return R(`Unknown tier '${String(ctx.args[0]).slice(0, 40)}'. Tiers are 1-6 — .careers shows the ladder, .careers 1 opens Tier 1.`);
+  const arg = ctx.args[0] === undefined ? 0 : parseInt(ctx.args[0]);
   if (arg >= 1 && arg <= 6) {
     const t = TIERS[arg - 1];
     const rows = CAREERS.filter(x => x.tier === arg).map(x =>

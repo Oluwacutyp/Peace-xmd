@@ -396,7 +396,7 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'post') {
     const side = (ctx.args[1] || '').toLowerCase(), good = (ctx.args[2] || '').toLowerCase();
-    const qty = Math.max(1, parseInt(ctx.args[3]) || 0), price = Math.max(1, parseInt(ctx.args[4]) || 0);
+    const qty = /^\d+$/.test(ctx.args[3] || '') ? parseInt(ctx.args[3]) : 0, price = /^\d+$/.test(ctx.args[4] || '') ? parseInt(ctx.args[4]) : 0;
     if (!['buy', 'sell'].includes(side) || !GOOD_NAME[good] || !qty || !price)
       return R('Usage: .orders post buy|sell <ore|herbs|cores|stones|pills|food> <qty> <price each>\nBuy escrows cash, sell escrows goods. Fill: .orders fill <id>');
     if (side === 'buy') {
