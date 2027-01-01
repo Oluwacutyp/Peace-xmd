@@ -588,22 +588,32 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
 // ── Personal deploy onboarding ───────────────────────────────────────────
 cmd('deploy', 'tools', 'Deploy your own Peace-xmd — pair, starter quest, settings export/import (.deploy quest|export|import <code>)', ctx => {
   const sub = (ctx.args[0] || '').toLowerCase();
+  const extra = n => ctx.args.length > n
+    ? R(`🤖 .deploy ${sub} takes ${n === 1 ? 'no extra words' : 'exactly one code'} — “${String(ctx.args[n]).slice(0, 40)}” named, nothing done. Usage: .deploy [quest|export|import <code>]`,
+      { buttons: ['.deploy'], exactButtons: true }) : null;
+  if (sub && !['quest', 'export', 'import'].includes(sub))
+    return R(`🤖 Unknown .deploy door “${sub.slice(0, 40)}” — nothing done. Doors: quest, export, import <code>. Bare .deploy onboards.`,
+      { buttons: ['.deploy', '.deploy quest'], exactButtons: true });
   if (sub === 'quest') {
+    const x = extra(1); if (x) return x;
     if (!ctx.isGroup) return R('🧭 Starter quest reads live group state — run .deploy quest inside your group.', { buttons: ['.deploy'] });
     const q = starterQuest(ctx.peace.db, ctx.chat);
     return R(q.text, { buttons: ['.adminpanel', '.permissions', '.deploy export'] });
   }
   if (sub === 'export') {
+    const x = extra(1); if (x) return x;
     if (!ctx.isGroup) return R('📦 Settings export is per-group — run .deploy export inside the group whose settings travel.');
     if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins export settings.');
     return R(`📦 *Settings bundle* (welcome/rules/protection/federation name — never creds, pair fresh per bot):\n${exportSettings(ctx.peace.db, ctx.chat)}\nImport on the new deploy, inside its group: .deploy import <code>`);
   }
   if (sub === 'import') {
+    const x = extra(2); if (x) return x;
+    if (!ctx.args[1]) return R('📦 .deploy import needs the bundle code — nothing imported. Get one with .deploy export on the old deploy.');
     if (!ctx.isGroup) return R('📦 Settings import applies to a group — run .deploy import <code> inside the target group.');
     if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins import settings.');
-    const r = importSettings(ctx.peace.db, ctx.chat, ctx.args[1] || '');
+    const r = importSettings(ctx.peace.db, ctx.chat, ctx.args[1]);
     if (!r.ok) return R(`📦 Could not import — ${r.error}. Export a fresh bundle on the old deploy: .deploy export`);
-    return R(`📦 *Settings imported* — applied: ${r.applied.join(', ') || 'none'}${r.federation ? `\n🌐 Federation was *${r.federation}* — re-link here: .federation create ${r.federation} or join its code` : ''}\nQuest progress: .deploy quest`,
+    return R(`📦 *Settings imported* — applied: ${r.applied.join(', ') || 'none'}${r.skipped?.length ? `\n⚠️ Skipped invalid: ${r.skipped.join(', ')}` : ''}${r.federation ? `\n🌐 Federation was *${r.federation}* — re-link here: .federation create ${r.federation} or join its code` : ''}\nQuest progress: .deploy quest`,
       { buttons: ['.deploy quest', '.adminpanel'] });
   }
   return R([
@@ -626,12 +636,23 @@ cmd('deploy', 'tools', 'Deploy your own Peace-xmd — pair, starter quest, setti
 // enumerate community groups the bot is not in, and invite codes need bot
 // admin in that group. Federation links onto community groups opt-in.
 export function formatCommunity(groups, hereJid, parentJid) {
-  const mine = (groups || []).filter(g => parentJid && g.linkedParent === parentJid);
-  if (!parentJid) return '🌌 This group is not linked to a WhatsApp Community (or metadata not visible to the bot).\n' +
+  const parent = (typeof parentJid === 'string' && parentJid) ? parentJid : null;
+  const mine = (Array.isArray(groups) ? groups : [])
+    .filter(g => parent && g && typeof g === 'object' && !Array.isArray(g)
+      && g.linkedParent === parent);
+  if (!parent) return '🌌 This group is not linked to a WhatsApp Community (or metadata not visible to the bot).\n' +
     'I can only see groups I am a member of — add me to community groups to list them here. .federation links groups for shared bans.';
-  const rows = mine.map(g => `│ ${g.isCommunityAnnounce ? '📣' : '👥'} *${g.subject || g.jid}*` +
-    `${g.jid === hereJid ? ' (here)' : ''} · bot ${g.botAdmin ? 'admin 🛡️' : 'member'}` +
-    (g.invite ? `\n│   🔗 ${g.invite}` : ''));
+  const rows = mine.slice(0, 20).map(g => {
+    const subject = (typeof g.subject === 'string' && g.subject.trim())
+      ? g.subject.trim().slice(0, 80) : 'Unnamed group';
+    const invite = (typeof g.invite === 'string'
+      && /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{6,64}$/.test(g.invite))
+      ? g.invite : null;
+    return `│ ${g.isCommunityAnnounce ? '📣' : '👥'} *${subject}*` +
+      `${g.jid === hereJid ? ' (here)' : ''} · bot ${g.botAdmin ? 'admin 🛡️' : 'member'}` +
+      (invite ? `\n│   🔗 ${invite}` : '');
+  });
+  if (mine.length > 20) rows.push(`│ …and ${mine.length - 20} more`);
   return `🌌 *Community groups I can see (${mine.length})*\n${rows.join('\n')}\n` +
     'ℹ️ WhatsApp only exposes groups I am a member of — I can\'t see community groups I haven\'t joined, ' +
     'and invite links need me as admin in that group.\n' +
@@ -639,7 +660,8 @@ export function formatCommunity(groups, hereJid, parentJid) {
     '📡 Channel: .house · .chanauto for channel posting.';
 }
 cmd('community', 'group', 'WhatsApp Community: groups the bot can see/admins + channel', ctx => {
-  if (ctx.isGroup) gset(ctx).questCommunity = true;
+  if (!ctx.isGroup) return R('🌌 Community view is per-group — run .community inside a group linked to a WhatsApp Community.', { buttons: ['.deploy quest'] });
+  gset(ctx).questCommunity = true;
   return R('🌌 Checking community groups…', { action: { type: 'communityList' } });
 },
   { aliases: ['communities'], usage: '.community' });

@@ -113,15 +113,17 @@ export const STARTER_STEPS = [
   ['federation', 'Link a federation for shared bans', '.federation create <name>'],
   ['community', 'Check your WhatsApp Community', '.community'],
 ];
+const plainObj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : null;
 export function starterQuest(db, chat) {
-  const g = db.groups?.[chat] || {};
-  const fedRaw = g.fedId ? db.federations?.[g.fedId] : null;
-  const fed = (fedRaw && typeof fedRaw === 'object' && !Array.isArray(fedRaw)) ? fedRaw : null;
+  const g = plainObj(db?.groups?.[chat]) || {};
+  const fedRaw = typeof g.fedId === 'string' ? db?.federations?.[g.fedId] : null;
+  const fed = plainObj(fedRaw);
   const done = {
-    panel: !!g.questPanel, welcome: !!g.welcome,
+    panel: g.questPanel === true, welcome: g.welcome === true,
     protection: ['antibadword', 'antitag', 'antidelete', 'antiedit', 'welcome', 'goodbye']
-      .some(k => g[k]) || (g.antilink && g.antilink !== 'off'),
-    federation: !!fed, community: !!g.questCommunity,
+      .some(k => g[k] === true) || g.antilink === true
+      || ['warn', 'delete', 'kick'].includes(g.antilinkMode),
+    federation: !!fed, community: g.questCommunity === true,
   };
   const rows = STARTER_STEPS.map(([id, label, how]) =>
     `${done[id] ? '✅' : '⬜'} ${label} — ${how}`);
@@ -138,32 +140,71 @@ export function starterQuest(db, chat) {
 // federation name travel as one code; creds NEVER travel (pair
 // fresh per bot). Import validates shape and applies group-scope
 // settings only — users/economy are never imported by a settings code.
-const SETTING_KEYS = ['welcome', 'welcomeText', 'goodbye', 'goodbyeText', 'rules', 'antilink', 'antibadword',
+const SETTING_KEYS = ['welcome', 'welcomeText', 'goodbye', 'goodbyeText', 'rules', 'antilink', 'antilinkMode', 'antibadword',
   'antitag', 'antidelete', 'antiedit', 'antiviewonce', 'warnLimit', 'worldPulse',
   'worldMode', 'menuStyle'];
+const BOOL_KEYS = new Set(['welcome', 'goodbye', 'antilink', 'antibadword', 'antitag',
+  'antidelete', 'antiedit', 'antiviewonce', 'worldPulse']);
+// One validator for both directions: a bundle is operator input from
+// another deploy, never truth — junk types/values are skipped and
+// named, never applied raw into live group state.
+function validSetting(k, v) {
+  if (BOOL_KEYS.has(k)) return typeof v === 'boolean' ? v : undefined;
+  if (k === 'welcomeText' || k === 'goodbyeText')
+    return (typeof v === 'string' && v.length <= 500) ? v : undefined;
+  if (k === 'rules') return (typeof v === 'string' && v.length <= 2000) ? v : undefined;
+  if (k === 'warnLimit') return (Number.isInteger(v) && v >= 1 && v <= 10) ? v : undefined;
+  if (k === 'menuStyle') return [1, 2, 3].includes(v) ? v : undefined;
+  if (k === 'worldMode')
+    return ['real', 'galaxy', 'blend', 'cultivation'].includes(v) ? v : undefined;
+  if (k === 'antilinkMode')
+    return ['off', 'warn', 'delete', 'kick'].includes(v) ? v : undefined;
+  return undefined;
+}
+const validFedName = n => (typeof n === 'string' && n.trim().length >= 2
+  && n.trim().length <= 40 && !n.includes('@')) ? n.trim() : null;
 export function exportSettings(db, chat) {
-  const g = db.groups?.[chat] || {};
+  const g = plainObj(db?.groups?.[chat]) || {};
   const settings = {};
-  for (const k of SETTING_KEYS) if (g[k] !== undefined) settings[k] = g[k];
-  const fedRaw = g.fedId ? db.federations?.[g.fedId] : null;
-  const fed = (fedRaw && typeof fedRaw === 'object' && !Array.isArray(fedRaw)) ? fedRaw : null;
+  for (const k of SETTING_KEYS) {
+    const v = validSetting(k, g[k]);
+    if (v !== undefined) settings[k] = v;
+  }
+  const fedRaw = typeof g.fedId === 'string' ? db?.federations?.[g.fedId] : null;
+  const fed = plainObj(fedRaw);
+  const name = fed ? validFedName(fed.name) : null;
   const bundle = { v: 1, kind: 'peace-settings', settings,
-    federation: (fed && typeof fed.name === 'string') ? { name: fed.name.slice(0, 40) } : null };
+    federation: name ? { name } : null };
   return 'PEACESET1.' + Buffer.from(JSON.stringify(bundle)).toString('base64url');
 }
 export function importSettings(db, chat, code) {
-  const m = String(code || '').trim().match(/^PEACESET1\.([A-Za-z0-9_-]+)$/);
+  const raw = String(code || '').trim();
+  if (raw.length > 8192) return { ok: false, error: 'code too long' };
+  const m = raw.match(/^PEACESET1\.([A-Za-z0-9_-]+)$/);
   if (!m) return { ok: false, error: 'invalid code shape' };
   let bundle;
   try { bundle = JSON.parse(Buffer.from(m[1], 'base64url').toString()); }
   catch { return { ok: false, error: 'could not decode bundle' }; }
-  if (bundle?.v !== 1 || bundle.kind !== 'peace-settings' || typeof bundle.settings !== 'object')
+  if (bundle?.v !== 1 || bundle.kind !== 'peace-settings' || !plainObj(bundle.settings))
     return { ok: false, error: 'invalid bundle' };
-  const g = (db.groups[chat] ??= {});
-  const applied = [];
-  for (const k of SETTING_KEYS)
-    if (bundle.settings[k] !== undefined) { g[k] = bundle.settings[k]; applied.push(k); }
-  return { ok: true, applied, federation: bundle.federation?.name || null };
+  if (!plainObj(db.groups)) db.groups = {};
+  if (!plainObj(db.groups[chat])) db.groups[chat] = {};
+  const g = db.groups[chat];
+  const applied = [], skipped = [];
+  for (const k of SETTING_KEYS) {
+    if (bundle.settings[k] === undefined) continue;
+    const v = validSetting(k, bundle.settings[k]);
+    if (v === undefined) { skipped.push(k); continue; }
+    g[k] = v; applied.push(k);
+  }
+  // Keep legacy antilink booleans in step with an imported mode.
+  if (applied.includes('antilinkMode')) {
+    g.antilink = g.antilinkMode !== 'off';
+    g.deletelinks = g.antilinkMode === 'delete';
+    g.antilinkkick = g.antilinkMode === 'kick';
+  }
+  return { ok: true, applied, skipped,
+    federation: validFedName(plainObj(bundle.federation)?.name) };
 }
 
 // Output-coherence lint: rendered text must never leak object/NaN/

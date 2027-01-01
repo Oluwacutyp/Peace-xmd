@@ -507,16 +507,22 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'communityList': {
       // Baileys exposes only groups the bot participates in; metadata
       // linkedParent = community JID. Invite code needs bot admin there.
-      const all = await sock.groupFetchAllParticipating().catch(() => ({}));
+      const fetched = await sock.groupFetchAllParticipating().catch(() => ({}));
+      const all = (fetched && typeof fetched === 'object' && !Array.isArray(fetched)) ? fetched : {};
       const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
-      const here = all[chat];
-      const parent = here?.linkedParent || (here?.isCommunity ? chat : null);
+      const hereRaw = all[chat];
+      const here = (hereRaw && typeof hereRaw === 'object' && !Array.isArray(hereRaw)) ? hereRaw : null;
+      const parent = (typeof here?.linkedParent === 'string' && here.linkedParent)
+        || (here?.isCommunity ? chat : null);
       const groups = [];
-      for (const [jid, meta] of Object.entries(all)) {
-        const botAdmin = (meta.participants || []).some(pt =>
-          pt.admin && [pt.id, pt.phoneNumber, pt.lid].includes(me));
+      let invites = 0;
+      for (const [jid, metaRaw] of Object.entries(all)) {
+        const meta = (metaRaw && typeof metaRaw === 'object' && !Array.isArray(metaRaw)) ? metaRaw : {};
+        const botAdmin = (Array.isArray(meta.participants) ? meta.participants : []).some(pt =>
+          pt && typeof pt === 'object' && pt.admin && [pt.id, pt.phoneNumber, pt.lid].includes(me));
         let invite = null;
-        if (botAdmin && parent && meta.linkedParent === parent) {
+        if (botAdmin && parent && meta.linkedParent === parent && invites < 20) {
+          invites++;
           const code = await sock.groupInviteCode(jid).catch(() => null);
           if (code) invite = `https://chat.whatsapp.com/${code}`;
         }
