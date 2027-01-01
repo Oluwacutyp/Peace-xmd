@@ -96,6 +96,32 @@ const EMPLOYERS = ['Azure Sword Sect', 'Merchant Houses', 'Imperial Court', 'Whi
   'Thunder Forge Clan', 'Ghost Market', 'Righteous Alliance', 'a nameless elder', 'Kaifeng caravan guild'];
 const BOARD_RANKS = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS'];
 const GOOD_NAME = { ore:'Spirit Ore', herbs:'Spirit Herbs', cores:'Monster Cores', stones:'Spirit Stones', pills:'Breakthrough Pills', food:'Spirit Food' };
+// servercap13: persisted orders are escrow — sanitize corrupt
+// shapes on touch (never NaN-poison a wallet), cap new posts
+// per poster/global so 1x1 escrow spam cannot grow db forever.
+// Valid legacy orders are kept (escrow is never silently dropped);
+// caps only refuse NEW posts.
+export const ORDER_CAPS = { perPoster: 10, global: 200 };
+const sanitizeOrders = db => {
+  if (!Array.isArray(db.workOrders)) db.workOrders = [];
+  const seen = new Set(), clean = [];
+  for (const o of db.workOrders.slice(0, 10000)) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+    const id = Number(o.id), qty = Number(o.qty), price = Number(o.price);
+    if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue;
+    if (!['buy', 'sell'].includes(o.side)) continue;
+    if (!Object.hasOwn(GOOD_NAME, o.good)) continue;
+    if (!Number.isInteger(qty) || qty <= 0 || qty > 1e9) continue;
+    if (!Number.isInteger(price) || price <= 0 || price > 1e12) continue;
+    if (typeof o.by !== 'string' || !o.by || o.by.length > 128) continue;
+    seen.add(id);
+    clean.push({ id, side: o.side, good: o.good, qty, price, by: o.by,
+      name: String(o.name || 'Player').slice(0, 64),
+      at: Number.isFinite(o.at) ? o.at : 0 });
+  }
+  db.workOrders = clean;
+  return clean;
+};
 
 export function ensureWork(j) {
   j.work ??= { mastery: {}, board: null, commissions: null, activeShift: null, activeCommission: null, log: [], earned: 0 };
@@ -401,15 +427,19 @@ cmd('mastery', 'Mastery ledger: every craft, rank, exam, earnings', ctx => {
 
 cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
   const j = ensureJ(ctx.u);
-  ctx.peace.db.workOrders ??= [];
-  const orders = ctx.peace.db.workOrders;
+  const orders = sanitizeOrders(ctx.peace.db);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'post') {
     const tr = trailing(ctx, 5, 'posted', '.orders post buy|sell <good> <qty> <price>'); if (tr) return tr;
     const side = (ctx.args[1] || '').toLowerCase(), good = (ctx.args[2] || '').toLowerCase();
     const qty = /^\d+$/.test(ctx.args[3] || '') ? parseInt(ctx.args[3]) : 0, price = /^\d+$/.test(ctx.args[4] || '') ? parseInt(ctx.args[4]) : 0;
-    if (!['buy', 'sell'].includes(side) || !GOOD_NAME[good] || !qty || !price)
+    if (!['buy', 'sell'].includes(side) || !GOOD_NAME[good] || !qty || !price
+      || qty > 1e9 || price > 1e12)
       return R('Usage: .orders post buy|sell <ore|herbs|cores|stones|pills|food> <qty> <price each>\nBuy escrows cash, sell escrows goods. Fill: .orders fill <id>');
+    if (orders.filter(o => o.by === ctx.from).length >= ORDER_CAPS.perPoster)
+      return R(`🧾 Order limit reached (${ORDER_CAPS.perPoster} open orders max) — fill or cancel one first: .orders`, ['.orders']);
+    if (orders.length >= ORDER_CAPS.global)
+      return R(`🧾 Order board full (${ORDER_CAPS.global} open orders max) — wait for fills/cancels: .orders`, ['.orders']);
     if (side === 'buy') {
       if (ctx.u.wallet < qty * price) return R(`Escrow needs ${fmt(qty * price)}. Wallet ${fmt(ctx.u.wallet)}.`);
       ctx.u.wallet -= qty * price;
@@ -417,8 +447,8 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
       if (holdOf(j, good) < qty) return R(`You hold ${holdOf(j, good)} ${GOOD_NAME[good]}.`);
       addGood(j, good, -qty);
     }
-    const order = { id: orders.length ? Math.max(...orders.map(o => o.id)) + 1 : 1,
-      side, good, qty, price, by: ctx.from, name: ctx.u.name, at: Date.now() };
+    const order = { id: orders.reduce((m, o) => Math.max(m, o.id), 0) + 1,
+      side, good, qty, price, by: ctx.from, name: String(ctx.u.name || 'Player').slice(0, 64), at: Date.now() };
     orders.push(order);
     return R(`🧾 *ORDER #${order.id} POSTED* — ${side.toUpperCase()} ${qty} ${GOOD_NAME[good]} @ ${fmt(price)} each (${fmt(qty * price)} escrowed).\nOther players fill it: .orders fill ${order.id} · cancel: .orders cancel ${order.id}`,
       ['.orders', '.jobs']);

@@ -267,22 +267,36 @@ cmd('forward', 'tools', 'Forward replied message here or to @user', ctx =>
 cmd('url', 'tools', 'Upload replied media, get a public URL (catbox)', () =>
   R('', { action: act('uploadUrl') }), { usage: '.url (reply to media)' });
 cmd('tempmail', 'tools', 'Disposable inbox: .tempmail / .tempmail inbox', guarded(async ctx => {
-  const store = (ctx.peace.db.tempmail ??= {});
+  // servercap13: tempmail boxes prune stale/corrupt, cap newest
+  // 1000 senders so distinct-sender growth cannot bloat db.
+  if (!ctx.peace.db.tempmail || typeof ctx.peace.db.tempmail !== 'object'
+    || Array.isArray(ctx.peace.db.tempmail)) ctx.peace.db.tempmail = {};
+  {
+    const now = Date.now();
+    const keep = Object.entries(ctx.peace.db.tempmail)
+      .filter(([k, v]) => k.length <= 128 && v && typeof v === 'object'
+        && typeof v.address === 'string' && v.address.length <= 128
+        && typeof v.sid === 'string' && v.sid.length <= 512
+        && Number.isFinite(v.at) && now - v.at < 30 * 86400e3)
+      .sort((a, b) => b[1].at - a[1].at).slice(0, 1000);
+    ctx.peace.db.tempmail = Object.fromEntries(keep);
+  }
+  const store = ctx.peace.db.tempmail;
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'inbox' || sub === 'check') {
     const box = store[ctx.from];
     if (!box) return R('📭 No temp inbox yet — .tempmail first.');
     const j = await getJSON(ctx,
       `https://api.guerrillamail.com/ajax.php?f=check_email&seq=0&sid_token=${encodeURIComponent(box.sid)}`);
-    const list = (j.list || []).filter(m => !/no-reply@guerrillamail/i.test(m.mail_from || ''));
+    const list = (Array.isArray(j.list) ? j.list.slice(0, 100) : []).filter(m => m && !/no-reply@guerrillamail/i.test(String(m.mail_from || '').slice(0, 128)));
     if (!list.length) return R(`📭 *${box.address}* — inbox empty. Check again: .tempmail inbox`);
     return R(`📬 *${box.address}* (${list.length})\n` + list.slice(0, 5).map(m =>
-      `• ${m.mail_from}\n  ${m.mail_subject || '(no subject)'}\n  ${(m.mail_excerpt || '').slice(0, 120)}`).join('\n'));
+      `• ${String(m.mail_from || '').slice(0, 80)}\n  ${String(m.mail_subject || '(no subject)').slice(0, 120)}\n  ${String(m.mail_excerpt || '').slice(0, 120)}`).join('\n'));
   }
   const j = await getJSON(ctx,
     'https://api.guerrillamail.com/ajax.php?f=get_email_address&ip=127.0.0.1&agent=Peace-xmd');
   if (!j.email_addr || !j.sid_token) throw new Error('temp mail source unavailable');
-  store[ctx.from] = { address: j.email_addr, sid: j.sid_token, at: Date.now() };
+  store[ctx.from] = { address: String(j.email_addr).slice(0, 128), sid: String(j.sid_token).slice(0, 512), at: Date.now() };
   return R(`📧 Your temp inbox: *${j.email_addr}*\nRead mail: .tempmail inbox · New address: .tempmail`);
 }), { usage: '.tempmail [inbox]' });
 

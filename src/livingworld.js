@@ -467,13 +467,25 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
     try {
       const data = JSON.parse(Buffer.from(m[1], 'base64url').toString());
       if (![1, 2].includes(data.v) || !data.jianghu) return R('❌ Unknown character format.');
-      const db = ctx.peace.db; db.charsaveNonces ??= {};
-      if (data.nonce && db.charsaveNonces[data.nonce])
+      const db = ctx.peace.db;
+      // servercap13: anti-replay nonces prune stale/corrupt and
+      // cap newest 1000 so imports cannot grow db forever.
+      if (!db.charsaveNonces || typeof db.charsaveNonces !== 'object'
+        || Array.isArray(db.charsaveNonces)) db.charsaveNonces = {};
+      {
+        const now = Date.now(), keep = Object.entries(db.charsaveNonces)
+          .filter(([k, v]) => k.length <= 128 && Number.isFinite(v)
+            && now - v < 30 * 86400e3)
+          .sort((a, b) => b[1] - a[1]).slice(0, 1000);
+        db.charsaveNonces = Object.fromEntries(keep);
+      }
+      if (typeof data.nonce === 'string' && data.nonce.length <= 128
+        && db.charsaveNonces[data.nonce])
         return R('🛡️ Charsave code already redeemed — anti-replay.');
       const targetArena = !ctx.isGroup || db.realmLinks?.[ctx.chat];
       if (targetArena && data.trust === 'untrusted' && !ctx.isTrueOwner)
         return R('🛡️ Untrusted-origin charsave cannot import into Arena.');
-      if (data.nonce) db.charsaveNonces[data.nonce] = Date.now();
+      if (typeof data.nonce === 'string' && data.nonce.length <= 128) db.charsaveNonces[data.nonce] = Date.now();
       ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(finNonNeg(ctx.u.wallet), finNonNeg(data.wallet));
       if (data.v === 2) { // whole character lands; max() so import never deletes wealth
         ctx.u.bank = Math.max(finNonNeg(ctx.u.bank), finNonNeg(data.bank));
