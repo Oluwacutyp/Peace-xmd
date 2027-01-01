@@ -28,7 +28,7 @@ export const API_RUNG_BUDGET_MS = 25000;
 // the backstop for the zipapp child, not the primary defence.
 export const CHILD_RSS_LIMIT_MB = 80;
 
-export function ytdlpArgs(target, kind, low = lowMem()) {
+export function ytdlpArgs(target, kind, low = lowMem(), client = null) {
   // Low-mem: smallest adequate stream — a 48-64kbps m4a song is
   // ~1.5MB, not a 130kbps ~4MB buffer riding Baileys encryption.
   const format = kind === 'audio'
@@ -37,6 +37,11 @@ export function ytdlpArgs(target, kind, low = lowMem()) {
     : (low ? 'best[ext=mp4][height<=360]/best[height<=360]/best'
       : 'best[ext=mp4][height<=720]/best[height<=720]/best');
   return ['--no-playlist', '--no-warnings', '--no-cache-dir',
+    // tv_embedded measured live 2026-12-31: extracts from the
+    // datacenter IP where default/android_vr/mweb/ios all hit
+    // LOGIN_REQUIRED or no-format, tv hits DRM.
+    ...(client ? ['--extractor-args',
+      `youtube:player_client=${client}`] : []),
     '--socket-timeout', '15',
     '--retries', '1', '--extractor-retries', '1', '-f', format,
     '--print', '%(title)s\t%(url)s\t%(duration_string)s',
@@ -411,6 +416,85 @@ function specRunner(exec, ensure) {
   };
 }
 
+// ── Alternative audio rungs (pure JS, zero child RSS) ───────────
+// Live 2026-12-31 20:15: InnerTube + default yt-dlp both
+// LOGIN_REQUIRED from the host IP, honest error, no song. Measured
+// same night: SoundCloud progressive uploads stream direct mp3,
+// Deezer previews are 30s. Wrong-song audio is worse than an error,
+// so candidates are scored strict: query tokens must cover the
+// title, instrumental/cover/karaoke/remix rejected unless asked.
+const BAD_VARIANT = /\b(instrumental|karaoke|cover|tribute|remix|edit|sped|slowed|nightcore|8d|reverb|type beat|freestyle)\b/i;
+const tokens = s => String(s || '').toLowerCase()
+  .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1);
+export function scoreTrack(query, title, artist = '', secs = 0) {
+  if (secs && (secs < 60 || secs > 900)) return -1;
+  if (BAD_VARIANT.test(title) && !BAD_VARIANT.test(query)) return -1;
+  const q = new Set(tokens(query));
+  const t = new Set([...tokens(title), ...tokens(artist)]);
+  const hit = [...q].filter(w => t.has(w)).length;
+  // Every query token must appear (artist + title): "At The Top"
+  // by Umair must never answer "Asake Lonely At The Top".
+  if (hit < q.size) return -1;
+  return hit * 10 - Math.max(0, t.size - q.size);
+}
+let scClientId = null;
+async function soundcloudClientId(fetchImpl) {
+  if (scClientId) return scClientId;
+  const home = await fetchImpl('https://soundcloud.com/',
+    { signal: AbortSignal.timeout(8000),
+      headers: { 'user-agent': 'Mozilla/5.0' } });
+  const scripts = [...(await home.text())
+    .matchAll(/src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)]
+    .map(m => m[1]);
+  for (const s of scripts.slice(-8)) {
+    const js = await (await fetchImpl(s,
+      { signal: AbortSignal.timeout(8000) })).text();
+    const m = js.match(/client_id:"([a-zA-Z0-9]{32})"/);
+    if (m) return (scClientId = m[1]);
+  }
+  throw new Error('soundcloud: no client_id');
+}
+export async function soundcloudAudio(query, { fetchImpl = fetch } = {}) {
+  const cid = await soundcloudClientId(fetchImpl);
+  const res = await fetchImpl(
+    'https://api-v2.soundcloud.com/search/tracks?limit=20&client_id=' +
+    cid + '&q=' + encodeURIComponent(query),
+    { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('soundcloud search HTTP ' + res.status);
+  const tracks = (await res.json()).collection || [];
+  const ranked = tracks.map(t => ({ t,
+    score: scoreTrack(query, t.title, t.user?.username,
+      Math.round((t.duration || 0) / 1000)),
+    tr: t.media?.transcodings?.find(
+      x => x.format?.protocol === 'progressive') }))
+    .filter(x => x.score > 0 && x.tr)
+    .sort((a, b) => b.score - a.score);
+  if (!ranked.length) throw new Error('soundcloud: no scored match');
+  const { t, tr } = ranked[0];
+  const sres = await fetchImpl(tr.url + '?client_id=' + cid,
+    { signal: AbortSignal.timeout(8000) });
+  if (!sres.ok) throw new Error('soundcloud stream HTTP ' + sres.status);
+  const { url } = await sres.json();
+  if (!url) throw new Error('soundcloud: no stream url');
+  const secs = Math.round((t.duration || 0) / 1000);
+  return { title: t.title, url,
+    duration: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` };
+}
+export async function deezerPreview(query, { fetchImpl = fetch } = {}) {
+  const res = await fetchImpl('https://api.deezer.com/search?limit=5&q=' +
+    encodeURIComponent(query), { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('deezer HTTP ' + res.status);
+  const rows = (await res.json()).data || [];
+  const hit = rows.map(d => ({ d, score: scoreTrack(query, d.title,
+    d.artist?.name, d.duration) }))
+    .filter(x => x.score > 0 && x.d.preview)
+    .sort((a, b) => b.score - a.score)[0];
+  if (!hit) throw new Error('deezer: no scored match');
+  // 30s preview, labelled in the title — never passed off as full.
+  return { title: `${hit.d.artist?.name || ''} - ${hit.d.title} (30s preview)`,
+    url: hit.d.preview, duration: '0:30' };
+}
+
 export function makeDownloader(run = null, deps = {}) {
   const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
   const low = deps.low ?? lowMem();
@@ -429,20 +513,43 @@ export function makeDownloader(run = null, deps = {}) {
         console.log(`download api rung miss (${String(e.message || e).slice(0, 100)}) — yt-dlp rung`);
       }
     }
-    const remaining = PLAY_BUDGET_MS - (Date.now() - t0);
-    if (low && remaining < 10000)
-      throw new Error('download timed out — budget spent on earlier rungs, try again');
-    console.log(`download rung=ytdlp elapsed=${Date.now() - t0}ms budgetLeft=${remaining}ms`);
-    try {
-      const got = parseYtdlp(await exec(ytdlpArgs(target, kind, low),
-        { timeout: Math.max(5000, Math.min(YTDLP_TIMEOUTS.execMs, remaining)),
-          deadline: t0 + PLAY_BUDGET_MS }));
-      console.log(`download ok kind=${kind} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
-      return got;
-    } catch (err) {
-      console.error(`download fail kind=${kind} ms=${Date.now() - t0}: ${String(err?.message || err).slice(0, 200)}`);
-      throw new Error(friendlyYtdlpError(err?.message || err, target));
+    // yt-dlp clients: tv_embedded first low-mem (measured extracting
+    // where default LOGIN_REQUIREDs), default as second client.
+    const clients = low ? ['tv_embedded', null] : [null];
+    let lastErr = null;
+    for (const client of clients) {
+      const remaining = PLAY_BUDGET_MS - (Date.now() - t0);
+      if (low && remaining < 10000) break;
+      console.log(`download rung=ytdlp client=${client || 'default'} elapsed=${Date.now() - t0}ms budgetLeft=${remaining}ms`);
+      try {
+        const got = parseYtdlp(await exec(
+          ytdlpArgs(target, kind, low, client),
+          { timeout: Math.max(5000,
+              Math.min(YTDLP_TIMEOUTS.execMs, remaining)),
+            deadline: t0 + PLAY_BUDGET_MS }));
+        console.log(`download ok kind=${kind} client=${client || 'default'} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+        return got;
+      } catch (err) { lastErr = err;
+        console.log(`download ytdlp client=${client || 'default'} miss (${String(err?.message || err).slice(0, 100)})`); }
     }
+    // Pure-JS alt rungs for song searches (never for direct URLs):
+    // SoundCloud scored progressive, then labelled Deezer preview.
+    const q = String(target).replace(/^ytsearch\d*:/, '');
+    if (kind === 'audio' && !/^https?:\/\//.test(q)) {
+      for (const [name, rung] of [['soundcloud', soundcloudAudio],
+        ['deezer-preview', deezerPreview]]) {
+        if (Date.now() - t0 > PLAY_BUDGET_MS - 3000) break;
+        try {
+          const got = await rung(q,
+            { fetchImpl: deps.fetchImpl || fetch });
+          console.log(`download ok kind=audio via=${name} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+          return got;
+        } catch (e) {
+          console.log(`download ${name} rung miss (${String(e.message || e).slice(0, 100)})`); }
+      }
+    }
+    console.error(`download fail kind=${kind} ms=${Date.now() - t0}: ${String(lastErr?.message || lastErr).slice(0, 200)}`);
+    throw new Error(friendlyYtdlpError(lastErr?.message || lastErr, target));
   };
 }
 
