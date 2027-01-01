@@ -198,6 +198,21 @@ export const loreOf = id => { const k = String(id || '').toLowerCase();
   return Object.hasOwn(ITEM_LORE, k) ? ITEM_LORE[k] : null; };
 export const artDoorOf = id => { const l = loreOf(id);
   return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
+// Units narration: hireable forces carry the same own-story +
+// photoreal art treatment as shop items/cars. Prewritten,
+// zero-token, bounded; art inspected downstream by mediaguard.
+export const UNIT_LORE = {
+  bodyguard: ['A wall in a suit, eyes on every door — trouble meets him before it meets you.', 'photorealistic professional bodyguard in black suit, earpiece, Lagos hotel entrance, cinematic'],
+  militant: ['Boots, grit and a cause. He holds ground the way roots hold earth.', 'photorealistic militant fighter in tactical gear holding position, dusty street, dramatic light'],
+  pmc: ['Contract signed, conscience outsourced. Precision arrives exactly on schedule.', 'photorealistic private military contractor operator, modern kit, desert compound at dawn'],
+  safecracker: ['Fingers that hear tumblers sing. No vault keeps secrets from him for long.', 'photorealistic safecracker opening massive bank vault, stethoscope, moody light'],
+  mechpilot: ['Half pilot, half thunderstorm — when the mech stands, the battlefield shrinks.', 'photorealistic mech pilot in cockpit of towering combat robot, city skyline, cinematic'],
+  assassin: ['You will not see the shadow move. You will only read about it afterwards.', 'photorealistic ninja assassin on moonlit rooftop, blue scarf, city lights below'],
+};
+export const unitLoreOf = id => { const k = String(id || '').toLowerCase();
+  return Object.hasOwn(UNIT_LORE, k) ? UNIT_LORE[k] : null; };
+export const unitArtDoorOf = id => { const l = unitLoreOf(id);
+  return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
 // Market event: deterministic per WAT day, shown price = applied price.
 const EVENTS = [
   { name:'FX deflation crash', pct:-25, note:'gear cheaper, pocket cash safe' },
@@ -1466,29 +1481,41 @@ export class Peace {
         return R(`🏠 Rent ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''} − tax ${fmt(tax)} → ${landNode} city fund = ${fmt(pay.paid - tax)}. 🍂 ${season.name} rent ×${season.rent}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'hire': {
-        { const tr = trailing(2, 'hired', '.hire <unit> [n|all]'); if (tr) return tr; }
+        { const tr = trailing(2, 'hired', '.hire <unit> [n|all|info]'); if (tr) return tr; }
         if ((args[0] || '').toLowerCase() === 'all' && args[1] !== undefined) return R(`⚠️ Extra “${args[1]}” — nothing hired. Usage: .hire all`);
         if ((args[0] || '').toLowerCase() === 'all')
           return this._handle({ from, name, chat, text: '.trainall', mentions, isGroup, isAdmin, botAdmin, botJid });
-        const unit = UNITS[(args[0] || '').toLowerCase()];
+        const unitId = (args[0] || '').toLowerCase();
+        const unit = Object.hasOwn(UNITS, unitId) ? UNITS[unitId] : null;
         if (!unit) {
           const rows = Object.entries(UNITS).map(([id, x]) =>
-            `│ ${x.price <= u.wallet ? '✅' : '❌'} *${x.name}* · ${fmt(x.price)} · owned ${u.units[id] || 0}/${x.cap} · ATK ${x.atk}/DEF ${x.def}\n│   \`\`\`.hire ${id} all\`\`\``);
-          return R(`┌─ム ⚔️ *HIRE* · Wallet ${fmt(u.wallet)}\n${rows.join('\n')}\n│ Cap-fill everything affordable:\n│ \`\`\`.hire all\`\`\` · \`\`\`.trainall\`\`\`\n╰──────────────────╯`,
+            `│ ${x.price <= u.wallet ? '✅' : '❌'} *${x.name}* · ${fmt(x.price)} · owned ${u.units[id] || 0}/${x.cap} · ATK ${x.atk}/DEF ${x.def}\n│   🎙️ ${unitLoreOf(id)[0]}\n│   \`\`\`.hire ${id} info\`\`\` · \`\`\`.hire ${id} all\`\`\``);
+          const note = args[0] ? `⚠️ No unit “${String(args[0]).slice(0, 40)}” — nothing hired. Units:\n` : '';
+          const out = R(note + `┌─ム ⚔️ *HIRE* · Wallet ${fmt(u.wallet)}\n${rows.join('\n')}\n│ Cap-fill everything affordable:\n│ \`\`\`.hire all\`\`\` · \`\`\`.trainall\`\`\`\n╰──────────────────╯`,
             ['.hire all', '.trainall', '.hq', '.quicktrade']);
+          out.list = { title: '⚔️ Hire units', sections: [{ title: 'Units', rows: Object.entries(UNITS).map(([id, x]) => ({ id: `.hire ${id} info`, title: `${x.price <= u.wallet ? '✅' : '❌'} ${x.name}`, description: `${fmt(x.price)} · owned ${u.units[id] || 0}/${x.cap} · ATK ${x.atk}/DEF ${x.def} · ${unitLoreOf(id)[0]}` })) }] };
+          return out;
         }
-        const owned = u.units[args[0].toLowerCase()] || 0;
+        const owned = u.units[unitId] || 0;
+        if ((args[1] || '').toLowerCase() === 'info') {
+          const lore = unitLoreOf(unitId);
+          return R(`┌─ム ⚔️ *${unit.name}* · ${fmt(unit.price)} each\n│ 🎙️ ${lore[0]}\n│ Owned ${owned}/${unit.cap} · ATK ${unit.atk}/DEF ${unit.def} each\n│ Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
+            [{ label: `⚔️ Hire 1 ${unit.name}`, id: `.hire ${unitId}` },
+             { label: '⚔️ Hire all affordable', id: `.hire ${unitId} all` },
+             { label: '🎨 Photoreal art', id: unitArtDoorOf(unitId) },
+             { label: '⚔️ All units', id: '.hire' }]);
+        }
         if (args[1] !== undefined && !['all', 'max'].includes(args[1].toLowerCase()) && !(/^[1-9]\d*$/.test(args[1])))
-          return R(`⚠️ Quantity “${args[1]}” is not a count — nothing hired. Use .hire ${args[0].toLowerCase()} <n>|all`);
+          return R(`⚠️ Quantity “${args[1]}” is not a count — nothing hired. Use .hire ${unitId} <n>|all|info`);
         let qty = ['all', 'max'].includes((args[1] || '').toLowerCase()) ? Infinity
           : args[1] === undefined ? 1 : parseInt(args[1]);
         qty = Math.min(qty, unit.cap - owned, Math.floor((u.wallet + u.bank) / unit.price));
         if (qty <= 0) return R(owned >= unit.cap ? `${unit.name} at cap ${unit.cap}.` : `Need ${fmt(unit.price)} each, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
-        const pay = payFrom(u, unit.price * qty); u.units[args[0].toLowerCase()] = owned + qty;
-        recordEvent(this.db,{type:'hire',from,amount:-unit.price*qty,detail:`${qty}x ${args[0].toLowerCase()}`});
-        treasuryIn(this.db, unit.price * qty, { kind: 'sink', from, detail: `hire ${qty}x ${args[0].toLowerCase()}` });
+        const pay = payFrom(u, unit.price * qty); u.units[unitId] = owned + qty;
+        recordEvent(this.db,{type:'hire',from,amount:-unit.price*qty,detail:`${qty}x ${unitId}`});
+        treasuryIn(this.db, unit.price * qty, { kind: 'sink', from, detail: `hire ${qty}x ${unitId}` });
         const p = this.power(u);
-        return R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}). Power ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']);
+        return R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}).\n🎙️ ${unitLoreOf(unitId)[0]}\nPower ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']);
       }
       case 'trainall': case 'hireall': {
         if (args[0] !== undefined) return R(`⚠️ .${cmd} takes no argument (“${args[0]}”) — nothing trained. Bare .${cmd} cap-fills.`);
