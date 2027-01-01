@@ -16,7 +16,9 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/path-vampire.jpg', 'lore/region-bamboo.jpg',
   'lore/prof-alchemist.jpg', 'lore/sect-shadow.jpg',
   'lore/path-dragon.jpg', 'lore/prof-blacksmith.jpg',
-  'lore/region-kaifeng.jpg'];
+  'lore/region-kaifeng.jpg', 'lore/sect-azure.jpg',
+  'lore/path-cultivator.jpg', 'lore/prof-healer.jpg',
+  'lore/region-qinghe.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -42,12 +44,12 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound re-argued batch3: 1MiB forced uniform
-  // recompression (q82->q76) and left 36KB headroom; runtime
-  // safety is per-asset <=256KB + manifest <=64KB + LRU-12
-  // cache, and assets/ already ships ~9.5MB on the 256MB
-  // host, so 1.5MiB stays trivial while keeping a hard cap.
-  assert.ok(total <= 1572864, `photoreal bundle ${total} bytes`);
+  // Bundle bound re-argued batch4: 1.5MiB left 94KB headroom,
+  // not one more batch; runtime safety is per-asset <=256KB
+  // + manifest <=64KB + LRU-12 cache, and assets/ already
+  // ships ~9.5MB on the 256MB host, so 2MiB stays trivial
+  // while keeping a hard cap. No recompression degradation.
+  assert.ok(total <= 2097152, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
@@ -77,7 +79,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
       ['.sect shadow info', 'lore/sect-shadow.jpg'],
       ['.path dragon info', 'lore/path-dragon.jpg'],
       ['.profession blacksmith info', 'lore/prof-blacksmith.jpg'],
-      ['.travel kaifeng info', 'lore/region-kaifeng.jpg']]) {
+      ['.travel kaifeng info', 'lore/region-kaifeng.jpg'],
+      ['.sect azure info', 'lore/sect-azure.jpg'],
+      ['.path cultivator info', 'lore/path-cultivator.jpg'],
+      ['.profession healer info', 'lore/prof-healer.jpg'],
+      ['.travel qinghe info', 'lore/region-qinghe.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);

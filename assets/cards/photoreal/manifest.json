@@ -126,6 +126,42 @@
    "prompt": "photorealistic ancient imperial capital at golden hour, palace rooftops, lantern market streets, river bridge",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-azure.jpg": {
+   "sha256": "662f111c57ea5baf95b2be643a2ca3b1b60f34e83380d4f25f25ad0802588992",
+   "bytes": 153712,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic azure-robed sword sect disciples training at dawn on misty cliff, cinematic",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-cultivator.jpg": {
+   "sha256": "9a9847f351c8e0012323b65e45b539d2be1a99d5544c482f27184f74d0f3107f",
+   "bytes": 134009,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic cultivator meditating on mountain peak above sea of clouds, dawn light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-healer.jpg": {
+   "sha256": "139fff368178cbda0194412a97fc684ba8f1ae11bfc6ac0b56d8013b257f3e26",
+   "bytes": 119555,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ancient healer with silver needles treating wounded caravan guard, warm lantern light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/region-qinghe.jpg": {
+   "sha256": "643fc31216a9debbf093e58e850df518a5b2791ed76ed699a78aa4dd2d8ed419",
+   "bytes": 108281,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic sleepy ancient river village at dawn, mist over water, cinematic",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
