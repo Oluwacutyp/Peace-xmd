@@ -29,7 +29,7 @@ import {
 } from './gamepools.js';
 import { houseReply } from './house.js';
 import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
-import { bumpWarn, warnCount, clearWarn } from './defence.js';
+import { bumpWarn, warnCount, clearWarn, warnLimitOf } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache } from './corepack.js';
@@ -738,12 +738,15 @@ cmd('delnote', 'tools', 'Delete a note', ctx => {
 
 // ── Group admin ──────────────────────────────────────────────────────────
 const act = (type, extra = {}) => ({ type, ...extra });
-cmd('tagall', 'group', 'Tag everyone', ctx =>
-  R(`📣 ${ctx.arg || 'Attention everyone!'}`, { action: act('tagall', { text: ctx.arg }) }),
-  { groupOnly: true, adminOnly: true, usage: '.tagall <message>' });
-cmd('hidetag', 'group', 'Hidden tag everyone', ctx =>
-  R(ctx.arg || '👀', { action: act('hidetag', { text: ctx.arg }) }),
-  { groupOnly: true, adminOnly: true, usage: '.hidetag <message>' });
+// Tag actions carry the message themselves; reply text '' so the
+// group does not get the words twice (plain + mention wall).
+const tagCmd = (name, label) => cmd(name, 'group', label, ctx =>
+  [...ctx.arg].length > 700
+    ? R(`📣 That message is ${[...ctx.arg].length} characters — over the 700 cap, nobody was tagged. Shorten it and try again.`)
+    : R('', { action: act(name, { text: ctx.arg }) }),
+  { groupOnly: true, adminOnly: true, usage: `.${name} <message>` });
+tagCmd('tagall', 'Tag everyone');
+tagCmd('hidetag', 'Hidden tag everyone');
 for (const [name, type, label] of [['kick','remove','kicked'],['add','add','added'],
   ['promote','promote','promoted'],['demote','demote','demoted']]) {
   cmd(name, 'group', `${label} a member`, ctx => {
@@ -753,7 +756,15 @@ for (const [name, type, label] of [['kick','remove','kicked'],['add','add','adde
     // demote) → typed number; a word alone names nobody.
     const { targets } = resolveGroupTargets(ctx,
       { selfWords: name === 'promote' || name === 'demote' });
-    if (!targets.length) return R(
+    // Owner/bot are never kick/demote targets — a stray mention
+    // used to fire a remove action at the owner themselves.
+    const guarded = (name === 'kick' || name === 'demote')
+      ? targets.filter(t => t !== ctx.peace.owner && t !== ctx.botJid)
+      : targets;
+    if (targets.length && !guarded.length) return R(
+      `🛡️ The owner and Peace itself cannot be ${label} — nothing changed.`,
+      { buttons: ['.admins', '.groupinfo', '.menu group'], exactButtons: true });
+    if (!guarded.length) return R(
       `👥 Who should be ${label}?\n` +
       `• .${name} @user — mention them\n` +
       `• reply to their message with .${name}\n` +
@@ -761,32 +772,38 @@ for (const [name, type, label] of [['kick','remove','kicked'],['add','add','adde
         ? `• .${name} me — yourself\n` : '') +
       `• .${name} 2348012345678 — by number`,
       { buttons: ['.admins', '.groupinfo', '.menu group'] });
-    return R(`✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} ${label}.`,
-      { mentions: targets, action: act('participants', { op: type, targets }) });
+    return R(`✅ ${guarded.map(t => '@' + t.split('@')[0]).join(' ')} ${label}.` +
+      (guarded.length < targets.length ? ' (owner/bot skipped)' : ''),
+      { mentions: guarded, action: act('participants', { op: type, targets: guarded }) });
   }, { groupOnly: true, adminOnly: true, usage: `.${name} @user` });
 }
-cmd('mute', 'group', 'Only admins can send', ctx => ctx.arg
-  ? R(`.$mute takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
-  : R('🔇 Group muted (admins only).', { action: act('groupSetting', { setting: 'announcement' }) }),
-  { groupOnly: true, adminOnly: true });
-cmd('unmute', 'group', 'Everyone can send', ctx => ctx.arg
-  ? R(`.$unmute takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
-  : R('🔊 Group unmuted.', { action: act('groupSetting', { setting: 'not_announcement' }) }),
-  { groupOnly: true, adminOnly: true });
-cmd('lock', 'group', 'Lock group info edits', ctx => ctx.arg
-  ? R(`.$lock takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
-  : R('🔒 Group locked.', { action: act('groupSetting', { setting: 'locked' }) }),
-  { groupOnly: true, adminOnly: true });
-cmd('unlock', 'group', 'Unlock group info edits', ctx => ctx.arg
-  ? R(`.$unlock takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
-  : R('🔓 Group unlocked.', { action: act('groupSetting', { setting: 'unlocked' }) }),
-  { groupOnly: true, adminOnly: true });
-cmd('setname', 'group', 'Set group name', ctx => ctx.arg
-  ? R(`✏️ Group name → *${ctx.arg}*`, { action: act('groupSubject', { value: ctx.arg }) })
-  : R('Usage: .setname <name>'), { groupOnly: true, adminOnly: true, usage: '.setname <name>' });
-cmd('setdesc', 'group', 'Set group description', ctx => ctx.arg
-  ? R('✏️ Description updated.', { action: act('groupDescription', { value: ctx.arg }) })
-  : R('Usage: .setdesc <text>'), { groupOnly: true, adminOnly: true, usage: '.setdesc <text>' });
+const settingCmd = (name, desc, setting, claim, opposite) =>
+  cmd(name, 'group', desc, ctx => ctx.arg
+    ? R(`⚠️ .${name} takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`,
+        { buttons: [`.${name}`, '.gcsettings', '.groupinfo'], exactButtons: true })
+    : R(claim, { action: act('groupSetting', { setting }),
+        buttons: [`.${opposite}`, '.gcsettings', '.groupinfo'], exactButtons: true }),
+    { groupOnly: true, adminOnly: true });
+settingCmd('mute', 'Only admins can send', 'announcement', '🔇 Group muted (admins only).', 'unmute');
+settingCmd('unmute', 'Everyone can send', 'not_announcement', '🔊 Group unmuted.', 'mute');
+settingCmd('lock', 'Lock group info edits', 'locked', '🔒 Group locked.', 'unlock');
+settingCmd('unlock', 'Unlock group info edits', 'unlocked', '🔓 Group unlocked.', 'lock');
+// WhatsApp caps: subject 25, description 512. Over-cap is refused
+// in words here, never sent to fail (or silently truncate) there.
+cmd('setname', 'group', 'Set group name', ctx => !ctx.arg
+  ? R('Usage: .setname <name>')
+  : [...ctx.arg].length > 25
+    ? R(`✏️ That name is ${[...ctx.arg].length} characters — WhatsApp group names cap at 25, nothing changed.`)
+    : R(`✏️ Group name → *${ctx.arg}*`, { action: act('groupSubject', { value: ctx.arg }),
+        buttons: ['.groupinfo', '.gcsettings'], exactButtons: true }),
+  { groupOnly: true, adminOnly: true, usage: '.setname <name>' });
+cmd('setdesc', 'group', 'Set group description', ctx => !ctx.arg
+  ? R('Usage: .setdesc <text>')
+  : [...ctx.arg].length > 512
+    ? R(`✏️ That description is ${[...ctx.arg].length} characters — WhatsApp caps it at 512, nothing changed.`)
+    : R('✏️ Description updated.', { action: act('groupDescription', { value: ctx.arg }),
+        buttons: ['.groupinfo', '.gcsettings'], exactButtons: true }),
+  { groupOnly: true, adminOnly: true, usage: '.setdesc <text>' });
 cmd('grouplink', 'group', 'Get invite link', () => R('', { action: act('groupLink') }),
   { groupOnly: true, adminOnly: true, aliases: ['link'] });
 cmd('revoke', 'group', 'Reset invite link', ctx => ctx.arg
@@ -795,29 +812,45 @@ cmd('revoke', 'group', 'Reset invite link', ctx => ctx.arg
   { groupOnly: true, adminOnly: true });
 cmd('delete', 'group', 'Delete replied message', ctx => ctx.arg
   ? R(`🗑️ .delete takes no target — it deletes the message you reply to. Nothing changed. Reply to a message with bare .delete.`)
-  : R('', { action: act('deleteQuoted') }),
+  : !ctx.quotedFrom
+    ? R('🗑️ Reply to the message you want deleted with bare .delete — nothing was deleted.')
+    : R('', { action: act('deleteQuoted') }),
   { groupOnly: true, adminOnly: true, aliases: ['del'] });
+const reasonOf = ctx => ctx.arg.replace(/@\d+/g, '').trim().slice(0, 200);
 cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
-  const t = resolveGroupTargets(ctx).targets[0];
-  if (!t) return R('⚠️ Who gets the warning? .warn @user, or reply to their message with .warn');
-  const n = bumpWarn(gset(ctx), t);
-  const limit = gset(ctx).warnLimit || 3;
-  if (n >= limit) { clearWarn(gset(ctx), t);
-    return R(`🚫 @${t.split('@')[0]} hit ${limit} warnings — kicked.`,
-      { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) }); }
-  return R(`⚠️ @${t.split('@')[0]} warning ${n}/${limit}`, { mentions: [t] });
-}, { groupOnly: true, adminOnly: true, usage: '.warn @user' });
+  const all = resolveGroupTargets(ctx).targets;
+  const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid);
+  if (all.length && !targets.length)
+    return R('🛡️ The owner and Peace itself cannot be warned — nothing changed.');
+  if (!targets.length) return R('⚠️ Who gets the warning? .warn @user, or reply to their message with .warn');
+  const g = gset(ctx), limit = warnLimitOf(g), kicked = [], lines = [];
+  for (const t of targets) {
+    const n = bumpWarn(g, t);
+    if (n >= limit) { clearWarn(g, t); kicked.push(t);
+      lines.push(`🚫 @${t.split('@')[0]} hit ${limit} warnings — kicked.`); }
+    else lines.push(`⚠️ @${t.split('@')[0]} warning ${n}/${limit}`);
+  }
+  const reason = reasonOf(ctx);
+  return R(lines.join('\n') + (reason ? `\nReason: ${reason}` : '') +
+    (targets.length < all.length ? '\n(owner/bot skipped)' : ''),
+    { mentions: targets,
+      ...(kicked.length ? { action: act('participants', { op: 'remove', targets: kicked }) } : {}) });
+}, { groupOnly: true, adminOnly: true, usage: '.warn @user [reason]' });
 cmd('warnings', 'group', 'Check warnings', ctx => {
-  if (ctx.arg && !ctx.mentions[0])
-    return R(`⚠️ Unknown target *${ctx.arg}* — warnings are checked by mention. Usage: .warnings [@user] (bare = yours)`);
-  const t = ctx.mentions[0] || ctx.from;
-  return R(`⚠️ @${t.split('@')[0]}: ${warnCount(gset(ctx), t)}/${gset(ctx).warnLimit || 3} warnings`, { mentions: [t] });
+  if (ctx.arg && !ctx.mentions.length)
+    return R(`⚠️ Unknown target *${ctx.arg.slice(0, 60)}* — warnings are checked by mention. Usage: .warnings [@user] (bare = yours)`);
+  const targets = ctx.mentions.length ? [...new Set(ctx.mentions)] : [ctx.from];
+  const g = gset(ctx);
+  return R(targets.map(t =>
+    `⚠️ @${t.split('@')[0]}: ${warnCount(g, t)}/${warnLimitOf(g)} warnings`).join('\n'),
+    { mentions: targets });
 }, { groupOnly: true });
 cmd('resetwarn', 'group', 'Clear warnings', ctx => {
-  const t = resolveGroupTargets(ctx).targets[0];
-  if (!t) return R('✅ Whose warnings? .resetwarn @user, or reply to their message with .resetwarn');
-  clearWarn(gset(ctx), t);
-  return R(`✅ Warnings cleared for @${t.split('@')[0]}`, { mentions: [t] });
+  const targets = resolveGroupTargets(ctx).targets;
+  if (!targets.length) return R('✅ Whose warnings? .resetwarn @user, or reply to their message with .resetwarn');
+  for (const t of targets) clearWarn(gset(ctx), t);
+  return R(`✅ Warnings cleared for ${targets.map(t => '@' + t.split('@')[0]).join(' ')}`,
+    { mentions: targets });
 }, { groupOnly: true, adminOnly: true });
 // Anti-link: ONE control, four modes. .deletelinks/.antilinkkick are
 // aliases onto modes (see consolidation below) with old semantics kept.
@@ -827,10 +860,18 @@ cmd('antilink', 'group', 'Anti-link mode: off|warn|delete|kick', ctx => {
   const modeNow = antilinkMode(g);
   const card = head => { const cur = antilinkMode(g); return R(`${head}\n🛡️ Anti-link mode: *${cur}* — ${ANTILINK_MODE_DESC[cur]}` +
     `\nModes: ${ANTILINK_MODES.map(m => `.antilink ${m}`).join(' · ')}` +
-    (cur === 'kick' ? `\nKick at ${g.warnLimit || 3} warnings (.setwarncount)` : ''),
+    (cur === 'kick' ? `\nKick at ${warnLimitOf(g)} warnings (.setwarncount)` : ''),
     { buttons: ANTILINK_MODES.map(m => ({ label: `${m === cur ? '●' : '○'} ${m}`, id: `.antilink ${m}` })),
       exactButtons: true }); };
   if (invoked === 'deletelinks') {
+    if (ctx.args.length > 1 || !['on', 'off', 'status'].includes(a))
+      return R(`🛡️ Delete-links is ${modeNow === 'delete' ? 'on' : 'off'} (anti-link mode ${modeNow}) — nothing changed. Use .deletelinks on, .deletelinks off or .deletelinks status.`,
+        { buttons: [modeNow === 'delete' ? '.deletelinks off' : '.deletelinks on', '.antilink'],
+          exactButtons: true });
+    if (a === 'status')
+      return R(`🛡️ Delete-links: ${modeNow === 'delete' ? 'on' : 'off'} (anti-link mode ${modeNow}) — nothing changed.`,
+        { buttons: [modeNow === 'delete' ? '.deletelinks off' : '.deletelinks on', '.antilink'],
+          exactButtons: true });
     if (!['on', 'off'].includes(a))
       return R(`Usage: .deletelinks on|off (now: ${modeNow === 'delete' ? 'on' : 'off'} — anti-link mode ${modeNow})`);
     if (a === 'on') { setAntilinkMode(g, 'delete');
@@ -839,28 +880,45 @@ cmd('antilink', 'group', 'Anti-link mode: off|warn|delete|kick', ctx => {
     return R('⚪ Delete-links off — anti-link warning mode stays as set (.antilink).');
   }
   if (invoked === 'antilinkkick') {
+    if (ctx.args.length > 1 || !['on', 'off', 'status'].includes(a))
+      return R(`🛡️ Anti-link-kick is ${modeNow === 'kick' ? 'on' : 'off'} (kick at ${warnLimitOf(g)} warnings) — nothing changed. Use .antilinkkick on, .antilinkkick off or .antilinkkick status.`,
+        { buttons: [modeNow === 'kick' ? '.antilinkkick off' : '.antilinkkick on', '.antilink'],
+          exactButtons: true });
+    if (a === 'status')
+      return R(`🛡️ Anti-link-kick: ${modeNow === 'kick' ? 'on' : 'off'} (kick at ${warnLimitOf(g)} warnings) — nothing changed.`,
+        { buttons: [modeNow === 'kick' ? '.antilinkkick off' : '.antilinkkick on', '.antilink'],
+          exactButtons: true });
     if (!['on', 'off'].includes(a))
-      return R(`Usage: .antilinkkick on|off (now: ${modeNow === 'kick' ? 'on' : 'off'}, kick at ${g.warnLimit || 3} warnings)`);
+      return R(`Usage: .antilinkkick on|off (now: ${modeNow === 'kick' ? 'on' : 'off'}, kick at ${warnLimitOf(g)} warnings)`);
     if (a === 'on') { setAntilinkMode(g, 'kick');
-      return R(`🛡️ Anti-link-kick on — link posters are warned, kicked at ${g.warnLimit || 3} warnings.`); }
+      return R(`🛡️ Anti-link-kick on — link posters are warned, kicked at ${warnLimitOf(g)} warnings.`); }
     if (modeNow === 'kick') setAntilinkMode(g, g.antilink ? 'warn' : 'off');
     return R('⚪ Anti-link-kick off.');
   }
-  if (!a) return card('🛡️ *Anti-link*');
+  if (!a || a === 'status') return card('🛡️ *Anti-link*');
   const mode = a === 'on' ? 'warn' : a; // legacy .antilink on = warn
-  if (!ANTILINK_MODES.includes(mode))
-    return R(`Usage: .antilink off|warn|delete|kick (now: ${modeNow})`);
+  if (ctx.args.length > 1 || !ANTILINK_MODES.includes(mode))
+    return R(`Usage: .antilink off|warn|delete|kick (now: ${modeNow}) — nothing changed.`);
   setAntilinkMode(g, mode);
   return card(mode === 'off' ? '⚪ Anti-link off.' : `🛡️ Anti-link ${mode} mode on.`);
 }, { groupOnly: true, adminOnly: true, usage: '.antilink off|warn|delete|kick' });
 for (const [name, label] of [['antibadword','Anti-badword'],
   ['welcome','Welcome messages'],['goodbye','Goodbye messages']]) {
   cmd(name, 'group', `${label} on/off`, ctx => {
+    const g = gset(ctx), cur = !!g[name];
     const on = (ctx.args[0] || '').toLowerCase();
-    if (!['on', 'off'].includes(on)) return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
-    gset(ctx)[name] = on === 'on';
-    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
-  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off` });
+    const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
+    if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+      return R(`${label} is ${cur ? 'on' : 'off'} — nothing changed. Use .${name} on, .${name} off or .${name} status.`,
+        { buttons: doors, exactButtons: true });
+    if (!on || on === 'status')
+      return R(`${label}: ${cur ? 'on' : 'off'} — nothing changed.`,
+        { buttons: [doors[0], '.gcsettings'], exactButtons: true });
+    g[name] = on === 'on';
+    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`,
+      { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
+        exactButtons: true });
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off|status` });
 }
 cmd('poll', 'group', 'Create a poll (--hide --add --ends 24h --multi 2 --quote image)', ctx => {
   const poll = parsePollArgs(ctx.arg);
@@ -889,29 +947,47 @@ cmd('mode', 'owner', 'Bot mode public/self', ctx => {
 // a separate deliberate command, never auto-escalated. Owner DM .ban is
 // the bot-wide ban.
 cmd('ban', 'group', 'Ban user from THIS group only (.fban = federation-wide)', ctx => {
-  const t = ctx.mentions[0]; if (!t) return R('Usage: .ban @user (local) · .fban @user <reason> (federation)');
+  const all = [...new Set(ctx.mentions || [])];
+  if (!all.length) return R('Usage: .ban @user (local) · .fban @user <reason> (federation)');
+  const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid);
+  if (!targets.length) return R('🛡️ The owner and Peace itself cannot be banned — nothing changed.');
+  const reason = reasonOf(ctx);
+  const tail = (reason ? `\nReason: ${reason}` : '') +
+    (targets.length < all.length ? '\n(owner/bot skipped)' : '');
   if (!ctx.isGroup) {
     if (!ctx.isOwner) return R('Owner only in DM. In a group, admins .ban locally.');
-    if (!ctx.peace.db.banned.includes(t)) ctx.peace.db.banned.push(t);
-    return R(`🚫 @${t.split('@')[0]} banned from the bot.`, { mentions: [t] });
+    for (const t of targets)
+      if (!ctx.peace.db.banned.includes(t)) ctx.peace.db.banned.push(t);
+    return R(`🚫 ${targets.map(t => '@' + t.split('@')[0]).join(' ')} banned from the bot.${tail}`,
+      { mentions: targets });
   }
   if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
   const g = gset(ctx); (g.banned ??= []);
-  if (!g.banned.includes(t)) g.banned.push(t);
-  return R(`🚫 @${t.split('@')[0]} banned from this group (local only — other groups unaffected; .fban for federation-wide).`,
-    { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) });
-}, { usage: '.ban @user' });
+  if (!Array.isArray(g.banned)) g.banned = [];
+  for (const t of targets) if (!g.banned.includes(t)) g.banned.push(t);
+  return R(`🚫 ${targets.map(t => '@' + t.split('@')[0]).join(' ')} banned from this group (local only — other groups unaffected; .fban for federation-wide).${tail}`,
+    { mentions: targets, action: act('participants', { op: 'remove', targets }) });
+}, { usage: '.ban @user [reason]' });
 cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
-  const t = resolveGroupTargets(ctx).targets[0];
-  if (!t) return R('✅ Who is unbanned? .unban @user, or reply to their message with .unban');
+  const targets = resolveGroupTargets(ctx).targets;
+  if (!targets.length) return R('✅ Who is unbanned? .unban @user, or reply to their message with .unban');
   if (!ctx.isGroup) {
     if (!ctx.isOwner) return R('Owner only in DM.');
-    ctx.peace.db.banned = ctx.peace.db.banned.filter(x => x !== t);
-    return R(`✅ @${t.split('@')[0]} unbanned.`, { mentions: [t] });
+    const before = ctx.peace.db.banned.length;
+    ctx.peace.db.banned = ctx.peace.db.banned.filter(x => !targets.includes(x));
+    return R(ctx.peace.db.banned.length < before
+      ? `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} unbanned.`
+      : `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} was not banned — nothing changed.`,
+      { mentions: targets });
   }
   if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
-  const g = gset(ctx); g.banned = (g.banned || []).filter(x => x !== t);
-  return R(`✅ @${t.split('@')[0]} unbanned in this group.`, { mentions: [t] });
+  const g = gset(ctx);
+  const before = Array.isArray(g.banned) ? g.banned.length : 0;
+  g.banned = (Array.isArray(g.banned) ? g.banned : []).filter(x => !targets.includes(x));
+  return R(g.banned.length < before
+    ? `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} unbanned in this group.`
+    : `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} was not banned in this group — nothing changed.`,
+    { mentions: targets });
 }, { usage: '.unban @user' });
 cmd('addmoney', 'owner', 'Give user cash', ctx => {
   const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;

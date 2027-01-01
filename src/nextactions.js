@@ -173,7 +173,7 @@ const MOVES={
  trivia:['.scramble','.maths','.topgames'],
  hangman:['.scramble','.wordle','.topgames'],
 };
-const TOGGLE=/^(anti(?!call$)\w+|welcome|goodbye|chatbotpm|autoai|autosticker|autoreply|onlyadmin|bangroup|deletelinks|antilinkkick|grouplock|groupunlock|groupunmute|autoview|autolike|autoread|stealth|alwaysonline|autotyping|autorecording|autoseen|autoreact|multiprefix|autobio|gcpresence|gcevents|startmessage|antigm|antifake|amute|chatbot|autostatus|selfreply|antivv|antionce|antibad)$/;
+const TOGGLE=/^(anti(?!call$)\w+|welcome|goodbye|chatbotpm|autoai|autosticker|autoreply|onlyadmin|bangroup|deletelinks|antilinkkick|autoview|autolike|autoread|stealth|alwaysonline|autotyping|autorecording|autoseen|autoreact|multiprefix|autobio|gcpresence|gcevents|startmessage|antigm|antifake|amute|chatbot|autostatus|selfreply|antivv|antionce|antibad)$/;
 // Concrete commands mentioned in text: ".cmd arg arg" where args are
 // plain tokens; stop before placeholders/punctuation. Alternatives
 // ".cmd on|off|status" expand to one button each.
@@ -209,7 +209,10 @@ function mentioned(text,known){
  }
  return out;
 }
-const GATE=/^(group only|admins only|owner only|true owner only|make peace-xmd an admin|.*\blocked\b.*|🐢 heavy-command limit)/i;
+// "locked" alone is not a refusal: .lock/.grouplock success claims
+// "🔒 Group locked." and used to lose their exact opposite doors
+// to the gate branch. Only 🔒 refusal shapes gate.
+const GATE=/^(group only|admins only|owner only|true owner only|make peace-xmd an admin|🔒 (?!Group locked\b)[^\n]*\b(locked|lock|needs|only|closed)\b|🐢 heavy-command limit)/i;
 const GRID=new Set(['ttt','connect4']);
 export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   isGroup=false,isAdmin=false,isOwner=false,isTrueOwner=false,meta=new Map()}={}){

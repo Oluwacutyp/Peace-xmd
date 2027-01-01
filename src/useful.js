@@ -2,6 +2,7 @@
 // linked groups, gang war with a join flow, group-admin dashboard, and a
 // personal-deploy onboarding path. Group/channel management is why a bot
 // earns its place in a group — and why someone deploys their own.
+import { warnLimitOf } from './defence.js';
 import { randomBytes } from 'node:crypto';
 import { antilinkMode } from './groupguards.js';
 import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
@@ -319,6 +320,7 @@ const PROTECTION_KEYS = ['antibadword', 'antitag', 'antistatusmention', 'antidel
   'antiedit', 'antipromote', 'antidemote', 'antiviewonce', 'autosticker',
   'welcome', 'goodbye', 'antiforeign', 'antispam'];
 cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, channel, deploy', ctx => {
+  if (ctx.arg) return R(`🛡️ .adminpanel takes no argument — “${ctx.arg.slice(0, 40)}” named, nothing shown. Bare .adminpanel opens it.`, { buttons: ['.adminpanel', '.gcsettings'], exactButtons: true });
   const g = ctx.isGroup ? gset(ctx) : {}; if (ctx.isGroup) g.questPanel = true;
   const on = PROTECTION_KEYS.filter(k => g[k]);
   const fed = ctx.isGroup ? fedOf(ctx) : null;
@@ -327,10 +329,10 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
     '🛡️ *ADMIN PANEL* — Peace-xmd',
     `│ 🔗 Antilink: ${ctx.isGroup ? antilinkMode(g).toUpperCase() : '—'} (.antilink off|warn|delete|kick)`,
     `│ 🧱 Protection: ${on.length}/${PROTECTION_KEYS.length} ON${on.length ? ' — ' + on.join(', ') : ''} (.gcsettings)`,
-    `│ ⚠️ Warn limit ${g.warnLimit || 3} · active warnings ${warns} (.warnings)`,
+    `│ ⚠️ Warn limit ${warnLimitOf(g)} · active warnings ${warns} (.warnings)`,
     `│ 👋 Welcome ${g.welcome ? 'ON' : 'OFF'} · rules ${g.rules ? 'set' : 'not set'} (.setwelcome .rules)`,
     `│ 🌐 Federation: ${fed ? `*${fed.name}* · ${fed.groups.length} group(s) · ${Object.keys(fed.bans || {}).length} fban(s)` : 'none — .federation create <name>'}`,
-    `│ 💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · world ${g.worldMode || 'blend'} (.worldpulse .worldmode)`,
+    `│ 💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · world ${['real','galaxy','blend','cultivation'].includes(g.worldMode) ? g.worldMode : 'blend'} (.worldpulse .worldmode)`,
     '│ 📡 Channel: .chanauto · .chanpost · .chanstats',
     '│ 🤖 Own bot: .deploy — pair your number, run Peace-xmd yourself',
   ].join('\n'), { buttons: ['.gcsettings', '.federation info', '.groupinfo', '.deploy'] });

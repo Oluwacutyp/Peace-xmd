@@ -14,7 +14,22 @@ const media = (type, url, caption) => R(caption || '', { media: { type, url, cap
 const act = (text, type, extra = {}) => R(text, { action: { type, ...extra } });
 const settings = (ctx) => (ctx.peace.db.settings ||= {});
 const gset = (ctx) => ((ctx.peace.db.groups ||= {})[ctx.chat] ||= {});
-const participants = (ctx) => ctx.meta?.participants || [];
+// Group metadata arrives via ctx.meta (engine/whatsapp wiring).
+// Rows may list one person twice (phone + LID): dedupe by phone
+// form when present, else id; junk rows never count as members.
+const participants = (ctx) => {
+  const seen = new Map();
+  for (const raw of (Array.isArray(ctx.meta?.participants)
+      ? ctx.meta.participants.slice(0, 2048) : [])) {
+    const p = typeof raw === 'string' ? { id: raw } : (raw || {});
+    const id = String(p.phoneNumber || p.id || '');
+    if (!/^\d{5,20}@(s\.whatsapp\.net|lid)$/.test(id)) continue;
+    const prev = seen.get(id);
+    if (prev) prev.admin = prev.admin || p.admin;
+    else seen.set(id, { id, admin: p.admin || null });
+  }
+  return [...seen.values()];
+};
 const guarded = (label, fn) => async (ctx) => { try { return await fn(ctx); } catch (e) { return R(`${label} — ${friendlyError(e).replace(/^⚠️ /, '')}`); } };
 async function getJSON(ctx, url) { const r = await ctx.peace.fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return readBoundedJson(r, 2 * 1024 * 1024); }
 const ai = async (ctx, prompt) => (await aiChat(ctx.peace, prompt)) || aiDownText();
@@ -22,10 +37,17 @@ const onOff = (ctx) => /^(on|1|yes|true)$/i.test((ctx.arg || '').trim()) ? true 
 function toggleCmd(name, cat, desc, key, scope, label) {
   return cmd(name, cat, desc, (ctx) => {
     const store = scope === 'group' ? gset(ctx) : settings(ctx);
+    const cur = !!store[key];
+    const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
+    if ((ctx.arg || '').trim().toLowerCase() === 'status')
+      return R(`${label}: *${cur ? 'ON' : 'OFF'}* — nothing changed.`,
+        { buttons: [doors[0]], exactButtons: true });
     const v = onOff(ctx);
-    if (v === null) return R(`${label}: *${store[key] ? 'ON' : 'OFF'}*\nUsage: .${name} on|off`);
+    if (v === null) return R(`${label}: *${cur ? 'ON' : 'OFF'}* — nothing changed.\nUsage: .${name} on|off|status`,
+      { buttons: doors, exactButtons: true });
     store[key] = v;
-    return R(`${label} turned *${v ? 'ON' : 'OFF'}*.`);
+    return R(`${label} turned *${v ? 'ON' : 'OFF'}*.`,
+      { buttons: [`.${name} ${v ? 'off' : 'on'}`, `.${name} status`], exactButtons: true });
   }, scope === 'group' ? { group: true, admin: true } : { owner: true });
 }
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -95,25 +117,42 @@ export const AHMED_COMMANDS = [
   toggleCmd('antigm', 'group', 'Block group-mention spam .antigm on|off', 'antigm', 'group', 'Anti group-mention'),
   toggleCmd('antifake', 'group', 'Block fake/foreign numbers joining .antifake on|off', 'antifake', 'group', 'Anti fake numbers'),
   cmd('amute', 'group', 'Admins-only posting .amute on|off', (ctx) => {
-    const v = onOff(ctx); const g = gset(ctx);
-    if (v === null) return R(`Admins-only posting: *${g.amute ? 'ON' : 'OFF'}*\nUsage: .amute on|off`);
+    const g = gset(ctx), cur = !!g.amute;
+    if ((ctx.arg || '').trim().toLowerCase() === 'status')
+      return R(`Admins-only posting: *${cur ? 'ON' : 'OFF'}* — nothing changed.`,
+        { buttons: [`.amute ${cur ? 'off' : 'on'}`], exactButtons: true });
+    const v = onOff(ctx);
+    if (v === null) return R(`Admins-only posting: *${cur ? 'ON' : 'OFF'}* — nothing changed.\nUsage: .amute on|off|status`,
+      { buttons: [`.amute ${cur ? 'off' : 'on'}`, '.amute status'], exactButtons: true });
     g.amute = v;
-    return act(v ? '🔇 Group muted — only admins can post.' : '🔊 Group unmuted — everyone can post.', 'groupSetting', { setting: v ? 'announcement' : 'not_announcement' });
+    const out = act(v ? '🔇 Group muted — only admins can post.' : '🔊 Group unmuted — everyone can post.', 'groupSetting', { setting: v ? 'announcement' : 'not_announcement' });
+    out.buttons = [`.amute ${v ? 'off' : 'on'}`, '.amute status']; out.exactButtons = true;
+    return out;
   }, { group: true, admin: true }),
   cmd('gfilter', 'group', 'Members by country code .gfilter <code>', (ctx) => {
-    const code = (ctx.arg || '').replace(/\D/g, '');
-    if (!code) return R('Usage: .gfilter <country code> e.g. .gfilter 234');
-    const hits = participants(ctx).map(p => String(p.id || p).split('@')[0]).filter(n => n.startsWith(code));
-    return R(hits.length ? `🌍 *${hits.length}* member(s) with +${code}:\n${hits.slice(0, 50).map(n => `• +${n}`).join('\n')}` : `No members with +${code} here.`);
+    const code = (ctx.arg || '').trim();
+    if (!/^[1-9]\d{0,3}$/.test(code))
+      return R('Usage: .gfilter <country code 1-9999> e.g. .gfilter 234');
+    const hits = participants(ctx).map(p => p.id)
+      .filter(id => id.endsWith('@s.whatsapp.net') && id.split('@')[0].startsWith(code));
+    return R(hits.length
+      ? `🌍 *${hits.length}* member(s) with +${code}:\n${hits.slice(0, 50).map(id => `• @${id.split('@')[0]}`).join('\n')}` +
+        (hits.length > 50 ? `\n…and ${hits.length - 50} more.` : '')
+      : `No members with +${code} here.`, { mentions: hits.slice(0, 50) });
   }, { group: true }),
   cmd('inactive', 'group', 'Members with no recent activity', (ctx) => {
     const users = ctx.peace.db.users || {}; const cutoff = Date.now() - 7 * 864e5;
-    const idle = participants(ctx).map(p => String(p.id || p)).filter(id => { const u = users[id] || users[id.split('@')[0]]; return !u || !(u.lastSeen > cutoff || u.xp > 0); });
+    const idle = participants(ctx).map(p => p.id).filter(id => { const u = users[id] || users[id.split('@')[0]]; return !u || !(u.lastSeen > cutoff || u.xp > 0); });
     return R(idle.length ? `💤 *${idle.length}* inactive member(s):\n${idle.slice(0, 50).map(id => `• @${id.split('@')[0]}`).join('\n')}` : '✅ No inactive members found.', { mentions: idle.slice(0, 50) });
   }, { group: true, admin: true }),
   cmd('kickall', 'group', 'Remove all non-admins .kickall confirm', (ctx) => {
-    if (!/confirm/i.test(ctx.arg || '')) return R('⚠️ This removes every non-admin member. Run *.kickall confirm* to proceed.');
-    const targets = participants(ctx).filter(p => !p.admin).map(p => String(p.id || p));
+    // Exact word only: "notconfirm"/"confirmxyz" used to pass the
+    // substring test and arm a mass removal.
+    if ((ctx.arg || '').trim().toLowerCase() !== 'confirm')
+      return R('⚠️ This removes every non-admin member. Run *.kickall confirm* to proceed — nothing was removed.');
+    const targets = participants(ctx).filter(p => !p.admin
+      && p.id !== ctx.peace.owner && p.id !== ctx.botJid && p.id !== ctx.from)
+      .map(p => p.id);
     if (!targets.length) return R('No non-admin members to remove.');
     return act(`👢 Removing ${targets.length} non-admin member(s)…`, 'participants', { op: 'remove', targets });
   }, { group: true, admin: true }),

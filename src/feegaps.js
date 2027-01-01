@@ -10,7 +10,7 @@ import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import vm from 'node:vm';
 
-import { warnCount } from './defence.js';
+import { warnCount, warnLimitOf } from './defence.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -61,38 +61,66 @@ const PROTECTION = [
 ];
 for (const [name, label] of PROTECTION) {
   cmd(name, 'group', `${label} on/off`, ctx => {
+    const g = gset(ctx), cur = !!g[name];
     const on = (ctx.args[0] || '').toLowerCase();
-    if (!['on', 'off'].includes(on))
-      return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
-    gset(ctx)[name] = on === 'on';
-    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
-  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off`,
+    const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
+    if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+      return R(`${label} is ${cur ? 'on' : 'off'} — nothing changed. Use .${name} on, .${name} off or .${name} status.`,
+        { buttons: doors, exactButtons: true });
+    if (!on || on === 'status')
+      return R(`${label}: ${cur ? 'on' : 'off'} — nothing changed.`,
+        { buttons: [doors[0], '.gcsettings'], exactButtons: true });
+    g[name] = on === 'on';
+    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`,
+      { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
+        exactButtons: true });
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off|status`,
     aliases: name === 'antistatusmention' ? ['antistatus'] : [] });
 }
+const foreignCode = v => /^[1-9]\d{0,3}$/.test(String(v || '')) ? String(v) : null;
 cmd('antiforeign', 'group', 'Only allow one country code to join/stay', ctx => {
+  const g = gset(ctx), cur = foreignCode(g.antiforeign);
   const a = (ctx.args[0] || '').toLowerCase();
-  if (a === 'off') { gset(ctx).antiforeign = null; return R('⚪ Anti-foreign off.'); }
-  const code = a.replace(/\D/g, '');
-  if (!code) return R(`Usage: .antiforeign <country code e.g. 234>|off (now: ${gset(ctx).antiforeign || 'off'})`);
-  gset(ctx).antiforeign = code;
-  return R(`🛡️ Anti-foreign on — only +${code} numbers may join. Existing members: .foreigners`);
-}, { groupOnly: true, adminOnly: true, usage: '.antiforeign <code>|off' });
-cmd('foreigners', 'group', 'List members outside the allowed country code', ctx =>
-  R('', { action: act('foreigners', { code: gset(ctx).antiforeign || '234' }) }),
-  { groupOnly: true, adminOnly: true });
+  const doors = cur ? ['.antiforeign off', '.antiforeign status', '.foreigners']
+    : ['.antiforeign status', '.gcsettings'];
+  if (ctx.args.length > 1 || (a && a !== 'off' && a !== 'status' && !foreignCode(a)))
+    return R(`🛡️ Anti-foreign is ${cur ? 'on (+' + cur + ' only)' : 'off'} — nothing changed. Use .antiforeign <country code 1-9999>, .antiforeign off or .antiforeign status.`,
+      { buttons: doors, exactButtons: true });
+  if (!a || a === 'status')
+    return R(`🛡️ Anti-foreign: ${cur ? 'on — only +' + cur + ' numbers may join' : 'off'} — nothing changed.`,
+      { buttons: doors, exactButtons: true });
+  if (a === 'off') { g.antiforeign = null;
+    return R('⚪ Anti-foreign off.', { buttons: ['.antiforeign status', '.gcsettings'], exactButtons: true }); }
+  g.antiforeign = a;
+  return R(`🛡️ Anti-foreign on — only +${a} numbers may join. Existing members: .foreigners`,
+    { buttons: ['.foreigners', '.antiforeign off', '.antiforeign status'], exactButtons: true });
+}, { groupOnly: true, adminOnly: true, usage: '.antiforeign <code>|off|status' });
+cmd('foreigners', 'group', 'List members outside the allowed country code', ctx => {
+  const code = foreignCode(gset(ctx).antiforeign);
+  return code ? R('', { action: act('foreigners', { code }) })
+    : R('🌍 No anti-foreign code is set here — set one first: .antiforeign <country code> (e.g. .antiforeign 234).',
+        { buttons: ['.antiforeign status', '.gcsettings'], exactButtons: true });
+}, { groupOnly: true, adminOnly: true });
 cmd('setwarncount', 'group', 'Warnings before kick', ctx => {
-  const n = parseInt(ctx.args[0]);
-  if (!n || n < 1 || n > 10) return R(`Usage: .setwarncount <1-10> (now: ${gset(ctx).warnLimit || 3})`);
-  gset(ctx).warnLimit = n;
-  return R(`⚠️ Kick at *${n}* warnings.`);
-}, { groupOnly: true, adminOnly: true, usage: '.setwarncount <n>' });
+  const g = gset(ctx);
+  if (ctx.args.length !== 1 || !/^(10|[1-9])$/.test(ctx.args[0]))
+    return R(`⚠️ Kick limit is *${warnLimitOf(g)}* warnings — nothing changed. Usage: .setwarncount <1-10>`);
+  g.warnLimit = Number(ctx.args[0]);
+  return R(`⚠️ Kick at *${g.warnLimit}* warnings.`);
+}, { groupOnly: true, adminOnly: true, usage: '.setwarncount <1-10>' });
 cmd('warncount', 'group', 'Check warnings', ctx => {
-  const t = ctx.mentions[0] || ctx.from;
-  return R(`⚠️ @${t.split('@')[0]}: ${warnCount(gset(ctx), t)}/${gset(ctx).warnLimit || 3} warnings`,
-    { mentions: [t] });
+  if (ctx.arg && !ctx.mentions.length)
+    return R(`⚠️ Unknown target *${ctx.arg.slice(0, 60)}* — warnings are checked by mention. Usage: .warncount [@user] (bare = yours)`);
+  const targets = ctx.mentions.length ? [...new Set(ctx.mentions)] : [ctx.from];
+  const g = gset(ctx);
+  return R(targets.map(t =>
+    `⚠️ @${t.split('@')[0]}: ${warnCount(g, t)}/${warnLimitOf(g)} warnings`).join('\n'),
+    { mentions: targets });
 }, { groupOnly: true });
 cmd('tagadmins', 'group', 'Tag group admins', ctx =>
-  R(ctx.arg || '👑 Admins, attention please.', { action: act('tagadmins') }),
+  [...ctx.arg].length > 700
+    ? R(`👑 That message is ${[...ctx.arg].length} characters — over the 700 cap, no admin was tagged. Shorten it and try again.`)
+    : R('', { action: act('tagadmins', { text: ctx.arg }) }),
   { groupOnly: true, usage: '.tagadmins [message]' });
 cmd('requests', 'group', 'Pending join requests', () =>
   R('', { action: act('groupRequests') }), { groupOnly: true, adminOnly: true });
@@ -102,22 +130,28 @@ cmd('approveall', 'group', 'Approve all join requests', () =>
 cmd('rejectall', 'group', 'Reject all join requests', () =>
   R('🚫 Rejecting all join requests…', { action: act('groupRequestsReject') }),
   { groupOnly: true, adminOnly: true, aliases: ['reject-all'] });
-cmd('pin', 'group', 'Pin replied message', () =>
-  R('📌 Pinned.', { action: act('pin', { pin: true }) }), { groupOnly: true, adminOnly: true });
-cmd('unpin', 'group', 'Unpin replied message', () =>
-  R('📌 Unpinned.', { action: act('pin', { pin: false }) }), { groupOnly: true, adminOnly: true });
+const pinCmd = (name, pin) => cmd(name, 'group',
+  `${pin ? 'Pin' : 'Unpin'} replied message`, ctx => ctx.quotedFrom
+    ? R(pin ? '📌 Pinned.' : '📌 Unpinned.', { action: act('pin', { pin }) })
+    : R(`📌 Reply to the message you want ${pin ? 'pinned' : 'unpinned'} with bare .${name} — nothing was ${pin ? 'pinned' : 'unpinned'}.`),
+  { groupOnly: true, adminOnly: true });
+pinCmd('pin', true); pinCmd('unpin', false);
 cmd('listonline', 'group', 'Members online now', () =>
   // Placeholder only — the adapter's final message carries buttons/footer.
   R('🟢 Checking presence…', { action: act('listOnline'), noButtons: true }),
   { groupOnly: true, aliases: ['onlinelist', 'usersonline'] });
 cmd('setwelcome', 'group', 'Custom welcome text (@user placeholder)', ctx => {
+  if ([...ctx.arg].length > 500)
+    return R(`👋 That welcome text is ${[...ctx.arg].length} characters — over the 500 cap, nothing was set. Shorten it and try again.`);
   if (!ctx.arg) return R('Usage: .setwelcome Welcome @user to the family!');
-  const g = gset(ctx); g.welcome = true; g.welcomeText = ctx.arg.slice(0, 500);
+  const g = gset(ctx); g.welcome = true; g.welcomeText = ctx.arg;
   return R('👋 Welcome text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setwelcome <text>' });
 cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
+  if ([...ctx.arg].length > 500)
+    return R(`👋 That goodbye text is ${[...ctx.arg].length} characters — over the 500 cap, nothing was set. Shorten it and try again.`);
   if (!ctx.arg) return R('Usage: .setgoodbye @user left us.');
-  const g = gset(ctx); g.goodbye = true; g.goodbyeText = ctx.arg.slice(0, 500);
+  const g = gset(ctx); g.goodbye = true; g.goodbyeText = ctx.arg;
   return R('👋 Goodbye text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
 const GC_KEYS = ['antilink', 'antibadword', 'antitag',
@@ -126,7 +160,11 @@ const GC_KEYS = ['antilink', 'antibadword', 'antitag',
 cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx => {
   const g = gset(ctx);
   const PER = 5, pages = Math.ceil(GC_KEYS.length / PER);
-  const page = Math.min(pages, Math.max(1, parseInt(ctx.args[0]) || 1));
+  if (ctx.args.length > 1 || (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
+      || Number(ctx.args[0]) > pages)
+    return R(`🛡️ Group settings has ${pages} pages — nothing shown. Use .gcsettings, .gcsettings 2 or .gcsettings 3.`,
+      { buttons: ['.gcsettings', '.gcsettings 2', '.gcsettings 3'], exactButtons: true });
+  const page = Number(ctx.args[0]) || 1;
   const slice = GC_KEYS.slice((page - 1) * PER, page * PER);
   const rows = GC_KEYS.map(k => k === 'antilink'
     ? `${antilinkMode(g) === 'off' ? '⚪' : '🟢'} antilink — ${antilinkMode(g).toUpperCase()}`
@@ -141,10 +179,10 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
   if (page < pages) buttons.push({ label: `➡ Toggles ${page + 1}/${pages}`, id: `.gcsettings ${page + 1}` });
   else if (pages > 1) buttons.push({ label: '⬅ Toggles 1/' + pages, id: '.gcsettings 1' });
   return R(`🛡️ *Group settings* · page ${page}/${pages} (tap a toggle below)\n${rows.join('\n')}` +
-    `\n⚪ antiforeign — ${g.antiforeign ? 'ON (+' + g.antiforeign + ')' : 'OFF'} (.antiforeign <code>|off)` +
-    `\n⚠️ warn limit: ${g.warnLimit || 3} · world: ${g.worldMode || 'blend'}` +
+    `\n⚪ antiforeign — ${foreignCode(g.antiforeign) ? 'ON (+' + foreignCode(g.antiforeign) + ')' : 'OFF'} (.antiforeign <code>|off)` +
+    `\n⚠️ warn limit: ${warnLimitOf(g)} · world: ${['real','galaxy','blend','cultivation'].includes(g.worldMode) ? g.worldMode : 'blend'}` +
     `\n💓 worldpulse: ${g.worldPulse ? 'ON' : 'OFF'} (.worldpulse status)` +
-    `\n🎛️ focus: ${g.emphasis || 'galaxy'} (.focus) · 🔎 finder: ${g.finder || 'admins'} (.find mode)`,
+    `\n🎛️ focus: ${['galaxy','military','yoruba','business','gaming','quiet'].includes(g.emphasis) ? g.emphasis : 'galaxy'} (.focus) · 🔎 finder: ${['admins','everyone','off'].includes(g.finder) ? g.finder : 'admins'} (.find mode)`,
     { buttons, exactButtons: true });
 }, { groupOnly: true, aliases: ['groupsettings'] });
 cmd('clearchat', 'group', 'Clear this chat for the bot account', () =>

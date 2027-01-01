@@ -7,6 +7,7 @@
 // Category words (group/misc/staff/reactions/extrafun/ownersetting/
 // mainmenu) are menu labels in the mined repos, not commands — skipped.
 // No stubs: key-gated AI says so honestly when unconfigured.
+import { warnLimitOf } from './defence.js';
 import fs from 'node:fs';
 import { publicUrlGuard } from './smdpack.js';
 import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
@@ -40,12 +41,20 @@ const act = (type, extra = {}) => ({ type, ...extra });
 const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
 const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0]
   : (ctx.arg.replace(/@\d+/g, '').trim() || ctx.name || 'you');
-const toggle = (ctx, store, key, label, emoji = '🛡️') => {
+const toggle = (ctx, store, key, label, emoji = '🛡️', name = key) => {
+  const cur = !!store[key];
   const on = (ctx.args[0] || '').toLowerCase();
-  if (!['on', 'off'].includes(on))
-    return R(`Usage: .${key} on|off (now: ${store[key] ? 'on' : 'off'})`);
+  const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
+  if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+    return R(`${label} is ${cur ? 'on' : 'off'} — nothing changed. Use .${name} on, .${name} off or .${name} status.`,
+      { buttons: doors, exactButtons: true });
+  if (!on || on === 'status')
+    return R(`${label}: ${cur ? 'on' : 'off'} — nothing changed.`,
+      { buttons: [doors[0], '.gcsettings'], exactButtons: true });
   store[key] = on === 'on';
-  return R(`${on === 'on' ? emoji : '⚪'} ${label} ${on}.`);
+  return R(`${on === 'on' ? emoji : '⚪'} ${label} ${on}.`,
+    { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
+      exactButtons: true });
 };
 const dl = (name, label, kind = 'video', mediaType = 'video') =>
   guarded(async ctx => {
@@ -294,14 +303,20 @@ cmd('statussaver', 'owner', 'Save incoming status media to owner DM on/off', ctx
 
 // ── Group guards / lock / mention ────────────────────────────────────────
 cmd('antionce', 'group', 'Anti view-once on/off (same guard as .antiviewonce)', ctx =>
-  toggle(ctx, gset(ctx), 'antiviewonce', 'Anti view-once'),
+  toggle(ctx, gset(ctx), 'antiviewonce', 'Anti view-once', '🛡️', 'antionce'),
   { groupOnly: true, adminOnly: true, usage: '.antionce on|off' });
 cmd('antibad', 'group', 'Anti-badword on/off (same guard as .antibadword)', ctx =>
-  toggle(ctx, gset(ctx), 'antibadword', 'Anti-badword'),
+  toggle(ctx, gset(ctx), 'antibadword', 'Anti-badword', '🛡️', 'antibad'),
   { groupOnly: true, adminOnly: true, usage: '.antibad on|off' });
 cmd('deletelinks', 'group', 'Silently delete links on/off (antilink, no warning)', ctx => {
   const on = (ctx.args[0] || '').toLowerCase();
   const g = gset(ctx);
+  if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+    return R(`🛡️ .deletelinks is ${g.deletelinks ? 'on' : 'off'} — nothing changed. Use .deletelinks on, .deletelinks off or .deletelinks status.`,
+      { buttons: [`.deletelinks ${g.deletelinks ? 'off' : 'on'}`, '.antilink'], exactButtons: true });
+  if (!on || on === 'status')
+    return R(`🛡️ .deletelinks: ${g.deletelinks ? 'on' : 'off'} — nothing changed.`,
+      { buttons: [`.deletelinks ${g.deletelinks ? 'off' : 'on'}`, '.antilink'], exactButtons: true });
   if (!['on', 'off'].includes(on))
     return R(`Usage: .deletelinks on|off (now: ${g.deletelinks ? 'on' : 'off'})`);
   g.deletelinks = on === 'on';
@@ -313,26 +328,35 @@ cmd('deletelinks', 'group', 'Silently delete links on/off (antilink, no warning)
 cmd('antilinkkick', 'group', 'Anti-link with warn→kick on/off', ctx => {
   const on = (ctx.args[0] || '').toLowerCase();
   const g = gset(ctx);
+  if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+    return R(`🛡️ .antilinkkick is ${g.antilinkkick ? 'on' : 'off'} — nothing changed. Use .antilinkkick on, .antilinkkick off or .antilinkkick status.`,
+      { buttons: [`.antilinkkick ${g.antilinkkick ? 'off' : 'on'}`, '.antilink'], exactButtons: true });
+  if (!on || on === 'status')
+    return R(`🛡️ .antilinkkick: ${g.antilinkkick ? 'on' : 'off'} — nothing changed.`,
+      { buttons: [`.antilinkkick ${g.antilinkkick ? 'off' : 'on'}`, '.antilink'], exactButtons: true });
   if (!['on', 'off'].includes(on))
-    return R(`Usage: .antilinkkick on|off (now: ${g.antilinkkick ? 'on' : 'off'}, kick at ${g.warnLimit || 3} warnings)`);
+    return R(`Usage: .antilinkkick on|off (now: ${g.antilinkkick ? 'on' : 'off'}, kick at ${warnLimitOf(g)} warnings)`);
   g.antilinkkick = on === 'on';
   return R(on === 'on'
-    ? `🛡️ Anti-link-kick on — link posters are warned, kicked at ${g.warnLimit || 3} warnings.`
+    ? `🛡️ Anti-link-kick on — link posters are warned, kicked at ${warnLimitOf(g)} warnings.`
     : '⚪ Anti-link-kick off.');
 }, { groupOnly: true, adminOnly: true, usage: '.antilinkkick on|off' });
 cmd('grouplock', 'group', 'Lock group: admins-only chat + locked info', () =>
   R('🔒 Group locked — only admins can send, info edits locked.',
     { actions: [act('groupSetting', { setting: 'announcement' }),
-      act('groupSetting', { setting: 'locked' })] }),
+      act('groupSetting', { setting: 'locked' })],
+      buttons: ['.groupunlock', '.gcsettings', '.groupinfo'], exactButtons: true }),
   { groupOnly: true, adminOnly: true });
 cmd('groupunlock', 'group', 'Unlock group: everyone can send + edit info', () =>
   R('🔓 Group unlocked — everyone can send and edit info.',
     { actions: [act('groupSetting', { setting: 'not_announcement' }),
-      act('groupSetting', { setting: 'unlocked' })] }),
+      act('groupSetting', { setting: 'unlocked' })],
+      buttons: ['.grouplock', '.gcsettings', '.groupinfo'], exactButtons: true }),
   { groupOnly: true, adminOnly: true });
 cmd('groupunmute', 'group', 'Unmute group (everyone can send)', () =>
   R('🔊 Group unmuted — everyone can send.',
-    { action: act('groupSetting', { setting: 'not_announcement' }) }),
+    { action: act('groupSetting', { setting: 'not_announcement' }),
+      buttons: ['.mute', '.gcsettings', '.groupinfo'], exactButtons: true }),
   { groupOnly: true, adminOnly: true });
 cmd('mention', 'group', 'Mention a member, or .mention all <message>', ctx => {
   if ((ctx.args[0] || '').toLowerCase() === 'all') {

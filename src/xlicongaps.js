@@ -352,16 +352,24 @@ cmd('rules', 'group', 'Group rules — view, or admin: .rules set <text>', ctx =
   const g = gset(ctx);
   if ((ctx.args[0] || '').toLowerCase() === 'set') {
     if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
-    const text = ctx.args.slice(1).join(' ').slice(0, 2000);
+    const text = ctx.args.slice(1).join(' ');
     if (!text) return R('Usage: .rules set <rules text>');
+    if ([...text].length > 2000)
+      return R(`📜 Those rules are ${[...text].length} characters — over the 2000 cap, nothing was set. Shorten them and try again.`);
     g.rules = text;
     return R('📜 Group rules set. .rules to view.');
   }
   if ((ctx.args[0] || '').toLowerCase() === 'clear') {
     if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
+    if (ctx.args.length > 1)
+      return R('📜 .rules clear takes no extra words — rules were not cleared. Bare .rules clear clears them.');
+    if (!g.rules) return R('📜 No rules are set — nothing to clear.');
     delete g.rules; return R('📜 Group rules cleared.');
   }
-  return R(g.rules ? `📜 *Group rules*\n${g.rules}`
+  if (ctx.args.length)
+    return R(`📜 Unknown .rules door *${ctx.args[0].slice(0, 40)}* — nothing changed. Use .rules, .rules set <text> or .rules clear.`);
+  const rules = typeof g.rules === 'string' ? g.rules.slice(0, 2000) : '';
+  return R(rules ? `📜 *Group rules*\n${rules}`
     : '📜 No rules set. Admin: .rules set <text>');
 }, { groupOnly: true, aliases: ['setrules'], usage: '.rules [set <text>|clear]' });
 

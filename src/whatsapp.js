@@ -63,7 +63,7 @@ import { fedBanHit, formatCommunity } from './useful.js';
 installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
-import { adminEventDecision, trackJoins, defenceReply } from './defence.js';
+import { adminEventDecision, trackJoins, defenceReply, warnLimitOf } from './defence.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
@@ -411,20 +411,21 @@ async function runAction(action, msg, chat, replyText = '') {
       if (g.antilinkMode && g.antilinkMode !== 'off') prot.unshift(`antilink (${g.antilinkMode})`);
       else if (g.antilink || g.deletelinks || g.antilinkkick) prot.unshift('antilink');
       await sendActionText(chat,
-        `👥 *${meta.subject}*\nMembers: ${people.length} · Admins: ${admins.length}` +
-        (admins.length ? ` (${admins.map(a => tagOf(a.canonical)).join(' ')})` : '') +
-        `\nCreated: ${new Date(meta.creation * 1000).toDateString()}` +
-        (meta.desc ? `\n${meta.desc}` : '') +
+        `👥 *${String(meta.subject || 'Group').slice(0, 100)}*\nMembers: ${people.length} · Admins: ${admins.length}` +
+        (admins.length ? ` (${admins.slice(0, 50).map(a => tagOf(a.canonical)).join(' ')}${admins.length > 50 ? ` +${admins.length - 50} more` : ''})` : '') +
+        (Number.isFinite(meta.creation) && meta.creation > 0
+          ? `\nCreated: ${new Date(meta.creation * 1000).toDateString()}` : '') +
+        (meta.desc ? `\n${String(meta.desc).slice(0, 512)}` : '') +
         `\n🛡️ Protection: ${prot.length ? prot.join(', ') + ' ON' : 'all OFF — .gcsettings to toggle'}` +
-        `\n💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · World: ${g.worldMode || 'blend'} · Warn limit: ${g.warnLimit || 3}` +
+        `\n💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · World: ${['real','galaxy','blend','cultivation'].includes(g.worldMode) ? g.worldMode : 'blend'} · Warn limit: ${warnLimitOf(g)}` +
         `\n🌌 Realm: ${peace.db.realmLinks?.[chat] ? 'Arena (linked, shared economy)' : 'own group realm (isolated economy)'} — .realm info`,
         { mentions: admins.map(a => a.canonical),
           buttons: ['.gcsettings', '.listonline', '.admins', '.worldpulse status'] });
       break; }
     case 'groupAdmins': {
       const admins = dedupeParticipants(meta?.participants).filter(p => p.admin).map(p => p.canonical);
-      await sendActionText(chat, `👑 *Admins (${admins.length})*\n${admins.map(a => tagOf(a)).join('\n') || 'None found.'}`,
-        { mentions: admins, buttons: ['.groupinfo', '.gcsettings', '.tagadmins'] }); break; }
+      await sendActionText(chat, `👑 *Admins (${admins.length})*\n${admins.slice(0, 100).map(a => tagOf(a)).join('\n') || 'None found.'}${admins.length > 100 ? `\n…and ${admins.length - 100} more.` : ''}`,
+        { mentions: admins.slice(0, 100), buttons: ['.groupinfo', '.gcsettings', '.tagadmins'] }); break; }
     case 'tagall': case 'hidetag': {
       // Individual variant first: each member sees only their own
       // @mention (per-participant encrypted nodes). Any failure or
@@ -443,9 +444,12 @@ async function runAction(action, msg, chat, replyText = '') {
       }
       if (!done)
         await sock.sendMessage(chat, { text: action.type === 'tagall'
-          ? all.map(a => tagOf(a)).join(' ') : '👀', mentions: all });
+          ? `📣 ${action.text || 'Attention everyone!'}\n${all.map(a => tagOf(a)).join(' ')}`
+          : (action.text || '👀'), mentions: all });
       break; }
-    case 'deleteQuoted': { const q = quotedOf(msg); if (q) await sock.sendMessage(chat, { delete: q.key }); break; }
+    case 'deleteQuoted': { const q = quotedOf(msg);
+      if (!q) throw friendlyError('Reply to the message you want deleted with bare .delete — nothing was deleted.');
+      await sock.sendMessage(chat, { delete: q.key }); break; }
     case 'deleteCurrent': await sock.sendMessage(chat, { delete: msg.key }); break;
     case 'poll': {
       const poll = action.poll || { question: action.question, options: action.options, selectable: 1 };
@@ -811,25 +815,33 @@ async function runAction(action, msg, chat, replyText = '') {
       await sock.sendMessage(chat, { text: action.text || '👑 Admins, attention please.',
         mentions: admins }); break; }
     case 'foreigners': {
+      if (!/^[1-9]\d{0,3}$/.test(String(action.code || '')))
+        throw friendlyError('No anti-foreign code is set here — set one first: .antiforeign <country code>.');
       const bad = dedupeParticipants(meta?.participants).map(p => p.canonical)
         .filter(id => id.endsWith('@s.whatsapp.net') && !jidOf(id).split('@')[0].startsWith(action.code));
       await sock.sendMessage(chat, { text: bad.length
-        ? `🌍 Outside +${action.code}:\n${bad.map(a => tagOf(a)).join('\n')}`
-        : `✅ Everyone is +${action.code}.`, mentions: bad }); break; }
+        ? `🌍 Outside +${action.code} (${bad.length}):\n${bad.slice(0, 100).map(a => tagOf(a)).join('\n')}${bad.length > 100 ? `\n…and ${bad.length - 100} more.` : ''}`
+        : `✅ Everyone is +${action.code}.`, mentions: bad.slice(0, 100) }); break; }
     case 'groupRequests': case 'groupRequestsApprove': case 'groupRequestsReject': {
-      const reqs = await sock.groupRequestParticipantsList(chat).catch(() => []);
+      // A failed list fetch is NOT "no pending requests".
+      const reqs = (await sock.groupRequestParticipantsList(chat))
+        .filter(r => r?.jid).slice(0, 512);
       if (action.type === 'groupRequests') {
         await sock.sendMessage(chat, { text: reqs.length
-          ? `📥 Join requests (${reqs.length}):\n${reqs.map(r => tagOf(r.jid)).join('\n')}`
-          : '📥 No pending join requests.', mentions: normalizeParticipants(reqs.map(r => r.jid)) });
+          ? `📥 Join requests (${reqs.length}):\n${reqs.slice(0, 100).map(r => tagOf(r.jid)).join('\n')}${reqs.length > 100 ? `\n…and ${reqs.length - 100} more.` : ''}`
+          : '📥 No pending join requests.',
+          mentions: normalizeParticipants(reqs.slice(0, 100).map(r => r.jid)) });
       } else if (reqs.length) {
-        await sock.groupRequestParticipantsUpdate(chat, normalizeParticipants(reqs.map(r => r.jid)),
+        const res = await sock.groupRequestParticipantsUpdate(chat, normalizeParticipants(reqs.map(r => r.jid)),
           action.type === 'groupRequestsApprove' ? 'approve' : 'reject');
+        const outcome = participantOutcome(res);
+        if (!outcome.ok) throw friendlyError(outcome.reason);
         await sock.sendMessage(chat, { text: `✅ ${reqs.length} request(s) ${action.type === 'groupRequestsApprove' ? 'approved' : 'rejected'}.` });
       } else await sock.sendMessage(chat, { text: '📥 No pending join requests.' });
       break; }
     case 'pin': { const q = quotedOf(msg);
-      if (q) await sock.sendMessage(chat, { pin: q.key, type: action.pin ? 1 : 2, time: 604800 });
+      if (!q) throw friendlyError(`Reply to the message you want ${action.pin ? 'pinned' : 'unpinned'} — nothing was ${action.pin ? 'pinned' : 'unpinned'}.`);
+      await sock.sendMessage(chat, { pin: q.key, type: action.pin ? 1 : 2, time: 604800 });
       break; }
     case 'listOnline': {
       const people = dedupeParticipants(meta?.participants);
@@ -843,7 +855,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'clearChat':
       await sock.chatModify({ clear: { messages: [{ id: msg.key.id, fromMe: !!msg.key.fromMe,
-        timestamp: msg.messageTimestamp }] } }, chat).catch(() => {}); break;
+        timestamp: msg.messageTimestamp }] } }, chat); break;
     case 'privacy':
       await sock.updatePrivacySettings(action.key, action.value); break;
     case 'privacyShow': {
@@ -1461,9 +1473,12 @@ const CONFIRM_AFTER = new Set(['participants', 'groupSetting',
   // status/statusreact/groupStatus text claims posted; presence
   // claims sent (and last-set persisted): deliver first, announce
   // after, one honest line on failure — no false posted/sent.
-  'status', 'statusreact', 'groupStatus', 'presence']);
+  'status', 'statusreact', 'groupStatus', 'presence',
+  // pin/clearChat/requests-approve text claims done; deliver
+  // first, announce after — no false pinned/cleared/approving.
+  'pin', 'clearChat', 'groupRequestsApprove', 'groupRequestsReject']);
 const SILENT_ACTION_FAIL = new Set(['deleteCurrent', 'restart',
-  'autobio', 'deleteQuoted']);
+  'autobio']);
 // Run reply actions bounded; failure = ONE friendly line (raw
 // e.message — query ids, codes — stays in the log). Returns
 // false when any action failed.
@@ -2075,6 +2090,8 @@ async function start() {
               altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
               name: selfCmd ? '' : (msg.pushName || ''), chat, text: routed, mentions: [], selfCmd,
               isGroup, isAdmin: rAdmin, botAdmin: rBotAdmin,
+              meta: isGroup ? { participants: (meta?.participants || []).slice(0, 1024)
+                .map(p => ({ id: p.id, phoneNumber: p.phoneNumber, admin: p.admin || null })) } : null,
               botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' }),
               20000, { label: 'command', fallback: timeoutReply(routed) });
             if (reply) await sendReply(reply, msg, chat);
@@ -2100,10 +2117,12 @@ async function start() {
         if (st.autoreact && !selfCmd)
           await sock.sendMessage(chat, { react: { text: st.autoreact, key: msg.key } }).catch(() => {});
         const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-        let isAdmin = false, botAdmin = false;
+        let isAdmin = false, botAdmin = false, groupMetaForCmd = null;
         const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
         if (isGroup) {
           const meta = await groupMeta(chat);
+          groupMetaForCmd = { participants: (meta?.participants || []).slice(0, 1024)
+            .map(p => ({ id: p.id, phoneNumber: p.phoneNumber, admin: p.admin || null })) };
           if (meta?.subject) (peace.db.groups[chat] ??= {}).name = meta.subject;
           // LID-addressed groups: participant id may be the LID with
           // phoneNumber alongside (or mirror) — match ANY variant of
@@ -2129,6 +2148,7 @@ async function start() {
           // selfreply: pushName is the bot account's, from is the owner
           name: selfCmd ? '' : (msg.pushName || ''), chat, selfCmd,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
+          meta: groupMetaForCmd,
           quotedFrom: quotedOf(msg)?.key.participant || quotedOf(msg)?.key.participantAlt || '' }),
           heavyCmd ? 90000 : 20000, { label: 'command', fallback: { ...timeoutReply(body), __heavyTimeout: !!heavyCmd } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);

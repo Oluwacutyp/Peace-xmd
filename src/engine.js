@@ -17,7 +17,7 @@ import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, PROFILES } from './groupfocus.js';
 import { antilinkMode } from './groupguards.js';
-import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn } from './defence.js';
+import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
@@ -457,7 +457,7 @@ export class Peace {
     if (out?.then) out.then(done, done); else done();
     return out;
   }
-  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false }) {
+  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false, meta = null }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
     this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
@@ -493,7 +493,7 @@ export class Peace {
           action: { type: 'deleteCurrent' } }; }
       if (hit.kind === 'flood') {
         const n = bumpWarn(g, from);
-        const limit = g.warnLimit || 3;
+        const limit = warnLimitOf(g);
         const r = defenceReply('flood', { name, warns: n, limit });
         if (n >= limit) { clearWarn(g, from); this.save();
           return { text: r.text, buttons: r.buttons, mentions: [from],
@@ -512,7 +512,7 @@ export class Peace {
         ? antilinkMode(g) : 'off';
       if (linkMode === 'kick') {
         const n = bumpWarn(g, from);
-        const limit = g.warnLimit || 3; this.save();
+        const limit = warnLimitOf(g); this.save();
         if (n >= limit) { clearWarn(g, from); this.save();
           return { text: `🚫 @${from.split('@')[0]} link-posting — kicked at ${limit} warnings.`,
             buttons: [], mentions: [from],
@@ -530,7 +530,7 @@ export class Peace {
           mentions: [from], action: { type: 'deleteCurrent' } };
       if (isGroup && g?.antitag && !isAdmin && mentions.length >= 5) {
         const n = bumpWarn(g, from);
-        const limit = g.warnLimit || 3; this.save();
+        const limit = warnLimitOf(g); this.save();
         if (n >= limit) { clearWarn(g, from); this.save();
           return { text: `🚫 @${from.split('@')[0]} mass-tagging — kicked at ${limit} warnings.`,
             buttons: [], mentions: [from],
@@ -717,7 +717,8 @@ export class Peace {
         'news','arcade','alive','device','totalgc','foreigners','requests','listonline','inactive','topmembers','listinactive','sudolist','banlist','allvar','privacy','blocklist',
         'sticker','toimg','viewonce','approveall','rejectall','pin','unpin','clearchat','transcribe','hdimage','cleartmp','leavegc','fullpp','save',
         // Jianghu/novel display/action doors (handlers take no argument):
-        'galaxy','cultivator','cultivate','breakthrough','explore','contracts','cook','aura','hiddenquest','transform','evolve','attrs','quests','shift','worktable','manasteel'];
+        'galaxy','cultivator','cultivate','breakthrough','explore','contracts','cook','aura','hiddenquest','transform','evolve','attrs','quests','shift','worktable','manasteel',
+        'grouplock','groupunlock','groupunmute'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
@@ -742,7 +743,11 @@ export class Peace {
         }
       }
       const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args, cmd,
-        mentions, quotedFrom, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin, botJid });
+        mentions, quotedFrom, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin, botJid,
+        // Group metadata (participants) for member-list doors —
+        // ahmedgaps read ctx.meta for months but nobody passed it,
+        // so .kickall/.inactive/.gfilter always saw zero members.
+        meta });
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }
 

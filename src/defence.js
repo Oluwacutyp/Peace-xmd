@@ -209,6 +209,13 @@ export function bumpWarn(g, from) {
   prune(warns, from);
   return n;
 }
+// Persisted warnLimit is operator state, not truth: junk/999/0
+// rendered as "1/junk" and never kicked (or kicked at once).
+// Valid door range is 1-10 (.setwarncount); anything else = 3.
+export function warnLimitOf(g) {
+  const n = g?.warnLimit;
+  return Number.isInteger(n) && n >= 1 && n <= 10 ? n : 3;
+}
 export function warnCount(g, from) {
   const v = isObj(g?.warns) ? g.warns[from] : 0;
   return Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e6) : 0;
