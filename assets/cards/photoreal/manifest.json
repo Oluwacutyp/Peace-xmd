@@ -558,6 +558,42 @@
    "prompt": "photorealistic golden pickaxe embedded in glowing spirit-crystal rock face, misty mountain mine dawn",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/rod.jpg": {
+   "sha256": "1d46da7ad1999d907936480aad02f00ea85cab4c271f2869003097d39ce237f3",
+   "bytes": 104847,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic premium fishing rod on wooden pier over golden Lagos lagoon at sunrise, mist",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/ammo.jpg": {
+   "sha256": "c44b2e00d6dc43ff19325efaecc9c9de66bf21f0e69e21fccf12746c28d5c0fb",
+   "bytes": 77559,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic brass ammunition pack with gleaming cartridges on worn dark leather, moody light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/yaba.jpg": {
+   "sha256": "41949253a12c91ba82dec2bfa29cf4267b02cdf78bfd5a8099728d02e1d4cd92",
+   "bytes": 140428,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic Yaba Lagos street at golden hour, tech hub glass building, yellow danfo bus",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/ikeja.jpg": {
+   "sha256": "b7a139382555851f6a34e4672c1957ff9fbf4d75c853030e5f3e50fc536d1334",
+   "bytes": 148637,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic aerial Ikeja Lagos commercial district at evening, office towers, golden avenue lights",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
