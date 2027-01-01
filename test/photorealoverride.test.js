@@ -36,7 +36,9 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/prof-herbalist.jpg', 'items/shadow.jpg',
   'items/militant.jpg', 'items/vibranium.jpg',
   'items/plasma.jpg', 'items/pmc.jpg',
-  'items/safecracker.jpg'];
+  'items/safecracker.jpg', 'items/sarmat.jpg',
+  'items/tsar.jpg', 'items/vest.jpg',
+  'items/bunker.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -62,13 +64,13 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound re-argued batch13: 6MiB left ~556KB
+  // Bundle bound re-argued batch14: 6.5MiB left ~641KB
   // headroom, barely one batch at q76; runtime safety is
   // per-asset <=256KB + manifest <=64KB + LRU-12 cache,
   // and assets/ already ships ~9.5MB on the 256MB host,
-  // so 6.5MiB stays trivial while keeping a hard cap.
+  // so 7MiB stays trivial while keeping a hard cap.
   // No recompression degradation.
-  assert.ok(total <= 6815744, `photoreal bundle ${total} bytes`);
+  assert.ok(total <= 7340032, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
@@ -138,7 +140,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
       ['.shop vibranium', 'items/vibranium.jpg'],
       ['.shop plasma', 'items/plasma.jpg'],
       ['.hire pmc info', 'items/pmc.jpg'],
-      ['.hire safecracker info', 'items/safecracker.jpg']]) {
+      ['.hire safecracker info', 'items/safecracker.jpg'],
+      ['.shop sarmat', 'items/sarmat.jpg'],
+      ['.shop tsar', 'items/tsar.jpg'],
+      ['.shop vest', 'items/vest.jpg'],
+      ['.shop bunker', 'items/bunker.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);

@@ -486,6 +486,42 @@
    "prompt": "photorealistic safecracker opening massive bank vault, stethoscope, moody light",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/sarmat.jpg": {
+   "sha256": "52f883400512520b5bba9546d0d2b1d73e2989c59b383cf0d96fae2b2c8f00ec",
+   "bytes": 117829,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic intercontinental missile in open silo, floodlights, dawn mist",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/tsar.jpg": {
+   "sha256": "6dfbbf0f6be076e16042329c1d27c62044249f41a12665d793f5862daa3e3ab5",
+   "bytes": 120909,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic colossal hydrogen bomb casing in hangar, warning stripes, scale figures",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/vest.jpg": {
+   "sha256": "58070a20c047e9721fd2f83803cc12f0eec003cacae116caca392b1421ca1db5",
+   "bytes": 44510,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic kevlar tactical vest on mannequin, studio rim light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/bunker.jpg": {
+   "sha256": "526853bd553663db47120fc4de94b7684839354a5b0225f642f361262d47a4c5",
+   "bytes": 123539,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic luxury underground bunker interior, circular steel blast door, warm lights",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
