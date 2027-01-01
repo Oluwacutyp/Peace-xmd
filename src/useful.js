@@ -322,7 +322,7 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
   const g = ctx.isGroup ? gset(ctx) : {}; if (ctx.isGroup) g.questPanel = true;
   const on = PROTECTION_KEYS.filter(k => g[k]);
   const fed = ctx.isGroup ? fedOf(ctx) : null;
-  const warns = Object.values(g.warns || {}).reduce((a, n) => a + n, 0);
+  const warns = Object.values(g.warns && typeof g.warns === 'object' && !Array.isArray(g.warns) ? g.warns : {}).reduce((a, n) => a + (Number.isFinite(n) && n > 0 ? n : 0), 0);
   return R([
     '🛡️ *ADMIN PANEL* — Peace-xmd',
     `│ 🔗 Antilink: ${ctx.isGroup ? antilinkMode(g).toUpperCase() : '—'} (.antilink off|warn|delete|kick)`,

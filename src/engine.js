@@ -16,7 +16,7 @@ import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { antilinkMode } from './groupguards.js';
-import { trackDefence, defenceReply } from './defence.js';
+import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
@@ -443,9 +443,7 @@ export class Peace {
     if (isGroup && chat) {
       ensureOwnerSyndicate(this.db, this.owner, chat, { botJid: botJid || this.botJid, botName: this.botName || '' });
       const g = (this.db.groups[chat] ??= {});
-      const act = (g.activity ??= {});
-      const a = (act[from] ??= { count: 0, last: 0, name: '' });
-      a.count++; a.last = Date.now(); if (name) a.name = name;
+      touchActivity(g, from, name);
     }
     // Defence: antispam counts EVERY message (commands included —
     // .ping x20 used to bypass), flood warns kick at the limit,
@@ -459,12 +457,10 @@ export class Peace {
         return { text: r.text, buttons: r.buttons, mentions: [from],
           action: { type: 'deleteCurrent' } }; }
       if (hit.kind === 'flood') {
-        const warns = (g.warns ??= {});
-        warns[from] = (warns[from] || 0) + 1;
+        const n = bumpWarn(g, from);
         const limit = g.warnLimit || 3;
-        const r = defenceReply('flood',
-          { name, warns: warns[from], limit });
-        if (warns[from] >= limit) { warns[from] = 0; this.save();
+        const r = defenceReply('flood', { name, warns: n, limit });
+        if (n >= limit) { clearWarn(g, from); this.save();
           return { text: r.text, buttons: r.buttons, mentions: [from],
             actions: [{ type: 'deleteCurrent' },
               { type: 'participants', op: 'remove', targets: [from] }] }; }
@@ -480,13 +476,13 @@ export class Peace {
       const linkMode = isGroup && g && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw)
         ? antilinkMode(g) : 'off';
       if (linkMode === 'kick') {
-        const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1;
+        const n = bumpWarn(g, from);
         const limit = g.warnLimit || 3; this.save();
-        if (warns[from] >= limit) { warns[from] = 0; this.save();
+        if (n >= limit) { clearWarn(g, from); this.save();
           return { text: `🚫 @${from.split('@')[0]} link-posting — kicked at ${limit} warnings.`,
             buttons: [], mentions: [from],
             actions: [{ type: 'deleteCurrent' }, { type: 'participants', op: 'remove', targets: [from] }] }; }
-        return { text: `🚫 @${from.split('@')[0]} links are not allowed here. Warning ${warns[from]}/${limit}.`,
+        return { text: `🚫 @${from.split('@')[0]} links are not allowed here. Warning ${n}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
       if (linkMode === 'delete')
@@ -498,13 +494,13 @@ export class Peace {
         return { text: `🤬 @${from.split('@')[0]} mind your language.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
       if (isGroup && g?.antitag && !isAdmin && mentions.length >= 5) {
-        const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1;
+        const n = bumpWarn(g, from);
         const limit = g.warnLimit || 3; this.save();
-        if (warns[from] >= limit) { warns[from] = 0; this.save();
+        if (n >= limit) { clearWarn(g, from); this.save();
           return { text: `🚫 @${from.split('@')[0]} mass-tagging — kicked at ${limit} warnings.`,
             buttons: [], mentions: [from],
             actions: [{ type: 'deleteCurrent' }, { type: 'participants', op: 'remove', targets: [from] }] }; }
-        return { text: `🏷️ @${from.split('@')[0]} mass-tagging is not allowed. Warning ${warns[from]}/${limit}.`,
+        return { text: `🏷️ @${from.split('@')[0]} mass-tagging is not allowed. Warning ${n}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
       if (isGroup && g?.antigm && !isAdmin && (mentions.length >= 10 || /@(everyone|all|group)\b/i.test(raw)))

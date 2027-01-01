@@ -25,6 +25,7 @@ const tag = jid => '@' + String(jid).split('@')[0];
 // ── Group activity / XP (DULLAH trackActivity+level, FEI/VENOM analytics) ──
 const activity = ctx => (gset(ctx).activity ??= {});
 const ranked = ctx => Object.entries(activity(ctx))
+  .filter(([, a]) => a && typeof a === 'object' && Number.isFinite(a.count))
   .sort((a, b) => b[1].count - a[1].count);
 cmd('topmembers', 'group', 'Most active members in this group', ctx => {
   const rows = ranked(ctx).slice(0, 10);

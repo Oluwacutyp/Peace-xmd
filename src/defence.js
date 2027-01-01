@@ -13,6 +13,7 @@ const BIDI = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const CTRL = /[\u0000-\u001f\u007f]/g;
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 export const DEFENCE_MAX_USERS = 1000;
+export const GROUP_STATE_MAX = 1000; // activity/warns per group
 
 // Display name for defence text: the person's name, never their
 // JID/number. Garbage (digits-only, @-address, controls) -> 'member'.
@@ -153,4 +154,65 @@ export function defenceReply(kind, { name, warns, limit, distinct, total, count 
       text: `🌊 *${who}* hit ${cnt(limit)} flood warnings — removed. Slow down next time.` };
   return { buttons,
     text: `🌊 *${who}*, slow down — flood warning ${cnt(warns)}/${cnt(limit)}.` };
+}
+
+// Engine group-state scale law: g.activity (every group message)
+// and g.warns (every guard hit) are attacker-sized distinct-sender
+// maps. Unbounded they persisted forever (5000 senders = 5000
+// activity keys + 25MB with long names; 3000 warns keys), corrupt
+// shapes threw inside handle (message lost), '__proto__' silently
+// vanished, and a corrupt warns count ('x' -> 'x1') never reached
+// the kick limit. Bounded LRU, sanitized, reserved refused.
+const validKey = k => typeof k === 'string' && !!k &&
+  k.length <= 128 && !RESERVED.has(k);
+function boundedMap(g, key) {
+  if (!isObj(g)) return null;
+  if (!isObj(g[key])) g[key] = {};
+  return g[key];
+}
+function prune(map, keep) {
+  const keys = Object.keys(map);
+  for (let i = 0; i < keys.length - GROUP_STATE_MAX; i++)
+    if (keys[i] !== keep) delete map[keys[i]];
+}
+const cleanName = n => Array.from(String(n ?? '').replace(BIDI, '')
+  .replace(CTRL, ' ').replace(/[*~`]/g, ' ')
+  .replace(/\s+/g, ' ').trim()).slice(0, 40).join('').trim();
+
+// Record one group message in g.activity. Returns entry or null.
+export function touchActivity(g, from, name = '', now = Date.now()) {
+  const act = boundedMap(g, 'activity');
+  if (!act || !validKey(from)) return null;
+  if (!Number.isFinite(now)) now = Date.now();
+  const prev = isObj(act[from]) ? act[from] : {};
+  const count = Number.isFinite(prev.count) && prev.count >= 0
+    ? Math.min(Math.floor(prev.count), 1e9) : 0;
+  const entry = { count: count + 1, last: now,
+    name: cleanName(name) || cleanName(prev.name) };
+  delete act[from];               // LRU: reinsert as most-recent
+  act[from] = entry;
+  prune(act, from);
+  return entry;
+}
+
+// Increment g.warns[from]; corrupt counts restart at 1 so the
+// kick limit is always reachable. Returns the new count (0 =
+// refused key, never a kick by itself).
+export function bumpWarn(g, from) {
+  const warns = boundedMap(g, 'warns');
+  if (!warns || !validKey(from)) return 0;
+  const prev = warns[from];
+  const n = (Number.isFinite(prev) && prev >= 0
+    ? Math.min(Math.floor(prev), 1e6) : 0) + 1;
+  delete warns[from];
+  warns[from] = n;
+  prune(warns, from);
+  return n;
+}
+export function warnCount(g, from) {
+  const v = isObj(g?.warns) ? g.warns[from] : 0;
+  return Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e6) : 0;
+}
+export function clearWarn(g, from) {
+  if (isObj(g?.warns) && validKey(from)) delete g.warns[from];
 }

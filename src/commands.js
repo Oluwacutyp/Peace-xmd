@@ -29,6 +29,7 @@ import {
 } from './gamepools.js';
 import { houseReply } from './house.js';
 import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
+import { bumpWarn, warnCount, clearWarn } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache } from './corepack.js';
@@ -724,24 +725,23 @@ cmd('delete', 'group', 'Delete replied message', ctx => ctx.arg
 cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
   const t = resolveGroupTargets(ctx).targets[0];
   if (!t) return R('⚠️ Who gets the warning? .warn @user, or reply to their message with .warn');
-  const warns = (gset(ctx).warns ??= {});
-  warns[t] = (warns[t] || 0) + 1;
+  const n = bumpWarn(gset(ctx), t);
   const limit = gset(ctx).warnLimit || 3;
-  if (warns[t] >= limit) { warns[t] = 0;
+  if (n >= limit) { clearWarn(gset(ctx), t);
     return R(`🚫 @${t.split('@')[0]} hit ${limit} warnings — kicked.`,
       { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) }); }
-  return R(`⚠️ @${t.split('@')[0]} warning ${warns[t]}/${limit}`, { mentions: [t] });
+  return R(`⚠️ @${t.split('@')[0]} warning ${n}/${limit}`, { mentions: [t] });
 }, { groupOnly: true, adminOnly: true, usage: '.warn @user' });
 cmd('warnings', 'group', 'Check warnings', ctx => {
   if (ctx.arg && !ctx.mentions[0])
     return R(`⚠️ Unknown target *${ctx.arg}* — warnings are checked by mention. Usage: .warnings [@user] (bare = yours)`);
   const t = ctx.mentions[0] || ctx.from;
-  return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/${gset(ctx).warnLimit || 3} warnings`, { mentions: [t] });
+  return R(`⚠️ @${t.split('@')[0]}: ${warnCount(gset(ctx), t)}/${gset(ctx).warnLimit || 3} warnings`, { mentions: [t] });
 }, { groupOnly: true });
 cmd('resetwarn', 'group', 'Clear warnings', ctx => {
   const t = resolveGroupTargets(ctx).targets[0];
   if (!t) return R('✅ Whose warnings? .resetwarn @user, or reply to their message with .resetwarn');
-  if (gset(ctx).warns) gset(ctx).warns[t] = 0;
+  clearWarn(gset(ctx), t);
   return R(`✅ Warnings cleared for @${t.split('@')[0]}`, { mentions: [t] });
 }, { groupOnly: true, adminOnly: true });
 // Anti-link: ONE control, four modes. .deletelinks/.antilinkkick are

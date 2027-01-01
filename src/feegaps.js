@@ -10,6 +10,7 @@ import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import vm from 'node:vm';
 
+import { warnCount } from './defence.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -86,7 +87,7 @@ cmd('setwarncount', 'group', 'Warnings before kick', ctx => {
 }, { groupOnly: true, adminOnly: true, usage: '.setwarncount <n>' });
 cmd('warncount', 'group', 'Check warnings', ctx => {
   const t = ctx.mentions[0] || ctx.from;
-  return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/${gset(ctx).warnLimit || 3} warnings`,
+  return R(`⚠️ @${t.split('@')[0]}: ${warnCount(gset(ctx), t)}/${gset(ctx).warnLimit || 3} warnings`,
     { mentions: [t] });
 }, { groupOnly: true });
 cmd('tagadmins', 'group', 'Tag group admins', ctx =>

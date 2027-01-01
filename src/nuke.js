@@ -102,7 +102,7 @@ export function resolveNuke(peace, chat, now = Date.now()) {
   n.state = 'detonated'; n.detonatedAt = now;
   const users = db.users || {};
   const roster = new Set([
-    ...Object.keys(db.groups?.[chat]?.activity || {}),
+    ...Object.keys(db.groups?.[chat]?.activity && typeof db.groups[chat].activity === 'object' && !Array.isArray(db.groups[chat].activity) ? db.groups[chat].activity : {}),
     ...Object.keys(n.sheltered || {}), n.launcher,
   ]);
   const tsar = n.warhead === 'tsar';
