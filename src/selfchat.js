@@ -3,12 +3,19 @@
 // personal number got replies, but self-chat .menu/.house/.careers
 // got silence because the adapter dropped every fromMe message.
 //
+// .selfreply (owner 2026-12-31): a persisted toggle extending this to
+// groups/DMs so Muse can test from the bot account in the group.
+// Default OFF = the shape below. ON admits own dot commands in
+// groups/DMs through the SAME loop guard — bot replies (sent ids,
+// reply-text echo, house/button footer) never re-enter, so no loop.
+//
 // Safety shape (all must hold):
-//  - fromMe AND remoteJid (or its alt) is the bot's OWN number/LID.
-//    fromMe in groups/other DMs/status stays ignored — the bot never
-//    answers its own outgoing messages to other people.
+//  - fromMe AND (remoteJid/alt is the bot's OWN number/LID, OR
+//    settings.selfreply is on and the chat is a group/DM — never
+//    status/broadcast).
 //  - Dot commands only. Plain self-chat notes/AI chat never trigger.
-//  - Loop guard: bot-sent message ids (persisted across restarts),
+//  - Loop guard: bot-sent message ids (self-chat persisted across
+//    restarts; group/DM in-memory — append backlog never commands),
 //    bot reply text echo (consumed once — owner retyping the same
 //    command still works), house signature/footer, button footer.
 //  - Dedupe: a redelivered message id executes once.
@@ -51,11 +58,14 @@ export class SelfCommandGuard {
   }
   _trim(set) { while (set.size > this.maxIds) set.delete(set.values().next().value); }
   // Record a bot-sent message id (self-chat sends persist via onSent so
-  // a restart replay of our own reply cannot re-execute it).
-  noteSent(id) {
+  // a restart replay of our own reply cannot re-execute it; group/DM
+  // sends under .selfreply stay in-memory — persisting every group
+  // reply would save the whole db per message on a 256MB host, and
+  // offline-append backlog never becomes commands anyway).
+  noteSent(id, persist = true) {
     if (!id || this.sentIds.has(id)) return;
     this.sentIds.add(id); this._trim(this.sentIds);
-    try { this.onSent?.([id]); } catch {}
+    if (persist) try { this.onSent?.([id]); } catch {}
   }
   // Record bot reply text BEFORE sending: the fromMe echo can race the
   // send ack, before noteSent(id) lands. Consumed once on echo.
@@ -83,4 +93,25 @@ export class SelfCommandGuard {
     }
     return { ok: true };
   }
+}
+
+// .selfreply toggle (settings.selfreply, default off).
+export const selfReplyEnabled = settings => settings?.selfreply === true;
+
+// One admission decision for a fromMe message. Self-chat always
+// eligible; groups/DMs only while the toggle is on; status and
+// broadcast lists never. Everything admitted still passes the loop
+// guard (dot-only, bot-sent ids, reply echo, footer, dedupe).
+export function admitSelfMessage({ key, body, settings, user, guard } = {}) {
+  if (!key?.fromMe) return { ok: false, why: 'not-from-me' };
+  const selfChat = isSelfChatKey(key, user);
+  if (!selfChat) {
+    if (!selfReplyEnabled(settings)) return { ok: false, why: 'selfreply-off' };
+    const chat = String(key.remoteJid || '');
+    if (!chat.endsWith('@g.us') && !chat.endsWith('@s.whatsapp.net')
+        && !chat.endsWith('@lid'))
+      return { ok: false, why: 'not-group-or-dm' };
+  }
+  const r = guard.admit({ id: key.id, body });
+  return { ...r, selfChat };
 }

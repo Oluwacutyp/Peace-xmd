@@ -42,7 +42,8 @@ import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
 import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
-import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids } from './selfchat.js';
+import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
+  admitSelfMessage, selfReplyEnabled } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
   normalizeParticipants, installProcessGuards } from './identity.js';
 import { fedBanHit, formatCommunity } from './useful.js';
@@ -1117,19 +1118,35 @@ async function start() {
     shouldSyncHistoryMessage: ({ syncType }) =>
       syncType === proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP,
     getMessage: async key => waMsgStore.get(key?.id) });
-  // Track bot-sent ids in self-chat (every send path: replies, actions,
-  // pulse) so our own messages never re-enter as commands.
+  // Track bot-sent ids (every send path: replies, actions, pulse) so
+  // our own messages never re-enter as commands — self-chat always
+  // (persisted), groups/DMs while .selfreply is on (in-memory).
+  // Reply text is noted BEFORE sending: the fromMe echo can race the
+  // send ack, before the sent id lands.
+  const trackSelf = chat => isSelfChat(chat)
+    || selfReplyEnabled(peace.db.settings);
+  // Text noting here only outside self-chat (sendReply already notes
+  // self-chat reply text — noting twice would leave a stale echo
+  // count that eats the tester's next identical command).
+  const trackText = chat => !isSelfChat(chat)
+    && selfReplyEnabled(peace.db.settings);
   const origSend = sock.sendMessage.bind(sock);
   sock.sendMessage = async (chat, content, opts) => {
+    if (trackText(chat)) {
+      selfGuard.noteSentText(content?.text);
+      selfGuard.noteSentText(content?.caption);
+    }
     const sent = await origSend(chat, content, opts);
-    if (isSelfChat(chat)) selfGuard.noteSent(sent?.key?.id);
+    if (trackSelf(chat)) selfGuard.noteSent(sent?.key?.id, isSelfChat(chat));
     return sent;
   };
   const origRelay = sock.relayMessage.bind(sock);
   sock.relayMessage = async (chat, message, opts) => {
-    const out = await origRelay(chat, message, opts);
-    if (isSelfChat(chat)) selfGuard.noteSent(opts?.messageId);
-    return out;
+    if (trackText(chat))
+      selfGuard.noteSentText(message?.conversation
+        || message?.extendedTextMessage?.text);
+    if (trackSelf(chat)) selfGuard.noteSent(opts?.messageId, isSelfChat(chat));
+    return origRelay(chat, message, opts);
   };
 
   let savingCreds = false, credsQueued = false;
@@ -1269,6 +1286,7 @@ async function start() {
     const batch = type === 'append' && lowMem() ? messages.slice(-30) : messages;
     for (const msg of batch) {
       if (type !== 'append') rememberWaMsg(msg);
+      let selfCmdMsg = false; // admitted own command (error fallback)
       try {
         const chat = msg.key.remoteJid;
         if (type !== 'append' && chat && chat !== 'status@broadcast')
@@ -1311,19 +1329,22 @@ async function start() {
         // Decrypt-failed stub (no sender key yet): Baileys already sent
         // a retry receipt; nothing to handle, never crash on it.
         if (!msg.message && msg.messageStubType) continue;
-        // Self-command mode: fromMe ONLY in the bot's own self-chat,
-        // dot commands only, loop/dedupe guarded (src/selfchat.js).
-        // fromMe anywhere else stays ignored.
+        // Self-command mode: fromMe in the bot's own self-chat always;
+        // in groups/DMs only while .selfreply is on (owner toggle for
+        // Muse group testing). Dot commands only, loop/dedupe guarded
+        // (src/selfchat.js) — bot replies never re-enter.
         let selfCmd = false;
         if (msg.key.fromMe) {
-          if (!isSelfChatKey(msg.key, sock.user)) continue;
           const selfBody = msg.message?.conversation
             || msg.message?.extendedTextMessage?.text
             || msg.message?.imageMessage?.caption
             || msg.message?.videoMessage?.caption
             || buttonTapId(msg.message) || '';
-          if (!selfGuard.admit({ id: msg.key.id, body: selfBody }).ok) continue;
+          if (!admitSelfMessage({ key: msg.key, body: selfBody,
+            settings: peace.db.settings, user: sock.user,
+            guard: selfGuard }).ok) continue;
           selfCmd = true;
+          selfCmdMsg = true;
         }
         // Self-chat commands run as the owner (account holder testing);
         // everyone else is themselves. Public mode = non-owners reply.
@@ -1440,7 +1461,8 @@ async function start() {
         const chatJid = msg.key?.remoteJid || '';
         const rawBody = msg.message?.conversation
           || msg.message?.extendedTextMessage?.text || buttonTapId(msg.message) || '';
-        if (chatJid && chatJid !== 'status@broadcast' && !msg.key?.fromMe
+        if (chatJid && chatJid !== 'status@broadcast'
+            && (!msg.key?.fromMe || selfCmdMsg)
             && /^[.!/#]\s*\w+/.test(rawBody.trim()))
           await sock.sendMessage(chatJid, { text:
             '⚠️ That hit a snag on my side — try again, or .menu for another route.' })

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&pause=1000&color=7C3AED&center=true&vCenter=true&width=720&lines=Peace-xmd+%E2%80%94+3148+commands;Think+Creativity+%C2%B7+Think+Peace;Devon+%C2%B7+GoldenSwing+%C2%B7+Peace-xmd;Building+while+others+flex" alt="Peace-xmd">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&pause=1000&color=7C3AED&center=true&vCenter=true&width=720&lines=Peace-xmd+%E2%80%94+3149+commands;Think+Creativity+%C2%B7+Think+Peace;Devon+%C2%B7+GoldenSwing+%C2%B7+Peace-xmd;Building+while+others+flex" alt="Peace-xmd">
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 [![Release](https://img.shields.io/github/v/release/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)](https://github.com/Oluwacutyp/Peace-xmd/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen?style=flat-square)](package.json)
-[![Commands](https://img.shields.io/badge/commands-3148-7c3aed?style=flat-square)](#)
+[![Commands](https://img.shields.io/badge/commands-3149-7c3aed?style=flat-square)](#)
 [![Baileys](https://img.shields.io/badge/baileys-7.3.1-blue?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
 
 > ⭐ Star the repo if Peace-xmd earns it — forks welcome, issues open.
@@ -31,7 +31,7 @@
 ![Watchers](https://img.shields.io/github/watchers/Oluwacutyp/Peace-xmd?style=flat-square&color=7c3aed)
 ![Last commit](https://img.shields.io/github/last-commit/Oluwacutyp/Peace-xmd?style=flat-square&color=d4af37)
 
-Full XMD WhatsApp bot — Devon's systems standalone. **3148 commands**,
+Full XMD WhatsApp bot — Devon's systems standalone. **3149 commands**,
 registry-derived menu (`.menu`, `.menu <category>`), every command a real
 handler, tested offline.
 

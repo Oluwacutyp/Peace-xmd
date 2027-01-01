@@ -197,6 +197,31 @@ cmd('autolike', 'owner', 'Auto-react to statuses: on/off/content/random/<emoji>'
   }
   return R(`Usage: .autolike on|off|content|random|<emoji> (now mode ${mode})`);
 }, { ownerOnly: true, usage: '.autolike on|off|content|random|<emoji>' });
+// .selfreply — bot answers its OWN dot commands in groups/DMs, so
+// Muse can test from the bot account in the group (owner 2026-12-31).
+// Default off: own commands only in self-chat. Loop-guarded in
+// src/selfchat.js — bot replies never re-enter as commands.
+cmd('selfreply', 'owner', 'Bot replies to its own commands in groups/DMs on/off/status', ctx => {
+  const s = settings(ctx);
+  const a = (ctx.args[0] || '').toLowerCase();
+  const now = s.selfreply ? 'on' : 'off';
+  if (!a || a === 'status') return R(
+    `🪞 *Self-reply: ${now}*\n` +
+    (s.selfreply
+      ? 'Commands sent from the bot account in groups/DMs run as owner ' +
+        '(Muse group testing). Bot replies are loop-guarded and never ' +
+        're-trigger. Turn off: .selfreply off'
+      : 'Own commands only run in the bot self-chat. ' +
+        'Turn on for group testing: .selfreply on'));
+  if (!['on', 'off'].includes(a))
+    return R(`Usage: .selfreply on|off|status (now: ${now})`);
+  s.selfreply = a === 'on';
+  return R(a === 'on'
+    ? '🪞 Self-reply *on* — send a dot command from the bot account in ' +
+      'any group/DM and it runs as owner. Bot replies never loop. ' +
+      'Off again: .selfreply off'
+    : '⚪ Self-reply *off* — own commands back to self-chat only.');
+}, { ownerOnly: true, usage: '.selfreply on|off|status' });
 cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
   if ((ctx.args[0] || '').toLowerCase() === 'off') { settings(ctx).autobio = null; return R('⚪ Auto-bio off.'); }
   if (!ctx.arg) return R(`Usage: .autobio <text>|off (now: ${settings(ctx).autobio || 'off'})`);
@@ -218,7 +243,7 @@ cmd('gcpresence', 'owner', 'Typing/recording presence in groups before replies',
 }, { ownerOnly: true, usage: '.gcpresence typing|recording|off' });
 cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   const s = settings(ctx);
-  const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver']
+  const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver', 'selfreply']
     .map(k => `${(k === 'autoreply' ? s[k] !== false : s[k]) ? '🟢' : '⚪'} ${k}`);
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
     `\n💟 autoreact: ${s.autoreact || 'off'} · gcpresence: ${s.gcpresence || 'off'}` +
@@ -415,7 +440,7 @@ cmd('prefix', 'owner', 'Show/change prefix', ctx => {
 }, { ownerOnly: true, usage: '.prefix [symbol]' });
 const VAR_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
   'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents', 'multiprefix', 'autobio', 'autoreact', 'gcpresence',
-  'statusReactMode', 'statusReactEmoji'];
+  'statusReactMode', 'statusReactEmoji', 'selfreply'];
 cmd('allvar', 'owner', 'All bot variables', ctx => R('⚙️ *Variables*\n' +
   VAR_KEYS.map(k => `${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`).join('\n')), { ownerOnly: true });
 cmd('getvar', 'owner', 'Get a bot variable', ctx => {

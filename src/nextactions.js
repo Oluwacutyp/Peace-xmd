@@ -141,7 +141,7 @@ const MOVES={
  trivia:['.scramble','.maths','.topgames'],
  hangman:['.scramble','.wordle','.topgames'],
 };
-const TOGGLE=/^(anti\w+|welcome|goodbye|chatbotpm|autoai|autosticker|autoreply|onlyadmin|bangroup|deletelinks|antilinkkick|grouplock|groupunlock|groupunmute|autoview|autolike|autoread|stealth|alwaysonline|autotyping|autorecording|autoseen|autoreact|multiprefix|autobio|gcpresence|gcevents|startmessage|antigm|antifake|amute|chatbot|autostatus|antivv|antionce|antibad|worldpulse|mode|anticall)$/;
+const TOGGLE=/^(anti\w+|welcome|goodbye|chatbotpm|autoai|autosticker|autoreply|onlyadmin|bangroup|deletelinks|antilinkkick|grouplock|groupunlock|groupunmute|autoview|autolike|autoread|stealth|alwaysonline|autotyping|autorecording|autoseen|autoreact|multiprefix|autobio|gcpresence|gcevents|startmessage|antigm|antifake|amute|chatbot|autostatus|selfreply|antivv|antionce|antibad|worldpulse|mode|anticall)$/;
 // Concrete commands mentioned in text: ".cmd arg arg" where args are
 // plain tokens; stop before placeholders/punctuation. Alternatives
 // ".cmd on|off|status" expand to one button each.
