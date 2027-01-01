@@ -198,6 +198,42 @@
    "prompt": "photorealistic vast desert caravan at golden hour, ancient buried statues in sand",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-iron.jpg": {
+   "sha256": "aa2e5eae0b3c4f09b024dc761dbab69df028611d64373574f8be17126ec16312",
+   "bytes": 125143,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic iron body martial artists training before giant temple bell, dawn mist",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-werewolf.jpg": {
+   "sha256": "aa3673ea3cbd7212b2026eeee2ba4c5e4d86acc5d417ae3495c676dc7a806a72",
+   "bytes": 127698,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic werewolf pack running under full moon in pine forest, cinematic",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-merchant.jpg": {
+   "sha256": "b44876d5f5b4e76e4edd5be715060a3022cee1ff1ec94f73bed768b7b4d3cd33",
+   "bytes": 144550,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic merchant lord with caravan and gold scales at desert market dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/region-ghost.jpg": {
+   "sha256": "bd35977aa242ff086be53e52a2aa5cc13670b7303893ec1cc59423898aa77f56",
+   "bytes": 129047,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic midnight ghost market, masked vendors, lanterns and strange wares, noir",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
