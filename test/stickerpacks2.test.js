@@ -14,7 +14,12 @@ test('corrupt/non-webp user pack refused, never throws', () => {
   assert.equal(userPackAdd(null, b64(1)).ok, false);
 });
 test('legacy oversize pack capped at 30 valid, dropped named', () => {
-  const u = { stickerPack: [...Array(10000).fill(b64(1)), 'garbage!!', 42] };
+  // Distinct stickers (duplicates collapse — add door refuses them).
+  const distinct = i => { const b = Buffer.alloc(30); b.write('RIFF', 0);
+    b.write('WEBP', 8); b[20] = i & 255; b[21] = i >> 8;
+    return b.toString('base64'); };
+  const u = { stickerPack: [...Array(10000)].map((_, i) => distinct(i))
+    .concat(['garbage!!', 42]) };
   const r = userPackFiles(u);
   assert.equal(r.files.length, 30);
   assert.ok(r.dropped >= 9970);

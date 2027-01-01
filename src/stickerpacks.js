@@ -274,8 +274,19 @@ function packList(u) {
 // different records and remove always said "no sticker". Every
 // pack surface resolves through here so they agree.
 export function packUser(db, from) {
-  const users = ((db.scopes ??= {}).arena ??= { users: {} }).users ??= {};
-  return users[from] ??= {};
+  if (!db || typeof db !== 'object') return null;
+  if (!db.scopes || typeof db.scopes !== 'object') db.scopes = {};
+  if (!db.scopes.arena || typeof db.scopes.arena !== 'object')
+    db.scopes.arena = { users: {} };
+  if (!db.scopes.arena.users || typeof db.scopes.arena.users !== 'object')
+    db.scopes.arena.users = {};
+  const users = db.scopes.arena.users;
+  // Reserved keys must be own records, never Object.prototype.
+  if (!Object.hasOwn(users, from)
+      || !users[from] || typeof users[from] !== 'object')
+    Object.defineProperty(users, from, { value: {}, enumerable: true,
+      writable: true, configurable: true });
+  return users[from];
 }
 // .exif name/author: separate fields, never the sticker array.
 export function setStickerExif(u, pack, author) {
@@ -303,38 +314,57 @@ export function userPackListCard(u) {
     (dropped ? `\n⚠️ ${dropped} unreadable/over-cap skipped` : '') +
     '\n`.stickerpack mine` sends it · `.stickerpack remove <n>` drops one.';
 }
-export function userPackAdd(u, b64) {
+const validStickerB64 = b64 => typeof b64 === 'string' && !!b64
+  && b64.length % 4 === 0 && b64.length <= USER_STICKER_MAX_B64
+  && /^[A-Za-z0-9+/]+={0,2}$/.test(b64)
+  && isWebp(Buffer.from(b64, 'base64'));
+// Prune on touch: legacy/corrupt packs can hold anything (10k
+// entries, garbage, duplicates the add door refuses). Every pack
+// surface normalizes first, so list numbers are remove numbers,
+// a corrupt-full pack is not "full" forever, counts are honest,
+// and the persisted record shrinks instead of rescanning forever.
+// Scan is bounded; entries past it are dropped-counted, not decoded.
+const PACK_SCAN_CAP = 1000;
+function normalizePack(u) {
   const list = packList(u);
-  if (!list || typeof b64 !== 'string' || !b64 || b64.length % 4 !== 0 ||
-      b64.length > USER_STICKER_MAX_B64 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(b64) ||
-      !isWebp(Buffer.from(b64, 'base64')))
+  if (!list) return null;
+  const kept = [], seen = new Set(); let dropped = 0;
+  const scan = Math.min(list.length, PACK_SCAN_CAP);
+  for (let i = 0; i < scan; i++) {
+    const b64 = list[i];
+    if (kept.length >= USER_PACK_CAP || seen.has(b64)
+        || !validStickerB64(b64)) { dropped++; continue; }
+    seen.add(b64); kept.push(b64);
+  }
+  dropped += list.length - scan;
+  if (dropped) u.stickerPack = kept;
+  return { list: u.stickerPack, dropped };
+}
+export function userPackAdd(u, b64) {
+  const norm = normalizePack(u);
+  if (!norm || !validStickerB64(b64))
     return { ok: false, why: 'that sticker is too large or unreadable' };
+  const { list } = norm;
   if (list.includes(b64)) return { ok: false, why: 'already in your pack' };
   if (list.length >= USER_PACK_CAP) return { ok: false, why: `pack full (${USER_PACK_CAP})` };
   list.push(b64);
   return { ok: true, count: list.length };
 }
 export function userPackRemove(u, n) {
-  const list = packList(u);
-  if (!list || !Number.isInteger(n) || !(n >= 1 && n <= list.length)) return { ok: false, why: 'no sticker at that number' };
-  list.splice(n - 1, 1);
-  return { ok: true, count: list.length };
+  const norm = normalizePack(u);
+  if (!norm || !Number.isInteger(n)
+      || !(n >= 1 && n <= norm.list.length))
+    return { ok: false, why: 'no sticker at that number' };
+  norm.list.splice(n - 1, 1);
+  return { ok: true, count: norm.list.length };
 }
-// Scale-safe read: legacy/corrupt packs can hold anything — only
-// bounded valid webp, cap 30, dropped counted honestly. The loose
-// fallback loop must never flood a chat with a legacy pack.
+// Scale-safe read: only bounded valid webp, cap 30, dropped counted
+// honestly. The loose fallback loop must never flood a chat with
+// a legacy pack.
 export function userPackFiles(u) {
-  const list = packList(u) || [];
-  const files = []; let dropped = 0;
-  for (const b64 of list) {
-    if (files.length >= USER_PACK_CAP) { dropped++; continue; }
-    if (typeof b64 !== 'string' || b64.length > USER_STICKER_MAX_B64
-      || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) { dropped++; continue; }
-    const buffer = Buffer.from(b64, 'base64');
-    if (!isWebp(buffer)) { dropped++; continue; }
-    files.push({ buffer, emojis: ['🌌'],
-      label: `my Peace sticker ${files.length + 1}` });
-  }
-  return { files, dropped };
+  const norm = normalizePack(u);
+  if (!norm) return { files: [], dropped: 0 };
+  return { dropped: norm.dropped,
+    files: norm.list.map((b64, i) => ({ buffer: Buffer.from(b64, 'base64'),
+      emojis: ['🌌'], label: `my Peace sticker ${i + 1}` })) };
 }
