@@ -42,7 +42,9 @@ export function orderCats(cats, emphasis) {
   return [...lead.filter(c => cats.includes(c)), ...cats.filter(c => !lead.includes(c))];
 }
 // Post-decorator density: quiet caps buttons at 2 and drops footer;
-// other profiles surface their doors first (deduped, cap 6).
+// other profiles surface their doors first (deduped, cap 3 —
+// Batch 1 button discipline; designed exact sets pass through
+// the decorator, emphasis never inflates past 3).
 export function applyEmphasis(reply, emphasis) {
   if (!reply || typeof reply !== 'object' || !reply.text) return reply;
   // exactButtons is a contract (state doors, native cards, confirm
@@ -55,26 +57,26 @@ export function applyEmphasis(reply, emphasis) {
     reply.text = String(reply.text).replace(/\n*>? ?「? ?✦ Think Creativity[^\n]*$/,'').trimEnd();
     return reply;
   }
+  // Designed exact sets (help doors, toggle pages, story
+  // choices) are final — emphasis neither truncates nor inflates
+  // them with profile doors.
+  if (reply.exactButtons) return reply;
+  // Listings keep pagination+doors (decorator cap 6).
+  const cap = /page \d+\/\d+/i.test(reply.text) &&
+    reply.text.includes('│') ? 6 : 3;
   const doors = p.doors.map(([label, id]) => ({ label, id }));
   const seen = new Set(); const out = [];
   for (const b of [...(reply.buttons || []), ...doors]) {
     const id = typeof b === 'string' ? b : b.id;
     if (!id || seen.has(id.toLowerCase())) continue;
     seen.add(id.toLowerCase()); out.push(b);
-    if (out.length >= 6) break;
+    if (out.length >= cap) break;
   }
-  // Doors lead only when reply had few buttons — never bury the
-  // command's own next actions under profile doors.
-  if ((reply.buttons || []).length < 3) {
-    const seen2 = new Set(); const lead = [];
-    for (const b of [...doors, ...(reply.buttons || [])]) {
-      const id = typeof b === 'string' ? b : b.id;
-      if (!id || seen2.has(id.toLowerCase())) continue;
-      seen2.add(id.toLowerCase()); lead.push(b);
-      if (lead.length >= 6) break;
-    }
-    reply.buttons = lead;
-  } else reply.buttons = out;
+  // Cap-3 order law: the command's own next actions first,
+  // profile doors only fill remaining slots — doors leading
+  // buried explicit buttons (.myaccounts bring, .stickerpack
+  // mine) once the cap dropped from 6 to 3.
+  reply.buttons = out;
   reply.choices = reply.buttons.slice(0, 4).map(b =>
     typeof b === 'string' ? { label: b, cmd: b } : { label: b.label, cmd: b.id });
   return reply;

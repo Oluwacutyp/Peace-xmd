@@ -160,7 +160,7 @@ const MOVES={
  house:['.menu','.channel'],
  channel:['.house','.menu','.channel'],
  nextmove:['.today','.world','.raid','.menu galaxy'],
- today:['.nextmove','.world','.raid'],
+ today:['.world','.raid','.nextmove'],
  world:['.nextmove','.raid','.today'],
  raid:['.raid attack','.world','.nextmove'],
  topgames:['.wordle','.trivia','.scramble','.maths'],
@@ -222,7 +222,26 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  if(reply.noButtons)return reply;
  const text=String(reply.text);
  const name=String(cmd).toLowerCase();
- const cap=GRID.has(name)?(MOVES[name]||[]).length:6; // primary+doors, never a tall wall
+ // Button discipline (Batch 1 item 8): next-actions cap 3 by
+ // default, consistent order (choices/explicit → moves →
+ // pagination → confirm → toggles → mentioned → doors). Designed
+ // exact sets (menu doors, toggle pages, mode pickers) and game
+ // grids keep their shape; listings keep pagination+doors.
+ // Errors carry no upsell: explicit retry/menu only, no doors,
+ // moves or mentioned-command filler.
+ const isError=/^(⚠️|⏳)/.test(text.trim())&&!/usage:/i.test(text)
+   &&!text.includes('┌─ム')&&text.length<300;
+ const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');
+ // Choice sets (story branches, poll options) are the action
+ // itself, not next-action filler — cap accommodates them.
+ // Only same-command choices are an action set (story branches);
+ // menu/door choices are navigation and stay under cap 3.
+ const choiceCount=Array.isArray(reply.choices)&&reply.choices.length
+   &&reply.choices.every(c=>new RegExp('^\\.'+name+' (\\d+|[a-d])$')
+     .test(String(c?.cmd||'')))?reply.choices.length:0;
+ const cap=GRID.has(name)?(MOVES[name]||[]).length
+   :reply.exactButtons?10:listing?6
+   :choiceCount?Math.min(10,Math.max(3,choiceCount)):3;
  const usable=id=>{const m=meta.get(id.slice(1).split(/\s+/)[0].toLowerCase());
   if(!m)return true;
   if(m.groupOnly&&!isGroup)return false;
@@ -253,7 +272,10 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   ks.forEach(k=>seen.add(k));btns.push(b)};
  // Gate refusal: only valid next steps, never buttons that fail the
  // same gate (worldpulse DM offered on/off/status that all refuse).
- if(GATE.test(text.trim())){ // handler-chosen exact doors survive the gate
+ if(isError){(reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));
+  (reply.buttons||[]).forEach(b=>add(b));
+  if(!btns.length)add(B('🥷 Menu','.menu'));}
+ else  if(GATE.test(text.trim())){ // handler-chosen exact doors survive the gate
   // (non-admin .worldpulse on offers readable status); inferred
   // doors still never fail the same gate. Fill to three only.
   if(reply.exactButtons)(reply.buttons||[]).forEach(b=>add(b));
@@ -284,15 +306,25 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
    add(B('📊 Status',`.${name} status`));}
   // Menu listings mention hundreds of commands as rows, not next
   // actions — pagination + doors only there.
-  const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');
   if(!listing&&text.length<4000)mentioned(text,known).filter(id=>id!=='.'+name||MOVES[name]).forEach(b=>add(b));
   if(!GRID.has(name)&&['fun','games','reactions','arcade'].includes(category)&&known.has(name)
      &&!/usage:/i.test(text))add(B(`🔁 ${lab('.'+name).replace(/^\S+ /,'')} again`,`.${name}`));
   if(!listing)for(const d of DOORS[category]||['.menu','.house'])add(d);
  }
+ // Cap-3 door reserve: explicit/mentioned actions must not crowd
+ // out every category door (.today lost world/raid/galaxy) — the
+ // last slot goes to the first usable door. Confirm pairs pure.
+ if(cap===3&&!choiceCount&&!MOVES[name]&&(reply.buttons||[]).length<3
+   &&btns.length>=3&&!isError&&!GATE.test(text.trim())
+   &&!btns.some(b=>/accept|decline|confirm/i.test(typeof b==='string'?b:(b.label||b.text||'')))){
+  const doorIds=(DOORS[category]||['.menu','.house']);
+  const hasDoor=btns.some(b=>doorIds.includes(typeof b==='string'?b:b.id));
+  if(!hasDoor){const door=doorIds.find(d=>d!=='.'+name&&usable(d)
+      &&!btns.some(b=>(typeof b==='string'?b:b.id)===d));
+   if(door){btns.pop();btns.push(door);}}}
  // Floor of three doors on every surface (census: 120 one-button
  // replies) — confirm pairs stay pure, gates already capped at 3.
- if(btns.length<3&&!GATE.test(text.trim())
+ if(btns.length<3&&!isError&&!GATE.test(text.trim())
    &&!btns.some(b=>/accept|decline|confirm/i.test(typeof b==='string'?b:(b.label||b.text||''))))
   for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}
  if(!btns.length){reply.buttons=[];reply.choices=[];return reply;}
@@ -306,5 +338,6 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  reply.buttons=btns.map(b=>typeof b==='string'?B(lab(b),b)
    :{label:(b.label||b.text)&&!String(b.label||b.text).startsWith('.')?(b.label||b.text):lab(b.id),id:b.id});
  reply.choices=reply.buttons.slice(0,4).map(b=>({label:b.label,cmd:b.id}));
+ if(choiceCount||GRID.has(name))reply.exactButtons=true;
  return reply;
 }

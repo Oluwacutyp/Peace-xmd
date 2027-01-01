@@ -54,6 +54,8 @@ import { VOICEWAVE_COMMANDS } from './voicewave.js';
 import { DOCTHUMB_COMMANDS } from './docthumb.js';
 import { GROUPFOCUS_COMMANDS, mintMoney } from './groupfocus.js';
 import { resolveGroupTargets } from './grouptargets.js';
+import { RELIABILITY_COMMANDS } from './reliability.js';
+import { validateCommands, contractReport } from './contract.js';
 import { cleanBizName } from './vcard.js';
 import { parseFakeCallArgs } from './fakecall.js';
 
@@ -94,7 +96,10 @@ const tttBoard = b => [0, 3, 6].map(i => b.slice(i, i + 3).map((c, j) => c || St
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
   C.push({ name, category, desc, run, usage: opts.usage || `.${name}`, aliases: opts.aliases || [],
-    ownerOnly: !!opts.ownerOnly, groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+    ownerOnly: !!opts.ownerOnly, groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly,
+    trueOwnerOnly: !!opts.trueOwnerOnly, ownerOrAdmin: !!opts.ownerOrAdmin,
+    ...(opts.cooldownMs !== undefined ? { cooldownMs: opts.cooldownMs } : {}),
+    ...(opts.cost ? { cost: opts.cost } : {}) });
 
 // ── Games ────────────────────────────────────────────────────────────────
 cmd('dice', 'games', 'Roll a dice', ctx => R(`🎲 You rolled *${1 + Math.floor(ctx.peace.rng() * 6)}*`));
@@ -462,7 +467,7 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   const packBtns = [...PACKS.map(p => ({ id: `.stickerpack ${p.id}`, text: `🌌 ${p.name}` })),
     { id: '.stickerpack mine', text: '🎒 My pack' },
     { id: '.stickerpack list', text: '🔢 My numbers' }];
-  if (!sub) return R(packsCard(), { buttons: packBtns });
+  if (!sub) return R(packsCard(), { buttons: packBtns, exactButtons: true });
   if (sub === 'add') return R('', { action: { type: 'stickerpackAdd' } });
   // Pack record is arena-scoped (adapter add/mine); ctx.u is the
   // realm record — remove/list must read the same record add wrote.
@@ -476,7 +481,7 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   const pack = packById(sub);
   if (!pack) { const shown = /@|\.whatsapp|\d{7,}/.test(sub) ? 'that pack'
     : sub.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40);
-    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns }); }
+    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns, exactButtons: true }); }
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
 }, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|mine|list|add|remove <n>]' });
 cmd('fakecall', 'makers', 'Fake call: saved/replied video loops as camera (smart framing, voice mode, library)', ctx => {
@@ -950,8 +955,12 @@ cmd('mode', 'owner', 'Bot mode public/self', ctx => {
 // a separate deliberate command, never auto-escalated. Owner DM .ban is
 // the bot-wide ban.
 cmd('ban', 'group', 'Ban user from THIS group only (.fban = federation-wide)', ctx => {
-  const all = [...new Set(ctx.mentions || [])];
-  if (!all.length) return R('Usage: .ban @user (local) · .fban @user <reason> (federation)');
+  const all = resolveGroupTargets(ctx).targets;
+  if (!all.length) return R('🚫 Who is banned from this group?\n' +
+    '• .ban @user — mention them\n• reply to their message with .ban\n' +
+    '• .ban 2348012345678 — by number\n' +
+    'Local ban only; federation-wide is .fban @user <reason>. Usage: .ban @user — nothing done.',
+    { buttons: ['.admins', '.menu group'] });
   const targets = all.filter(t => t !== ctx.peace.owner && t !== ctx.botJid);
   if (!targets.length) return R('🛡️ The owner and Peace itself cannot be banned — nothing changed.');
   const reason = reasonOf(ctx);
@@ -1040,11 +1049,13 @@ cmd('broadcast', 'owner', 'Broadcast to all groups', ctx => ctx.arg
   ? R('📢 Broadcasting…', { action: act('broadcast', { text: ctx.arg }) })
   : R('Usage: .broadcast <message>'), { ownerOnly: true, usage: '.broadcast <msg>', aliases: ['bc'] });
 cmd('block', 'owner', 'Block a user', ctx => {
-  const t = ctx.mentions[0]; if (!t) return R('Usage: .block @user');
+  const t = resolveGroupTargets(ctx).targets[0];
+  if (!t) return R('🚫 Who? .block @user, reply to their message with .block, or .block 2348012345678 by number. Nothing done.');
   return R(`🚫 Blocked @${t.split('@')[0]}`, { mentions: [t], action: act('block', { target: t, op: 'block' }) });
 }, { ownerOnly: true, usage: '.block @user' });
 cmd('unblock', 'owner', 'Unblock a user', ctx => {
-  const t = ctx.mentions[0]; if (!t) return R('Usage: .unblock @user');
+  const t = resolveGroupTargets(ctx).targets[0];
+  if (!t) return R('🚫 Who? .unblock @user, reply to their message with .unblock, or .unblock 2348012345678 by number. Nothing done.');
   return R(`✅ Unblocked @${t.split('@')[0]}`, { mentions: [t], action: act('block', { target: t, op: 'unblock' }) });
 }, { ownerOnly: true, usage: '.unblock @user' });
 const STATUS_TEXT_CAP = 700; // WhatsApp status text ceiling, code points
@@ -1108,7 +1119,7 @@ cmd('products', 'tools', 'Native product list — bot catalog if set up, else Pe
       { buttons: [{ id: '.products', text: '🛍️ Product list' }, { id: '.house', text: '🏠 House' }], exactButtons: true })
     : R('', { action: { type: 'products' } }),
   { aliases: ['catalog', 'productlist'], usage: '.products' });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS, ...RELIABILITY_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a
@@ -1130,10 +1141,19 @@ for (const [alias, primary] of Object.entries(MERGED)) {
 }
 { const host = C.find(c => c.name === 'channel');
   host.aliases = [...new Set([...host.aliases, 'links', 'socials'])]; }
-// Registration seam: engine dispatch is entry.run(ctx). A pack that
-// registers handler: instead (orisha/mediavault, live snag on every
-// tap) is normalized here so the shape can never snag again.
-for (const c of C) if (typeof c.run !== 'function' && typeof c.handler === 'function') c.run = c.handler;
+// One command contract (Batch 1 item 1): validate every
+// registration at boot — handler shape (handler: packs normalize
+// to run: here, the orisha/mediavault live-snag seam), permission,
+// cooldown, cost, buttons, fallback declared or defaulted.
+// Malformed commands are quarantined with a named report; the bot
+// boots and healthy commands run. Quarantined names stay known so
+// invoking one answers honestly instead of "unknown command".
+const _contract = validateCommands(C);
+C.splice(0, C.length, ..._contract.ok);
+export const CONTRACT_CENSUS = _contract.census;
+export const QUARANTINED = _contract.quarantined;
+if (QUARANTINED.length)
+  console.error(contractReport(QUARANTINED, CONTRACT_CENSUS));
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

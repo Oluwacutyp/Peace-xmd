@@ -294,7 +294,12 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
   lines.push('╰──────────────────╯');
   reply.text = lines.join('\n');
 
-  const btns = examples.filter(e => e.button && !(isThin && e.cmd === '.' + cmd && !retry) && !['support','suggest'].includes(cmd)).map(e => e.cmd);
+  let btns = examples.filter(e => e.button && !(isThin && e.cmd === '.' + cmd && !retry) && !['support','suggest'].includes(cmd)).map(e => e.cmd);
+  // Empty-state earn-first doors (cap-3: sibling-hash doors like
+  // sellall/quicktrade crowded out shop/daily/work on .inventory).
+  if (/\bNo (items|land|accounts)\b|empty/i.test(text) &&
+      meta.category === 'economy')
+    btns = ['.shop', '.daily', '.work'];
   // Related doors from the same category when examples run thin.
   if (!btns.length && !(reply.buttons || []).length && siblings.length) { // doors only when nothing real
     const h = [...cmd].reduce((a, c) => a + c.charCodeAt(0), 0);

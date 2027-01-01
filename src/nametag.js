@@ -70,7 +70,7 @@ const CORE_TARGET = new Set(['give', 'pay', 'rob', 'clash', 'shoot',
   'joint', 'profile', 'level', 'rank', 'rps', 'ttt', 'warn', 'warnings',
   'resetwarn', 'ban', 'fban', 'unban', 'block', 'unblock',
   'addmoney', 'takemoney', 'promote', 'demote', 'kick', 'remove',
-  'title', 'elderlaw', 'iq', 'roast', 'compliment']);
+  'title', 'elderlaw', 'iq', 'roast', 'compliment', 'tag', 'unfban']);
 const NEVER_TARGET = new Set(['setwelcome', 'setgoodbye']);
 export const isTargetCommand = (cmd, meta) =>
   !NEVER_TARGET.has(cmd) && !NEVER_TARGET.has(meta?.name) &&

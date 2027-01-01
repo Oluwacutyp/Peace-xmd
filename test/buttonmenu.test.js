@@ -66,12 +66,15 @@ test('offline source commands answer friendly, labelled, >=3 doors', async () =>
   }
 });
 
-test('engine failure + gate replies: named, labelled retry/menu/house', async () => {
+test('engine failure + gate replies: named failure, retry code, support code', async () => {
   const p = mk(); p.db = null; // force _handleInner to throw
   const r = await H(p, '.wallet');
-  assert.match(r.text, /\.wallet.*broke on my side/);
-  assert.deepEqual(btns(r).map(b => b.label), ['🔁 Try again', '🥷 Menu', '🏠 House']);
-  assert.equal(btns(r)[0].id, '.wallet');
+  // Batch 1 item 9: named failure + cause + single-use retry
+  // button + support code; no upsell doors on errors.
+  assert.match(r.text, /\.wallet.*failed \(internal\)/);
+  assert.match(r.text, /Support code: PX-[A-Z0-9]{6}/);
+  assert.deepEqual(btns(r).map(b => b.label), ['🔁 Try again', '🥷 Menu']);
+  assert.match(btns(r)[0].id, /^\.retry PX-[A-Z0-9]{6}$/);
   const g = ensureDotReply('.wallet', null);
   assert.equal(btns(g).length, 3);
   for (const x of btns(g)) assert.ok(!x.label.startsWith('.'), x.label);

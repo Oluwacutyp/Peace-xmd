@@ -1,5 +1,6 @@
 // Core pack — realm scoping, identity, send queue, cache, fuzzy/natural
 // routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
+import { learnIdentityLink } from './identity.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
 // DMs read/write arena only. Rich players cannot bully newbie groups.
@@ -34,10 +35,9 @@ export const scopeUsers = (db, scope) =>
 export function learnIdentity(db, a, b) {
   if (!a || !b) return;
   ensureScopes(db);
-  const lid = a.endsWith('@lid') ? a : b.endsWith('@lid') ? b : null;
-  const phone = a.endsWith('@s.whatsapp.net') ? a
-    : b.endsWith('@s.whatsapp.net') ? b : null;
-  if (lid && phone) db.identity[lid] = phone;
+  // Identity graph law (Batch 1 item 6): strong LID↔phone pairs
+  // only, conflict keeps first mapping, map bounded.
+  learnIdentityLink(db, a, b);
 }
 export const canonicalJid = (db, id) =>
   id?.endsWith('@lid') && db.identity?.[id] ? db.identity[id] : id;
@@ -83,24 +83,68 @@ export class SendQueue {
     this.perChat = new Map();
     this.chains = new Map(); this.sent = 0; this.failed = 0;
     this.timedOut = 0; this.shed = 0;
+    // Priority lanes (Batch 1 item 5): owner > admin > game
+    // (interactive replies) > media > background (pulse/schedules).
+    // Per-chat fairness inside a lane: the chat served least
+    // recently wins the slot, so one flooding group cannot starve
+    // quiet chats. Aging: a waiter older than 30s is promoted one
+    // lane at pick time — background work is delayed, never dropped
+    // or starved forever (delay-never-drop anti-ban law).
+    this._seq = 0;
+    this._served = new Map(); // chat -> last served seq (bounded)
+    this._lanes = {};
+    for (const l of Object.keys(SendQueue.LANES))
+      this._lanes[l] = { sent: 0, shed: 0, pending: 0 };
   }
-  async _slot() {
+  static LANES = { owner: 0, admin: 1, game: 2, media: 3,
+    background: 4 };
+  laneStats() {
+    return Object.fromEntries(Object.entries(this._lanes)
+      .map(([l, v]) => [l, { ...v }]));
+  }
+  async _slot(chat = '', lane = 'game') {
     if (this.active < this.concurrency && !this.waiters.length) {
-      this.active++; return;
+      this.active++; this._noteServed(chat); return;
     }
     // Slot is transferred by _release (active unchanged), so a new
     // arrival cannot steal it and break the concurrency cap.
-    await new Promise(r => this.waiters.push(r));
+    await new Promise(resolve => this.waiters.push(
+      { resolve, chat, lane, seq: this._seq++, at: Date.now() }));
+  }
+  _noteServed(chat) {
+    this._served.delete(chat);
+    this._served.set(chat, this._seq++);
+    while (this._served.size > 1000)
+      this._served.delete(this._served.keys().next().value);
   }
   _release() {
-    const w = this.waiters.shift();
-    if (w) w(); else this.active--;
+    if (!this.waiters.length) { this.active--; return; }
+    const now = Date.now();
+    const rank = w => Math.max(0, SendQueue.LANES[w.lane] -
+      (now - w.at > 30000 ? 1 : 0)); // aging promotion
+    let best = 0;
+    for (let i = 1; i < this.waiters.length; i++) {
+      const a = this.waiters[i], b = this.waiters[best];
+      const ra = rank(a), rb = rank(b);
+      if (ra !== rb) { if (ra < rb) best = i; continue; }
+      // Same lane: least-recently-served chat first (fairness),
+      // then FIFO.
+      const sa = this._served.get(a.chat) ?? -1;
+      const sb = this._served.get(b.chat) ?? -1;
+      if (sa !== sb) { if (sa < sb) best = i; continue; }
+      if (a.seq < b.seq) best = i;
+    }
+    const [w] = this.waiters.splice(best, 1);
+    this._noteServed(w.chat);
+    w.resolve();
   }
-  enqueue(fn, chat = '', { timeoutMs = this.taskTimeoutMs } = {}) {
+  enqueue(fn, chat = '', { timeoutMs = this.taskTimeoutMs,
+    lane = 'game' } = {}) {
     const key = String(chat ?? '');
+    if (!(lane in SendQueue.LANES)) lane = 'game';
     if (this.pending >= this.maxPending
         || (this.perChat.get(key) || 0) >= this.maxPerChat) {
-      this.shed++;
+      this.shed++; this._lanes[lane].shed++;
       const e = new Error(
         `queue_full: send backlog at cap (${this.pending}/${this.maxPending})`);
       e.code = 'queue_full';
@@ -109,10 +153,10 @@ export class SendQueue {
       return Promise.reject(e);
     }
     timeoutMs = clampInt(timeoutMs, 100, 300000, this.taskTimeoutMs);
-    this.pending++;
+    this.pending++; this._lanes[lane].pending++;
     this.perChat.set(key, (this.perChat.get(key) || 0) + 1);
     const run = async () => {
-      await this._slot();
+      await this._slot(key, lane);
       if (this.running >= this.maxZombies) { this._release(); this.shed++;
         const e = new Error(`queue_full: ${this.running} timed-out sends still running`);
         e.code = 'queue_full'; e.scope = 'zombie'; throw e; }
@@ -135,7 +179,7 @@ export class SendQueue {
             timer = setTimeout(() => reject(new Error(
               `send task timed out after ${timeoutMs}ms`)), timeoutMs);
           })]);
-          this.sent++; return out;
+          this.sent++; this._lanes[lane].sent++; return out;
         } catch (e) {
           this.failed++;
           if (/timed out/.test(e.message)) { this.timedOut++; this.onTimeout?.(chat, e); }
@@ -148,7 +192,7 @@ export class SendQueue {
     const tail = p.catch(() => {});
     this.chains.set(key, tail);
     const settle = () => {
-      this.pending--;
+      this.pending--; this._lanes[lane].pending--;
       const n = (this.perChat.get(key) || 1) - 1;
       if (n > 0) this.perChat.set(key, n); else this.perChat.delete(key);
       if (this.chains.get(key) === tail) this.chains.delete(key);

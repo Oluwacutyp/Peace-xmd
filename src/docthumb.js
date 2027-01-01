@@ -32,6 +32,7 @@
 //  - `all` gallery capped at 5 paced relays, meaning-labelled
 //    buttons, junk input teaches the variants;
 //  - honest fallback: normal document + plain note on failure.
+import { RENDER_LAW } from './rendermatrix.js';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -164,7 +165,7 @@ export async function makeThumbSized(imageBuf, geometry = 'square',
             { timeout: THUMB_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
             err => err ? reject(err) : resolve()));
         const thumb = fs.readFileSync(output);
-        if (thumb.length && thumb.length <= 16 * 1024)
+        if (thumb.length && thumb.length <= RENDER_LAW.docThumbMaxBytes)
           return { buffer: thumb, w, h };
       }
     }

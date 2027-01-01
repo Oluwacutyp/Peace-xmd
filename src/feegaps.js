@@ -8,6 +8,8 @@ import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
+import { SETTINGS_SCHEMA, resolveSetting, setSetting }
+  from './settings.js';
 import vm from 'node:vm';
 
 import { warnCount, warnLimitOf } from './defence.js';
@@ -159,6 +161,21 @@ const GC_KEYS = ['antilink', 'antibadword', 'antitag',
   'antiviewonce', 'autosticker', 'welcome', 'goodbye'];
 cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx => {
   const g = gset(ctx);
+  // Unified settings (item 10): .gcsettings <key> <value> writes
+  // through the one schema — group keys only, admins only, modes
+  // validated; owner keys can never be written from a group.
+  if (ctx.args.length >= 2 && !/^\d+$/.test(ctx.args[0])) {
+    if (!ctx.isAdmin && !ctx.isOwner)
+      return R('⚙️ Group settings are admin-only to change. ' +
+        'Bare .gcsettings shows what is on.');
+    const r = setSetting(ctx.peace.db, ctx.args[0].toLowerCase(),
+      ctx.args[1], { chat: ctx.chat, from: ctx.from, isGroup: true,
+        isAdmin: ctx.isAdmin, isOwner: ctx.isOwner });
+    return R(r.ok
+      ? `⚙️ ${r.def.label} (${r.def.key}) → *${r.value}* in this group.`
+      : `⚠️ ${r.reason} — nothing changed. .gcsettings lists group keys.`,
+      { buttons: ['.gcsettings', '.menu group'] });
+  }
   const PER = 5, pages = Math.ceil(GC_KEYS.length / PER);
   if (ctx.args.length > 1 || (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
       || Number(ctx.args[0]) > pages)
@@ -178,7 +195,11 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
         id: `.${k} ${g[k] ? 'off' : 'on'}` });
   if (page < pages) buttons.push({ label: `➡ Toggles ${page + 1}/${pages}`, id: `.gcsettings ${page + 1}` });
   else if (pages > 1) buttons.push({ label: '⬅ Toggles 1/' + pages, id: '.gcsettings 1' });
-  return R(`🛡️ *Group settings* · page ${page}/${pages} (tap a toggle below)\n${rows.join('\n')}` +
+  const inherited = resolveSetting(ctx.peace.db, 'autosticker',
+    { chat: ctx.chat }).source === 'owner'
+    ? '\n🎨 autosticker inherits the bot default (admin: .gcsettings autosticker on|off to override here)'
+    : '';
+  return R(`🛡️ *Group settings* · page ${page}/${pages} (tap a toggle below)\n${rows.join('\n')}` + inherited +
     `\n⚪ antiforeign — ${foreignCode(g.antiforeign) ? 'ON (+' + foreignCode(g.antiforeign) + ')' : 'OFF'} (.antiforeign <code>|off)` +
     `\n⚠️ warn limit: ${warnLimitOf(g)} · world: ${['real','galaxy','blend','cultivation'].includes(g.worldMode) ? g.worldMode : 'blend'}` +
     `\n💓 worldpulse: ${g.worldPulse ? 'ON' : 'OFF'} (.worldpulse status)` +
@@ -332,6 +353,33 @@ cmd('gcpresence', 'owner', 'Typing/recording presence in groups before replies',
 }, { ownerOnly: true, usage: '.gcpresence typing|recording|off|status' });
 cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   const s = settings(ctx);
+  // Unified settings (item 10): .settings <key> <value> writes any
+  // owner-scope key through the one schema (modes validated).
+  if (ctx.args.length >= 2) {
+    const r = setSetting(ctx.peace.db, ctx.args[0].toLowerCase(),
+      ctx.args[1], { chat: ctx.chat, from: ctx.from,
+        isGroup: ctx.isGroup, isAdmin: ctx.isAdmin,
+        isOwner: ctx.isOwner });
+    return R(r.ok
+      ? `⚙️ ${r.def.label} (${r.def.key}) → *${r.value}* (bot-wide).`
+      : `⚠️ ${r.reason} — nothing changed. Bare .settings lists keys.`,
+      { buttons: ['.settings', '.menu'] });
+  }
+  if (ctx.args.length === 1) {
+    const key = ctx.args[0].toLowerCase();
+    const cur = resolveSetting(ctx.peace.db, key,
+      { chat: ctx.chat, from: ctx.from });
+    if (!cur.def)
+      return R(`⚠️ Unknown setting *${key}*. Owner keys: ` +
+        SETTINGS_SCHEMA.filter(d => d.scope === 'owner')
+          .map(d => d.key).join(' · '),
+        { buttons: ['.settings', '.menu'] });
+    return R(`⚙️ *${cur.def.label}* (${key}, ${cur.def.scope}) = ` +
+      `*${cur.value}* (from ${cur.source})` +
+      (cur.def.modes ? `\nModes: ${cur.def.modes.join('|')}` : '') +
+      `\nSet: .settings ${key} <value>`,
+      { buttons: ['.settings', '.menu'] });
+  }
   const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver', 'selfreply']
     .map(k => `${(k === 'autoreply' ? s[k] !== false : s[k]) ? '🟢' : '⚪'} ${k}`);
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +

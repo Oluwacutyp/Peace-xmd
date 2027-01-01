@@ -4,7 +4,16 @@
 import fs from 'node:fs';
 import { compactReplacer, rehydrate, preloadSavecodec } from './savecodec.js';
 import path from 'node:path';
-import { findCommand, COMMANDS } from './commands.js';
+import { findCommand, COMMANDS, CONTRACT_CENSUS, QUARANTINED }
+  from './commands.js';
+import { DeliveryLedger } from './delivery.js';
+import { RetryRegistry, errorReply } from './errors.js';
+import { journalBegin, journalComplete, journalInterrupted,
+  journalDigest, journalKey, commandKind } from './journal.js';
+import { resolveSetting, migrateSettings } from './settings.js';
+import { displayNameFor } from './identity.js';
+import { resolveGroupTargets } from './grouptargets.js';
+import { randomBytes } from 'node:crypto';
 import { fedBanHit } from './useful.js';
 import { ensureOwnerSyndicate, consumeBunkerBlast } from './syndicate.js';
 import { militaryHeader, galaxyHeader } from './brand.js';
@@ -68,14 +77,9 @@ const scopeAls = new AsyncLocalStorage();
 const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
 const PLACEHOLDER_NAMES = new Set(['', 'player', 'undefined', 'null', 'nan', 'unknown', 'traveller']);
-export const cleanName = (x, id = '') => {
-  const raw = [x?.name, x?.pushName, x?.displayName, x?.notify]
-    .map(v => String(v ?? '').trim())
-    .find(v => !PLACEHOLDER_NAMES.has(v.toLowerCase()) && !/@(s\.whatsapp\.net|lid|g\.us)$/.test(v));
-  if (raw) return raw.slice(0, 40);
-  const tail = String(id || x?.id || '').replace(/\D/g, '').slice(-4);
-  return tail ? `Galaxy traveller #${tail}` : 'Galaxy traveller';
-};
+// Display-name law lives in the identity graph (Batch 1 item 6):
+// never undefined, never 'Player', never a raw JID.
+export const cleanName = (x, id = '') => displayNameFor(x, id);
 export const goldName = (x, id = '') => { const n = cleanName(x, id);
   return x?.gold ? `👑 ${n} ✨` : n; };
 
@@ -248,6 +252,16 @@ export class Peace {
     // syndicate display — never the bot account's pushName.
     if (this._ownerNameOpt) (this.db.settings ??= {}).ownerName = this._ownerNameOpt;
     ensureOwnerSyndicate(this.db, this.owner);
+    // Batch 1 reliability state: delivery ledger (bounded ring),
+    // retry registry (single-use codes), contract census view,
+    // unified-settings migration, restart-journal recovery.
+    this.delivery = new DeliveryLedger(500);
+    this.retryRegistry = new RetryRegistry(200);
+    this.contractCensus = CONTRACT_CENSUS;
+    this.quarantined = QUARANTINED;
+    this.queueStats = null; // adapter attaches live lane counts
+    migrateSettings(this.db);
+    this.recovery = this.recoverJournal();
     const legacyWorld = this.db.world; delete this.db.world;
     if (legacyWorld) (this.db.scopes[ARENA] ??= { users: {} }).world ??= legacyWorld;
     Object.defineProperty(this.db, 'world', { enumerable: false, configurable: true,
@@ -264,6 +278,22 @@ export class Peace {
     if (name) this.botName = name;
     if (this.owner) this.owner = canonicalJid(this.db, this.owner);
     ensureOwnerSyndicate(this.db, this.owner, '', { botJid: jid, botName: name }); }
+  // Restart recovery (item 4): pending journal entries inherited
+  // from a previous boot were interrupted mid-command. Safe
+  // read-only public commands may replay once (adapter sends);
+  // economy/destructive are reported, never auto-replayed.
+  recoverJournal() {
+    const interrupted = journalInterrupted(this.db);
+    const replay = interrupted.filter(e => e.kind === 'safe' &&
+      (META_ALL.get(e.text.trim().replace(/^[.!/#]/, '')
+        .split(/\s+/)[0].toLowerCase())?.permission || 'public')
+        === 'public').slice(0, 10);
+    const rec = { interrupted, replay,
+      digest: journalDigest(interrupted, replay) };
+    this.recovery = rec;
+    if (interrupted.length) this.save();
+    return rec;
+  }
   withScope(scope, fn) { return scopeAls.run(scope || ARENA, fn); }
   withChatScope(chat, isGroup, fn) {
     return this.withScope(scopeFor(this.db, chat, isGroup), fn); }
@@ -333,11 +363,16 @@ export class Peace {
       console.error('handle error', String(opts?.text || '').slice(0, 60), e?.message);
       const raw = String(opts?.text || '').trim();
       if (!/^[.!/#]\w+/.test(raw)) return null;
-      const retry = raw.length <= 60 && !/[<>[\]@|]/.test(raw) ? raw : '.menu';
-      return { text: `⚠️ *${raw.split(/\s+/)[0]}* broke on my side — nothing was charged or changed. Tap Try again, or take another route:`,
-        buttons: [{ label: '🔁 Try again', id: retry },
-          { label: '🥷 Menu', id: '.menu' }, { label: '🏠 House', id: '.house' }],
-        mentions: [] };
+      // Real error system (item 9): named failure + cause +
+      // single-use retry code bound to this person/chat + support
+      // code. Retry re-dispatches through every gate; the journal
+      // key stops a completed economy action double-applying.
+      const r = errorReply({ cmdText: raw, error: e,
+        from: opts?.from || '', chat: opts?.chat || '',
+        registry: this.retryRegistry });
+      const entry = this.retryRegistry.map.get(r.supportCode);
+      if (entry && opts?._jkey) entry.jkey = opts._jkey;
+      return r;
     };
     try {
       const out = this._handleInner(opts);
@@ -402,9 +437,92 @@ export class Peace {
         }
       }
     }
-    const rawOut = scopeAls.run(scope, () =>
-      this._handle({ ...opts, text: namedText, from,
-        mentions: namedMentions, quotedFrom }));
+    // Universal reply targeting (item 7): mention → name (above) →
+    // replied-to author → typed number, for EVERY person-target
+    // command at this one seam — handlers keep reading
+    // mentions[0]. Typed numbers need 10-15 digits (an amount like
+    // .give 5000000 is never a person); the number token is
+    // stripped so amount parsing never eats it.
+    const tmatch = String(namedText || '').trim()
+      .match(/^[.!/#](\w+)\s*(.*)$/s);
+    const tcmd = tmatch?.[1].toLowerCase() || '';
+    const tmeta = META_ALL.get(tcmd) || null;
+    if (tmatch && !namedMentions.length &&
+        isTargetCommand(tcmd, tmeta)) {
+      const tokens = (tmatch[2] || '').split(/\s+/).filter(Boolean);
+      const numIdx = tokens.findIndex(t =>
+        /^@?\+?\d{10,15}$/.test(t));
+      const { targets } = resolveGroupTargets(
+        { mentions: [], quotedFrom,
+          args: numIdx >= 0 ? [tokens[numIdx].replace(/^@/, '')] : [],
+          from });
+      if (targets.length) {
+        namedMentions = [canonicalJid(this.db, targets[0])];
+        if (numIdx >= 0 && !quotedFrom) {
+          tokens.splice(numIdx, 1);
+          namedText = `.${tcmd}${tokens.length
+            ? ' ' + tokens.join(' ') : ''}`;
+        }
+      }
+    }
+    // Restart journal (item 4): dot commands journal at begin,
+    // complete at end. A redelivered message (same msgId) whose
+    // economy/destructive key already completed is refused —
+    // idempotency, never double-apply. Fresh commands (no msgId)
+    // get a nonce key: user intent is never blocked.
+    let jkey = null, jkind = 'safe';
+    if (tmatch) {
+      jkind = commandKind(tcmd, tmeta?.category || '');
+      // Interrupted-identical guard: first fresh repeat of an
+      // economy/destructive command a restart interrupted warns
+      // instead of silently re-applying; sending again confirms.
+      const held = this.recovery?.interrupted || [];
+      const hi = jkind !== 'safe' ? held.findIndex(e =>
+        e.chat === chat && e.from === from &&
+        e.text.trim().toLowerCase() ===
+          String(namedText).trim().toLowerCase()) : -1;
+      if (hi >= 0) {
+        held.splice(hi, 1);
+        return { text: `⚠️ *${tcmd}* was interrupted by a restart ` +
+          'before it finished — it may or may not have landed, so ' +
+          'I did not re-apply it. Check .wallet, then send it ' +
+          'again to confirm you want it run now.',
+          buttons: [{ label: '💰 Wallet', id: '.wallet' },
+            { label: '📓 Journal', id: '.delivery journal' }],
+          mentions: [] };
+      }
+      jkey = journalKey({ chat, from, text: namedText,
+        msgId: opts.msgId || randomBytes(6).toString('hex') });
+      opts._jkey = jkey;
+      const begun = journalBegin(this.db,
+        { key: jkey, chat, from, text: namedText, kind: jkind });
+      if (begun.duplicate)
+        return { text: '🔁 That exact command already completed ' +
+          '(redelivered message) — not applied twice. ' +
+          'Check .wallet / .delivery journal.',
+          buttons: [{ label: '💰 Wallet', id: '.wallet' }],
+          mentions: [] };
+      if (jkind === 'destructive' && this.file) this.saveNow();
+      else this.save();
+    }
+    const finishJournal = ok => {
+      if (!jkey) return;
+      // Failure removes pending without a done record (retry may
+      // legitimately run it); success records economy/destructive
+      // keys so retry/replay can never double-apply.
+      journalComplete(this.db, jkey, ok ? jkind : 'safe');
+      this.save();
+    };
+    let rawOut;
+    try {
+      rawOut = scopeAls.run(scope, () =>
+        this._handle({ ...opts, text: namedText, from,
+          mentions: namedMentions, quotedFrom }));
+    } catch (e) { finishJournal(false); throw e; }
+    if (rawOut?.then) rawOut = rawOut.then(
+      r => { finishJournal(true); return r; },
+      e => { finishJournal(false); throw e; });
+    else finishJournal(true);
     // Buttons everywhere: every command reply leaves through the
     // next-action decorator (explicit preserved, moves/toggles/
     // pagination/mentioned/category doors inferred, cap 10).
@@ -564,9 +682,9 @@ export class Peace {
           mentions: [from], action: { type: 'deleteCurrent' } };
       const filt = this.db.filters || {};
       const fmap = { ...(isGroup ? filt.group : filt.dm), ...(filt.chat?.[chat] || {}) };
-      if (msgKind === 'image' && (isGroup ? g?.autosticker : this.db.settings.autosticker))
+      if (msgKind === 'image' && resolveSetting(this.db, 'autosticker', { chat: isGroup ? chat : '' }).value)
         return { text: '', buttons: [], mentions: [], action: { type: 'sticker' } };
-      const fhit = this.db.settings.autoreply === false ? null
+      const fhit = resolveSetting(this.db, 'autoreply').value === false ? null
         : Object.entries(fmap).find(([kw]) =>
         new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(raw));
       if (fhit && !isOwnerEarly) return { text: fhit[1], buttons: [], mentions: [] };
@@ -703,6 +821,13 @@ export class Peace {
     if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
         [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
+    const quarantinedHit = QUARANTINED.find(q => q.name === cmd);
+    if (quarantinedHit && !findCommand(cmd))
+      return R(`⛔ *.${cmd}* was quarantined at boot ` +
+        `(${quarantinedHit.problems.join(', ')}) — it is not ` +
+        'running, and nothing was done. Owner: .delivery contract',
+        [{ label: '📜 Contract', id: '.delivery contract' },
+          { label: '🥷 Menu', id: '.menu' }]);
     const entry = findCommand(cmd);
     const sub0 = (args[0] || '').toLowerCase();
     const seasonOwned = entry && ((entry.name === 'season' && cmd === 'season' && sub0 !== 'advance') ||
@@ -711,6 +836,8 @@ export class Peace {
     if (entry && !seasonOwned) {
       if (entry.ownerOnly && !isOwner) return R('Owner only.');
       if (entry.trueOwnerOnly && !isTrueOwner) return R('True owner only.');
+      if (entry.ownerOrAdmin && !isOwner && !isAdmin)
+        return R('Owner/admin only.');
       if (entry.groupOnly && !isGroup) return R('Group only command.');
       if (entry.adminOnly && !isAdmin && !isOwner) return R('Admins only.');
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
@@ -1120,6 +1247,10 @@ export class Peace {
         const land = Object.entries(u.land || {}).map(rowOf).filter(Boolean);
         const corruptInv = [...Object.entries(u.items || {}), ...Object.entries(u.land || {})]
           .filter(([id, q]) => q && !rowOf([id, q])).length;
+        if (!items.length && !land.length && !corruptInv)
+          return R(`🎒 *${u.name}*\nNo items yet — starter cash is ` +
+            'for gear: .shop weapons · .daily · .work',
+            ['.shop', '.daily', '.work']);
         return R(`🎒 *${u.name}*\n${items.join('\n') || 'No items.'}${land.length ? '\n🏠 ' + land.join(', ') : ''}${u.insured ? '\n🛡️ Insured' : ''}${corruptInv ? `\n⚠️ ${corruptInv} corrupt entr${corruptInv === 1 ? 'y' : 'ies'} hidden — not counted as owned.` : ''}\nSell everything: \`\`\`.sellall\`\`\``, ['.sellall', '.quicktrade', '.hq']);
       }
       case 'land': {

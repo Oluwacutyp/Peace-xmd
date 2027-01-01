@@ -144,7 +144,10 @@ cmd('resetlink', 'group', 'Revoke + reset the group invite link', () =>
     { action: act('groupRevoke') }),
   { groupOnly: true, adminOnly: true });
 cmd('tag', 'group', 'Tag a member with a message', ctx => {
-  if (!ctx.mentions.length) return R('Usage: .tag @user <message>');
+  if (!ctx.mentions.length) return R('🏷️ Who gets tagged? ' +
+    'Usage: .tag @user <message>\n' +
+    '• mention them, reply to their message with .tag <message>, ' +
+    'or .tag 2348012345678 <message> by number');
   const text = ctx.arg.replace(/@\d+/g, '').trim();
   return R(`🏷️ ${ctx.mentions.map(m => '@' + m.split('@')[0]).join(' ')}${text ? ` — ${text}` : ''}`,
     { mentions: ctx.mentions });

@@ -53,6 +53,9 @@ const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
 import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
 import { sendNativeCard, sendCardWithFallback, bizNodesFor, isChannelJid, channelPayload } from './nativecard.js';
+import { renderShape, contentKind } from './rendermatrix.js';
+import { ledgerStateForStatus } from './delivery.js';
+import { errorReply } from './errors.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
   admitSelfMessage, selfReplyEnabled, ensureDotReply } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
@@ -104,6 +107,7 @@ const peace = new Peace({
   ownerName: process.env.PEACE_OWNER_NAME || '',
 });
 let sock = null, backoff = 2000, connected = false, lastQr = '';
+peace.queueStats = () => sendQueue.laneStats(); // .delivery queue
 // Self-command guard: bot-sent ids persist (ring in db) so a restart
 // replay of our own self-chat reply cannot re-execute it.
 const selfGuard = new SelfCommandGuard({
@@ -233,7 +237,7 @@ setInterval(async () => {
   pulseTick(peace, async (chat, text) => {
     // Pulse announces carry next-action buttons too (raid/world/nextmove).
     if (sock && connected) await sendReply(
-      decorateReply({ text, buttons: [] }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS, isGroup: true,
+      decorateReply({ text, buttons: [], lane: 'background' }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS, isGroup: true,
         meta: META_CMDS }),
       null, chat);
   }).then(() => { if (!lowMem() || pulseTicks % 4 === 0) peace.save(); }).catch(() => {}); // lowmem: whole-db stringify every 60s, not 15s
@@ -249,10 +253,10 @@ setInterval(async () => {
   }
   // Outbox (audit P0 partial): background sends share queue/gate.
   for (const s of peace.dueSchedules())
-    if (sock && connected) sendReply({ text: `🗓️ ${s.text}`, buttons: [] }, null, s.chat).catch(() => {});
+    if (sock && connected) sendReply({ text: `🗓️ ${s.text}`, buttons: [], lane: 'background' }, null, s.chat).catch(() => {});
   for (const r of peace.dueReminders())
     if (sock && connected) sendReply({ text: `⏰ ${tagOf(r.from)} reminder: ${r.text}`,
-      buttons: [], mentions: [r.from] }, null, r.chat).catch(() => {});
+      buttons: [], mentions: [r.from], lane: 'background' }, null, r.chat).catch(() => {});
   if (sock && connected) {
     for (const d of dueInvent(peace.db)) {
       try {
@@ -1553,6 +1557,15 @@ async function sendReply(reply, msg, chat) {
     selfGuard.noteSentText(reply.text);
     if (reply.media?.caption) selfGuard.noteSentText(reply.media.caption);
   }
+  // Priority lanes (item 5): owner chat > admin actions > game
+  // (interactive replies) > media > background. Explicit
+  // reply.lane (pulse/schedules/reminders) wins.
+  const lane = reply.lane || (chat && chat === peace.owner ? 'owner'
+    : [reply.action, ...(reply.actions || [])].some(a => a &&
+        ['participants', 'groupSetting', 'groupSubject',
+          'groupDescription', 'groupRevoke', 'block'].includes(a.type))
+      ? 'admin'
+    : reply.media ? 'media' : 'game');
   return sendQueue.enqueue(() => sendContext.run({ inside: true }, async () => {
     const gate = await antiBanGateP;
     const decision = await gate.beforeSend(chat, reply.text || '');
@@ -1563,7 +1576,7 @@ async function sendReply(reply, msg, chat) {
       gate.afterSend(chat, reply.text || '');
       return out;
     } finally { cleanupMediaFile(reply); }
-  }), chat, { timeoutMs: sendTimeoutForReply(reply) })
+  }), chat, { timeoutMs: sendTimeoutForReply(reply), lane })
     .catch(async e => {
       if (e?.code !== 'queue_full') throw e;
       // Backpressure honesty, coalesced: one busy line per chat per
@@ -1590,19 +1603,14 @@ async function sendReply(reply, msg, chat) {
 // Adapter failure replies carry labelled doors like every other
 // surface (they bypass decorateReply): retry the exact command,
 // menu, house — never a generic snag with raw/no buttons.
-const doorButtons = raw => {
-  const cmd = String(raw || '').trim();
-  const retry = cmd.length <= 60 && /^[.!/#]\w+/.test(cmd) && !/[<>[\]@|]/.test(cmd)
-    ? cmd : '.menu';
-  return [{ label: '🔁 Try again', id: retry },
-    { label: '🥷 Menu', id: '.menu' }, { label: '🏠 House', id: '.house' }];
-};
-const snagReply = raw => ({
-  text: `⚠️ *${String(raw || '').trim().split(/\s+/)[0] || 'That'}* broke on my side — nothing was charged or changed. Tap Try again, or take another route:`,
-  buttons: doorButtons(raw), mentions: [] });
-const timeoutReply = raw => ({
-  text: `⏳ *${String(raw || '').trim().split(/\s+/)[0] || 'That command'}* took too long and was cut off — the bot is still alive. Tap Try again, or take another route:`,
-  buttons: doorButtons(raw), mentions: [] });
+// Real error system (item 9): named failure + cause + single-use
+// retry code bound to sender/chat + support code, scrubbed.
+const snagReply = (raw, from = '', chat = '', err = null) =>
+  errorReply({ cmdText: raw, error: err || new Error('internal'),
+    from, chat, registry: peace.retryRegistry });
+const timeoutReply = (raw, from = '', chat = '') =>
+  errorReply({ cmdText: raw, error: new Error('command timed out'),
+    from, chat, registry: peace.retryRegistry });
 const sendBounded = (chat, payload, opts, label, ms = 30000) =>
   withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
 
@@ -1700,7 +1708,7 @@ async function sendReplyNow(reply, msg, chat) {
   // shape). Any failure falls through to direct image + caption.
   // Channel/newsletter: plain post only (no interactive/quoted/poll
   // — those silently fail in channels, owner live 2026-12-31).
-  if (isChannelJid(chat)) {
+  if (renderShape({ surface: 'card', chat }).shape === 'channel-text') {
     // Poll/product-list actions cannot post in a channel: strip
     // them and say so in the post instead of relaying into void
     // (empty-text .products sent nothing visible, then relayed).
@@ -1822,6 +1830,7 @@ async function sendReplyNow(reply, msg, chat) {
 }
 
 let prewarmScheduled = false;
+let recoverySent = false;
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(process.env.PEACE_CREDS || '.creds');
   if (sanitizeUnpairedCreds(state.creds, resolvePairConfig(process.env).number)) {
@@ -1869,9 +1878,21 @@ async function start() {
       selfGuard.noteSentText(content?.text);
       selfGuard.noteSentText(content?.caption);
     }
-    const sent = await origSend(chat, content, opts);
-    if (trackSelf(chat)) selfGuard.noteSent(sent?.key?.id, isSelfChat(chat));
-    return sent;
+    try {
+      const sent = await origSend(chat, content, opts);
+      if (trackSelf(chat)) selfGuard.noteSent(sent?.key?.id, isSelfChat(chat));
+      // Delivery ledger (item 3): every real send recorded.
+      const kind = contentKind(content);
+      if (kind && sent?.key?.id) peace.delivery.record(
+        { id: sent.key.id, chat, kind, state: 'sent' });
+      return sent;
+    } catch (e) {
+      const kind = contentKind(content);
+      if (kind) peace.delivery.record({ id: 'fail-' + Date.now() +
+        '-' + Math.floor(Math.random() * 1e6), chat, kind,
+        state: 'failed' });
+      throw e;
+    }
   };
   const origRelay = sock.relayMessage.bind(sock);
   sock.relayMessage = async (chat, message, opts) => {
@@ -1886,7 +1907,16 @@ async function start() {
       selfGuard.noteSentText(message?.conversation
         || message?.extendedTextMessage?.text);
     if (trackSelf(chat)) selfGuard.noteSent(opts?.messageId, isSelfChat(chat));
-    return origRelay(chat, message, opts);
+    try {
+      const out = await origRelay(chat, message, opts);
+      if (opts?.messageId) peace.delivery.record(
+        { id: opts.messageId, chat, kind: 'card', state: 'sent' });
+      return out;
+    } catch (e) {
+      if (opts?.messageId) peace.delivery.record(
+        { id: opts.messageId, chat, kind: 'card', state: 'failed' });
+      throw e;
+    }
   };
 
   let savingCreds = false, credsQueued = false;
@@ -1930,6 +1960,33 @@ async function start() {
         // OOM-killed the bot twice). Still delayed past sync.
         setTimeout(() => prewarmYtdlp().then(src => src &&
           console.log('yt-dlp engine ready via', src)), 180000).unref?.(); }
+      // Restart recovery (item 4): back-online digest to owner,
+      // safe read-only interrupted commands replayed once, held
+      // economy/destructive named in their chats. Once per process.
+      if (!recoverySent && peace.recovery?.interrupted?.length) {
+        recoverySent = true;
+        const rec = peace.recovery;
+        if (peace.owner && rec.digest)
+          await sock.sendMessage(peace.owner, { text: rec.digest })
+            .catch(() => {});
+        for (const e of rec.replay) {
+          const r = await peace.handle({ from: e.from, chat: e.chat,
+            text: e.text, mentions: [],
+            isGroup: String(e.chat).endsWith('@g.us'),
+            isAdmin: false, botAdmin: false,
+            botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' })
+            .catch(() => null);
+          if (r) await sendReply(r, null, e.chat).catch(() => {});
+        }
+        const heldChats = [...new Set(rec.interrupted
+          .filter(e => e.kind !== 'safe').map(e => e.chat))].slice(0, 5);
+        for (const c of heldChats)
+          await sock.sendMessage(c, { text: '🥷 Back online — a ' +
+            'command here was interrupted by a restart and was NOT ' +
+            'replayed (it may already have landed). Re-issue it if ' +
+            'needed; .delivery journal has the record.' })
+            .catch(() => {});
+      }
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
         await sock.sendMessage(peace.owner, { text: `🥷 Peace-xmd connected · ${ALL_COMMANDS.length} commands` }).catch(() => {});
@@ -1956,6 +2013,24 @@ async function start() {
       if (peace.owner && sock) sock.sendMessage(peace.owner,
         { text: `⚠️ Peace-xmd disconnected (code ${code}), reconnecting in ${backoff / 1000}s.` }).catch(() => {});
       setTimeout(start, backoff); backoff = Math.min(backoff * 2, 60000);
+    }
+  });
+
+  // Delivery ledger receipts (item 3): ack/read events advance
+  // ledger states monotonically; unknown ids are ignored.
+  sock.ev.on('messages.update', updates => {
+    for (const u of updates || []) {
+      const state = ledgerStateForStatus(u?.update?.status);
+      if (state && u?.key?.id) peace.delivery.update(u.key.id, state);
+    }
+  });
+  sock.ev.on('message-receipt.update', updates => {
+    for (const u of updates || []) {
+      if (!u?.key?.id) continue;
+      if (u.receipt?.readTimestamp)
+        peace.delivery.update(u.key.id, 'read');
+      else if (u.receipt?.receiptTimestamp)
+        peace.delivery.update(u.key.id, 'delivered');
     }
   });
 
@@ -2236,13 +2311,14 @@ async function start() {
                   ...ownJids(sock.user)]);
             }
             const reply = await withTimeout(peace.handle({ from,
+              msgId: msg.key.id,
               altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
               name: selfCmd ? '' : (msg.pushName || ''), chat, text: routed, mentions: [], selfCmd,
               isGroup, isAdmin: rAdmin, botAdmin: rBotAdmin,
               meta: isGroup ? { participants: (meta?.participants || []).slice(0, 1024)
                 .map(p => ({ id: p.id, phoneNumber: p.phoneNumber, admin: p.admin || null })) } : null,
               botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' }),
-              20000, { label: 'command', fallback: timeoutReply(routed) });
+              20000, { label: 'command', fallback: timeoutReply(routed, from, chat) });
             if (reply) await sendReply(reply, msg, chat);
           }
           continue;
@@ -2293,13 +2369,13 @@ async function start() {
             { text: '⏳ Working on it — downloading/generating, give me a moment…' },
             { quoted: msg }, 'heavy ack', 10000).catch(() => {});
           console.log(`heavy dispatch ${body.trim().split(/\s+/)[0]} chat=${chat}`); }
-        const reply = await withTimeout(peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
+        const reply = await withTimeout(peace.handle({ from, msgId: msg.key.id, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           // selfreply: pushName is the bot account's, from is the owner
           name: selfCmd ? '' : (msg.pushName || ''), chat, selfCmd,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           meta: groupMetaForCmd,
           quotedFrom: quotedOf(msg)?.key.participant || quotedOf(msg)?.key.participantAlt || '' }),
-          heavyCmd ? 90000 : 20000, { label: 'command', fallback: { ...timeoutReply(body), __heavyTimeout: !!heavyCmd } });
+          heavyCmd ? 90000 : 20000, { label: 'command', fallback: { ...timeoutReply(body, from, chat), __heavyTimeout: !!heavyCmd } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
         const finalReply = ensureDotReply(body, reply);
         if (/^[.!/#]\s*\w+/.test(body.trim()))
@@ -2326,7 +2402,7 @@ async function start() {
             && (!msg.key?.fromMe || selfCmdMsg)
             && /^[.!/#]\s*\w+/.test(rawBody.trim()))
           await sendBounded(chatJid,
-            interactivePayload(snagReply(rawBody)) || { text: snagReply(rawBody).text },
+            interactivePayload(snagReply(rawBody, msg.key?.participant || chatJid, chatJid, e)) || { text: snagReply(rawBody).text },
             undefined, 'snag send', 10000).catch(() => {});
       }
     }

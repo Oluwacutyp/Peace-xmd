@@ -101,7 +101,9 @@ cmd('fban', 'group', 'Federation ban: remove from every linked group (.fban @use
   if (!fed) return R('🌐 No federation here. Admin: .federation create <name> or .federation join <code>');
   if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
   const target = ctx.mentions[0];
-  if (!target) return R('Usage: .fban @user [7d] <reason> — reason required');
+  if (!target) return R('🚫 Who is federation-banned? .fban @user [7d] <reason>, ' +
+    'reply to their message with .fban <reason>, or .fban 2348012345678 <reason>. ' +
+    'Reason required — deliberate, logged, appealable. Nothing done.');
   if (target === fed.owner || (fed.admins || []).includes(target) ||
       target === ctx.peace.owner || target === ctx.botJid)
     return R('🛡️ Protected: federation owner/admins, bot owner and the bot cannot be fbanned.');
@@ -153,7 +155,8 @@ cmd('unfban', 'group', 'Lift a federation ban (.unfban @user)', ctx => {
   if (!fed) return R('🌐 No federation here.');
   if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
   const target = ctx.mentions[0];
-  if (!target || !fed.bans?.[target]) return R('Usage: .unfban @user (must be fbanned)');
+  if (!target || !fed.bans?.[target]) return R('✅ Who is unfbanned? .unfban @user, ' +
+    'reply to their message with .unfban, or .unfban 2348012345678 (must be fbanned). Nothing done.');
   delete fed.bans[target];
   fedLog(fed, { type: 'unfban', target, by: ctx.from });
   return R(`✅ Fban lifted for ${tag(target)} across *${fed.name}*.`, { mentions: [target] });

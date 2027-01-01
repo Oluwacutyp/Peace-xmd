@@ -60,7 +60,7 @@ test('ux census: stateful guess shows range state + exit door',async()=>{
  const p=mk(); const r=await H(p,'.guess');
  assert.match(r.text,/1–100|1-100/);
  assert.match(r.text,/exit|quit/i);
- assert.ok(ids(r).length>=4,ids(r).join());
+ assert.ok(ids(r).length===3,ids(r).join()); // cap-3 next-actions
  const q=await H(p,'.guess quit');
  assert.match(q.text,/exit|quit|ended|revealed/i);
 });

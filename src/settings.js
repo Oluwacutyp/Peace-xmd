@@ -1,0 +1,179 @@
+// Unified settings (Batch 1 item 10): ONE schema for every toggle —
+// scope (owner/group/personal), type, modes, default — with group
+// inheritance (personal > group > bot default) and personal
+// override where sensible. Stores stay where they already live
+// (db.settings for owner scope, db.groups[chat] for group scope,
+// db.personalFocus for personal focus) so no data moves; the
+// schema is the single declaration of what exists, who may write
+// it, and what values are legal. .settings / .gcsettings render
+// and write through here.
+//
+// Counter-design: settings inheritance leaking owner-only toggles
+// to group admins. Owner-scope keys are NEVER read from a group
+// store (a poisoned groups[chat].mode is ignored) and NEVER
+// writable by a group admin — setSetting enforces scope, not the
+// caller. Duplicate toggles migrate to one canonical key
+// (autoSeen/readMessage → autoread; group autosticker inherits the
+// bot default instead of being a second independent switch).
+
+// scope: owner = bot-wide, owner writes only.
+//        group = per-group, group admins write; inherits owner
+//                default when the same key exists in db.settings.
+//        personal = per-person override, the person writes.
+export const SETTINGS_SCHEMA = [
+  // ── Owner (bot-wide) ──
+  { key: 'mode', scope: 'owner', type: 'mode', modes: ['public', 'self'], default: 'public', label: 'Bot mode' },
+  { key: 'prefix', scope: 'owner', type: 'text', default: '.', label: 'Command prefix' },
+  { key: 'anticall', scope: 'owner', type: 'bool', default: false, label: 'Reject incoming calls' },
+  { key: 'autoread', scope: 'owner', type: 'bool', default: false, label: 'Auto-read messages', legacy: ['autoSeen', 'readMessage'] },
+  { key: 'autoview', scope: 'owner', type: 'bool', default: false, label: 'Auto-view statuses' },
+  { key: 'autolike', scope: 'owner', type: 'bool', default: false, label: 'Auto-like statuses' },
+  { key: 'chatbotpm', scope: 'owner', type: 'bool', default: false, label: 'AI auto-reply in DMs' },
+  { key: 'autoai', scope: 'owner', type: 'bool', default: false, label: 'AI auto-reply when mentioned' },
+  { key: 'autoreply', scope: 'owner', type: 'bool', default: true, label: 'Keyword auto-replies' },
+  { key: 'stealth', scope: 'owner', type: 'bool', default: false, label: 'Stealth presence' },
+  { key: 'startmessage', scope: 'owner', type: 'bool', default: false, label: 'DM owner on connect' },
+  { key: 'gcevents', scope: 'owner', type: 'bool', default: true, label: 'Welcome/goodbye events' },
+  { key: 'multiprefix', scope: 'owner', type: 'bool', default: false, label: 'Accept . ! / # prefixes' },
+  { key: 'selfreply', scope: 'owner', type: 'bool', default: false, label: 'Bot replies to own commands' },
+  { key: 'statussaver', scope: 'owner', type: 'bool', default: false, label: 'Save statuses to owner' },
+  { key: 'gcpresence', scope: 'owner', type: 'mode', modes: ['off', 'typing', 'recording'], default: 'off', label: 'Group presence before replies' },
+  // ── Group (admins write, inherit bot default where present) ──
+  { key: 'antilink', scope: 'group', type: 'mode', modes: ['off', 'warn', 'delete', 'kick'], default: 'off', label: 'Anti-link' },
+  { key: 'antibadword', scope: 'group', type: 'bool', default: false, label: 'Anti-badword' },
+  { key: 'antitag', scope: 'group', type: 'bool', default: false, label: 'Anti-tag' },
+  { key: 'antistatusmention', scope: 'group', type: 'bool', default: false, label: 'Anti status-mention' },
+  { key: 'antidelete', scope: 'group', type: 'bool', default: false, label: 'Anti-delete' },
+  { key: 'antiedit', scope: 'group', type: 'bool', default: false, label: 'Anti-edit' },
+  { key: 'antipromote', scope: 'group', type: 'bool', default: false, label: 'Anti-promote' },
+  { key: 'antidemote', scope: 'group', type: 'bool', default: false, label: 'Anti-demote' },
+  { key: 'antiviewonce', scope: 'group', type: 'bool', default: false, label: 'Anti view-once' },
+  { key: 'antispam', scope: 'group', type: 'bool', default: false, label: 'Anti-spam' },
+  { key: 'autosticker', scope: 'group', type: 'bool', default: false, label: 'Auto-sticker images', inheritOwner: true },
+  { key: 'welcome', scope: 'group', type: 'bool', default: false, label: 'Welcome messages' },
+  { key: 'goodbye', scope: 'group', type: 'bool', default: false, label: 'Goodbye messages' },
+  { key: 'onlyadmin', scope: 'group', type: 'bool', default: false, label: 'Only admins command' },
+  { key: 'bangroup', scope: 'group', type: 'bool', default: false, label: 'Group banned from bot' },
+  { key: 'worldMode', scope: 'group', type: 'mode', modes: ['blend', 'real', 'cultivation'], default: 'blend', label: 'World mode' },
+  { key: 'warnLimit', scope: 'group', type: 'number', default: 3, label: 'Warnings before kick' },
+  { key: 'emphasis', scope: 'group', type: 'mode', modes: ['galaxy', 'military', 'yoruba', 'business', 'gaming', 'quiet'], default: 'galaxy', label: 'Group focus', personalKey: 'emphasis' },
+  // ── Personal (the person writes, overrides group) ──
+  { key: 'focus', scope: 'personal', type: 'mode', modes: ['galaxy', 'military', 'yoruba', 'business', 'gaming', 'quiet'], default: 'galaxy', label: 'Personal focus' },
+];
+
+const BY_KEY = new Map(SETTINGS_SCHEMA.map(s => [s.key, s]));
+export const settingDef = key => BY_KEY.get(String(key || '')) || null;
+
+// Fold duplicate/legacy toggles into canonical keys. Idempotent;
+// returns names migrated. Data already canonical is untouched.
+export function migrateSettings(db) {
+  const migrated = [];
+  db.settings ??= {};
+  for (const def of SETTINGS_SCHEMA) {
+    for (const legacy of def.legacy || []) {
+      if (db.settings[legacy] !== undefined) {
+        if (db.settings[def.key] === undefined)
+          db.settings[def.key] = db.settings[legacy];
+        delete db.settings[legacy];
+        migrated.push(`${legacy}->${def.key}`);
+      }
+    }
+  }
+  return migrated;
+}
+
+// Resolve with inheritance. Owner keys read ONLY db.settings;
+// group keys read group store, then owner default (inheritOwner),
+// then schema default; personal focus overrides group emphasis.
+export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
+  const def = settingDef(key);
+  if (!def) return { value: undefined, source: 'unknown', def: null };
+  if (def.scope === 'owner') {
+    const v = db.settings?.[def.key];
+    return v !== undefined
+      ? { value: v, source: 'owner', def }
+      : { value: def.default, source: 'default', def };
+  }
+  if (def.scope === 'personal') {
+    const v = db.personalFocus?.[from];
+    return v !== undefined
+      ? { value: v, source: 'personal', def }
+      : { value: def.default, source: 'default', def };
+  }
+  // group scope
+  if (def.personalKey && from && db.personalFocus?.[from])
+    return { value: db.personalFocus[from], source: 'personal', def };
+  const g = chat ? db.groups?.[chat] : null;
+  if (def.key === 'antilink' && g) {
+    // antilink mode lives behind groupguards' legacy shape; the
+    // schema view derives it without importing the guard module.
+    const mode = def.modes.includes(g.antilinkMode) ? g.antilinkMode
+      : g.antilinkkick ? 'kick' : g.deletelinks ? 'delete'
+      : g.antilink ? 'warn' : 'off';
+    return { value: def.modes.includes(mode) ? mode : 'off',
+      source: 'group', def };
+  }
+  if (g && g[def.key] !== undefined)
+    return { value: g[def.key], source: 'group', def };
+  if (def.inheritOwner && db.settings?.[def.key] !== undefined)
+    return { value: db.settings[def.key], source: 'owner', def };
+  return { value: def.default, source: 'default', def };
+}
+
+function coerce(def, value) {
+  if (def.type === 'bool') {
+    if (typeof value === 'boolean') return { ok: true, value };
+    const s = String(value).toLowerCase();
+    if (['on', 'true', 'yes', '1'].includes(s)) return { ok: true, value: true };
+    if (['off', 'false', 'no', '0'].includes(s)) return { ok: true, value: false };
+    return { ok: false, reason: `${def.key} is on|off` };
+  }
+  if (def.type === 'mode') {
+    const s = String(value).toLowerCase();
+    return def.modes.includes(s)
+      ? { ok: true, value: s }
+      : { ok: false, reason: `${def.key} modes: ${def.modes.join('|')}` };
+  }
+  if (def.type === 'number') {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 1 && n <= 10
+      ? { ok: true, value: Math.floor(n) }
+      : { ok: false, reason: `${def.key} is a number 1-10` };
+  }
+  const s = String(value ?? '').slice(0, 8);
+  return s ? { ok: true, value: s }
+    : { ok: false, reason: `${def.key} needs a value` };
+}
+
+// Write through the schema. Scope is enforced here: owner keys
+// need the owner, group keys need a group admin (or owner),
+// personal keys are the person's own. Returns { ok, value } or
+// { ok:false, reason } — never a silent write, never a leak.
+export function setSetting(db, key, value,
+  { chat = '', from = '', isGroup = false, isAdmin = false,
+    isOwner = false } = {}) {
+  const def = settingDef(key);
+  if (!def) return { ok: false, reason: `unknown setting ${key}` };
+  if (def.scope === 'owner' && !isOwner)
+    return { ok: false, reason: `${def.key} is owner-only — ` +
+      'group admins cannot change bot-wide settings' };
+  if (def.scope === 'group' && !isOwner && !(isGroup && isAdmin))
+    return { ok: false, reason: `${def.key} needs a group admin here` };
+  const c = coerce(def, value);
+  if (!c.ok) return c;
+  if (def.scope === 'owner') (db.settings ??= {})[def.key] = c.value;
+  else if (def.scope === 'personal') {
+    if (!from) return { ok: false, reason: 'personal setting needs a person' };
+    (db.personalFocus ??= {})[from] = c.value;
+  } else {
+    if (!chat) return { ok: false, reason: 'group setting needs a group' };
+    const g = ((db.groups ??= {})[chat] ??= {});
+    if (def.key === 'antilink') {
+      g.antilinkMode = c.value;
+      g.antilink = c.value !== 'off';
+      g.deletelinks = c.value === 'delete';
+      g.antilinkkick = c.value === 'kick';
+    } else g[def.key] = c.value;
+  }
+  return { ok: true, value: c.value, def };
+}

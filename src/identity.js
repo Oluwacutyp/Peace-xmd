@@ -75,3 +75,68 @@ export function installProcessGuards(proc = process, log = console.error) {
       setTimeout(() => proc.exit?.(0), 250).unref?.(); });
   return true;
 }
+
+// ── Identity graph (Batch 1 item 6) ─────────────────────────────────
+// One person, several addresses: LID, phone JID, device-suffixed
+// forms, pushname. Merge ONLY on strong keys — a LID↔phone pair
+// WhatsApp itself reported (participantAlt/remoteJidAlt/participant
+// row). Pushname/device alone NEVER merges two people: two members
+// called Stephanie, or one phone shared by family, stay distinct.
+// Counter-design: a LID already mapped to a phone refuses a second
+// phone (conflict keeps the first mapping — no silent re-merge),
+// and the persisted map is bounded (oldest evicted).
+export const IDENTITY_MAX = 5000;
+const LID_RE = /^\d{3,20}@lid$/;
+const PHONE_RE = /^\d{3,15}@s\.whatsapp\.net$/;
+
+export function learnIdentityLink(db, a, b) {
+  const x = normalizeJid(a || ''), y = normalizeJid(b || '');
+  const lid = LID_RE.test(x) ? x : LID_RE.test(y) ? y : null;
+  const phone = PHONE_RE.test(x) ? x : PHONE_RE.test(y) ? y : null;
+  if (!lid || !phone) return { linked: false, reason: 'not a strong LID↔phone pair' };
+  db.identity ??= {};
+  const existing = db.identity[lid];
+  if (existing && existing !== phone)
+    return { linked: false, conflict: true, existing,
+      reason: 'LID already mapped to another number — keeping first' };
+  db.identity[lid] = phone;
+  const keys = Object.keys(db.identity);
+  while (keys.length > IDENTITY_MAX) delete db.identity[keys.shift()];
+  return { linked: true, lid, phone };
+}
+
+// Resolve who someone is from whatever evidence a message carries.
+// strong=true only when a LID↔phone link (held or freshly reported)
+// ties the forms together; pushName is display data, never a key.
+export function resolvePerson(db, { id = '', altId = '',
+  pushName = '' } = {}) {
+  const self = normalizeJid(id || '');
+  const alt = normalizeJid(altId || '');
+  let strong = false;
+  if (self && alt && self !== alt)
+    strong = learnIdentityLink(db, self, alt).linked;
+  const forms = new Set([self, alt].filter(Boolean));
+  for (const [lid, phone] of Object.entries(db?.identity || {}))
+    if (forms.has(lid) || forms.has(phone)) {
+      forms.add(lid); forms.add(phone); strong = true;
+    }
+  const canonical = [...forms].find(f => PHONE_RE.test(f)) || self;
+  return { canonical, forms: [...forms], strong,
+    name: displayNameFor({ name: pushName }, canonical) };
+}
+
+// Display name law: never undefined, never 'Player', never a raw
+// JID. Unknown people are Galaxy travellers with a short tail so
+// two unknowns in one message stay distinguishable.
+const PLACEHOLDER = new Set(['', 'player', 'undefined', 'null',
+  'nan', 'unknown', 'traveller']);
+export function displayNameFor(user, id = '') {
+  const raw = [user?.name, user?.pushName, user?.displayName,
+    user?.notify].map(v => String(v ?? '').trim())
+    .find(v => !PLACEHOLDER.has(v.toLowerCase()) &&
+      !/@(s\.whatsapp\.net|lid|g\.us|newsletter)$/.test(v) &&
+      /\p{L}/u.test(v));
+  if (raw) return raw.slice(0, 40);
+  const tail = String(id || user?.id || '').replace(/\D/g, '').slice(-4);
+  return tail ? `Galaxy traveller #${tail}` : 'Galaxy traveller';
+}

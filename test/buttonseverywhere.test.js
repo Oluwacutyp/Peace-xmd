@@ -7,7 +7,7 @@ test('game moves are buttons: rps/ttt/connect4/guess',async()=>{
  const p=mk();
  assert.deepEqual(ids(await H(p,'.rps')).slice(0,3),['.rps rock','.rps paper','.rps scissors']);
  const t=ids(await H(p,'.ttt')); assert.ok(t.includes('.ttt 5')&&t.length>=9,t);
- assert.ok(ids(await H(p,'.guess')).length>=4);
+ const gu=ids(await H(p,'.guess')); assert.ok(gu.length===3&&gu.every(x=>x.startsWith('.guess')),gu.join()); // cap-3 next-actions
 });
 test('toggles/settings/worldpulse/realm/careers/shop doors',async()=>{
  const p=mk();
@@ -50,7 +50,7 @@ test('live bugs: no self button, no dup footer, pulse grammar, jianghu paginated
  const ma=await H(p,'.myaccounts');
  assert.ok(ids(ma).length>=2&&!ids(ma).some(x=>x.includes('confirm')),ids(ma).join());
 });
-test('live button bugs: semantic pagination dedupe, DM context, refusal, cap6',async()=>{
+test('live button bugs: semantic pagination dedupe, DM context, refusal, cap6 listing',async()=>{
  const p=mk();
  const j=await H(p,'.menu galaxy 2');
  const pageBtns=ids(j).filter(x=>/^\.menu( jianghu)? \d+$/.test(x));
