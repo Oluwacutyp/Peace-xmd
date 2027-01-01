@@ -10,6 +10,7 @@
 // Original text. VIP dormant, gear combat-only, body levels.
 import { ensureJ, attributes } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
+import { attachCard } from './cardart.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
@@ -49,13 +50,14 @@ const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
   run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel;
     const l = novelLoreOf(name);
     if (l && ctx.args.length === 1 && String(ctx.args[0]).toLowerCase() === 'info')
-      return R(`🎙️ *${name}* — ${l[0]}\n${desc}`,
+      return attachCard(R(`🎙️ *${name}* — ${l[0]}\n${desc}`,
         [{ label: `▶ Open .${name}`, id: `.${name}` },
-         { label: '🎨 Photoreal art', id: novelArtDoorOf(name) }]);
+         { label: '🎨 Photoreal art', id: novelArtDoorOf(name) }]), `lore/novel-${name}.jpg`, `🎙️ ${name}`);
     const out = await run(ctx);
     if (l && !ctx.args.length && out && typeof out.text === 'string' && !out.text.includes('🎙️')) {
       out.text += `\n🎙️ ${l[0]}`;
       out.buttons = [...(out.buttons || []), { label: '🎨 Photoreal art', id: novelArtDoorOf(name) }];
+      attachCard(out, `lore/novel-${name}.jpg`, `🎙️ ${name}`);
     }
     return out; },
   usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });
@@ -122,10 +124,10 @@ cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.poin
   const sub = (ctx.args[0] || '').toLowerCase(), item = (ctx.args[1] || '').toLowerCase();
   if (Object.hasOwn(STORE, sub) && item === 'info') {
     const l = STORE_LORE[sub];
-    return R(`🛒 *${STORE[sub][0]}* — ${STORE[sub][1]} stones · ${g.store[sub] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[sub] || 0}\n🎙️ ${l[0]}`,
+    return attachCard(R(`🛒 *${STORE[sub][0]}* — ${STORE[sub][1]} stones · ${g.store[sub] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[sub] || 0}\n🎙️ ${l[0]}`,
       [{ label: `🛒 Buy ${STORE[sub][0]}`, id: `.pointstore buy ${sub}` },
        { label: '🎨 Photoreal art', id: `.imagine ${l[1]}`.slice(0, 200) },
-       { label: '🛒 Point store', id: '.pointstore' }]);
+       { label: '🛒 Point store', id: '.pointstore' }]), `lore/store-${sub}.jpg`, `🛒 ${STORE[sub][0]}`);
   }
   if (Object.hasOwn(STORE, sub))
     return R(`⚠️ Unknown “${String(ctx.args[1] || '').slice(0, 40)}” — nothing bought. Usage: .pointstore ${sub} info`);
@@ -135,7 +137,7 @@ cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.poin
     const price = STORE[item][1];
     if (j.stones < price) return R(`Need ${price} spirit stones (have ${j.stones}).`);
     j.stones -= price; g.store[item]--; g.bought[item] = (g.bought[item] || 0) + 1;
-    return R(`🛒 Bought *${STORE[item][0]}* for ${price} stones. Owned: ${g.bought[item]}. Remaining stock: the store does not say.\n🎙️ ${STORE_LORE[item][0]}`, ['.pointstore']);
+    return attachCard(R(`🛒 Bought *${STORE[item][0]}* for ${price} stones. Owned: ${g.bought[item]}. Remaining stock: the store does not say.\n🎙️ ${STORE_LORE[item][0]}`, ['.pointstore']), `lore/store-${item}.jpg`, `🛒 ${STORE[item][0]}`);
   }
   const rows = Object.entries(STORE).map(([k, [label, price]]) =>
     `│ ${label} — ${price} stones · ${g.store[k] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[k] || 0} (.pointstore ${k} info)\n│   🎙️ ${STORE_LORE[k][0]}`);

@@ -14,6 +14,7 @@
 // Original text. VIP dormant, gear combat-only, body levels.
 import { ensureJ, attributes } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
+import { attachCard } from './cardart.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
@@ -48,13 +49,14 @@ const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
   run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel;
     const l = novel2LoreOf(name);
     if (l && ctx.args.length === 1 && String(ctx.args[0]).toLowerCase() === 'info')
-      return R(`🎙️ *${name}* — ${l[0]}\n${desc}`,
+      return attachCard(R(`🎙️ *${name}* — ${l[0]}\n${desc}`,
         [{ label: `▶ Open .${name}`, id: `.${name}` },
-         { label: '🎨 Photoreal art', id: novel2ArtDoorOf(name) }]);
+         { label: '🎨 Photoreal art', id: novel2ArtDoorOf(name) }]), `lore/novel-${name}.jpg`, `🎙️ ${name}`);
     const out = await run(ctx);
     if (l && !ctx.args.length && out && typeof out.text === 'string' && !out.text.includes('🎙️')) {
       out.text += `\n🎙️ ${l[0]}`;
       out.buttons = [...(out.buttons || []), { label: '🎨 Photoreal art', id: novel2ArtDoorOf(name) }];
+      attachCard(out, `lore/novel-${name}.jpg`, `🎙️ ${name}`);
     }
     return out; },
   usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });

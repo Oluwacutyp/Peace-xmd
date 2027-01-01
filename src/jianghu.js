@@ -5,6 +5,7 @@
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
+import { cardArt, attachCard } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
@@ -13,6 +14,14 @@ const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
 const H = 3600e3;
+// Bundled lore card art (tools/generate-lore-art.py): sect/path/
+// profession/region detail + choose receipts attach own card
+// instantly, zero-token zero-network; photoreal door kept.
+export const loreArtOf = (kind, id) => {
+  const k = String(id || '').toLowerCase();
+  if (!/^[a-z]+$/.test(k) || !['sect','path','prof','region'].includes(kind)) return Buffer.alloc(0);
+  return cardArt(`lore/${kind}-${k}.jpg`); };
+const attachLore = (out, kind, id, title) => attachCard(out, `lore/${kind}-${String(id).toLowerCase()}.jpg`, title);
 
 export const REALMS = ['Body Tempering','Qi Condensation','Foundation Establishment','Golden Core',
   'Nascent Soul','Soul Formation','Void Refinement','Body Integration','Mahayana','Tribulation Crossing',
@@ -482,10 +491,10 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
     if ((ctx.args[1] || '').toLowerCase() !== 'info' || ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40) || sub}” — nothing done. Usage: .sect ${sub} info · .sect join ${sub}`);
     const s = SECTS[sub];
-    return R(`${s.icon} *${s.name}*${j.sect === sub ? ' · yours' : ''}\n🎙️ ${sectLoreOf(sub)[0]}\n${s.desc}\nBonus: ${s.bonus}`,
+    return attachLore(R(`${s.icon} *${s.name}*${j.sect === sub ? ' · yours' : ''}\n🎙️ ${sectLoreOf(sub)[0]}\n${s.desc}\nBonus: ${s.bonus}`,
       [{ label: `${s.icon} Join ${s.name}`, id: `.sect join ${sub}` },
        { label: '🎨 Photoreal art', id: sectArtDoorOf(sub) },
-       { label: '🏯 All sects', id: '.sect' }]);
+       { label: '🏯 All sects', id: '.sect' }]), 'sect', sub, `${s.icon} ${s.name}`);
   }
   if (sub && ctx.args.length > (sub === 'join' ? 2 : 1))
     return R(`⚠️ Extra “${ctx.args.slice(sub === 'join' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .sect ${sub}${sub === 'join' ? ' <id>' : ''}`);
@@ -597,10 +606,10 @@ cmd('travel', 'jianghu', 'Travel the open world', ctx => {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel ${id} info`);
     const r = REGIONS[id];
-    return R(`🗺️ *${r.name}*${j.region === id ? ' · you are here' : ''} (danger ${'💀'.repeat(r.danger)} · loot ${r.loot})\n🎙️ ${regionLoreOf(id)[0]}\n${r.desc}`,
+    return attachLore(R(`🗺️ *${r.name}*${j.region === id ? ' · you are here' : ''} (danger ${'💀'.repeat(r.danger)} · loot ${r.loot})\n🎙️ ${regionLoreOf(id)[0]}\n${r.desc}`,
       [{ label: `🐎 Travel to ${r.name}`, id: `.travel ${id}` },
        { label: '🎨 Photoreal art', id: regionArtDoorOf(id) },
-       { label: '🗺️ All regions', id: '.travel' }]);
+       { label: '🗺️ All regions', id: '.travel' }]), 'region', id, `🗺️ ${r.name}`);
   }
   if (ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel <id> · .travel <id> info`);
@@ -613,7 +622,7 @@ cmd('travel', 'jianghu', 'Travel the open world', ctx => {
   }
   if (!spendEnergy(j, 5)) return R('⚡ Need 5 energy to travel.');
   j.region = id;
-  return R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n🎙️ ${regionLoreOf(id)[0]}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']);
+  return attachLore(R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n🎙️ ${regionLoreOf(id)[0]}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']), 'region', id, `🗺️ ${REGIONS[id].name}`);
 }, ['map', 'regions']);
 cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const j = ensureJ(ctx.u), r = REGIONS[j.region];
@@ -770,14 +779,14 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
   if (Object.hasOwn(PROFS, sub) && (ctx.args[1] || '').toLowerCase() === 'info') {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub} info`);
-    return R(`🧭 *${sub}*${j.profession === sub ? ' · yours' : ''} — ${PROFS[sub]}\n🎙️ ${profLoreOf(sub)[0]}`,
+    return attachLore(R(`🧭 *${sub}*${j.profession === sub ? ' · yours' : ''} — ${PROFS[sub]}\n🎙️ ${profLoreOf(sub)[0]}`,
       [{ label: `🧭 Become ${sub}`, id: `.profession ${sub}` },
        { label: '🎨 Photoreal art', id: profArtDoorOf(sub) },
-       { label: '🧭 All professions', id: '.profession' }]);
+       { label: '🧭 All professions', id: '.profession' }]), 'prof', sub, `🧭 ${sub}`);
   }
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub}`);
-  if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return R(`🧭 Profession: *${sub}* — ${PROFS[sub]}.\n🎙️ ${profLoreOf(sub)[0]}\nWork it: .profession work`, ['.profession work']); }
+  if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return attachLore(R(`🧭 Profession: *${sub}* — ${PROFS[sub]}.\n🎙️ ${profLoreOf(sub)[0]}\nWork it: .profession work`, ['.profession work']), 'prof', sub, `🧭 ${sub}`); }
   if (sub === 'work') {
     if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
     if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
@@ -1282,10 +1291,10 @@ cmd('path', 'jianghu', 'Choose your class/path', ctx => {
   if (Object.hasOwn(PATHS, sub) && (ctx.args[1] || '').toLowerCase() === 'info') {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .path ${sub} info`);
-    return R(`🧭 *${PATHS[sub]}*${j.path === sub ? ' · yours' : ''}\n🎙️ ${pathLoreOf(sub)[0]}${j.path && j.path !== sub ? '\nSwitching costs 100 stones.' : ''}`,
+    return attachLore(R(`🧭 *${PATHS[sub]}*${j.path === sub ? ' · yours' : ''}\n🎙️ ${pathLoreOf(sub)[0]}${j.path && j.path !== sub ? '\nSwitching costs 100 stones.' : ''}`,
       [{ label: `🧭 Choose ${sub}`, id: `.path choose ${sub}` },
        { label: '🎨 Photoreal art', id: pathArtDoorOf(sub) },
-       { label: '🧭 All paths', id: '.path' }]);
+       { label: '🧭 All paths', id: '.path' }]), 'path', sub, `🧭 ${PATHS[sub]}`);
   }
   if (sub && ctx.args.length > (sub === 'choose' ? 2 : 1))
     return R(`⚠️ Extra “${ctx.args.slice(sub === 'choose' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .path ${sub}${sub === 'choose' ? ' <id>' : ''}`);
@@ -1298,7 +1307,7 @@ cmd('path', 'jianghu', 'Choose your class/path', ctx => {
     if (j.path && j.path !== id) j.stones -= 100;
     j.path = id;
     if (SYSTEMS[id]) j.system = id;
-    return R(`🧭 Path chosen: *${PATHS[id]}*${j.talent?` · talent ${j.talent.name}`:' · awaken first for talent: .awaken'}\n🎙️ ${pathLoreOf(id)[0]}`, ['.awaken','.ability','.trial']);
+    return attachLore(R(`🧭 Path chosen: *${PATHS[id]}*${j.talent?` · talent ${j.talent.name}`:' · awaken first for talent: .awaken'}\n🎙️ ${pathLoreOf(id)[0]}`, ['.awaken','.ability','.trial']), 'path', id, `🧭 ${PATHS[id]}`);
   }
   const out = R(`🧭 *PATHS / CLASSES* — yours: ${j.path?PATHS[j.path]:'none'}\n`+Object.entries(PATHS).map(([id,d])=>`.path ${id} info — ${d}\n   🎙️ ${pathLoreOf(id)[0]}`).join('\n'),
     ['.path choose cultivator','.path choose vampire','.awaken']);

@@ -23,6 +23,7 @@ import { menuReply } from './menucard.js';
 import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
+import { cardArt } from './cardart.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, transferRisk, recordSanctionFlag, treasuryPay, treasuryIn, econSeasonOf, PROFILES } from './groupfocus.js';
 import { settleDefaults, worksOf } from './economy.js';
@@ -249,10 +250,6 @@ export const hasWeapon=u=>Object.entries(u.items||{}).some(([id,q])=>q>0&&AMMO_C
 export const ammoOf=u=>{ if(u.ammo===undefined) u.ammo=Object.entries(u.items||{}).reduce((a,[id,q])=>a+(AMMO_CHARGES[id]||0)*q,0); return u.ammo; };
 export const cloutOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*q,0);
 export const upkeepOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*q,0);
-const _art=new Map();
-function cardArt(file){ if(_art.has(file)){ const buf=_art.get(file); _art.delete(file); _art.set(file,buf); return buf; }
-  let buf; try{buf=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards',file));}catch{buf=Buffer.alloc(0);}
-  _art.set(file,buf); while(_art.size>12) _art.delete(_art.keys().next().value); return buf; }
 const JOBS = [['Okada rider', 8000], ['POS agent', 15000], ['Tailor', 22000], ['Crypto trader', 60000], ['Landlord', 120000]];
 const allItems = () => Object.entries(SHOP).flatMap(([cat, items]) => items.map(i => ({ ...i, cat })));
 export const findItem = id => allItems().find(i => i.id === String(id).toLowerCase());
