@@ -90,3 +90,79 @@ export function fixLidMentions(reply, users) {
   }))];
   return reply;
 }
+
+// ── Display-name rendering (successor slice) ─────────────────────
+// 88 sites across 23 files build reply text as `@${jid.split('@')[0]}`.
+// With mentions attached WhatsApp usually substitutes the contact
+// name, but where it doesn't (captions, some clients, quoted/list
+// surfaces) people read raw digits. Instead of editing every site,
+// render at the one reply boundary: a known person's @digits becomes
+// @DisplayName in text/caption/button labels, while their JID stays
+// in mentions so the tag/notification semantics are intact.
+// Unknown digits, nameless users and the freshUser default 'Player'
+// keep @digits — the honest fallback, never an invented name.
+// Realm name is pushName-sourced (engine ensureUser), so the chain
+// realm name > pushName collapses to that one field.
+const MAX_RENDER_TAGS = 200;
+
+export function cleanDisplayName(raw) {
+  const name = String(raw || '')
+    .replace(/[\u0000-\u001f\u007f@*_~`]/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  if (!name || name === 'Player') return '';
+  if (!/[\p{L}]/u.test(name)) return ''; // digits/punct/emoji-only is not a name
+  return name;
+}
+
+// digits -> { jid, name } for known users with a usable name.
+// Phone JID wins its digits; a LID names its digits only when no
+// phone user shares them (same ambiguity rule as fixLidMentions).
+function nameByDigits(users) {
+  const phone = new Map(), lid = new Map();
+  let scanned = 0;
+  for (const [jid, u] of Object.entries(users)) {
+    if (++scanned > MAX_NAME_SCAN) break;
+    const m = String(jid).match(/^(\d{7,15})@(s\.whatsapp\.net|lid)$/);
+    if (!m) continue;
+    const name = cleanDisplayName(u?.name);
+    if (!name) continue;
+    (m[2] === 'lid' ? lid : phone).set(m[1], { jid, name });
+  }
+  for (const [digits, hit] of lid)
+    if (!phone.has(digits)) phone.set(digits, hit);
+  return phone;
+}
+
+const TAG_RE = /(^|[^\w@])@(\d{7,15})\b/g;
+
+export function renderDisplayNames(reply, users) {
+  if (!reply || typeof reply !== 'object' || !users) return reply;
+  const surfaces = [];
+  if (typeof reply.text === 'string') surfaces.push(['text', reply.text]);
+  if (typeof reply.media?.caption === 'string')
+    surfaces.push(['caption', reply.media.caption]);
+  for (const b of [...(reply.buttons || []), ...(reply.choices || [])])
+    if (b && typeof b === 'object' && typeof b.label === 'string')
+      surfaces.push(['label', b.label]);
+  if (!surfaces.some(([, s]) => /@\d{7,15}\b/.test(s))) return reply;
+  const byDigits = nameByDigits(users);
+  if (!byDigits.size) return reply;
+  const tagged = new Set();
+  let rendered = 0;
+  const render = s => s.replace(TAG_RE, (whole, pre, digits) => {
+    const hit = byDigits.get(digits);
+    if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
+    rendered++;
+    tagged.add(hit.jid);
+    return `${pre}@${hit.name}`;
+  });
+  if (typeof reply.text === 'string') reply.text = render(reply.text);
+  if (typeof reply.media?.caption === 'string')
+    reply.media.caption = render(reply.media.caption);
+  for (const b of [...(reply.buttons || []), ...(reply.choices || [])])
+    if (b && typeof b === 'object' && typeof b.label === 'string')
+      b.label = render(b.label);
+  if (tagged.size)
+    reply.mentions = [...new Set([...(reply.mentions || []), ...tagged])];
+  return reply;
+}

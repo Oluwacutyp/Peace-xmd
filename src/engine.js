@@ -53,7 +53,8 @@ import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, reg
 import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
 import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
-import { resolveByName, isTargetCommand, fixLidMentions } from './nametag.js';
+import { resolveByName, isTargetCommand, fixLidMentions,
+  renderDisplayNames } from './nametag.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -371,7 +372,9 @@ export class Peace {
     const cm = String(opts.text || '').trim().match(/^[.!/#](\w+)\s*(.*)$/s);
     const isTrueOwner = !!(this.owner && from === this.owner);
     const decorate = r => {
-      if (!cm) return r;
+      // Non-command replies (group-guard kicks/warns) skip buttons but
+      // still render people by name, never raw digits.
+      if (!cm) return renderDisplayNames(r, scopeUsers(this.db, scope));
       let cmd = cm[1].toLowerCase();
       let arg = (cm[2] || '').trim();
       if (cmd === 'admin') cmd = 'adminpanel';
@@ -400,12 +403,12 @@ export class Peace {
           sect: mu.jianghu?.sect, lines: [`${mu.name} reached Lv ${lv}`, 'The Galaxy takes note.'],
           caption: r.text, buttons: r.buttons || [] });
       }
-      return fixLidMentions(decorateReply(r, { cmd,
+      const users = scopeUsers(this.db, scope);
+      return renderDisplayNames(fixLidMentions(decorateReply(r, { cmd,
         arg, known: KNOWN, meta: META_ALL,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
         isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
-        category: meta?.category || 'economy' }),
-        scopeUsers(this.db, scope));
+        category: meta?.category || 'economy' }), users), users);
     };
     const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)
