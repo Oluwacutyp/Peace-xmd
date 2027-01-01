@@ -9,7 +9,7 @@ import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'no
 import { Peace } from '../src/engine.js';
 import { NOVEL_COMMANDS, NOVEL_CARD_FAMILIES, novelCardFile }
   from '../src/novelsystems.js';
-import { cardArt } from '../src/cardart.js';
+import { cardArt, photorealCard } from '../src/cardart.js';
 import { ensureJ } from '../src/jianghu.js';
 import { inspectArt } from '../src/mediaguard.js';
 const mk = () => { const p = new Peace({ rng: () => 0.5,
@@ -32,7 +32,10 @@ test('39 unique inspected family cards, bounded; all 3049 map', () => {
     assert.ok(info.width >= 512 && info.height >= 320, fam);
     hashes.add(crypto.createHash('sha256').update(buf).digest('hex'));
     total += buf.length;
-    assert.ok(cardArt(`novelsystems/${fam}.jpg`).equals(buf), fam);
+    // manifest photoreal hall wins where listed (batch26+)
+    const photo = photorealCard(`novelsystems/${fam}.jpg`);
+    assert.ok(cardArt(`novelsystems/${fam}.jpg`)
+      .equals(photo.length ? photo : buf), fam);
   }
   assert.equal(hashes.size, 39, 'no generic repeated card');
   assert.ok(total <= 2_800_000, `bundle ${total} bytes`);
@@ -58,24 +61,31 @@ test('39 unique inspected family cards, bounded; all 3049 map', () => {
   assert.equal(cardArt('novelsystems/../items/pistol.jpg').length, 0);
 });
 
-test('generated status/info attach own composed card, photoreal kept', async () => {
+test('generated status/info attach photoreal hall or composed card', async () => {
   const p = mk(); const seen = new Set();
   for (const [cmd, fam] of [['.forgerymark', 'forgery'],
       ['.forgerymark info', 'forgery'], ['.buybackmark info', 'buyback'],
       ['.sunsetkeepwall', 'sunset'], ['.dissentcite info', 'dissent']]) {
     const r = await say(p, cmd);
-    // own runtime-composed card, not the shared family-hall JPEG
-    assert.equal(r.media.mimetype, 'image/png', cmd);
-    assert.ok(!r.media.buffer.equals(
-      cardArt(`novelsystems/${fam}.jpg`)), cmd);
+    const photo = photorealCard(`novelsystems/${fam}.jpg`);
+    if (photo.length) {
+      // manifest photoreal family hall (batch26: forgery/dissent)
+      assert.equal(r.media.mimetype, 'image/jpeg', cmd);
+      assert.ok(r.media.buffer.equals(photo), cmd);
+    } else {
+      // own runtime-composed card, not the family-hall JPEG
+      assert.equal(r.media.mimetype, 'image/png', cmd);
+      assert.ok(!r.media.buffer.equals(
+        cardArt(`novelsystems/${fam}.jpg`)), cmd);
+      assert.ok(r.media.buffer.length <= 90000, cmd);
+    }
     const info = inspectArt(r.media.buffer);
     assert.ok(info.ok && info.width === 1024 && info.height === 640, cmd);
-    assert.ok(r.media.buffer.length <= 90000, cmd);
     seen.add(crypto.createHash('sha256').update(r.media.buffer).digest('hex'));
     assert.equal(r.media.caption, r.text, cmd);
     assert.ok(r.buttons.some(b => b.label === '🎨 Photoreal art'), cmd);
   }
-  assert.equal(seen.size, 4, 'own card per command; status==info');
+  assert.equal(seen.size, 4, 'own/family card per command; status==info');
   const bogus = await say(p, '.forgerymark bogus');
   assert.equal(bogus.media, undefined);
   assert.match(bogus.text, /Unknown/);

@@ -891,6 +891,42 @@
    "prompt": "photorealistic glowing spirit blade and ornate shield on stone altar in torch-lit armoury",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "novelsystems/forgery.jpg": {
+   "sha256": "961fdcbeb8618aa77043eef587f006ca789be3011afba76b7c3892ad1a0a4dd7",
+   "bytes": 120462,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ancient Chinese sect forgery hall, master craftsman carving glowing jade seal stamp, talismans and bronze dies, lantern light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "novelsystems/dissent.jpg": {
+   "sha256": "e4d4dfa69b6864a5739b715b2de624262a247ef8f031abb49410a6cfada9b874",
+   "bytes": 124173,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ancient Chinese sect dissent council hall, elders arguing across stone table with glowing precedent tablets, window light shafts",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "novelsystems/lock.jpg": {
+   "sha256": "90d2a7f006312b98ae77098d5606aa2a7a543f19e11110b772daed01483dc7a6",
+   "bytes": 135557,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic massive bronze spirit lock sealing glowing vault door in Chinese sect treasury, golden qi chains, torchlight",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "novelsystems/forfeit.jpg": {
+   "sha256": "9dfd8d5efa1db6b6338b3dac2d3e4538ee31127a290c92608a447a5d5ea6a357",
+   "bytes": 102624,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ancient Chinese sect forfeit hall, kneeling disciple surrendering glowing spirit sword before stern elder, red lanterns",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }

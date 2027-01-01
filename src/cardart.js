@@ -77,7 +77,9 @@ export const attachCard = (out, file, title) => {
 // own bitmap font, encoded as PNG with node:zlib only. Zero
 // bundled bytes, zero network, bounded LRU (8) so composed cards
 // never pin RAM; family JPEG stays the fallback if composition
-// ever fails. Not photoreal — the 🎨 provider door stays.
+// ever fails. Composed scene itself is not photoreal — families
+// with a manifest photoreal hall serve that instead (below),
+// and the 🎨 provider door stays either way.
 import zlib from 'node:zlib';
 const FONT = {
 A:'01110 10001 10001 11111 10001 10001 10001',B:'11110 10001 10001 11110 10001 10001 11110',
@@ -239,10 +241,19 @@ export function composedCard(seed, title, subtitle) {
   while (_composed.size > 8) _composed.delete(_composed.keys().next().value);
   return buf;
 }
-// Attach a composed per-command card; family JPEG fallback when
-// composition fails, no-op when the reply already carries media.
+// Attach a composed per-command card; a manifest-listed
+// photoreal family hall (fallbackFile) wins over the procedural
+// composed scene — caption/cardTitle keep the command's own
+// name — and the family JPEG stays the fallback when
+// composition fails. No-op when the reply already carries media.
 export const attachComposed = (out, seed, title, subtitle, fallbackFile) => {
   if (!out || out.media) return out;
+  const photo = fallbackFile ? photorealCard(fallbackFile)
+    : Buffer.alloc(0);
+  if (photo.length) { out.exactButtons = true; out.nativeCard = true;
+    out.cardTitle = title;
+    out.media = { type: 'image', buffer: photo,
+      mimetype: 'image/jpeg', caption: out.text }; return out; }
   let buf = Buffer.alloc(0);
   try { buf = composedCard(seed, title, subtitle); } catch { buf = Buffer.alloc(0); }
   if (buf.length) { out.exactButtons = true; out.nativeCard = true;
