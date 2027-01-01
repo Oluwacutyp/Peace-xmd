@@ -125,19 +125,53 @@ const cmd = (name, desc, run, opts = {}) =>
 
 cmd('worldpulse', 'Admin: world announcements on|off|quiet <a>-<b>|status (boss/season/recap)', ctx => {
   const g = (ctx.peace.db.groups[ctx.chat] ??= {});
+  const admin = ctx.isAdmin || ctx.isOwner;
+  const quietTxt = g.pulseQuiet ? ` · quiet ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT` : '';
+  // Exact state-aware doors: never both toggles, never a status
+  // re-offer, and non-admins never get buttons that refuse them.
+  const doors = (except = '') => !admin
+    ? ['.groupinfo', '.gcsettings', '.menu group']
+    : [g.worldPulse ? '.worldpulse off' : '.worldpulse on',
+       g.pulseQuiet ? '.worldpulse quiet off' : '.worldpulse quiet 23-6',
+       ...(except === 'status' ? ['.menu group'] : ['.worldpulse status'])];
+  const exact = (text, except) => R(text, { buttons: doors(except), exactButtons: true });
   const sub = (ctx.args[0] || 'status').toLowerCase();
-  if (sub === 'status')
-    return R(`💓 World pulse here: *${g.worldPulse ? 'ON' : 'OFF'}*` +
-      (g.pulseQuiet ? ` · quiet ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT` : '') +
-      `\nBoss spawns, season turns, daily chronicle recap.\nAdmin: .worldpulse on|off|quiet 23-6`);
-  if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
-  if (sub === 'on') { g.worldPulse = true; return R('💓 World pulse ON — boss spawns, season turns and the daily chronicle recap will post here.'); }
-  if (sub === 'off') { g.worldPulse = false; return R('🔇 World pulse OFF. Timed-game expiry reveals still post (they are your games).'); }
-  if (sub === 'quiet') {
-    const m = String(ctx.args[1] || '').match(/^(\d{1,2})-(\d{1,2})$/);
-    if (!m) return R('Usage: .worldpulse quiet 23-6 (WAT hours, announcements held)');
-    g.pulseQuiet = [Number(m[1]) % 24, Number(m[2]) % 24];
-    return R(`🌙 Quiet hours ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT — announcements held, not lost.`);
+  if (sub === 'status') {
+    if (ctx.args.length > 1)
+      return exact(`💓 World pulse here: *${g.worldPulse ? 'ON' : 'OFF'}*${quietTxt} — nothing changed, status takes no extra words. Boss spawns, season turns and the daily chronicle recap post here only while it is ON${admin ? '; admins switch it with the buttons below.' : '; a group admin switches it.'}`, 'status');
+    return exact(`💓 World pulse here: *${g.worldPulse ? 'ON' : 'OFF'}*${quietTxt}\nBoss spawns, season turns, daily chronicle recap.${admin ? '\nAdmin: tap below to switch, set quiet hours, or clear them.' : '\nA group admin can switch it; status is readable by everyone.'}`, 'status');
   }
-  return R('Usage: .worldpulse on|off|quiet 23-6|status');
-}, { aliases: ['pulseannounce'] });
+  if (!admin)
+    return R('🔒 Admins only. World pulse status is readable by everyone with .worldpulse status; switching it or setting quiet hours needs a group admin here.',
+      { buttons: ['.worldpulse status', '.groupinfo', '.menu group'], exactButtons: true });
+  if (sub === 'on' || sub === 'off') {
+    if (ctx.args.length > 1)
+      return exact(`💓 World pulse is *${g.worldPulse ? 'ON' : 'OFF'}*${quietTxt} — nothing changed, .worldpulse ${sub} takes no extra words. Tap the exact door below if you meant to switch it.`);
+    g.worldPulse = sub === 'on';
+    return exact(sub === 'on'
+      ? `💓 World pulse ON — boss spawns, season turns and the daily chronicle recap will post here${g.pulseQuiet ? `, held during quiet ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT` : ''}.`
+      : '🔇 World pulse OFF. Timed-game expiry reveals still post (they are your games).');
+  }
+  if (sub === 'quiet') {
+    const arg = (ctx.args[1] || '').toLowerCase();
+    if (!arg)
+      return exact(g.pulseQuiet
+        ? `🌙 Quiet hours here: *${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT* — announcements are held, not lost${g.worldPulse ? '' : ' (world pulse itself is OFF, so nothing posts until it is switched on)'}. Tap below to clear quiet hours or switch the pulse.`
+        : `🌙 No quiet hours set here${g.worldPulse ? ' — announcements post whenever they fall' : ' and world pulse is OFF'}. Set them with .worldpulse quiet 23-6 (WAT hours), or tap the quiet door below.`);
+    if (['off', 'clear', 'none'].includes(arg)) {
+      if (ctx.args.length > 2)
+        return exact(`🌙 Quiet hours ${g.pulseQuiet ? `are ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT` : 'are not set'} — nothing changed, .worldpulse quiet off takes no extra words.`);
+      const had = g.pulseQuiet; delete g.pulseQuiet;
+      return exact(had
+        ? `🌙 Quiet hours cleared — announcements${g.worldPulse ? ' post whenever they fall again' : ' will post whenever they fall once world pulse is ON'}.`
+        : '🌙 No quiet hours were set here — nothing to clear. Set them with .worldpulse quiet 23-6 if you want announcements held overnight.');
+    }
+    const m = arg.match(/^(\d{1,2})-(\d{1,2})$/);
+    const a = m && Number(m[1]), b = m && Number(m[2]);
+    if (!m || ctx.args.length > 2 || a > 23 || b > 23 || a === b)
+      return exact(`🌙 Quiet hours ${g.pulseQuiet ? `stay ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT` : 'stay unset'} — nothing changed. Use .worldpulse quiet 23-6 with two different WAT hours from 0 to 23, or .worldpulse quiet off to clear them.`);
+    g.pulseQuiet = [a, b];
+    return exact(`🌙 Quiet hours ${a}:00–${b}:00 WAT — announcements held, not lost${g.worldPulse ? '' : ' once world pulse is switched ON (it is OFF right now)'}. Clear them any time with .worldpulse quiet off.`);
+  }
+  return exact(`💓 World pulse here: *${g.worldPulse ? 'ON' : 'OFF'}*${quietTxt} — nothing changed, that door does not exist. Admin doors are .worldpulse on, off, quiet 23-6, quiet off and status; tap an exact one below.`);
+}, { aliases: ['pulseannounce'], usage: '.worldpulse on|off|quiet <a>-<b>|quiet off|status' });

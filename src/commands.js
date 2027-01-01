@@ -615,10 +615,19 @@ cmd('runtime', 'tools', 'Bot uptime', ctx => {
 }, { aliases: ['uptime'] });
 cmd('owner', 'tools', 'Bot owner', ctx => R(`🥷 Peace-xmd by peacethefirst${ctx.peace.owner ? `\nOwner: @${ctx.peace.owner.split('@')[0]}` : ''}`,
   { mentions: ctx.peace.owner ? [ctx.peace.owner] : [] }));
-cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx =>
-  R(ctx.isGroup ? '📇 Business card sent to your DM — tap a pill there.' : '📇 Tap a pill on the card.',
-    { action: { type: 'bizcard', name: ctx.arg || undefined } }),
-  { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });
+cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx => {
+  // The card carries the OWNER's number: only the owner may name it.
+  // A member naming it could dress the owner's number as a bank/support.
+  const named = String(ctx.arg || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
+  const name = ctx.isOwner && named ? named : undefined;
+  const note = named && !ctx.isOwner
+    ? ' The card name is owner-only, so the default owner card was sent instead.' : '';
+  return R((ctx.isGroup
+    ? '📇 Business card sent to your DM — tap a pill there.'
+    : '📇 Tap a pill on the card.') + note,
+    { action: { type: 'bizcard', name },
+      buttons: ['.pills', '.menu tools', '.house'], exactButtons: true });
+}, { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });
 cmd('adminbadge', 'group', 'Admin badge + member label in this group (owner)', ctx => {
   const parsed = parseAdminBadge(ctx.arg);
   const db = ctx.peace?.db;
@@ -833,11 +842,19 @@ cmd('admins', 'group', 'List group admins', () => R('', { action: act('groupAdmi
 
 // ── Owner ────────────────────────────────────────────────────────────────
 cmd('mode', 'owner', 'Bot mode public/self', ctx => {
-  const m = (ctx.args[0] || '').toLowerCase();
-  if (!['public', 'self'].includes(m)) return R(`Usage: .mode public|self (now: ${ctx.peace.db.settings.mode})`);
+  const cur = ctx.peace.db.settings.mode === 'self' ? 'self' : 'public';
+  const doors = (m, except = '') => [`.mode ${m === 'self' ? 'public' : 'self'}`, ...(except === 'status' ? ['.house'] : ['.mode status']), '.menu'];
+  const m = (ctx.args[0] || 'status').toLowerCase();
+  if (ctx.args.length > 1 || !['public', 'self', 'status'].includes(m))
+    return R(`⚙️ Mode is *${cur}* — nothing changed. Use .mode public (everyone may command) or .mode self (only owner commands run); .mode status reads it back.`,
+      { buttons: doors(cur), exactButtons: true });
+  if (m === 'status')
+    return R(`⚙️ Mode: *${cur}*${cur === 'self' ? ' — only owner commands run' : ' — everyone may command'}. Tap below to switch, nothing changes until you do.`,
+      { buttons: doors(cur, 'status'), exactButtons: true });
   ctx.peace.db.settings.mode = m;
-  return R(`⚙️ Mode: *${m}*${m === 'self' ? ' — only owner commands run' : ''}`);
-}, { ownerOnly: true, usage: '.mode public|self' });
+  return R(`⚙️ Mode: *${m}*${m === 'self' ? ' — only owner commands run' : ' — everyone may command'}.`,
+    { buttons: doors(m), exactButtons: true });
+}, { ownerOnly: true, usage: '.mode public|self|status' });
 // .ban is LOCAL to this group (admin act). Federation-wide is .fban —
 // a separate deliberate command, never auto-escalated. Owner DM .ban is
 // the bot-wide ban.
@@ -885,11 +902,19 @@ cmd('setprefix', 'owner', 'Change command prefix', ctx => {
   return R(`⚙️ Prefix is now *${p}* — try ${p}help`);
 }, { ownerOnly: true, usage: '.setprefix <symbol>' });
 cmd('anticall', 'owner', 'Reject incoming calls on/off', ctx => {
-  const on = (ctx.args[0] || '').toLowerCase();
-  if (!['on', 'off'].includes(on)) return R(`Usage: .anticall on|off (now: ${ctx.peace.db.settings.anticall ? 'on' : 'off'})`);
+  const cur = !!ctx.peace.db.settings.anticall;
+  const doors = (on, except = '') => [`.anticall ${on ? 'off' : 'on'}`, ...(except === 'status' ? ['.house'] : ['.anticall status']), '.menu'];
+  const on = (ctx.args[0] || 'status').toLowerCase();
+  if (ctx.args.length > 1 || !['on', 'off', 'status'].includes(on))
+    return R(`📵 Anti-call is *${cur ? 'on' : 'off'}* — nothing changed. Use .anticall on to reject incoming calls, .anticall off to let them ring, or .anticall status to read it back.`,
+      { buttons: doors(cur), exactButtons: true });
+  if (on === 'status')
+    return R(`📵 Anti-call: *${cur ? 'on' : 'off'}* — incoming calls are ${cur ? 'rejected' : 'allowed to ring'}. Tap below to switch, nothing changes until you do.`,
+      { buttons: doors(cur, 'status'), exactButtons: true });
   ctx.peace.db.settings.anticall = on === 'on';
-  return R(`📵 Anti-call ${on}.`);
-}, { ownerOnly: true, usage: '.anticall on|off' });
+  return R(`📵 Anti-call ${on} — incoming calls will ${on === 'on' ? 'be rejected' : 'ring through'}.`,
+    { buttons: doors(on === 'on'), exactButtons: true });
+}, { ownerOnly: true, usage: '.anticall on|off|status' });
 cmd('broadcast', 'owner', 'Broadcast to all groups', ctx => ctx.arg
   ? R('📢 Broadcasting…', { action: act('broadcast', { text: ctx.arg }) })
   : R('Usage: .broadcast <message>'), { ownerOnly: true, usage: '.broadcast <msg>', aliases: ['bc'] });
@@ -911,11 +936,25 @@ cmd('statusreact', 'owner', 'Status with tap-emoji reaction sticker', ctx => {
     : R('Usage: .statusreact <emoji> [caption] — reply to an image to use it, else black card');
 }, { ownerOnly: true, usage: '.statusreact <emoji> [caption]', aliases: ['reactstatus'] });
 cmd('presence', 'owner', 'Set bot presence', ctx => {
-  const p = (ctx.args[0] || '').toLowerCase();
-  if (!['online', 'typing', 'recording', 'unavailable'].includes(p))
-    return R('Usage: .presence online|typing|recording|unavailable');
-  return R(`👁️ Presence: ${p}`, { action: act('presence', { value: p === 'online' ? 'available' : p }) });
-}, { ownerOnly: true, usage: '.presence <state>' });
+  const STATES = ['online', 'typing', 'recording', 'unavailable'];
+  const saved = ctx.peace.db.settings.presence;
+  const cur = STATES.includes(saved?.value) ? saved.value : null;
+  const doors = except => [...STATES.filter(x => x !== except).map(x => `.presence ${x}`),
+    ...(except === 'status' ? [] : ['.presence status'])];
+  const p = (ctx.args[0] || 'status').toLowerCase();
+  if (ctx.args.length > 1 || ![...STATES, 'status'].includes(p))
+    return R(`👁️ Presence ${cur ? `last set to *${cur}*` : 'has not been set yet'} — nothing changed. Use .presence online, typing, recording or unavailable; .presence status reads the last set state back.`,
+      { buttons: doors(cur), exactButtons: true });
+  if (p === 'status')
+    return R(cur
+      ? `👁️ Presence last set to *${cur}*${saved.scope ? ` (from ${saved.scope})` : ''}. Typing/recording presence expires on WhatsApp's side, so this is the last state Peace set, not a live read-back. Tap a state below to set it again.`
+      : '👁️ Presence has not been set yet — Peace has not sent a presence state this install. Tap a state below to set one: online, typing, recording or unavailable.',
+      { buttons: doors('status'), exactButtons: true });
+  ctx.peace.db.settings.presence = { value: p, scope: ctx.isGroup ? 'a group' : 'DM' };
+  return R(`👁️ Presence: ${p} — sent for this ${ctx.isGroup ? 'group' : 'chat'}. Typing/recording expires on WhatsApp's side; .presence status reads the last set state.`,
+    { action: act('presence', { value: p === 'online' ? 'available' : p }),
+      buttons: doors(p), exactButtons: true });
+}, { ownerOnly: true, usage: '.presence online|typing|recording|unavailable|status' });
 cmd('stats', 'owner', 'Bot statistics', ctx => R(
   `📊 Users ${Object.keys(ctx.peace.db.users).length} · Groups ${Object.keys(ctx.peace.db.groups).length}` +
   ` · Banned ${ctx.peace.db.banned.length} · Mode ${ctx.peace.db.settings.mode}` +

@@ -57,7 +57,15 @@ const EXACT={'.bunker':'🚪 Bunker status','.exit bunker':'🚪 Exit bunker','.
  '.shop land':'🏝️ Land','.buy ammo':'🔫 Buy ammo','.buy all':'🛒 Buy all',
  '.hire all':'🪖 Hire all','.realm info':'🌐 Realm info',
  '.worldpulse status':'💓 Pulse status','.worldpulse on':'💓 Pulse on',
- '.worldpulse off':'🔇 Pulse off','.sect errand':'🏯 Sect errand',
+ '.worldpulse off':'🔇 Pulse off','.worldpulse quiet 23-6':'🌙 Quiet 23–6',
+ '.worldpulse quiet off':'🌙 Clear quiet hours',
+ '.mode public':'⚙️ Mode: Public','.mode self':'⚙️ Mode: Self',
+ '.mode status':'⚙️ Mode status','.anticall on':'📵 Anti-call on',
+ '.anticall off':'📞 Anti-call off','.anticall status':'📵 Anti-call status',
+ '.presence online':'👁️ Presence: Online','.presence typing':'⌨️ Presence: Typing',
+ '.presence recording':'🎙️ Presence: Recording',
+ '.presence unavailable':'👁️ Presence: Unavailable',
+ '.presence status':'👁️ Presence status','.pills':'📇 Business card','.sect errand':'🏯 Sect errand',
  '.charsave export':'🎒 Export character','.skills learn voidstep':'📜 Learn Void Step',
  '.slots 10000':'🎰 Slots ₦10k','.adminbadge off':'🏷️ Badge off',
  '.adminbadge on':'🏷️ Badge on','.adminbadge gold':'👑 Gold badge',
@@ -138,7 +146,6 @@ const MOVES={
  importaccount:['.myaccounts','.realm info','.bring'],
  bring:['.myaccounts','.realm info','.importaccount'],
  importpolicy:['.realm info','.myaccounts','.importaccount'],
- worldpulse:['.worldpulse on','.worldpulse off','.worldpulse quiet 23-6','.worldpulse status'],
  pulse:['.worldpulse status','.menu','.house'],
  airing:['.schedule','.topanime','.menu anime'],
  schedule:['.airing','.topanime','.menu anime'],
@@ -166,7 +173,7 @@ const MOVES={
  trivia:['.scramble','.maths','.topgames'],
  hangman:['.scramble','.wordle','.topgames'],
 };
-const TOGGLE=/^(anti\w+|welcome|goodbye|chatbotpm|autoai|autosticker|autoreply|onlyadmin|bangroup|deletelinks|antilinkkick|grouplock|groupunlock|groupunmute|autoview|autolike|autoread|stealth|alwaysonline|autotyping|autorecording|autoseen|autoreact|multiprefix|autobio|gcpresence|gcevents|startmessage|antigm|antifake|amute|chatbot|autostatus|selfreply|antivv|antionce|antibad|worldpulse|mode|anticall)$/;
+const TOGGLE=/^(anti(?!call$)\w+|welcome|goodbye|chatbotpm|autoai|autosticker|autoreply|onlyadmin|bangroup|deletelinks|antilinkkick|grouplock|groupunlock|groupunmute|autoview|autolike|autoread|stealth|alwaysonline|autotyping|autorecording|autoseen|autoreact|multiprefix|autobio|gcpresence|gcevents|startmessage|antigm|antifake|amute|chatbot|autostatus|selfreply|antivv|antionce|antibad)$/;
 // Concrete commands mentioned in text: ".cmd arg arg" where args are
 // plain tokens; stop before placeholders/punctuation. Alternatives
 // ".cmd on|off|status" expand to one button each.
