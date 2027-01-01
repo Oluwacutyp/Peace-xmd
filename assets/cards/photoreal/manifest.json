@@ -2,8 +2,8 @@
  "version": 1,
  "assets": {
   "items/pistol.jpg": {
-   "sha256": "699683d130f05e58396b17d6d93706057836d27a9eb2e0cb8fda0fdd0970557f",
-   "bytes": 77295,
+   "sha256": "7cfc00b62660b88cac247ce2a76dc4c065e0581d147b47d967e63451808cce93",
+   "bytes": 64140,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic matte black pistol on dark velvet, dramatic rim light, Lagos night bokeh",
@@ -11,8 +11,8 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "items/bugatti.jpg": {
-   "sha256": "7ebd5190f6d661d16da74bbd7ebf91be093cc768c00c57288a6115f4e3fda2eb",
-   "bytes": 64318,
+   "sha256": "bf66fff2ed636834e6d1fd9f199c400bbb4d08973716a51805b947c12f875cfe",
+   "bytes": 53414,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic Bugatti Chiron hypercar, carbon fibre, studio spotlight",
@@ -20,8 +20,8 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "items/assassin.jpg": {
-   "sha256": "efac64e1b6b2ff36a25a53ac893f03580c90adb88f792c46a25f977fd9b51807",
-   "bytes": 123018,
+   "sha256": "0e5ec97f93e9570db794c6602797ed1726444e032436ffa52ac1d355117c857f",
+   "bytes": 101938,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic ninja assassin on moonlit rooftop, blue scarf, city lights below",
@@ -29,8 +29,8 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "lore/store-goldenpill.jpg": {
-   "sha256": "83ad9e965f05ae23167ef330121ba7afafddcc2428b4458080358695ea9cb8f0",
-   "bytes": 99777,
+   "sha256": "c60f642ebb2c261d970b08e250c813be928fa892cf26a7d8a74383472e6d4512",
+   "bytes": 83490,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic golden spirit pill glowing in jade box, sect store lantern light",
@@ -38,8 +38,8 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "items/rifle.jpg": {
-   "sha256": "c863e98fde76bdf18b6133c3b1fa0de5dc2507712ac982700df55acb5529143c",
-   "bytes": 108390,
+   "sha256": "1ba564ae1f968c0e32a448de57811b1f8ba45cc5c31cdcd64ee7018a3fa482b8",
+   "bytes": 90475,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic assault rifle on concrete rooftop at dusk, Lagos skyline bokeh, cinematic haze",
@@ -47,8 +47,8 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "items/banana.jpg": {
-   "sha256": "a7498866b50a784fc11ec155bb111a17fc03e82d3aee5e34ac5a1f427cfac75d",
-   "bytes": 157522,
+   "sha256": "a97df41ca0ea8aeb1bd8ec2298074fe2fbf3ddab9b4d10317be09839779b86e3",
+   "bytes": 133118,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic Banana Island luxury waterfront mansion, palm trees, sunset",
@@ -56,8 +56,8 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "items/mechpilot.jpg": {
-   "sha256": "26c955e2daee480b7895a85f3571639825bdf1f84065426580ac53c280d52eb9",
-   "bytes": 135599,
+   "sha256": "ae5adcad75ade78a3b8b395212b1602d6f85e9098c5a1092d2899f2d2eef6c71",
+   "bytes": 113287,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic mech pilot in cockpit of towering combat robot, city skyline, cinematic",
@@ -65,11 +65,29 @@
    "source": "model-generated, visually inspected 2027-01-01"
   },
   "lore/path-vampire.jpg": {
-   "sha256": "c8e4dd8b29b0969d605080cf9207166846250da20612b7c99fce86780cbd72df",
-   "bytes": 107630,
+   "sha256": "21c427d887f1d41d396f49adecfa2d1520a6cb99381597c139a408682da3924c",
+   "bytes": 88765,
    "width": 1024,
    "height": 640,
    "prompt": "photorealistic vampire noble on moonlit gothic balcony, crimson moon, mist over rooftops",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/region-bamboo.jpg": {
+   "sha256": "9e71f6ab90c15e156761ffb7d2cd3fdbfd56347abc416375a87d35a61c43847b",
+   "bytes": 167889,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic misty emerald bamboo forest valley at dawn, stone path and pavilion, golden light through fog",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-alchemist.jpg": {
+   "sha256": "bc1f7cd7d2a0b11f8484779677afc7e6e39a5704a759b0fe413ed630496082b8",
+   "bytes": 115757,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic alchemist workshop, bronze pill furnace with green-gold flames, luminous elixir vials, lantern light",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
   }

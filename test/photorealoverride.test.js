@@ -13,7 +13,8 @@ const H = (p, text) => p.handle({ from: '2348065574087@s.whatsapp.net',
 const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'items/assassin.jpg', 'lore/store-goldenpill.jpg',
   'items/rifle.jpg', 'items/banana.jpg', 'items/mechpilot.jpg',
-  'lore/path-vampire.jpg'];
+  'lore/path-vampire.jpg', 'lore/region-bamboo.jpg',
+  'lore/prof-alchemist.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -63,7 +64,9 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
       ['.shop rifle', 'items/rifle.jpg'],
       ['.shop banana', 'items/banana.jpg'],
       ['.hire mechpilot info', 'items/mechpilot.jpg'],
-      ['.path vampire info', 'lore/path-vampire.jpg']]) {
+      ['.path vampire info', 'lore/path-vampire.jpg'],
+      ['.travel bamboo info', 'lore/region-bamboo.jpg'],
+      ['.profession alchemist info', 'lore/prof-alchemist.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);
