@@ -702,6 +702,42 @@
    "prompt": "photorealistic evolving apocalypse world with stronger beasts approaching walled settlement at dawn",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-technique9.jpg": {
+   "sha256": "ac01a9f308e9a402679f1d7aa41b546dcb9278cf06c1ed01cf85e74b7ae6f3eb",
+   "bytes": 123120,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ancient technique manual glowing with nine levels of light in sect library",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-forcedbond.jpg": {
+   "sha256": "84d6cf4bdde81817faf64bb976ec9045b2d48cc326277b395e977e4980733deb",
+   "bytes": 94311,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic werewolf marking hunting target under blood moon in dark forest",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-scenttrack.jpg": {
+   "sha256": "6c5ff6fecf17336af4d0e2a039b2a05c14663054fa32ed2b8b7f5ed34d15afeb",
+   "bytes": 132376,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic tracker following glowing red scent trail through night market streets",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-poolalloc.jpg": {
+   "sha256": "df8ba5aedd3793ee0adb8e3cee6c1749134356e1b02fd3f5327b3a6cf51b4deb",
+   "bytes": 127654,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic cultivator meditating with blue mana pool and golden ki streams balanced",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
