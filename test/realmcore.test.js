@@ -10,18 +10,18 @@ const h=(p,from,chat,text,extra={})=>p.handle({from,chat,text,isGroup:chat.endsW
 
 test('realm isolation: wallet does not cross groups, DM is arena',async()=>{
   const p=mk();
-  await h(p,A,G1,'.daily'); const w1=p.user(A).wallet;
+  await h(p,A,G1,'.daily'); const w1=p.db.scopes['group:'+G1].users[A].wallet; // p.user() outside handle() is arena
   const r=await h(p,A,G2,'.wallet');
-  assert.match(r.text,/500,000/); assert.notEqual(w1,500000);
+  assert.match(r.text,/100,000/); assert.notEqual(w1,100000); // fresh starter is ₦100k (register copy, replyquality/shop pins)
   await h(p,A,A,'.daily');
-  const dm=await h(p,A,A,'.wallet'); assert.doesNotMatch(dm.text,/Wallet ₦500,000/);
+  const dm=await h(p,A,A,'.wallet'); assert.doesNotMatch(dm.text,/Wallet ₦100,000/);
 });
 test('realm link shares arena, unlink isolates',async()=>{
   const p=mk(); await h(p,A,A,'.daily');
   await h(p,A,G1,'.realm link arena');
-  const r=await h(p,A,G1,'.wallet'); assert.doesNotMatch(r.text,/Wallet ₦500,000/);
+  const r=await h(p,A,G1,'.wallet'); assert.doesNotMatch(r.text,/Wallet ₦100,000/);
   await h(p,A,G1,'.realm unlink');
-  const r2=await h(p,A,G1,'.wallet'); assert.match(r2.text,/500,000/);
+  const r2=await h(p,A,G1,'.wallet'); assert.match(r2.text,/100,000/);
   assert.equal(scopeFor(p.db,G2,true),'group:'+G2);
 });
 test('migration: legacy global users land in arena, nothing lost',async()=>{
@@ -29,15 +29,21 @@ test('migration: legacy global users land in arena, nothing lost',async()=>{
   fs.writeFileSync(file,JSON.stringify({users:{[A]:{name:'Old',wallet:777,bank:0,safe:0,xp:0,level:1,items:{},units:{},land:{},last:{},wins:0,losses:0,created:1}},groups:{},settings:{}}));
   const p=new Peace({file,owner:A});
   const r=await h(p,A,A,'.wallet'); assert.match(r.text,/777/);
-  const g=await h(p,A,G1,'.wallet'); assert.match(g.text,/500,000/);
+  const g=await h(p,A,G1,'.wallet'); assert.match(g.text,/100,000/);
   assert.ok(p.db.realmMigration.users>=1);
 });
 test('newbie shield blocks rob/clash, attack-first lifts it',async()=>{
   const p=mk();
   await h(p,B,G1,'.wallet'); // B fresh in G1
-  p.user(A).wallet=9000000; p.user(A).units={assassin:10};
+  await h(p,A,G1,'.wallet'); // A must exist in the SAME realm — p.user() outside handle() is arena
+  const aG1=p.db.scopes['group:'+G1].users[A];
+  aG1.wallet=9000000; aG1.units={assassin:10}; // power gap >10 vs fresh B
   const r=await h(p,A,G1,'.rob @222',{mentions:[B]});
   assert.match(r.text,/shield/i);
+  // attack-first lifts it: B robs A (A wallet 9m, not shield-eligible), then A can rob B
+  await h(p,B,G1,'.rob @111',{mentions:[A]});
+  const r2=await h(p,A,G1,'.rob @222',{mentions:[B]});
+  assert.doesNotMatch(r2.text,/newbie shield/i);
 });
 test('no-prefix answers scramble/maths/trivia + fuzzy + natural route',async()=>{
   const p=mk();
@@ -54,7 +60,7 @@ test('no-prefix answers scramble/maths/trivia + fuzzy + natural route',async()=>
 test('LID canonical identity within scope',async()=>{
   const p=mk();
   await h(p,'999@lid',G1,'.daily',{altId:A});
-  const r=await h(p,A,G1,'.wallet'); assert.doesNotMatch(r.text,/Wallet ₦500,000/);
+  const r=await h(p,A,G1,'.wallet'); assert.doesNotMatch(r.text,/Wallet ₦100,000/);
 });
 test('send queue serial+jitter, ttl cache dedupe',async()=>{
   const order=[]; const q=new SendQueue({delay:()=>1});
