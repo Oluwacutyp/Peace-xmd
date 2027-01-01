@@ -4,6 +4,8 @@
 // earns its place in a group — and why someone deploys their own.
 import { randomBytes } from 'node:crypto';
 import { antilinkMode } from './groupguards.js';
+import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
+import { militaryHeader } from './brand.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -211,10 +213,12 @@ cmd('gang', 'group', 'Gangs: create / join / leave / list / info — then .gangw
   }
   if (s === 'leave') {
     if (!mine) return R('⚔️ You are not in a gang. .gang list to find one.');
+    const sealed = mine.personalVaults?.[ctx.from] || 0;
+    if (sealed) { delete mine.personalVaults[ctx.from]; ctx.u.bank = (ctx.u.bank || 0) + sealed; }
     mine.members = mine.members.filter(m => m !== ctx.from);
     if (mine.leader === ctx.from) mine.leader = mine.members[0] || null;
     if (!mine.members.length) delete gangs(ctx)[mine.id];
-    return R(`⚔️ Left *${mine.name}*.`);
+    return R(`⚔️ Left *${mine.name}*.` + (sealed ? ` 🔐 Your clan personal vault ${'₦' + sealed.toLocaleString()} returned to your bank — sealed money is never hostage.` : ''));
   }
   if (s === 'list') {
     const all = Object.values(gangs(ctx));
@@ -254,9 +258,14 @@ cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)',
     winner.rep = (winner.rep || 0) + 5; loser.rep = (loser.rep || 0) + 1;
     winner.territoryPts = (winner.territoryPts || 0) + 10;
     loser.territoryPts = Math.max(0, (loser.territoryPts || 0) - 5);
-    const loot = Math.min(loser.treasury || 0, 50000);
-    loser.treasury -= loot; winner.treasury = (winner.treasury || 0) + loot;
-    return R(`⚔️ *${atk.name} vs ${def.name}*\n🏆 *${winner.name} wins the gang war!*` +
+    let loot = Math.min(loser.treasury || 0, 50000);
+    loser.treasury -= loot;
+    ensureSyndicate(loser);
+    const breach = breachPersonalVaults(loser, winner === atk ? pa : pd, winner === atk ? pd : pa, ctx.peace.rng);
+    loot += breach.total;
+    winner.treasury = (winner.treasury || 0) + loot;
+    return R(militaryHeader('Galaxy Syndicate Command') + `\n⚔️ *${atk.name} vs ${def.name}*\n🏆 *${winner.name} wins the gang war!*` +
+      (breach.total ? ` 🔐 Personal vaults breached: ₦${breach.total.toLocaleString()} cracked (${Math.round(breach.pct * 100)}% each).` : breach.sealed ? ` 🔐 ${loser.name} personal vaults held.` : '') +
       (loot ? ` Loot ₦${loot.toLocaleString()} from the treasury.` : '') +
       `\n🏴 Territory ${winner.name} ${winner.territoryPts}pts · ${loser.name} ${loser.territoryPts}pts · rep ${winner.rep}/${loser.rep}` +
       `\n📊 ${winner.name} ${winner.wins}W/${winner.losses}L · ${loser.name} ${loser.wins}W/${loser.losses}L`,

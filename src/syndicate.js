@@ -5,6 +5,7 @@
 // same money. Ranks step one at a time; officer power feeds raid power
 // alongside members' Galaxy realm, level and units.
 import { canonicalJid, identityForms, sameIdentity, ARENA } from './corepack.js';
+import { militaryHeader } from './brand.js';
 const R=(text,extra={})=>({text,buttons:[],...extra});
 const C=[]; const cmd=(name,cat,desc,run,opts={})=>C.push({name,category:cat,desc,run,usage:opts.usage||`.${name}`,aliases:opts.aliases||[],ownerOnly:!!opts.ownerOnly,groupOnly:!!opts.groupOnly,adminOnly:!!opts.adminOnly});
 export const RANKS=[
@@ -44,7 +45,7 @@ export function ensureSyndicate(g){
  if(!g) return g;
  g.treasury??=0; g.vaultDiamonds??=Math.floor(g.treasury/1000); g.wins??=0; g.losses??=0;
  g.fortressTier??=1; g.turrets??=0; g.armory??=0; g.heat??=0; g.heatAt??=Date.now();
- g.shieldUntil??=0; g.safehouse??=false; g.closed??=false; g.ranks??={}; g.log??=[];
+ g.personalVaults??={}; g.shieldUntil??=0; g.safehouse??=false; g.closed??=false; g.ranks??={}; g.log??=[];
  g.bunker??={guests:[],blast:null}; g.bunker.guests??=[];
  g.bunker.guests=g.bunker.guests.filter(x=>x&&x.until>Date.now());
  if(g.bunker.blast==null) g.bunker.blast=blastMax(g);
@@ -118,6 +119,30 @@ export function syndicatePower(ctx,g){ ensureSyndicate(g);
  const crew=g.members.reduce((s,jid)=>{const u=ctx.peace.db.users[jid];
   return s+10+(u?.level||1)*5+(u?.jianghu?.realm||0)*25+(u?.jianghu?.stage||0)*2+Object.values(u?.units||{}).reduce((a,n)=>a+n,0);},0);
  return crew+officerPower(g)*10+g.turrets+g.armory+g.fortressTier*20; }
+// Clan personal vaults: each operative's own sealed money inside the
+// clan fortress. Immune to nukes, street rob, clash and assassination
+// (those only ever touch wallet/bank) — strength IS the clan. The one
+// door in: clan war / direct clan-vault raid by a stronger or lucky
+// clan. Breach chance + take scale with the power gap, capped 25% per
+// vault per breach so one bad night never wipes a player; shield
+// blocks entirely, safehouse halves the take. Officers can never
+// withdraw another operative's personal vault — only its owner.
+export const personalVaultTotal=g=>Object.values(g.personalVaults||{}).reduce((a,n)=>a+(n||0),0);
+export function breachPersonalVaults(defG,pa,pd,rng=Math.random){
+ ensureSyndicate(defG);
+ const sealed=personalVaultTotal(defG);
+ if(!sealed||defG.shieldUntil>Date.now()) return {total:0,chance:0,pct:0,sealed};
+ const ratio=pa/Math.max(1,pd);
+ const chance=Math.max(0.05,Math.min(0.85,0.15+(ratio-1)*0.5));
+ if(rng()>chance) return {total:0,chance,pct:0,sealed,held:true};
+ let pct=Math.max(0.10,Math.min(0.25,0.10+(ratio-1)*0.10));
+ if(defG.safehouse) pct/=2;
+ let total=0;
+ for(const [jid,amt] of Object.entries(defG.personalVaults)){
+   const take=Math.min(amt,Math.floor(amt*pct));
+   defG.personalVaults[jid]=amt-take; total+=take; }
+ return {total,chance,pct,sealed};
+}
 const log=(g,type,by,note)=>{g.log.push({at:Date.now(),type,by,note}); if(g.log.length>100)g.log=g.log.slice(-100);};
 // Owner display name: recorded genuine owner name, else the house
 // default. NEVER a user-record name for the owner-syndicate Boss —
@@ -141,11 +166,12 @@ const nameOf=(ctx,jid)=>{
  return 'Operative'; };
 function dossier(ctx,g){
  const shield=g.shieldUntil>Date.now()?`ACTIVE ✅ (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left)`:'OFF';
- return R([`╭┄〔 🏴‍☠️ *SYNDICATE DOSSIER: ${g.name.toUpperCase()}* 〕┄⊱`,
+ return R([militaryHeader('Galaxy Syndicate Command'),`╭┄〔 🏴‍☠️ *SYNDICATE DOSSIER: ${g.name.toUpperCase()}* 〕┄⊱`,
  `┆ 👑 *Syndicate Boss:* ${nameOf(ctx,g.leader)}`,
  `┆ 👥 *Active Operatives:* *${g.members.length}/${MAX_OPERATIVES} Members* ${g.closed?'🔒 *(CLOSED)*':'🟢 *(OPEN)*'}`,
  `┆ 🏛️ *Headquarters Level:* *Tier-${g.fortressTier} Fortress*`,
  `┆┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈`,
+ `┆ 🔐 *Clan Personal Vaults:* ${fmt(personalVaultTotal(g))} sealed by operatives — immune to nuke/rob/clash/assassination, only clan war/raid can breach`,
  `┆ 🏦 *War Chest (Vault):* *${g.vaultDiamonds.toLocaleString()} 💎 Diamonds* · treasury ${fmt(g.treasury)}`,
  `┆ 🔥 *Task Force Heat:* *${g.heat}/100* ${g.heat>=75?'⚠️ (HIGH RISK)':g.heat>=40?'🟠 (WATCHED)':'🟢 (LOW)'}`,
  `┆ 🛡️ *12h Vault Shield:* ${shield} | 🏠 *Safehouse:* ${g.safehouse?'ON ✅':'OFF'}`,
@@ -159,6 +185,7 @@ function dossier(ctx,g){
  `╰━━━━━━━━━━━━━━━━━━━⊷`,'',
  `⚡ *Syndicate Actions:*`,
  `• Deposit into vault: \`.clan deposit <amount>\` (₦1,000 = 1💎)`,
+ `• Your sealed money: \`.clan vault deposit|withdraw <amount|all>\` — personal vault, clan-strength, only you withdraw`,
  `• Withdraw (Boss/Co-Boss): \`.clan withdraw <amount> [@member]\``,
  `• Share loot equally: \`.clan share [amount|all]\``,
  `• Ranks & promotions: \`.clan promote @member\` • \`.clan demote @member\` • \`.clan ranks\` • \`.clan roster\``,
@@ -201,6 +228,30 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    return R(`👥 *${g.name} roster* ${g.members.length}/${MAX_OPERATIVES} ${g.closed?'🔒 CLOSED':'🟢 OPEN'} · page ${page}/${Math.max(1,Math.ceil(rows.length/per))}\n`+
     slice.map((j,i)=>`│ ${(page-1)*per+i+1}. ${rankOf(g,j).icon} ${nameOf(ctx,j)} — ${rankOf(g,j).label} (+${rankOf(g,j).power})`).join('\n')+
     `\n▶ .clan roster ${page+1} · .clan ranks`,{buttons:['.clan ranks','.clan']}); }
+ if(s==='vault'){ const action=(rest[0]||'').toLowerCase();
+   const mine=g.personalVaults[ctx.from]||0;
+   const strength=syndicatePower(ctx,g);
+   if(action==='deposit'||action==='withdraw'){
+     if(ctx.mentions[0]&&ctx.mentions[0]!==ctx.from)
+       return R(`🔐 *Personal vaults are owner-only.* ${nameOf(ctx,ctx.mentions[0])}'s sealed money answers to them alone — no Boss, officer or ally can ${action} it.`,{buttons:['.clan vault','.clan roster'],mentions:[ctx.mentions[0]]});
+     let n=amt(rest[1]); if(n===Infinity) n=action==='deposit'?ctx.u.wallet+ctx.u.bank:mine;
+     if(!(n>0)) return R(`🔐 Usage: \`.clan vault ${action} <amount|all>\` — your personal vault inside ${g.name}. Example: .clan vault deposit 500k`,{buttons:['.clan vault','.wallet']});
+     if(action==='deposit'){ if(ctx.u.wallet+ctx.u.bank<n) return R(`🔐 You hold ${fmt(ctx.u.wallet+ctx.u.bank)} (wallet+bank) — short ${fmt(n-ctx.u.wallet-ctx.u.bank)}. Earn: .work · .heist lagos · .daily`,{buttons:['.wallet','.work']});
+       const fromPocket=Math.min(ctx.u.wallet,n); ctx.u.wallet-=fromPocket; ctx.u.bank-=n-fromPocket;
+       g.personalVaults[ctx.from]=mine+n; log(g,'pvault-deposit',ctx.from,fmt(n));
+       return R(`🔐 *Sealed ${fmt(n)} in your clan personal vault* (${g.name}).\nBalance: ${fmt(g.personalVaults[ctx.from])} · clan strength ${strength.toLocaleString()} guards it.\n🛡️ Immune to nukes, rob, clash and assassination — only a clan war / direct clan raid by a stronger or lucky clan can breach it (max 25% per breach).`,{buttons:['.clan vault','.clan','.wallet']}); }
+     if(mine<n) return R(`🔐 Your personal vault holds ${fmt(mine)} — cannot withdraw ${fmt(n)}. Only you can withdraw your own vault; no officer can touch it.`,{buttons:['.clan vault','.wallet']});
+     g.personalVaults[ctx.from]=mine-n; ctx.u.wallet+=n; log(g,'pvault-withdraw',ctx.from,fmt(n));
+     return R(`🔐 *Withdrew ${fmt(n)} from your clan personal vault* → wallet ${fmt(ctx.u.wallet)}.\nVault balance: ${fmt(g.personalVaults[ctx.from])} still sealed behind ${g.name}.`,{buttons:['.clan vault','.wallet']}); }
+   return R([militaryHeader('Galaxy Syndicate Command'),
+    `🔐 *CLAN PERSONAL VAULT — ${g.name.toUpperCase()}*`,
+    `│ Your sealed balance: *${fmt(mine)}* (only you withdraw it — Boss included cannot)`,
+    `│ Clan strength guarding it: *${strength.toLocaleString()}* · Tier-${g.fortressTier} Fortress · turrets +${g.turrets}`,
+    `│ Total sealed by all operatives: ${fmt(personalVaultTotal(g))}`,
+    `│ 🛡️ Immune: ☢️ nukes · 🦹 rob · ⚔️ clash · 🔫 assassination — they only touch wallet/bank`,
+    `│ ⚠️ One door in: clan war / \`.clan raid\` by a stronger or lucky clan — breach capped 25%, shield blocks it, safehouse halves it`,
+    `▶ \`.clan vault deposit <amount|all>\` · \`.clan vault withdraw <amount|all>\``].join('\n'),
+    {buttons:[{label:'🔐 Seal ₦500k',id:'.clan vault deposit 500k'},{label:'💸 Withdraw All',id:'.clan vault withdraw all'},'.clan','.wallet']}); }
  if(s==='deposit'){ const n=amt(rest[0]); if(!(n>0)) return R('🏦 Usage: `.clan deposit <amount>` — from your wallet into the vault (₦1,000 = 1💎). Example: .clan deposit 500k');
    if(ctx.u.wallet<n) return R(`🏦 Wallet ${fmt(ctx.u.wallet)} — short ${fmt(n-ctx.u.wallet)}. Earn: .work · .heist lagos · .daily`);
    ctx.u.wallet-=n; g.treasury+=n; const dia=Math.floor(n/1000); g.vaultDiamonds+=dia; log(g,'deposit',ctx.from,fmt(n));
@@ -279,17 +330,23 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    let bunkerNote='';
    if(blast){ loot=Math.floor(loot*(blast.charged?0.25:0.75));
      bunkerNote=`\n🚪 *Allied bunker blast doors absorbed the breach* (${blast.host.name} Blast Defenses ${blast.left}/${blast.max}) — loot cut ${blast.charged?75:25}%.`; }
+   const breach=breachPersonalVaults(target,pa,pd,ctx.peace.rng);
+   let breachNote='';
+   if(breach.total>0){ loot+=breach.total;
+     breachNote=`\n🔐 *Personal vaults breached!* ${fmt(breach.total)} cracked from ${target.name} operatives' sealed vaults (${Math.round(breach.pct*100)}% each, breach chance was ${Math.round(breach.chance*100)}%).`;
+     log(target,'pvault-breach',ctx.from,fmt(breach.total)); }
+   else if(breach.sealed>0) breachNote=`\n🔐 ${target.name} personal vaults HELD (${fmt(breach.sealed)} sealed, breach chance ${Math.round(breach.chance*100)}% — the fortress doors kept them).`;
    const dia=Math.floor(loot/1000);
    target.treasury-=loot; target.vaultDiamonds=Math.max(0,target.vaultDiamonds-dia);
    g.treasury+=loot; g.vaultDiamonds+=dia; g.wins++; target.losses++;
    g.rep=(g.rep||0)+5; g.territoryPts=(g.territoryPts||0)+10;
    target.territoryPts=Math.max(0,(target.territoryPts||0)-5);
    log(g,'raid-win',ctx.from,target.name); if(blast)log(blast.host,'bunker-blast',ctx.from,target.name);
-   return R(`🏴‍☠️ *${g.name} breaches ${target.name}!*\n💎 Loot ${fmt(loot)} + ${dia.toLocaleString()}💎 into the war chest (vault ${g.vaultDiamonds.toLocaleString()}💎).\n⚔️ War record ${g.wins}W/${g.losses}L · heat ${g.heat}/100 · territory ${g.territoryPts}pts${bunkerNote}\nShare it: .clan share ${Math.max(1000,Math.floor(loot/2/1000))}k`,{buttons:['.clan share 100k','.clan','.clan lowkey']}); }
+   return R(`🏴‍☠️ *${g.name} breaches ${target.name}!*\n💎 Loot ${fmt(loot)} + ${dia.toLocaleString()}💎 into the war chest (vault ${g.vaultDiamonds.toLocaleString()}💎).\n⚔️ War record ${g.wins}W/${g.losses}L · heat ${g.heat}/100 · territory ${g.territoryPts}pts${bunkerNote}${breachNote}\nShare it: .clan share ${Math.max(1000,Math.floor(loot/2/1000))}k`,{buttons:['.clan share 100k','.clan','.clan lowkey']}); }
  if(s==='log'){ const rows=g.log.slice(-10).reverse();
    return R(`📜 *${g.name} syndicate log*\n`+(rows.length?rows.map(e=>`│ ${e.type} — ${e.note||''} by ${nameOf(ctx,e.by)}`).join('\n'):'│ empty — deposit, raid, promote to write history.'),{buttons:['.clan']}); }
  return dossier(ctx,g);
-},{aliases:['syndicate'],usage:'.clan [deposit|withdraw|share|promote|demote|ranks|roster|upgrade|raid|shield|safehouse|lowkey|heat|close|open|invite|log]'});
+},{aliases:['syndicate'],usage:'.clan [vault|deposit|withdraw|share|promote|demote|ranks|roster|upgrade|raid|shield|safehouse|lowkey|heat|close|open|invite|log]'});
 
 const bunkerStatus=(ctx,g,extra='')=>{
  const slots=bunkerSlots(g), max=blastMax(g);

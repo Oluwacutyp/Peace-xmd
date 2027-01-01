@@ -7,6 +7,7 @@ import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { fedBanHit } from './useful.js';
 import { ensureOwnerSyndicate, consumeBunkerBlast } from './syndicate.js';
+import { militaryHeader, galaxyHeader } from './brand.js';
 import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
@@ -611,7 +612,9 @@ export class Peace {
         const itemVal = Object.entries(u.items || {})
           .reduce((a, [id, q]) => a + (findItem(id)?.price || 0) * q, 0);
         const assets = landVal + itemVal;
-        const netWorth = u.wallet + u.bank + (u.safe || 0) + assets;
+        const clanVaultGang = Object.values(this.db.gangs || {}).find(g => g.members?.includes(from));
+        const clanVault = clanVaultGang?.personalVaults?.[from] || 0;
+        const netWorth = u.wallet + u.bank + (u.safe || 0) + clanVault + assets;
         const career = CAREERS.find(c => c.id === u.career?.id);
         const heat = Math.min(100, (j.bounty || 0) * 12 + (j.chaos || 0) * 4);
         const depAmt = Math.max(1000, Math.floor(u.wallet / 5 / 1000) * 1000);
@@ -623,11 +626,13 @@ export class Peace {
           { label: `💸 Withdraw ${fmt(Math.min(withAmt, u.bank))}`, id: `.withdraw ${Math.min(withAmt, u.bank)}` });
         btns.push({ label: '🌌 Galaxy', id: '.galaxy' }, { label: '🛒 Shop', id: '.shop' });
         const text = [
+          galaxyHeader('Galaxy Treasury'),
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
           `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
           `│ 💰 Wallet ${fmt(u.wallet)} — pocket cash, spendable, robbable`,
           `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
           ...(u.safe ? [`│ 🔐 Safe ${fmt(u.safe)} — locked away`] : []),
+          ...(clanVault ? [`│ 🔐 Clan vault ${fmt(clanVault)} — sealed in ${clanVaultGang.name}, immune to nuke/rob/clash (\`.clan vault\`)`] : []),
           `│ 🏠 Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`, 
           ...((j.stones || j.qi || j.cores || j.realm) ? [`│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`] : []),
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
@@ -1037,7 +1042,8 @@ export class Peace {
           `│ ${x.name}: ${u.units[id] || 0}/${x.cap} · ATK ${x.atk}/DEF ${x.def}`);
         const gear = Object.entries(u.items).map(([id, q]) => `${findItem(id)?.name || id} ×${q}`);
         const hqOut = R([
-          `┌─ム 🏰 *HQ — ${u.name}*`,
+          militaryHeader('Galaxy War Division'),
+          `┌─ム 🎖️ *PEACE MILITARY COMMAND — ${u.name}*`,
           `│ 💰 Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)} · Safe ${fmt(u.safe)}`,
           `│ ⚔️ Deployed forces:`, ...forces,
           `│ 🛡️ Armoury Lv ${u.armouryLv || 0} *${ARMOURY_TIERS[u.armouryLv || 0]}* · ×${(1 + (u.armouryLv || 0) * 0.1).toFixed(2)}`,
@@ -1052,7 +1058,7 @@ export class Peace {
         ].join('\n'), [{ label: '⚔️ Hire All', id: '.hire all' }, { label: '🎖️ Train All', id: '.trainall' },
           { label: '🛡️ Armoury', id: '.armoury' }, { label: '🥷 Special Force', id: '.sf' },
           { label: '⚡ Quick Trade', id: '.quicktrade' }]);
-        hqOut.nativeCard = true; hqOut.cardTitle = '🏰 Military HQ';
+        hqOut.nativeCard = true; hqOut.cardTitle = '🎖️ Peace Military Command';
         return hqOut;
       }
       case 'clash': {

@@ -9,7 +9,7 @@ export const ECONOMY = [
   ['give','Give cash to user'],['daily','Daily reward'],['weekly','Weekly reward'],
   ['work','Work a job'],['rob','Rob a user'],['shop','Shop by category'],['buy','Buy item [qty]'],
   ['inventory','Your items'],['land','Your plots'],['rent','Collect rent'],
-  ['hire','Hire units — .hire all cap-fills'],['trainall','Train everything affordable'],['hq','Military HQ'],
+  ['hire','Hire units — .hire all cap-fills'],['trainall','Train everything affordable'],['hq','Peace Military Command — Galaxy War Division'],
   ['quicktrade','Quick Trade menu'],['sellall','Sell all gear (60%)'],['armoury','Armoury upgrade ladder'],
   ['sf','Special Force upgrade ladder'],['joint','Joint clash @ally @target'],
   ['clash','Clash another player'],['shoot','Armed attack @user, 1 ammo'],['slots','Slot machine'],['math','Math race'],

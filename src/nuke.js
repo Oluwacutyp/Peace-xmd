@@ -242,6 +242,7 @@ cmd('nuke', 'economy',
         `• \`.buy bunker\` (${fmt(BUNKER_PRICE)}) then \`.nuke shelter\`\n` +
         `• \`.buy insurance\` (${fmt(INSURANCE_PRICE)}) — 80% protection + free triage\n` +
         `• \`.deposit all\` — bank survives, pocket burns\n` +
+        `• 🔐 \`.clan vault deposit all\` — clan personal vault is nuke-immune (only clan war/raid can breach)\n` +
         `• \`.nukeshield\` dome (${fmt(NUKESHIELD_PRICE)}) — 100% immunity`,
         survivalButtons());
     }
