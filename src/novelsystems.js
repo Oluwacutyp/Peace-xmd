@@ -14913,8 +14913,60 @@ export function ensureNovel(u) {
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
   return n;
 }
+// ── Generated-wave coherence guard (shared by the delegating
+// compound families: ~2,835 of 3,049 novel commands route through
+// compoundPrecedentCmd / compoundAuctionCmd and the skim-pool /
+// royalty / precedent / pool-auction helpers below). Bare = status,
+// known sub-doors only, exact arity; bogus/extra words are named
+// and nothing is done. Corrupt pool/precedent lists and counters
+// are sanitized before any read so junk never renders or throws.
+const novelPlain = v => v && typeof v === 'object' && !Array.isArray(v);
+const novelInt = (v, hi = 1000000000000) =>
+  Number.isFinite(v) ? Math.min(hi, Math.max(0, Math.floor(v))) : 0;
+const novelStr = (v, cap = 80) =>
+  typeof v === 'string' && v.trim() ? v.slice(0, cap) : null;
+const novelCounter = (n, key) => { if (key) n[key] = novelInt(n[key]); };
+const novelCleanPools = list => {
+  if (!Array.isArray(list)) return [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const x = list[i];
+    if (!novelPlain(x)) { list.splice(i, 1); continue; }
+    if ('royaltyPool' in x) x.royaltyPool = novelInt(x.royaltyPool);
+    if ('pool' in x) x.pool = novelInt(x.pool);
+    if ('bonus' in x) x.bonus = novelInt(x.bonus);
+    for (const k of ['holder', 'holderName', 'candidate', 'candidateName'])
+      if (k in x) x[k] = novelStr(x[k]);
+    if ('royaltyCompound' in x) x.royaltyCompound = x.royaltyCompound === true;
+    if ('royaltyAuction' in x) {
+      const a = x.royaltyAuction;
+      x.royaltyAuction = novelPlain(a) && novelStr(a.opener) ? {
+        opener: novelStr(a.opener), openerName: novelStr(a.openerName) || 'Someone',
+        pool: novelInt(a.pool), bid: novelInt(a.bid),
+        bidder: novelStr(a.bidder), bidderName: novelStr(a.bidderName),
+        at: Number.isFinite(a.at) ? a.at : 0 } : null;
+    }
+  }
+  if (list.length > 1000) list.splice(0, list.length - 1000);
+  return list;
+};
+const novelTrailing = (ctx, max, usage) => ctx.args.length > max
+  ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing done. Usage: ${usage}`) : null;
+const novelDoor = (ctx, usage, subs) => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (!sub) return null;
+  if (!(sub in subs))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  return novelTrailing(ctx, subs[sub], usage);
+};
+
 const world = ctx => {
-  const w = (ctx.peace.db.novelWorld ??= { missions: [], lots: [], library: {}, seq: 1 });
+  let w = (ctx.peace.db.novelWorld ??= { missions: [], lots: [], library: {}, seq: 1 });
+  if (!novelPlain(w)) w = ctx.peace.db.novelWorld = { missions: [], lots: [], library: {}, seq: 1 };
+  const ww = w;
+  for (const k of Object.keys(ww))
+    if (/(Pools|Precedents)$/.test(k)) ww[k] = novelCleanPools(ww[k]);
+  ww.chronicle2 = (Array.isArray(ww.chronicle2) ? ww.chronicle2 : [])
+    .filter(x => typeof x === 'string').slice(0, 200);
   w.worldQi ??= 0; w.gateOpen ??= false; w.firstAscendant ??= null;
   w.trees ??= {}; w.starchase ??= null; w.chronicle2 ??= [];
   w.buildings ??= {}; w.beastTide ??= null; w.tidesRepelled ??= 0;
@@ -27333,7 +27385,10 @@ const foldSkimPool = (list, opener, openerName, amount, extra = {}) => {
 };
 // Shared skim-pool compounding mark.
 const compoundSkimPool = (ctx, o) => {
-  const n = ensureNovel(ctx.u);
+  const extra = novelTrailing(ctx, 1, `.${ctx.cmd || 'compound'} compound`);
+  if (extra) return extra;
+  const n = ensureNovel(ctx.u); novelCounter(n, o.counter); novelCounter(n, 'fame');
+  novelCleanPools(o.list);
   const mine = o.list.find(x => x.holder === ctx.from
     || x.holderName === ctx.u.name);
   if (!mine) return R(o.emptyMsg);
@@ -27348,13 +27403,23 @@ const compoundSkimPool = (ctx, o) => {
 // refund outbid bidders, the winner takes the pool, opener nets 95%.
 const poolAuction = (ctx, w, o) => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
+  novelCounter(n, o.counter); novelCounter(n, 'fame'); novelCleanPools(o.list);
+  if (o.skimPools) novelCleanPools(o.skimPools);
   const action = (ctx.args[1] || '').toLowerCase();
+  if (['open', 'close'].includes(action)) {
+    const extra = novelTrailing(ctx, 2, `.${o.cmdName} auction ${action}`);
+    if (extra) return extra;
+  }
+  if (action === 'bid') {
+    const extra = novelTrailing(ctx, 3, `.${o.cmdName} auction bid <stones>`);
+    if (extra) return extra;
+  }
   const law = o.list.find(x => x.royaltyAuction)
     || o.list.find(x => (x.royaltyPool || 0) > 0
         && (x[o.ownerKey] === ctx.from
           || x[o.ownerNameKey] === ctx.u.name));
   if (!law || !['open', 'bid', 'close'].includes(action))
-    return R(`Usage: .${o.cmdName} auction open|bid|close [stones] — the ${o.ownerLabel} auctions their ${o.label.toLowerCase()} pool; the winner takes the pool, the opener nets 95% of the bid.`);
+    return R(`${action && !['open', 'bid', 'close'].includes(action) ? `⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. ` : ''}Usage: .${o.cmdName} auction open|bid|close [stones] — the ${o.ownerLabel} auctions their ${o.label.toLowerCase()} pool; the winner takes the pool, the opener nets 95% of the bid.`);
   if (action === 'open') {
     if (law[o.ownerKey] !== ctx.from
         && law[o.ownerNameKey] !== ctx.u.name)
@@ -27374,7 +27439,7 @@ const poolAuction = (ctx, w, o) => {
   if (!auction)
     return R(`${o.icon} No ${o.label.toLowerCase()} auction stands. The ${o.ownerLabel} opens one: .${o.cmdName} auction open`);
   if (action === 'bid') {
-    const amount = parseInt(ctx.args[2]);
+    const amount = /^[1-9]\d*$/.test(ctx.args[2] || '') ? parseInt(ctx.args[2]) : 0;
     if (!amount || amount < 1)
       return R(`Usage: .${o.cmdName} auction bid <stones> — pool ${auction.pool}`);
     if (auction.opener === ctx.from)
@@ -27421,7 +27486,14 @@ const poolAuction = (ctx, w, o) => {
 // Shared claim-precedent citation: pays the latest holder, flags
 // the citer's next governed claim to deepen.
 const citeClaimPrecedent = (ctx, o) => {
+  const sub0 = (ctx.args[0] || '').toLowerCase();
+  if (sub0 === 'precedent' && ctx.args[1] && ctx.args[1].toLowerCase() !== 'cite')
+    return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .${ctx.cmd || 'precedent'} precedent cite`);
+  const extra = novelTrailing(ctx, sub0 === 'precedent' ? 2 : 1,
+    `.${ctx.cmd || 'precedent'} precedent cite`);
+  if (extra) return extra;
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
+  novelCounter(n, o.counter); novelCounter(n, 'fame'); novelCleanPools(o.list);
   if (!o.list.length) return R(o.emptyMsg);
   if (!o.standing) return R(o.standingMsg);
   if (j.stones < o.royalty)
@@ -27435,7 +27507,12 @@ const citeClaimPrecedent = (ctx, o) => {
 };
 // Shared royalty-pool claim across one or more precedent lists.
 const claimRoyaltyPools = (ctx, w, o) => {
+  const extra = novelTrailing(ctx, 1, `.${ctx.cmd || 'royalty'} royalty`);
+  if (extra) return extra;
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
+  novelCounter(n, o.counter); novelCounter(n, 'fame');
+  for (const pool of o.pools) novelCleanPools(pool.list);
+  if (o.writeList) novelCleanPools(o.writeList);
   const mine = o.pools.flatMap(({ list, ownerKey, ownerNameKey }) =>
     list.filter(x => (x.royaltyPool || 0) > 0
       && (x[ownerKey] === ctx.from
@@ -41491,7 +41568,14 @@ cmd('panelbid', 'Heir-war panel-auction compounding + sunset-claim auctions', ct
 // the royalty claim collects skim + citations and writes law.
 const compoundPrecedentCmd = (ctx, w, o) => {
   const n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  w[o.skimList] ??= []; w[o.precedentList] ??= [];
+  const usage = `.${o.cmdName} [compound|precedent cite|royalty]`;
+  const bad = novelDoor(ctx, usage,
+    { compound: 1, grow: 1, mark: 1, precedent: 2, cite: 1, royalty: 1, claim: 1 });
+  if (bad) return bad;
+  w[o.skimList] = novelCleanPools(w[o.skimList] ?? []);
+  w[o.precedentList] = novelCleanPools(w[o.precedentList] ?? []);
+  novelCounter(n, o.compoundCounter); novelCounter(n, o.royaltyCounter);
+  novelCounter(n, o.precedentCounter); novelCounter(n, 'fame');
   if (sub === 'compound' || sub === 'grow' || sub === 'mark')
     return compoundSkimPool(ctx, { list: w[o.skimList],
       counter: o.compoundCounter, label: o.compoundLabel,
@@ -41734,7 +41818,14 @@ cmd('panelmark', 'Heir-war panel-auction royalties + sunset-compound precedents'
 // royalty claim over one skim pool.
 const compoundAuctionCmd = (ctx, w, o) => {
   const n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  w[o.skimList] ??= []; w[o.precedentList] ??= [];
+  const usage = `.${o.cmdName} [auction open|bid|close|compound|royalty]`;
+  const bad = novelDoor(ctx, usage,
+    { auction: 3, compound: 1, grow: 1, mark: 1, royalty: 1, claim: 1 });
+  if (bad) return bad;
+  w[o.skimList] = novelCleanPools(w[o.skimList] ?? []);
+  w[o.precedentList] = novelCleanPools(w[o.precedentList] ?? []);
+  novelCounter(n, o.auctionCounter); novelCounter(n, o.compoundCounter);
+  novelCounter(n, o.royaltyCounter); novelCounter(n, 'fame');
   if (sub === 'auction')
     return poolAuction(ctx, w, { cmdName: o.cmdName, icon: o.icon,
       label: o.auctionLabel, list: w[o.precedentList],
