@@ -56,6 +56,42 @@ export async function readBoundedBody(res, maxBytes) {
   if (buf.length > max) throw new Error('too-large');
   return buf;
 }
+
+// Bounded stream-to-disk: same law for file bodies (yt-dlp
+// binary/zipapp provisioning). Stops AT the cap mid-stream and
+// removes the partial file; declared-oversize never writes a
+// byte. Throws Error('too-large') past maxBytes, returns bytes.
+export async function streamBoundedToFile(res, filePath, maxBytes) {
+  const max = Math.max(0, Math.floor(Number(maxBytes)) || 0);
+  const declared = Number(res?.headers?.get?.('content-length') || 0);
+  if (declared > max) { try { await res.body?.cancel?.(); } catch {}
+    throw new Error('too-large'); }
+  const out = fs.createWriteStream(filePath);
+  let total = 0;
+  try {
+    if (res?.body && typeof res.body[Symbol.asyncIterator] === 'function') {
+      for await (const chunk of res.body) {
+        const c = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += c.length;
+        if (total > max) {
+          try { await res.body.cancel?.(); } catch {}
+          throw new Error('too-large');
+        }
+        if (!out.write(c)) await new Promise(r => out.once('drain', r));
+      }
+    } else {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > max) throw new Error('too-large');
+      total = buf.length; out.write(buf);
+    }
+    await new Promise((resolve, reject) =>
+      out.end(err => err ? reject(err) : resolve()));
+  } catch (e) {
+    out.destroy(); fs.rmSync(filePath, { force: true }); throw e;
+  }
+  return total;
+}
+
 export async function readBoundedJson(res, maxBytes = 1024 * 1024) {
   return JSON.parse((await readBoundedBody(res, maxBytes)).toString('utf8'));
 }

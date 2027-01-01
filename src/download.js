@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lowMem } from './lowmem.js';
+import { streamBoundedToFile } from './mediaguard.js';
 // Bounded for the 256MB host: version probes, binary fetch and
 // extraction each capped; pip rung (180s + RSS spike) never runs
 // low-mem — .play ack-then-nothing for 3min was this ladder.
@@ -27,6 +28,13 @@ export const API_RUNG_BUDGET_MS = 25000;
 // ~72MB; 145+72 < 256), then honest error. Cap 80MB + 50ms poll is
 // the backstop for the zipapp child, not the primary defence.
 export const CHILD_RSS_LIMIT_MB = 80;
+// Provisioning download caps, enforced mid-stream: the zipapp is
+// ~3MB (12MB ceiling kept), the standalone binary ~30MB (64MB
+// ceiling). Before this, size was checked only after the whole
+// body had landed on disk (zipapp) or never above the minimum
+// (binary) — a broken/hostile release response filled the disk.
+export const YTDLP_ZIPAPP_MAX_BYTES = 12_000_000;
+export const YTDLP_BINARY_MAX_BYTES = 64 * 1024 * 1024;
 
 export function ytdlpArgs(target, kind, low = lowMem(), client = null) {
   // Low-mem: smallest adequate stream — a 48-64kbps m4a song is
@@ -299,14 +307,10 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
     // arrayBuffer+Buffer.from) spiked RSS into the 256MB OOM kill.
     fs.mkdirSync(dir, { recursive: true });
     const tmp = cached + '.part';
-    let bytes = 0;
-    const out = fs.createWriteStream(tmp);
-    try {
-      if (res.body) for await (const chunk of res.body) { bytes += chunk.length;
-        if (!out.write(chunk)) await new Promise(r => out.once('drain', r)); }
-      else { const buf = Buffer.from(await res.arrayBuffer()); bytes = buf.length; out.write(buf); }
-      await new Promise((resolve, reject) => out.end(err => err ? reject(err) : resolve()));
-    } catch (e) { out.destroy(); fs.rmSync(tmp, { force: true }); throw e; }
+    let bytes;
+    try { bytes = await streamBoundedToFile(res, tmp, YTDLP_BINARY_MAX_BYTES); }
+    catch (e) { throw new Error(e.message === 'too-large'
+      ? `binary too large (over ${YTDLP_BINARY_MAX_BYTES} bytes)` : e.message); }
     if (bytes < 1_000_000) { fs.rmSync(tmp, { force: true });
       throw new Error('binary too small: ' + bytes); }
     fs.chmodSync(tmp, 0o755);
@@ -366,15 +370,11 @@ async function provisionZipapp({ exec, fetchImpl, dir, env, errors }) {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     fs.mkdirSync(dir, { recursive: true });
     const tmp = zipapp + '.part';
-    let bytes = 0;
-    const out = fs.createWriteStream(tmp);
-    try {
-      if (res.body) for await (const chunk of res.body) { bytes += chunk.length;
-        if (!out.write(chunk)) await new Promise(r => out.once('drain', r)); }
-      else { const buf = Buffer.from(await res.arrayBuffer()); bytes = buf.length; out.write(buf); }
-      await new Promise((resolve, reject) => out.end(err => err ? reject(err) : resolve()));
-    } catch (e) { out.destroy(); fs.rmSync(tmp, { force: true }); throw e; }
-    if (bytes < 1_000_000 || bytes > 12_000_000) {
+    let bytes;
+    try { bytes = await streamBoundedToFile(res, tmp, YTDLP_ZIPAPP_MAX_BYTES); }
+    catch (e) { throw new Error(e.message === 'too-large'
+      ? `zipapp too large (over ${YTDLP_ZIPAPP_MAX_BYTES} bytes)` : e.message); }
+    if (bytes < 1_000_000) {
       fs.rmSync(tmp, { force: true });
       throw new Error('zipapp size wrong: ' + bytes); }
     fs.renameSync(tmp, zipapp);

@@ -27,8 +27,12 @@ test('yt-dlp prewarm is delayed past connect, download is streamed', () => {
   assert.doesNotMatch(wa, /async function start\(\) \{\s*\n\s*prewarmYtdlp/);
   assert.match(wa, /prewarmYtdlp/); // still warmed, just later
   const dl = read('src/download.js');
-  assert.match(dl, /if \(res\.body\) for await/); // streamed primary path
-  assert.match(dl, /createWriteStream|pipeline/);
+  // Streamed + bounded primary path (servercap4): provisioning
+  // downloads go through streamBoundedToFile, never a whole buffer.
+  assert.match(dl, /streamBoundedToFile/);
+  const mg = read('src/mediaguard.js');
+  assert.match(mg, /for await \(const chunk of res\.body\)/);
+  assert.match(mg, /createWriteStream/);
 });
 
 test('caches are bounded for 256MB and append backlog is not stored', () => {
