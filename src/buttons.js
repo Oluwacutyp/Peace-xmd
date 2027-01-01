@@ -11,17 +11,67 @@
 import { buttonLabel } from './nextactions.js';
 export const MAX_BUTTONS = 10;
 export const BUTTON_FOOTER = '✦ Think Creativity · Think Peace ✦';
+// Same payload law as nativecard.js (serverroute3 residual): user-
+// influenced label/title/body/id/mentions never relay raw — bidi/
+// control stripped, bounds enforced, foreign mentions dropped,
+// ids bounded 256 (tap ids oversize rejected, never sliced into a different command).
+const cleanText = (v, cap) => {
+  let t = String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  if (t.length > cap) { t = t.slice(0, cap); if (/[\ud800-\udbff]$/.test(t)) t = t.slice(0, -1); }
+  return t;
+};
+const truncBody = t => {
+  const s = String(t ?? '');
+  if (s.length <= 4096) return s;
+  let cut = s.slice(0, 4096 - 14);
+  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);
+  return cut + '… (truncated)';
+};
+const cleanId = (v, rejectLong = false) => {
+  if (typeof v !== 'string') return '';
+  const id = v.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+  return !id || (rejectLong && id.length > 256) ? '' : id.slice(0, 256);
+};
+const cleanMentions = mentions => [...new Set((Array.isArray(mentions) ? mentions : [])
+  .filter(j => typeof j === 'string'
+    && (j.endsWith('@s.whatsapp.net') || j.endsWith('@lid'))))].slice(0, 50);
+// Header media law mirrors channelPayload: real Buffer, normalized
+// mime, svg never rides, 16MB bound — else null so the direct
+// media path sends it instead of buttons claiming/dropping it.
+const headerFor = reply => {
+  const m = reply?.media;
+  if (!m) return { header: undefined, claim: true };
+  const mime = String(m.mimetype || '').toLowerCase().split(';')[0].trim();
+  const kind = mime.startsWith('image/') && mime !== 'image/svg+xml' ? 'image'
+    : mime.startsWith('video/') ? 'video' : null;
+  if (!kind || !Buffer.isBuffer(m.buffer) || m.buffer.length > 16e6)
+    return { header: undefined, claim: false };
+  return { claim: true, header: {
+    title: cleanText(reply.cardTitle, 80) || '🥷🏼 Peace-xmd',
+    hasMediaAttachment: true, [kind]: m.buffer } };
+};
+
 
 // Label law: meaning, never raw command (payload id unchanged).
-export const normButtons = (buttons = []) => buttons.slice(0, MAX_BUTTONS).map(b =>
-  typeof b === 'string' ? { label: buttonLabel(b), id: b }
-    : { label: (b.label || b.text) && !String(b.label || b.text).startsWith('.') ? (b.label || b.text) : buttonLabel(b.id), id: b.id })
-  .filter(b => b.id);
+export const normButtons = (buttons = []) => {
+  const seen = new Set(); const out = [];
+  for (const b of (Array.isArray(buttons) ? buttons : [])) {
+    const id = cleanId(typeof b === 'string' ? b : b?.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const raw = typeof b === 'string' ? '' : cleanText(b?.label || b?.text, 40);
+    out.push({ label: raw && !raw.startsWith('.') ? raw : cleanText(buttonLabel(id), 40), id });
+    if (out.length >= MAX_BUTTONS) break;
+  }
+  return out;
+};
 
 // Buttons a reply wants, from explicit buttons or its choices.
 export const replyButtons = reply => normButtons(
   reply?.buttons?.length ? reply.buttons
-    : (reply?.choices || []).map(c => ({ label: c.label, id: c.cmd })));
+    : (Array.isArray(reply?.choices) ? reply.choices : []).map(c => ({ label: c?.label, id: c?.cmd })));
 
 // sendMessage content for a reply, or null when it has no buttons.
 // Image/video media rides as the interactive header (menu art +
@@ -30,33 +80,21 @@ export const replyButtons = reply => normButtons(
 export function interactivePayload(reply, mentions = []) {
   const btns = replyButtons(reply);
   if (!btns.length || !reply?.text) return null;
-  const m = reply.media;
-  // Media that cannot ride the header (url media pre-guard, audio,
-  // document, sticker, mimetype-less buffer) must NOT be claimed by
-  // buttons — return null so the direct media path sends it. Claiming
-  // it sent caption+buttons with the media silently dropped (.imagine).
-  if (m && !(m.buffer && /^(image|video)\//.test(m.mimetype || ''))) return null;
-  // hasMediaAttachment + title: without them WhatsApp clients treat
-  // the header as a plain attachment (direct image / "can't verify
-  // security, Download" prompt — Septorch's card shows that prompt,
-  // then card+body; ours rendered as a direct image). Declaring the
-  // attachment is what makes it a native interactive card header.
-  const header = m?.buffer && m.mimetype?.startsWith('image/')
-    ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, image: m.buffer }
-    : m?.buffer && m.mimetype?.startsWith('video/')
-      ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, video: m.buffer } : undefined;
+  const { header, claim } = headerFor(reply);
+  if (!claim) return null;
+  const ms = cleanMentions(mentions);
   return {
     interactive: {
-      body: reply.text,
+      body: truncBody(reply.text),
       footer: BUTTON_FOOTER,
       ...(header ? { header } : {}),
       nativeFlow: {
         buttons: btns.map(b => ({
-          type: 'quick_reply', id: b.id, text: String(b.label).slice(0, 40),
+          type: 'quick_reply', id: b.id, text: b.label,
         })),
       },
     },
-    ...(mentions.length ? { mentions } : {}),
+    ...(ms.length ? { mentions: ms } : {}),
   };
 }
 
@@ -66,20 +104,20 @@ export function interactivePayload(reply, mentions = []) {
 export function interactiveContent(text, buttons, mentions = []) {
   const btns = normButtons(buttons);
   if (!btns.length) return null;
+  const ms = cleanMentions(mentions);
   return {
     interactiveMessage: {
-      body: { text },
+      body: { text: truncBody(text) },
       footer: { text: BUTTON_FOOTER },
       nativeFlowMessage: {
-        // Web shows placeholder/nothing without messageVersion 1.
         messageVersion: 1,
         buttons: btns.map(b => ({
           name: 'quick_reply',
-          buttonParamsJson: JSON.stringify({ display_text: b.label.slice(0, 40), id: b.id }),
+          buttonParamsJson: JSON.stringify({ display_text: b.label, id: b.id }),
         })),
         messageParamsJson: '',
       },
-      contextInfo: mentions.length ? { mentionedJid: mentions } : undefined,
+      contextInfo: ms.length ? { mentionedJid: ms } : undefined,
     },
   };
 }
@@ -102,11 +140,11 @@ export const menuChoices = (prefix = '.') =>
 export function buttonTapId(message) {
   const nf = message?.interactiveResponseMessage?.nativeFlowResponseMessage;
   if (nf?.paramsJson) {
-    try { return JSON.parse(nf.paramsJson).id || ''; } catch { return ''; }
+    try { return cleanId(JSON.parse(nf.paramsJson).id, true); } catch { return ''; }
   }
-  return message?.buttonsResponseMessage?.selectedButtonId
+  return cleanId(message?.buttonsResponseMessage?.selectedButtonId
     || message?.templateButtonReplyMessage?.selectedId
-    || message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
+    || message?.listResponseMessage?.singleSelectReply?.selectedRowId || '', true);
 }
 
 // Native card flow (owner live 2026-12-31 19:13): ONE interactive
@@ -117,16 +155,14 @@ export function buttonTapId(message) {
 export function nativeCardPayloads(reply, mentions = []) {
   if (!reply?.nativeCard || !reply.text) return null;
   const btns = replyButtons(reply);
-  const m = reply.media;
-  if (m && !(m.buffer && /^(image|video)\//.test(m.mimetype || ''))) return null;
-  const header = m?.buffer && m.mimetype?.startsWith('image/')
-    ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, image: m.buffer }
-    : m?.buffer && m.mimetype?.startsWith('video/')
-      ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, video: m.buffer }
-      : { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: false };
-  const card = { interactive: { header, body: reply.text, footer: BUTTON_FOOTER,
+  const { header, claim } = headerFor(reply);
+  if (!claim) return null;
+  const ms = cleanMentions(mentions);
+  const card = { interactive: {
+      header: header || { title: cleanText(reply.cardTitle, 80) || '🥷🏼 Peace-xmd', hasMediaAttachment: false },
+      body: truncBody(reply.text), footer: BUTTON_FOOTER,
       nativeFlow: { buttons: btns.map(b => ({
-        type: 'quick_reply', id: b.id, text: String(b.label).slice(0, 40) })) } },
-    ...(mentions.length ? { mentions } : {}) };
+        type: 'quick_reply', id: b.id, text: b.label })) } },
+    ...(ms.length ? { mentions: ms } : {}) };
   return [card, null];
 }
