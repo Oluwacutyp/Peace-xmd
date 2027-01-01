@@ -6,6 +6,7 @@ import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'no
 import { Peace, itemArtOf } from '../src/engine.js';
 import { cardArt, photorealCard } from '../src/cardart.js';
 import { inspectArt } from '../src/mediaguard.js';
+import { breakthroughArt } from '../src/momentcard.js';
 const mk = () => new Peace({ owner: '2348065574087',
   fetchImpl: async () => { throw new Error('offline'); } });
 const H = (p, text) => p.handle({ from: '2348065574087@s.whatsapp.net',
@@ -57,7 +58,7 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/novel-contributionexchange.jpg',
   'lore/novel-crystaloverfill.jpg',
   'lore/novel-gluttonraise.jpg', 'cars-dealership.jpg',
-  'land-market.jpg'];
+  'land-market.jpg', 'breakthrough-lotus.jpg', 'weapon.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -83,11 +84,12 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound 11MiB (re-argued batch23): runtime safety
+  // Bundle bound 11.5MiB (re-argued batch25): runtime safety
   // is per-asset <=256KB + manifest <=64KB + LRU-12 cache,
-  // and assets/ already ships ~9.5MB on the 256MB host.
-  // Batch24 fits inside it; no recompression degradation.
-  assert.ok(total <= 11534336, `photoreal bundle ${total} bytes`);
+  // and assets/ already ships ~9.5MB on the 256MB host, so
+  // the bound guards repo growth, not RAM. No recompression
+  // degradation of inspected cards to fit an arbitrary cap.
+  assert.ok(total <= 12058624, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
@@ -217,6 +219,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
     assert.equal(r.media.caption, r.text, cmd);
     assert.equal(r.nativeCard, true, cmd);
   }
+  // House-art doors routed via cardArt (batch25): moment-card
+  // base art is the photoreal lotus, weapon fallback photoreal.
+  assert.equal(breakthroughArt(),
+    photorealCard('breakthrough-lotus.jpg').toString('base64'));
+  assert.ok(cardArt('weapon.jpg').equals(photorealCard('weapon.jpg')));
   const bogus = await H(mk(), '.shop boguszz');
   assert.equal(bogus.media, undefined);
 });

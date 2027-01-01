@@ -873,6 +873,24 @@
    "prompt": "photorealistic Lagos waterfront land plots and villas golden hour aerial",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "breakthrough-lotus.jpg": {
+   "sha256": "b5df9bd9f271e5e8e110e4798591e30fa1ae195f5fea475284292c14e39dd0d0",
+   "bytes": 127991,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic hooded purple-robed cultivator meditating on glowing green lotus, yin-yang energy ring, galaxy night",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "weapon.jpg": {
+   "sha256": "0181fd9adae9eac89d94f07937062871b3af7d154353629c7e0772639928ed12",
+   "bytes": 125817,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic glowing spirit blade and ornate shield on stone altar in torch-lit armoury",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }

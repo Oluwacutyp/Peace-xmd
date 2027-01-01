@@ -4,22 +4,17 @@
 // milestones and standings, not every reply. Same pipeline as slot/scene
 // cards: SVG -> PNG by the adapter via ffmpeg, caption is always the
 // rich-text fallback, drawn shapes only (librsvg mangles colour emoji).
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { cardArt } from './cardart.js';
 // Real base art (owner verdict 2026-12-31: drawn SVG figure was a black
 // blob, not lotus, no yin-yang). Generated painting: hooded purple robe,
 // lotus position on glowing green lotus, yin-yang energy ring, galaxy,
 // prayer beads, mudra hands. Embedded base64 in the SVG so the existing
 // ffmpeg SVG->PNG pipeline composites art + dynamic bands in one pass.
-const ART_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)),
-  '..', 'assets', 'cards', 'breakthrough-lotus.jpg');
+// Via cardArt so the manifest-gated photoreal override serves
+// the moment cards too; procedural painting stays the fallback.
 let _art = null;
 export function breakthroughArt() {
-  if (_art === null) {
-    try { _art = fs.readFileSync(ART_PATH).toString('base64'); }
-    catch { _art = ''; }
-  }
+  if (_art === null) _art = cardArt('breakthrough-lotus.jpg').toString('base64');
   return _art;
 }
 // Sect tint: hue-rotate the purple robe toward sect colour (SVG filter,

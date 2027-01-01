@@ -26,6 +26,15 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Peace } from './engine.js';
+import { cardArt } from './cardart.js';
+// House card art via cardArt so the manifest-gated photoreal
+// override serves poll/livephoto/products headers and sticker
+// packs; direct file read stays the sparse-deploy fallback.
+function houseCardArt(file) {
+  const rel = String(file || '').replace(/^assets\/cards\//, '');
+  const buf = cardArt(rel);
+  return buf.length ? buf : fs.readFileSync(file);
+}
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
 import { cardTextFallback, scrubIncoherent } from './coherence.js';
@@ -520,7 +529,7 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'poll': {
       const poll = action.poll || { question: action.question, options: action.options, selectable: 1 };
       const pr = await sendPollV6({ sock, chat, poll, prepareImage: async () => {
-        const img = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
+        const img = houseCardArt('assets/cards/breakthrough-lotus.jpg');
         const media = await prepareWAMessageMedia(
           { image: img, caption: '🌌 Peace-xmd — Think Creativity · Think Peace 🥷🏼' },
           { upload: sock.waUploadToServer });
@@ -739,7 +748,7 @@ async function runAction(action, msg, chat, replyText = '') {
       await sock.sendMessage(chat, { text: packCard(pack) });
       const files = [];
       for (const [i, st] of pack.stickers.entries()) {
-        const webp = await toSticker(fs.readFileSync(st.file));
+        const webp = await toSticker(houseCardArt(st.file));
         files.push({ name: `${i}.webp`, buffer: webp, emojis: st.emojis,
           label: st.label });
       }
@@ -748,7 +757,7 @@ async function runAction(action, msg, chat, replyText = '') {
       // .wastickers only if the native relay honestly fails.
       let native = null;
       try { native = await sendNativeStickerPack({ sock, chat, pack, files,
-        trayWebp: await toSticker(fs.readFileSync(pack.tray)),
+        trayWebp: await toSticker(houseCardArt(pack.tray)),
         baileys: { encryptedStream, MEDIA_HKDF_KEY_MAPPING, MEDIA_PATH_MAP },
         generate: generateWAMessageFromContent }); }
       catch (e) { console.error('stickerpack native:', e.message); }
@@ -757,7 +766,7 @@ async function runAction(action, msg, chat, replyText = '') {
         { buttons: ['.stickerpack mine', '.stickerpack'] }); break; }
       for (const f of files) await sock.sendMessage(chat, { sticker: f.buffer });
       const tray = await ffmpegPipe(['-i', 'pipe:0', '-vf', 'scale=96:96', '-frames:v', '1',
-        '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], fs.readFileSync(pack.tray));
+        '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], houseCardArt(pack.tray));
       await sock.sendMessage(chat, { document: buildWastickers(pack, files, tray),
         fileName: `${pack.id}.wastickers`, mimetype: 'application/octet-stream',
         caption: `🌌 ${pack.name} — native pack could not send, import this in a sticker-maker app to install the whole pack` });
@@ -951,7 +960,7 @@ async function runAction(action, msg, chat, replyText = '') {
       let still;
       if (inner?.imageMessage) still = await dlMedia(q, 16);
       else if (msg.message?.imageMessage) still = await dlMedia(msg, 16);
-      else still = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
+      else still = houseCardArt('assets/cards/breakthrough-lotus.jpg');
       const clip = await makeZoomClip(still);
       const assoc = proto.MessageAssociation?.AssociationType?.MOTION_PHOTO;
       await sendLivePhoto({ sock, chat, stillBuf: still, clipBuf: clip,
@@ -959,7 +968,7 @@ async function runAction(action, msg, chat, replyText = '') {
         prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent, assoc });
       break; }
     case 'products': {
-      const headerImage = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
+      const headerImage = houseCardArt('assets/cards/breakthrough-lotus.jpg');
       await sendProductList({ sock, chat, headerImage,
         prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent });
       break; }
