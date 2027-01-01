@@ -4,6 +4,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'node:path';
 import { Peace, ITEM_LORE, UNIT_LORE, itemArtOf } from '../src/engine.js';
+import { photorealCard } from '../src/cardart.js';
 import { inspectArt } from '../src/mediaguard.js';
 const mk = () => new Peace({ owner: '2348065574087',
   fetchImpl: async () => { throw new Error('offline'); } });
@@ -23,7 +24,9 @@ test('every lore entry has a unique inspected bundled card, bounded', () => {
     assert.ok(info.width >= 512 && info.height >= 320, `${id} ${info.width}x${info.height}`);
     hashes.add(crypto.createHash('sha256').update(buf).digest('hex'));
     total += buf.length;
-    assert.ok(itemArtOf(id).equals(buf), `${id} served bytes = bundled bytes`);
+    const served = photorealCard(`items/${id}.jpg`);
+    assert.ok(itemArtOf(id).equals(served.length ? served : buf),
+      `${id} served bytes = photoreal override or bundled bytes`);
   }
   assert.equal(hashes.size, 33, 'no generic repeated card');
   assert.ok(total <= 2_500_000, `bundle ${total} bytes`);

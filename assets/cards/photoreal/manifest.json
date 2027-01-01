@@ -1,0 +1,41 @@
+{
+ "version": 1,
+ "assets": {
+  "items/pistol.jpg": {
+   "sha256": "699683d130f05e58396b17d6d93706057836d27a9eb2e0cb8fda0fdd0970557f",
+   "bytes": 77295,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic matte black pistol on dark velvet, dramatic rim light, Lagos night bokeh",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/bugatti.jpg": {
+   "sha256": "7ebd5190f6d661d16da74bbd7ebf91be093cc768c00c57288a6115f4e3fda2eb",
+   "bytes": 64318,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic Bugatti Chiron hypercar, carbon fibre, studio spotlight",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/assassin.jpg": {
+   "sha256": "efac64e1b6b2ff36a25a53ac893f03580c90adb88f792c46a25f977fd9b51807",
+   "bytes": 123018,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ninja assassin on moonlit rooftop, blue scarf, city lights below",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/store-goldenpill.jpg": {
+   "sha256": "83ad9e965f05ae23167ef330121ba7afafddcc2428b4458080358695ea9cb8f0",
+   "bytes": 99777,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic golden spirit pill glowing in jade box, sect store lantern light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  }
+ }
+}

@@ -1,14 +1,60 @@
 // Bundled card art reader (assets/cards/): lazy, bounded LRU so
 // dozens of cards never pin RAM on the 256MB host. Missing asset
 // (sparse deploy) leaves the reply exactly as before.
+//
+// Photoreal override: a model-generated asset under
+// assets/cards/photoreal/<same relative path> replaces the
+// procedural card only when photoreal/manifest.json lists it as
+// inspected and the bytes hash-match the manifest — unapproved,
+// corrupt or swapped bytes fall back to the procedural card, and
+// rerunning the procedural generators never clobbers photoreal.
 import fs from 'node:fs'; import path from 'node:path';
+import crypto from 'node:crypto';
+const _cardsDir = path.join(path.dirname(
+  new URL(import.meta.url).pathname), '..', 'assets', 'cards');
+const _fileOk = file => /^[a-z0-9][a-z0-9/-]*\.jpg$/.test(
+  String(file || '')) && !String(file).includes('..');
+let _photoManifest; // undefined = unread, null = absent/corrupt
+function photoManifest() {
+  if (_photoManifest !== undefined) return _photoManifest;
+  _photoManifest = null;
+  try {
+    const p = path.join(_cardsDir, 'photoreal', 'manifest.json');
+    if (fs.statSync(p).size > 65536) return _photoManifest;
+    const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const assets = parsed?.assets;
+    if (!assets || typeof assets !== 'object') return _photoManifest;
+    const clean = {};
+    for (const [file, e] of Object.entries(assets).slice(0, 256)) {
+      if (!_fileOk(file) || e?.inspected !== true ||
+          !/^[0-9a-f]{64}$/.test(String(e?.sha256 || '')) ||
+          !Number.isInteger(e?.bytes) || e.bytes < 10000 ||
+          e.bytes > 262144) continue;
+      clean[file] = e;
+    }
+    _photoManifest = clean;
+  } catch { _photoManifest = null; }
+  return _photoManifest;
+}
+export function photorealCard(file) {
+  if (!_fileOk(file)) return Buffer.alloc(0);
+  const entry = photoManifest()?.[file];
+  if (!entry) return Buffer.alloc(0);
+  let buf; try { buf = fs.readFileSync(
+    path.join(_cardsDir, 'photoreal', file)); }
+  catch { return Buffer.alloc(0); }
+  if (buf.length !== entry.bytes || buf[0] !== 0xff || buf[1] !== 0xd8 ||
+      crypto.createHash('sha256').update(buf).digest('hex') !== entry.sha256)
+    return Buffer.alloc(0);
+  return buf;
+}
 const _art = new Map();
 export function cardArt(file) {
-  if (!/^[a-z0-9][a-z0-9/-]*\.jpg$/.test(String(file || '')) || String(file).includes('..'))
-    return Buffer.alloc(0);
+  if (!_fileOk(file)) return Buffer.alloc(0);
   if (_art.has(file)) { const buf = _art.get(file); _art.delete(file); _art.set(file, buf); return buf; }
-  let buf; try { buf = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'assets', 'cards', file)); }
-  catch { buf = Buffer.alloc(0); }
+  let buf = photorealCard(file);
+  if (!buf.length) { try { buf = fs.readFileSync(path.join(_cardsDir, file)); }
+    catch { buf = Buffer.alloc(0); } }
   _art.set(file, buf); while (_art.size > 12) _art.delete(_art.keys().next().value); return buf;
 }
 // Attach a bundled card as native in-bubble media; no-op when absent

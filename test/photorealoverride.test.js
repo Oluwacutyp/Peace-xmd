@@ -1,0 +1,70 @@
+// Photoreal override: manifest-listed, inspected, hash-verified
+// model assets replace procedural flagship cards; everything else
+// keeps its procedural/composed card, photoreal door kept.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import crypto from 'node:crypto'; import path from 'node:path';
+import { Peace, itemArtOf } from '../src/engine.js';
+import { cardArt, photorealCard } from '../src/cardart.js';
+import { inspectArt } from '../src/mediaguard.js';
+const mk = () => new Peace({ owner: '2348065574087',
+  fetchImpl: async () => { throw new Error('offline'); } });
+const H = (p, text) => p.handle({ from: '2348065574087@s.whatsapp.net',
+  name: 'Peace', chat: '2348065574087@s.whatsapp.net', text });
+const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
+  'items/assassin.jpg', 'lore/store-goldenpill.jpg'];
+
+test('manifest assets are inspected, hash-true, bounded, unique', () => {
+  const manifest = JSON.parse(fs.readFileSync(
+    'assets/cards/photoreal/manifest.json', 'utf8'));
+  assert.deepEqual(Object.keys(manifest.assets).sort(), [...FLAGSHIPS].sort());
+  const hashes = new Set(); let total = 0;
+  for (const file of FLAGSHIPS) {
+    const e = manifest.assets[file];
+    assert.equal(e.inspected, true, file);
+    assert.match(e.prompt, /^photorealistic /, file);
+    const buf = fs.readFileSync(path.join('assets/cards/photoreal', file));
+    assert.equal(buf.length, e.bytes, file);
+    assert.ok(buf.length <= 262144, `${file} ${buf.length}`);
+    assert.equal(crypto.createHash('sha256').update(buf).digest('hex'),
+      e.sha256, file);
+    const info = inspectArt(buf);
+    assert.ok(info.ok, file); assert.equal(info.mime, 'image/jpeg', file);
+    assert.equal(info.width, 1024, file); assert.equal(info.height, 640, file);
+    hashes.add(e.sha256); total += buf.length;
+    assert.ok(photorealCard(file).equals(buf), file);
+    assert.ok(cardArt(file).equals(buf), `${file} served photoreal`);
+    const proc = fs.readFileSync(path.join('assets/cards', file));
+    assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
+  }
+  assert.equal(hashes.size, 4);
+  assert.ok(total <= 512000, `photoreal bundle ${total} bytes`);
+});
+
+test('unlisted/junk/escape names get no photoreal override', () => {
+  assert.equal(photorealCard('items/pickaxe.jpg').length, 0);
+  assert.equal(photorealCard('items/boguszz.jpg').length, 0);
+  assert.equal(photorealCard('constructor').length, 0);
+  assert.equal(photorealCard('../items/pistol.jpg').length, 0);
+  assert.equal(photorealCard('photoreal/items/pistol.jpg').length, 0);
+  assert.equal(photorealCard('').length, 0);
+  // Non-flagship still serves its procedural card unchanged.
+  assert.ok(cardArt('items/pickaxe.jpg').equals(
+    fs.readFileSync('assets/cards/items/pickaxe.jpg')));
+  assert.ok(itemArtOf('pistol').equals(photorealCard('items/pistol.jpg')));
+});
+
+test('flagship doors serve photoreal, door + amounts kept', async () => {
+  for (const [cmd, file] of [['.shop pistol', 'items/pistol.jpg'],
+      ['.cars bugatti', 'items/bugatti.jpg'],
+      ['.hire assassin info', 'items/assassin.jpg'],
+      ['.pointstore goldenpill info', 'lore/store-goldenpill.jpg']]) {
+    const r = await H(mk(), cmd);
+    assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
+    assert.equal(r.media.mimetype, 'image/jpeg', cmd);
+    assert.equal(r.media.caption, r.text, cmd);
+    assert.ok(r.buttons.some(b =>
+      String(b.id).startsWith('.imagine photorealistic')), cmd);
+  }
+  const bogus = await H(mk(), '.shop boguszz');
+  assert.equal(bogus.media, undefined);
+});

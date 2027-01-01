@@ -8,7 +8,7 @@ import { Peace } from '../src/engine.js';
 import { SECT_LORE, PATH_LORE, PROF_LORE, REGION_LORE, loreArtOf, ensureJ } from '../src/jianghu.js';
 import { NOVEL_LORE, STORE_LORE } from '../src/novelgaps.js';
 import { NOVEL2_LORE } from '../src/novelgaps2.js';
-import { cardArt } from '../src/cardart.js';
+import { cardArt, photorealCard } from '../src/cardart.js';
 import { inspectArt } from '../src/mediaguard.js';
 const mk = () => new Peace({ owner: '2348065574087',
   fetchImpl: async () => { throw new Error('offline'); } });
@@ -28,7 +28,10 @@ test('every lore entry has a unique inspected bundled card, bounded', () => {
     assert.ok(info.width >= 512 && info.height >= 320, `${kind}-${id}`);
     hashes.add(crypto.createHash('sha256').update(buf).digest('hex'));
     total += buf.length; n++;
-    assert.ok(cardArt(`lore/${kind}-${id}.jpg`).equals(buf), `${kind}-${id} served = bundled`);
+    const served = photorealCard(`lore/${kind}-${id}.jpg`);
+    assert.ok(cardArt(`lore/${kind}-${id}.jpg`).equals(
+      served.length ? served : buf),
+      `${kind}-${id} served = photoreal override or bundled`);
   }
   assert.equal(n, 62); assert.equal(hashes.size, 62, 'no generic repeated card');
   assert.ok(total <= 4_500_000, `bundle ${total} bytes`);
