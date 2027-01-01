@@ -36,7 +36,7 @@ import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfi
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
-import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
+import { dueChanPosts, completeChanPost, noteChanPostFailure, CHAN_ART, isChannelJid as isNewsletterJid, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
 import { sendAuraBanners } from './aurabanner.js';
@@ -209,6 +209,9 @@ http.createServer(async (req, res) => {
 }).listen(process.env.PORT || 8080);
 
 async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
+  // Defense in depth: never post art+caption to a non-channel JID
+  // (a corrupt schedule target once could).
+  if (!isNewsletterJid(jid)) throw new Error('not a channel jid');
   let text = caption;
   if (aiDraft && topic) text = (await draftCaption(topic)).caption;
   const img = art && fs.existsSync(art) ? fs.readFileSync(art) : null;
@@ -216,9 +219,10 @@ async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
   if (autoReact && sent?.key) {
     // server_id arrives on ack; react best-effort, never block the post.
     setTimeout(() => sock.sendMessage(jid,
-      { react: { text: '🥷🏼', key: sent.key } }).catch(() => {}), 4000).unref?.();
+      { react: { text: '🥷🏼', key: sent.key } })
+      .catch(e => console.error('chan auto-react', e.message)), 4000).unref?.();
   }
-  return sent;
+  return { sent, artMissing: !!art && !img };
 }
 let pulseTicks = 0;
 setInterval(async () => {
@@ -232,8 +236,12 @@ setInterval(async () => {
   }).then(() => { if (!lowMem() || pulseTicks % 4 === 0) peace.save(); }).catch(() => {}); // lowmem: whole-db stringify every 60s, not 15s
   if (sock && connected) {
     for (const post of dueChanPosts(peace.db)) {
-      try { await postToChannel(post); peace.save(); }
-      catch (e) { console.error('chanpost', e.message); }
+      // Peek/complete: a refused scheduled post stays queued
+      // (paced by the floor), never consumed or counted.
+      try { await postToChannel(post);
+        completeChanPost(peace.db, post.scheduleId); peace.save(); }
+      catch (e) { console.error('chanpost', e.message);
+        noteChanPostFailure(peace.db); peace.save(); }
     }
   }
   // Outbox (audit P0 partial): background sends share queue/gate.
@@ -1148,9 +1156,19 @@ async function runAction(action, msg, chat, replyText = '') {
       else await sock.sendMessage(chat, { text: r.text }, { quoted: msg });
       break; }
     case 'chanPost': {
-      try { await postToChannel(action);
-        await sock.sendMessage(chat, { text: `📡 Posted to ${action.jid}` }, { quoted: msg });
+      try { const r = await postToChannel(action);
+        const c = ensureChan(peace.db);
+        c.posted++; c.artIdx = (c.artIdx + 1) % CHAN_ART.length; peace.save();
+        await sock.sendMessage(chat, { text: `📡 Posted to ${action.jid}` +
+          (r.artMissing ? ' (galaxy art missing on this host — text only)' : '') },
+          { quoted: msg });
       } catch (e) {
+        // Release the rate-floor reservation: a refused post must
+        // not block its own retry or count as posted.
+        const c = ensureChan(peace.db);
+        if (action.reservedAt && c.lastPostAt === action.reservedAt) {
+          c.lastPostAt = 0; peace.save();
+        }
         await sock.sendMessage(chat, { text:
           '📡 Channel post refused — only channels this account admins accept posts. Check admin rights, then retry.' },
           { quoted: msg });
@@ -1159,12 +1177,21 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'chanStats': {
       const meta = await sock.newsletterMetadata?.('jid', action.jid).catch(() => null);
       const c = ensureChan(peace.db);
-      const snap = { at: Date.now(), jid: action.jid,
-        subscribers: meta?.subscribers ?? null, name: meta?.name ?? null };
-      c.stats = [...(c.stats || []), snap].slice(-50); peace.save();
+      // Only a real fetch earns a snapshot (nulls used to pile up);
+      // junk field shapes never render as [object Object] or a
+      // forged invite URL.
+      const subs = Number.isFinite(meta?.subscribers) ? meta.subscribers : null;
+      const name = typeof meta?.name === 'string' && meta.name.trim()
+        ? [...meta.name].slice(0, 120).join('') : null;
+      const invite = /^[A-Za-z0-9]{10,64}$/.test(String(meta?.invite || ''))
+        ? meta.invite : null;
+      if (meta) {
+        c.stats = [...c.stats, { at: Date.now(), jid: action.jid,
+          subscribers: subs, name }].slice(-50); peace.save();
+      }
       await sock.sendMessage(chat, { text: meta
-        ? `📊 *${meta.name || action.jid}*\nSubscribers: ${meta.subscribers ?? '?'} · verification: ${meta.verification ?? 'none'}\nInvite: ${meta.invite ? 'https://whatsapp.com/channel/' + meta.invite : '—'}\nSnapshots kept: ${c.stats.length}`
-        : '📊 Could not fetch channel metadata (not followed/admin, or Baileys build lacks newsletterMetadata).' },
+        ? `📊 *${name || action.jid}*\nSubscribers: ${subs ?? '?'} · verification: ${typeof meta.verification === 'string' ? meta.verification : 'none'}\nInvite: ${invite ? 'https://whatsapp.com/channel/' + invite : '—'}\nSnapshots kept: ${c.stats.length}`
+        : '📊 Could not fetch channel metadata (not followed/admin, or Baileys build lacks newsletterMetadata). No snapshot recorded.' },
         { quoted: msg });
       break; }
     case 'chanFollow': {
@@ -1504,6 +1531,12 @@ async function sendReplyNow(reply, msg, chat) {
         action: unsafe.includes(reply.action) ? null : reply.action,
         actions: (reply.actions || []).filter(a => !unsafe.includes(a)) };
     }
+    // reply.poll / choices cannot post in a channel either: name
+    // the omission instead of dropping them silently.
+    if (reply.poll?.options?.length || reply.choices?.length)
+      reply = { ...reply, text: (reply.text ? reply.text + '\n\n' : '')
+        + '(poll choices can\'t post in a channel — use .poll in a group or DM.)',
+        poll: null, choices: [] };
     await sendBounded(chat, channelPayload(reply), undefined, 'channel send')
       .catch(e => console.error('channel send', e.message));
     await runReplyActions(reply, msg, chat);

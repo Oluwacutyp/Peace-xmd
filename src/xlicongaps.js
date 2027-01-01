@@ -71,13 +71,16 @@ cmd('agecalculator', 'tools', 'Age breakdown from birth date', ctx => {
 
 // ── Channel ID from invite link (adapter runs the mex query) ───────────
 export function parseChannelInvite(input = '') {
+  // Whole-string only, code 10-64: a 3-char code, a code embedded
+  // in prose, or trailing path junk used to resolve anyway.
   const s = String(input).trim();
-  const m = s.match(/whatsapp\.com\/channel\/([A-Za-z0-9]+)/) || s.match(/^([A-Za-z0-9]{10,})$/);
+  const m = s.match(/^(?:https?:\/\/)?(?:www\.)?whatsapp\.com\/channel\/([A-Za-z0-9]{10,64})\/?$/)
+    || s.match(/^([A-Za-z0-9]{10,64})$/);
   return m ? m[1] : null;
 }
 cmd('channelid', 'tools', 'WhatsApp channel JID from invite link/code', ctx => {
-  const code = parseChannelInvite(ctx.args[0]);
-  if (!code) return R('Usage: .channelid <whatsapp.com/channel/... link or invite code>');
+  const code = ctx.args.length === 1 ? parseChannelInvite(ctx.args[0]) : null;
+  if (!code) return R('Usage: .channelid <whatsapp.com/channel/... link or invite code> — nothing resolved.');
   return R('📡 Resolving channel…', { action: { type: 'channelId', code } });
 }, { aliases: ['chid'], usage: '.channelid <channel link>' });
 

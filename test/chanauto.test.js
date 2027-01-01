@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Peace } from '../src/engine.js';
 import { ALL_COMMANDS } from '../src/registry.js';
-import { ensureChan, dueChanPosts, nextArt, draftCaption, parseWhen,
+import { ensureChan, dueChanPosts, completeChanPost, nextArt, draftCaption, parseWhen,
   CHAN_MIN_GAP_MS } from '../src/chanauto.js';
 import { boldSans } from '../src/unicode.js';
 
@@ -55,6 +55,10 @@ test('scheduler persists, due posts rotate art+templates, reschedules daily', as
   assert.equal(due.length, 1);
   assert.equal(due[0].jid, JID);
   assert.match(due[0].caption, /build log/);
+  // Peek only: nothing consumed/counted until adapter success.
+  assert.equal(c.posted, 0);
+  completeChanPost(p.db, due[0].scheduleId, Date.now());
+  assert.equal(c.posted, 1);
   assert.ok(c.schedules[0].at > Date.now()); // daily roll-forward
   assert.equal(dueChanPosts(p.db, Date.now()).length, 0);
 });
@@ -67,8 +71,9 @@ test('art rotation cycles galaxy set; caption draft honest without AI key', asyn
   assert.equal(d.source, 'template');
   assert.match(d.caption, /proof/);
   const ai = await draftCaption('proof', { env: { GROQ_API_KEY: 'k' },
-    fetchImpl: async () => ({ ok: true, json: async () =>
-      ({ choices: [{ message: { content: 'AI caption' } }] }) }) });
+    fetchImpl: async () => new Response(JSON.stringify(
+      { choices: [{ message: { content: 'AI caption' } }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } }) });
   assert.equal(ai.source, 'groq'); assert.match(ai.caption, /AI caption/);
 });
 
