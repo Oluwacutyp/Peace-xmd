@@ -99,7 +99,7 @@ test('hand status/info/receipt attach; refusals + amounts clean', async () => {
     const r = await say(p, cmd);
     const photo = photorealCard(`novelsystems/${fam}.jpg`);
     if (photo.length) {
-      // manifest photoreal family hall (batch30: fame)
+      // manifest photoreal family hall (batch30 fame, batch33 pet/panel)
       assert.equal(r.media.mimetype, 'image/jpeg', cmd);
       assert.ok(r.media.buffer.equals(photo), cmd);
     } else {
@@ -122,7 +122,7 @@ test('hand status/info/receipt attach; refusals + amounts clean', async () => {
   ensureJ(p.user('u@s.whatsapp.net', 'Peace')).cores = 50;
   const adopt = await say(p, '.pet adopt Shadow');
   assert.match(adopt.text, /🎙️/);
-  assert.equal(adopt.media.mimetype, 'image/png');
+  assert.equal(adopt.media.mimetype, 'image/jpeg'); // pet hall photoreal batch33
   assert.ok(inspectArt(adopt.media.buffer).ok,
     adopt.text.slice(0, 80));
 });

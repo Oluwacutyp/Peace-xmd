@@ -1014,6 +1014,30 @@
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect pack hall, a cultivator pack leader standing with a pack of majestic spirit wolves with glowing amber eyes in a lantern-lit stone courtyard at dusk, banners without any writing, cinematic teal and gold light, no readable text, no watermark, no logo",
    "sha256": "e5910b672f72e3f6c913d3c70e57cb2f84dbe5feb05ed1cdc46948e5460b8667"
   },
+  "novelsystems/panel.jpg": {
+   "bytes": 109099,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect panel hall, robed elders seated in a semicircle behind a long curved stone bench deliberating, a glowing jade gavel and blank stone tablets on the bench, tall lantern-lit timber columns, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "b10578cf7a9dddc77ca7e78d0e9780a84a1fba03be613a27732706f9ee178c84"
+  },
+  "novelsystems/patent.jpg": {
+   "bytes": 139505,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect patent hall, an inventor cultivator presenting a glowing brass mechanical spirit device on a stone pedestal to examining elders, shelves of blank scroll cases and gears, lantern-lit timber hall, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "94b122f588542bbe3b4cc546efb7969bd839f34278a2f62c9733647cc9c937ae"
+  },
+  "novelsystems/pet.jpg": {
+   "bytes": 136414,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect spirit pet hall, a young cultivator kneeling beside a majestic glowing white spirit fox and a small jade dragon companion in a lantern-lit stone courtyard, cherry blossom petals, cinematic teal and gold light, no readable text, no watermark, no logo",
+   "sha256": "94e923cab60df9c414a106673c98ef469cd7c99be922ad2cc33ef55c3d31dfcb"
+  },
+  "novelsystems/pill.jpg": {
+   "bytes": 126313,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect pill hall, an alchemist cultivator lifting a glowing golden elixir pill from a bronze furnace cauldron with swirling luminous vapor, shelves of ceramic herb jars, lantern-lit stone chamber, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "d16b68ae86054b492b6a5193648950bdd95da150f4d80941188d54257810fb33"
+  },
   "novelsystems/release.jpg": {
    "bytes": 127475,
    "inspected": true,
