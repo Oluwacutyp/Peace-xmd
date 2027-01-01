@@ -47,6 +47,7 @@ import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { walletCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
 import { resolveForces, forceTier } from './forces.js';
+import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -697,7 +698,10 @@ export class Peace {
       }
       case 'rob': {
         const t = target(); if (!t) return R('Usage: .rob @user [vault]');
-        // No artificial timer: rob again immediately — heat/forces react.
+        // Anti-spam without flat locks: first two rapid crimes free
+        // (forces/heat), then regroup ladder 4/5/16 + return run.
+        { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
+          const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         const vault = args.some(a => a.toLowerCase() === 'vault');
         if (vault && !hasWeapon(u))
@@ -706,6 +710,9 @@ export class Peace {
         const pool = vault ? t.bank : t.wallet;
         if (pool < 10000) return R(vault ? `${t.name}'s vault/bank is too empty to rob.` : `${t.name} is too broke to rob. Try .rob @user vault`);
         u.last.rob = now();
+        const robTravel = travelPlan(u, t);
+        const robRegroup = recordRegroup(u, { kind: 'rob', travelMin: robTravel.travelMin });
+        const robCalm = recordCalm(t);
         const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
         const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
         const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
@@ -729,7 +736,7 @@ export class Peace {
             loot: { label: vault ? 'Vault Breached' : 'Pocket Looted', gross, net, block, insured },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
+            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`, robTravel.text, robRegroup.text, robCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           return { text, buttons: ['.hq', '.wallet', '.trainall'], mentions };
         }
@@ -740,7 +747,7 @@ export class Peace {
           title: vault ? '🏝️🛡️ *OFFSHORE VAULT RAID — REPELLED!* 🛡️🏝️' : '🚔🛡️ *STREET ROBBERY — REPELLED!* 🛡️🚔',
           lossesA: applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }),
           lossesD: applyLosses(t, 0.03, this.rng, UNITS),
-          extra: [f.text, `💰 Wallet: ${fmt(u.wallet)} · 🔥 heat ${u.heat}/100 · Record ${u.wins}W/${u.losses}L · rob again anytime, forces get hotter`] });
+          extra: [f.text, robTravel.text, robRegroup.text, robCalm.text, `💰 Wallet: ${fmt(u.wallet)} · 🔥 heat ${u.heat}/100 · Record ${u.wins}W/${u.losses}L`] });
         this.save();
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
@@ -931,7 +938,13 @@ export class Peace {
             return R(`⌛ Joint invite expired (2 min window). ${inv.fromName} can re-invite: .joint @ally @target`, ['.hq', '.clash']);
           if (sub === 'decline') return R(`🤝 ${u.name} declined the joint clash. No hard feelings — .hq to train.`, ['.hq']);
           const leader = this.user(inv.from), ally = u, foe = this.user(inv.foe);
+          { const rr = regroupRefusal(leader) || regroupRefusal(ally); if (rr) return R(rr, ['.hq', '.trainall']);
+            const cr = calmRefusal(foe); if (cr) return R(cr, ['.hq', '.trainall']); }
           leader.last.clash = now(); ally.last.clash = now();
+          const jointTravel = travelPlan(leader, foe);
+          const jointRegroup = recordRegroup(leader, { kind: 'joint', travelMin: jointTravel.travelMin });
+          recordRegroup(ally, { kind: 'joint', travelMin: jointTravel.travelMin });
+          const jointCalm = recordCalm(foe);
           const a1 = powerBreakdown(leader, UNITS, findItem), a2 = powerBreakdown(ally, UNITS, findItem);
           const atk = { atk: a1.atk + a2.atk, gearAtk: a1.gearAtk + a2.gearAtk,
             weapons: a1.weapons + a2.weapons, vests: a1.vests + a2.vests };
@@ -957,7 +970,7 @@ export class Peace {
               loot: { label: 'Loot', gross, net, block },
               lossesA: [...applyLosses(leader, 0.04, this.rng, UNITS), ...applyLosses(ally, 0.04, this.rng, UNITS)],
               lossesD: applyLosses(foe, 0.10, this.rng, UNITS, { minOne: true }),
-              extra: [`🤝 Split by attack power (${a1.atk} vs ${a2.atk}): ${leader.name} +${fmt(shareLeader)} · ${ally.name} +${fmt(shareAlly)}`] });
+              extra: [`🤝 Split by attack power (${a1.atk} vs ${a2.atk}): ${leader.name} +${fmt(shareLeader)} · ${ally.name} +${fmt(shareAlly)}`, jointTravel.text, jointRegroup.text, jointCalm.text] });
             this.save();
             return { text, buttons: ['.hq', '.clash'], mentions: ments };
           }
@@ -965,7 +978,7 @@ export class Peace {
           const text = battleReport({ ...base, title: '💀 *JOINT CLASH — REPELLED!* 💀',
             lossesA: [...applyLosses(leader, 0.12, this.rng, UNITS, { minOne: true }), ...applyLosses(ally, 0.08, this.rng, UNITS)],
             lossesD: applyLosses(foe, 0.03, this.rng, UNITS),
-            extra: [`🛡️ ${foe.name} held the line.`] });
+            extra: [`🛡️ ${foe.name} held the line.`, jointTravel.text, jointRegroup.text, jointCalm.text] });
           this.save();
           return { text, buttons: ['.hq', '.trainall'], mentions: ments };
         }
@@ -996,7 +1009,12 @@ export class Peace {
             [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
           return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first). No ammo spent.`);
+        { const rr = regroupRefusal(u); if (rr) return R(rr + ' No ammo spent.', ['.hq', '.trainall', '.buy ammo']);
+          const cr = calmRefusal(t); if (cr) return R(cr + ' No ammo spent.', ['.hq', '.trainall']); }
         u.ammo--;
+        const shootTravel = travelPlan(u, t);
+        const shootRegroup = recordRegroup(u, { kind: 'shoot', travelMin: shootTravel.travelMin });
+        const shootCalm = recordCalm(t);
         const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
         const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
         const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
@@ -1004,11 +1022,11 @@ export class Peace {
           const loot = Math.min(t.wallet, Math.round(t.wallet * 0.05) + 5000);
           t.wallet -= loot; u.wallet += loot; u.wins++; t.losses++; this.gain(u, 40);
           u.looted = (u.looted || 0) + loot; t.lostLoot = (t.lostLoot || 0) + loot;
-          return R(`🔫💥 *Shot fired — HIT!* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. Looted ${fmt(loot)}. 🧨 Ammo left: ${u.ammo}. Wallet: ${fmt(u.wallet)}`,
+          return R(`🔫💥 *Shot fired — HIT!* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. Looted ${fmt(loot)}. 🧨 Ammo left: ${u.ammo}. Wallet: ${fmt(u.wallet)}\n${shootTravel.text}\n${shootRegroup.text}\n${shootCalm.text}`,
             [{ label: '🔫 Shoot Again', id: '.shoot' }, { label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '💰 Wallet', id: '.wallet' }]);
         }
         u.losses++; t.wins++;
-        return R(`🔫 *Shot fired — MISSED.* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. 🧨 Ammo left: ${u.ammo}. Train: .trainall · gear: .quicktrade`,
+        return R(`🔫 *Shot fired — MISSED.* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. 🧨 Ammo left: ${u.ammo}.\n${shootTravel.text}\n${shootRegroup.text}\n${shootCalm.text}\nTrain: .trainall · gear: .quicktrade`,
           ['.trainall', '.quicktrade', '.buy ammo']);
       }
       case 'hq': case 'military': {
@@ -1025,6 +1043,7 @@ export class Peace {
           `│ 🎒 Arsenal: ${gear.join(', ') || 'none — .quicktrade'}`,
           `│ 💪 ATK ${p.atk} · DEF ${p.def} · Total ${p.total} (×${p.mult.toFixed(2)})`,
           `│ 🏆 Record ${u.wins}W/${u.losses}L`,
+          `│ ${regroupStatus(u)}`,
           '│ ```.hire all``` · ```.trainall``` · ```.armoury upgrade``` · ```.sf upgrade```',
           '│ ```.joint @ally @target``` · ```.rob @user vault``` · ```.quicktrade```',
           '╰──────────────────╯',
@@ -1037,9 +1056,12 @@ export class Peace {
       case 'clash': {
         const t = target(); if (!t) return R('Usage: .clash @user');
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
-        const left = this.cool(u, 'clash', 15 * 60000);
-        if (left) return R(`⏳ Clash again in ${Peace.wait(left)}.`);
+        { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
+          const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
         u.last.clash = now();
+        const clashTravel = travelPlan(u, t);
+        const clashRegroup = recordRegroup(u, { kind: 'clash', travelMin: clashTravel.travelMin });
+        const clashCalm = recordCalm(t);
         const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
         const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
         const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
@@ -1057,7 +1079,7 @@ export class Peace {
             loot: { label: 'Loot', gross, net, block },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`🏆 Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)} · Wallet ${fmt(u.wallet)}`, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
+            extra: [`🏆 Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)} · Wallet ${fmt(u.wallet)}`, clashTravel.text, clashRegroup.text, clashCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           const card = momentReply({ kicker: 'CLASH VICTORY', title: `${u.name} wins`, name: u.name,
             sect: u.jianghu?.sect, lines: [`Beat ${t.name} · roll ${rollA.toLocaleString()} vs ${rollD.toLocaleString()}`,
@@ -1069,7 +1091,7 @@ export class Peace {
         const text = battleReport({ ...base, title: '💀 *CLASH — DEFEAT!* 💀',
           lossesA: applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }),
           lossesD: applyLosses(t, 0.03, this.rng, UNITS),
-          extra: [`💸 Lost ${fmt(loss)} · Record ${u.wins}W/${u.losses}L · Wallet ${fmt(u.wallet)}`] });
+          extra: [`💸 Lost ${fmt(loss)} · Record ${u.wins}W/${u.losses}L · Wallet ${fmt(u.wallet)}`, clashTravel.text, clashRegroup.text, clashCalm.text] });
         this.save();
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
