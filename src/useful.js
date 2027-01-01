@@ -22,10 +22,80 @@ const tag = jid => '@' + String(jid).split('@')[0];
 // ── Federation ───────────────────────────────────────────────────────────
 // Groups link into a federation; a fedban removes the user from every
 // linked group (enforced on speak, engine hook below) — Devon shape.
-const feds = ctx => (ctx.peace.db.federations ??= {});
-const fedOf = ctx => { const id = gset(ctx).fedId; return id ? feds(ctx)[id] : null; };
+// Coherence: bogus/extra doors named with nothing changed (leave extra
+// used to actually leave, admin bogus @user used to add an admin);
+// corrupt persisted federations sanitized before any read (admins as a
+// string used to substring-grant fban, groups as a string threw on
+// leave, null ban / junk log dates threw on fbanlist/fedlog).
+const FED_JID = /^[^\s@]{1,64}@(s\.whatsapp\.net|lid)$/;
+const FED_GROUP = /^[^\s@]{1,64}@g\.us$/;
+const fedStr = (v, cap) => (typeof v === 'string' ? v.trim().slice(0, cap) : '');
+const fedCode = () => randomBytes(3).toString('hex').toUpperCase();
+function ensureFed(fed, key) {
+  if (!fed || typeof fed !== 'object' || Array.isArray(fed)) return null;
+  fed.id = slug(fed.id || key || '') || slug(key || '') || 'fed';
+  const name = fedStr(fed.name, 40);
+  fed.name = (name && !name.includes('@')) ? name : 'Federation';
+  if (typeof fed.code !== 'string' || !/^[A-Za-z0-9]{4,12}$/.test(fed.code))
+    fed.code = fedCode();
+  fed.code = fed.code.toUpperCase();
+  fed.owner = (typeof fed.owner === 'string' && FED_JID.test(fed.owner)) ? fed.owner : '';
+  fed.admins = [...new Set((Array.isArray(fed.admins) ? fed.admins : [])
+    .filter(j => typeof j === 'string' && FED_JID.test(j)))].slice(0, 50);
+  if (fed.owner && !fed.admins.includes(fed.owner)) fed.admins.unshift(fed.owner);
+  fed.groups = [...new Set((Array.isArray(fed.groups) ? fed.groups : [])
+    .filter(g => typeof g === 'string' && FED_GROUP.test(g)))].slice(0, 500);
+  const bans = {};
+  if (fed.bans && typeof fed.bans === 'object' && !Array.isArray(fed.bans))
+    for (const [jid, b] of Object.entries(fed.bans)) {
+      if (!FED_JID.test(jid) || !b || typeof b !== 'object' || Array.isArray(b)) continue;
+      const clean = { reason: fedStr(b.reason, 200) || 'no reason recorded',
+        by: (typeof b.by === 'string' && FED_JID.test(b.by)) ? b.by : '',
+        at: Number.isFinite(b.at) ? b.at : 0,
+        expires: (Number.isFinite(b.expires) && b.expires > 0) ? b.expires : null };
+      const appeal = fedStr(b.appeal, 300);
+      if (appeal) clean.appeal = appeal;
+      if (Array.isArray(b.appeals))
+        clean.appeals = b.appeals.filter(a => a && typeof a === 'object' &&
+          fedStr(a.note, 300)).slice(-20)
+          .map(a => ({ at: Number.isFinite(a.at) ? a.at : 0, note: fedStr(a.note, 300) }));
+      bans[jid] = clean;
+      if (Object.keys(bans).length >= 1000) break;
+    }
+  fed.bans = bans;
+  fed.log = (Array.isArray(fed.log) ? fed.log : [])
+    .filter(e => e && typeof e === 'object' && !Array.isArray(e) && Number.isFinite(e.at))
+    .slice(-200)
+    .map(e => ({ at: e.at, type: fedStr(e.type, 40) || 'event',
+      target: fedStr(e.target, 80), by: fedStr(e.by, 80),
+      ...(fedStr(e.reason, 200) ? { reason: fedStr(e.reason, 200) } : {}),
+      ...(fedStr(e.dur, 12) ? { dur: fedStr(e.dur, 12) } : {}) }));
+  fed.created = Number.isFinite(fed.created) ? fed.created : 0;
+  return fed;
+}
+function fedStore(db) {
+  if (!db.federations || typeof db.federations !== 'object' ||
+      Array.isArray(db.federations)) db.federations = {};
+  const codes = new Set();
+  for (const [key, raw] of Object.entries(db.federations)) {
+    const fed = ensureFed(raw, key);
+    if (!fed) { delete db.federations[key]; continue; }
+    if (key !== fed.id) {
+      if (db.federations[fed.id]) { delete db.federations[key]; continue; }
+      db.federations[fed.id] = fed; delete db.federations[key];
+    }
+    // Join codes are the only key in: a duplicate code would link a
+    // group to whichever federation happened to be first.
+    while (codes.has(fed.code)) fed.code = fedCode();
+    codes.add(fed.code);
+  }
+  return db.federations;
+}
+const feds = ctx => fedStore(ctx.peace.db);
+const fedOf = ctx => { const store = feds(ctx); const id = gset(ctx).fedId; return id ? store[id] || null : null; };
 const fedAdmin = (ctx, fed) => ctx.isOwner || fed.owner === ctx.from ||
-  (fed.admins || []).includes(ctx.from);
+  fed.admins.includes(ctx.from);
+const fedExtra = tokens => tokens.filter(t => !t.startsWith('@'));
 
 cmd('federation', 'group', 'Federation: link groups, shared bans (.federation create <name> | join <code> | info | leave)',
   ctx => {
@@ -33,14 +103,25 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
     const [sub, ...rest] = ctx.args; const s = (sub || '').toLowerCase();
     const fed = fedOf(ctx);
     if (s === 'admin') return fedAdminCmd(ctx);
+    if (!['', 'info', 'create', 'join', 'leave', 'transfer'].includes(s))
+      return R(`🌐 Unknown federation door “${s.slice(0, 30)}” — nothing changed. ` +
+        'Doors: .federation create <name> · join <code> · info · leave · admin @user · transfer @user');
     if (s === 'create') {
       if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only — creating a federation is an admin act.');
       if (fed) return R(`🌐 This group is already in *${fed.name}*. Leave first: .federation leave`);
-      const name = rest.join(' ') || 'Federation';
-      const id = slug(name) + '-' + randomBytes(2).toString('hex');
-      const code = randomBytes(3).toString('hex').toUpperCase();
-      feds(ctx)[id] = { id, name, code, owner: ctx.from, admins: [ctx.from],
-        groups: [ctx.chat], bans: {}, created: Date.now() };
+      const name = rest.join(' ').trim() || 'Federation';
+      if (name.length < 2 || name.length > 40 || name.includes('@') || !slug(name))
+        return R('🌐 Federation name refused — 2–40 characters, never a number/JID. ' +
+          'Try .federation create Shield Crew. Nothing created.');
+      const store = feds(ctx);
+      if (Object.keys(store).length >= 1000)
+        return R('🌐 Federation store is full (1000) — nothing created.');
+      let id = slug(name) + '-' + randomBytes(2).toString('hex');
+      while (store[id]) id = slug(name) + '-' + randomBytes(2).toString('hex');
+      let code = fedCode();
+      while (Object.values(store).some(f => f.code === code)) code = fedCode();
+      store[id] = { id, name, code, owner: ctx.from, admins: [ctx.from],
+        groups: [ctx.chat], bans: {}, log: [], created: Date.now() };
       gset(ctx).fedId = id;
       return R(`🌐 *Federation created: ${name}*\n` +
         `🔑 Join code: ${code} — other group admins run .federation join ${code}\n` +
@@ -50,14 +131,20 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
     }
     if (s === 'join') {
       if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only — linking a group is an admin act.');
-      const code = (rest[0] || '').toUpperCase();
+      if (!rest.length) return R('🌐 Which code? .federation join <code> — the federation owner has it (.federation info there). Nothing linked.');
+      if (rest.length > 1) return R('🌐 Extra words after the join code — nothing linked. Exact form: .federation join <code>');
+      const code = rest[0].toUpperCase();
       const target = Object.values(feds(ctx)).find(f => f.code === code);
       if (!target) return R('🌐 No federation with that code. Check it with the federation owner.');
-      if (fed && fed.id !== target.id) return R(`🌐 Already in *${fed.name}* — .federation leave first.`);
-      if (!target.groups.includes(ctx.chat)) target.groups.push(ctx.chat);
+      if (fed && fed.id === target.id)
+        return R(`🌐 This group is already linked to *${target.name}* — nothing changed.`);
+      if (fed) return R(`🌐 Already in *${fed.name}* — .federation leave first.`);
+      if (target.groups.length >= 500)
+        return R(`🌐 *${target.name}* is full (500 groups) — nothing linked.`);
+      target.groups.push(ctx.chat);
       fedLog(target, { type: 'group-join', target: ctx.chat, by: ctx.from });
       gset(ctx).fedId = target.id;
-      const banned = Object.keys(target.bans || {}).length;
+      const banned = Object.keys(target.bans).length;
       return R(`🌐 *Linked to ${target.name}* — ${target.groups.length} group(s) in the federation.\n` +
         `🚫 ${banned} fban(s) now enforced here too. .fbanlist to see them.`,
         { buttons: ['.federation info', '.fbanlist', '.adminpanel'] });
@@ -65,26 +152,32 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
     if (s === 'transfer') {
       if (!fed) return R('🌐 No federation here.');
       if (ctx.from !== fed.owner && !ctx.isOwner) return R('👑 Only the federation owner transfers ownership.');
+      if (ctx.mentions.length > 1) return R('👑 One new owner at a time — tag exactly one person. Nothing transferred.');
+      if (fedExtra(rest).length) return R('👑 Extra words — nothing transferred. Exact form: .federation transfer @newowner');
       const target = ctx.mentions[0];
       if (!target) return R('Usage: .federation transfer @newowner');
+      if (target === fed.owner) return R(`👑 ${tag(target)} already owns *${fed.name}* — nothing changed.`, { mentions: [target] });
+      if (target === ctx.botJid) return R('👑 The bot cannot own a federation — nothing transferred.');
       fed.owner = target;
-      fed.admins = [...new Set([...(fed.admins || []), target])];
+      if (!fed.admins.includes(target)) fed.admins.push(target);
       fedLog(fed, { type: 'transfer', target, by: ctx.from });
       return R(`👑 *${fed.name}* ownership transferred to ${tag(target)}.`, { mentions: [target] });
     }
     if (s === 'leave') {
+      if (rest.length) return R('🌐 Extra words after leave — this group has NOT left. Exact form: .federation leave');
       if (!fed) return R('🌐 This group is not in a federation.');
       if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only.');
       fed.groups = fed.groups.filter(g => g !== ctx.chat);
       delete gset(ctx).fedId;
       return R(`🌐 Left *${fed.name}*. Fedbans no longer enforced here.`);
     }
+    if (rest.length) return R('🌐 Extra words after info — nothing shown or changed. Exact form: .federation info');
     if (!fed) return R('🌐 *Federation* — link your groups, ban once, enforced everywhere.\n' +
       '▶ .federation create <name> (admin, here)\n▶ .federation join <code> (admin, other group)\n' +
       '🚫 Then .fban @user <reason> works across all linked groups. Ordinary .ban stays local to one group.',
       { buttons: ['.adminpanel', '.gcsettings'] });
-    return R(`🌐 *${fed.name}*\n👑 Owner ${tag(fed.owner)} · admins ${(fed.admins || []).length}\n` +
-      `👥 ${fed.groups.length} linked group(s) · 🚫 ${Object.keys(fed.bans || {}).length} fban(s)\n` +
+    return R(`🌐 *${fed.name}*\n👑 Owner ${fed.owner ? tag(fed.owner) : 'unknown'} · admins ${fed.admins.length}\n` +
+      `👥 ${fed.groups.length} linked group(s) · 🚫 ${Object.keys(fed.bans).length} fban(s)\n` +
       (fedAdmin(ctx, fed) ? `🔑 Join code: ${fed.code}\n` : '') +
       '▶ .fban @user <reason> · .fbanlist · .fedlog · .federation admin @user · .federation leave',
       { buttons: ['.fbanlist', '.adminpanel', '.gcsettings'] });
@@ -100,20 +193,32 @@ cmd('fban', 'group', 'Federation ban: remove from every linked group (.fban @use
   const fed = fedOf(ctx);
   if (!fed) return R('🌐 No federation here. Admin: .federation create <name> or .federation join <code>');
   if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
+  if (ctx.mentions.length > 1) return R('🚫 One fban at a time — tag exactly one person. Nothing done.');
   const target = ctx.mentions[0];
   if (!target) return R('🚫 Who is federation-banned? .fban @user [7d] <reason>, ' +
     'reply to their message with .fban <reason>, or .fban 2348012345678 <reason>. ' +
     'Reason required — deliberate, logged, appealable. Nothing done.');
-  if (target === fed.owner || (fed.admins || []).includes(target) ||
+  if (target === fed.owner || fed.admins.includes(target) ||
       target === ctx.peace.owner || target === ctx.botJid)
     return R('🛡️ Protected: federation owner/admins, bot owner and the bot cannot be fbanned.');
+  if (target === ctx.from) return R('🚫 You cannot fban yourself — nothing done.');
+  const existing = fed.bans[target];
+  if (existing && !(existing.expires && existing.expires < Date.now()))
+    return R(`🚫 ${tag(target)} is already fbanned from *${fed.name}* (${existing.reason}) — ` +
+      'appeal history kept. Lift first: .unfban @user', { mentions: [target] });
   let rest = ctx.arg.replace(/@\S+/g, '').trim();
   let expires = null, dur = '';
   const dm = rest.match(/^(\d+)([dh])\b\s*/i);
-  if (dm) { const n = parseInt(dm[1]); expires = Date.now() + n * (dm[2].toLowerCase() === 'd' ? 864e5 : 36e5);
+  if (dm) { const n = parseInt(dm[1]);
+    const cap = dm[2].toLowerCase() === 'd' ? 365 : 8760;
+    if (!n || n > cap) return R(`🚫 Duration refused — 1${dm[2].toLowerCase()} to ${cap}${dm[2].toLowerCase()}, or none for permanent. Nothing done.`);
+    expires = Date.now() + n * (dm[2].toLowerCase() === 'd' ? 864e5 : 36e5);
     dur = `${n}${dm[2].toLowerCase()}`; rest = rest.slice(dm[0].length).trim(); }
   if (!rest) return R('🚫 Reason required: .fban @user [7d] <reason> — deliberate, logged, appealable.');
-  (fed.bans ??= {})[target] = { reason: rest, by: ctx.from, at: Date.now(), expires };
+  if (rest.length > 200) return R('🚫 Reason too long (200 characters max) — shorten it. Nothing done.');
+  if (Object.keys(fed.bans).length >= 1000 && !existing)
+    return R(`🚫 *${fed.name}* fban list is full (1000) — lift old bans first. Nothing done.`);
+  fed.bans[target] = { reason: rest, by: ctx.from, at: Date.now(), expires };
   fedLog(fed, { type: 'fban', target, by: ctx.from, reason: rest, dur });
   return R(`🚫 *Fban* ${tag(target)} — ${rest}${dur ? ` · expires in ${dur}` : ' · permanent'}\n` +
     `Enforced in ${fed.groups.length} linked group(s): removed on sight and on join. ` +
@@ -129,22 +234,43 @@ cmd('fban', 'group', 'Federation ban: remove from every linked group (.fban @use
 function fedAdminCmd(ctx) {
   const fed = fedOf(ctx);
   if (!fed) return R('🌐 No federation here. Admin: .federation create <name> or .federation join <code>');
-  const sub = (ctx.args[1] || '').toLowerCase();
-  if (sub === 'list' || !ctx.mentions[0])
-    return R(`🌐 *${fed.name} fed admins*\n👑 Owner ${tag(fed.owner)}\n` +
-      (fed.admins || []).map(j => `│ 🛡️ ${tag(j)}`).join('\n') +
-      '\n▶ Add: .federation admin @user (fed owner) · Remove: .federation admin remove @user',
-      { mentions: [fed.owner, ...(fed.admins || [])] });
+  const rest = ctx.args.slice(1);
+  const sub = (rest[0] || '').toLowerCase();
+  const list = () => R(`🌐 *${fed.name} fed admins*\n👑 Owner ${fed.owner ? tag(fed.owner) : 'unknown'}\n` +
+    fed.admins.map(j => `│ 🛡️ ${tag(j)}`).join('\n') +
+    '\n▶ Add: .federation admin @user (fed owner) · Remove: .federation admin remove @user',
+    { mentions: [...new Set([fed.owner, ...fed.admins].filter(Boolean))] });
+  if (!rest.length && !ctx.mentions.length) return list();
+  if (sub === 'list') {
+    if (rest.length > 1) return R('🌐 Extra words after list — nothing shown or changed. Exact form: .federation admin list');
+    return list();
+  }
+  const removing = sub === 'remove';
+  if (!removing && rest.length && !rest[0].startsWith('@') && !ctx.mentions.length)
+    return R(`🌐 Unknown fed-admin door “${sub.slice(0, 30)}” — nothing changed. ` +
+      'Doors: .federation admin list · admin @user · admin remove @user');
+  if (ctx.mentions.length > 1) return R('🛡️ One fed admin at a time — tag exactly one person. Nothing changed.');
+  if (fedExtra(removing ? rest.slice(1) : rest).length)
+    return R('🛡️ Extra words — nothing changed. Exact form: .federation admin [remove] @user');
   if (ctx.from !== fed.owner && !ctx.isOwner)
     return R('👑 Only the federation owner manages fed admins. Your role: .permissions');
   const target = ctx.mentions[0];
-  if (sub === 'remove') {
+  if (!target) return R(removing
+    ? '🛡️ Who is removed? .federation admin remove @user — nothing changed.'
+    : '🛡️ Who is added? .federation admin @user — nothing changed.');
+  if (removing) {
     if (target === fed.owner) return R('👑 The federation owner cannot be removed — transfer first: .federation transfer @user');
-    fed.admins = (fed.admins || []).filter(j => j !== target);
+    if (!fed.admins.includes(target))
+      return R(`🛡️ ${tag(target)} is not a fed admin of *${fed.name}* — nothing changed.`, { mentions: [target] });
+    fed.admins = fed.admins.filter(j => j !== target);
     fedLog(fed, { type: 'fedadmin-remove', target, by: ctx.from });
     return R(`🛡️ ${tag(target)} removed from *${fed.name}* fed admins.`, { mentions: [target] });
   }
-  fed.admins = [...new Set([...(fed.admins || []), target])];
+  if (target === ctx.botJid) return R('🛡️ The bot cannot be a fed admin — nothing changed.');
+  if (fed.admins.includes(target))
+    return R(`🛡️ ${tag(target)} is already a fed admin of *${fed.name}* — nothing changed.`, { mentions: [target] });
+  if (fed.admins.length >= 50) return R(`🛡️ *${fed.name}* fed admins full (50) — nothing changed.`);
+  fed.admins.push(target);
   fedLog(fed, { type: 'fedadmin-add', target, by: ctx.from });
   return R(`🛡️ *${tag(target)} is now a fed admin of ${fed.name}* — can .fban/.unfban across ${fed.groups.length} linked group(s), logged + appealable.`,
     { mentions: [target], buttons: ['.fbanlist', '.permissions'] });
@@ -154,56 +280,72 @@ cmd('unfban', 'group', 'Lift a federation ban (.unfban @user)', ctx => {
   const fed = fedOf(ctx);
   if (!fed) return R('🌐 No federation here.');
   if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
+  if (ctx.mentions.length > 1) return R('✅ One unfban at a time — tag exactly one person. Nothing done.');
+  if (fedExtra(ctx.args).length)
+    return R('✅ Extra words — nothing lifted. Exact form: .unfban @user');
   const target = ctx.mentions[0];
-  if (!target || !fed.bans?.[target]) return R('✅ Who is unfbanned? .unfban @user, ' +
+  if (!target || !fed.bans[target]) return R('✅ Who is unfbanned? .unfban @user, ' +
     'reply to their message with .unfban, or .unfban 2348012345678 (must be fbanned). Nothing done.');
+  const expired = fed.bans[target].expires && fed.bans[target].expires < Date.now();
   delete fed.bans[target];
   fedLog(fed, { type: 'unfban', target, by: ctx.from });
-  return R(`✅ Fban lifted for ${tag(target)} across *${fed.name}*.`, { mentions: [target] });
+  return R(expired
+    ? `✅ ${tag(target)}'s fban from *${fed.name}* had already expired — record cleared.`
+    : `✅ Fban lifted for ${tag(target)} across *${fed.name}*.`, { mentions: [target] });
 }, { aliases: ['unfedban'], usage: '.unfban @user' });
 
 cmd('fbanlist', 'group', 'List federation bans + appeals', ctx => {
   const fed = fedOf(ctx);
   if (!fed) return R('🌐 No federation here. .federation to start one.');
-  const rows = Object.entries(fed.bans || {});
+  const rows = Object.entries(fed.bans);
   if (!rows.length) return R(`🌐 *${fed.name}* — no fbans. Clean federation.`);
+  const shown = rows.slice(0, 20);
   return R(`🚫 *${fed.name} fbans (${rows.length})*\n` +
-    rows.map(([jid, b]) => `│ ${tag(jid)} — ${b.reason}` +
+    shown.map(([jid, b]) => `│ ${tag(jid)} — ${b.reason}` +
       (b.expires ? ` · expires ${new Date(b.expires).toISOString().slice(0, 10)}` : '') +
-      (b.appeal ? `\n│   📩 appeal: ${b.appeal}` : '')).join('\n'),
-    { mentions: rows.map(([jid]) => jid) });
+      (b.appeal ? `\n│   📩 appeal: ${b.appeal}` : '')).join('\n') +
+    (rows.length > shown.length ? `\n│ …and ${rows.length - shown.length} more (lift old bans to see the rest)` : ''),
+    { mentions: shown.map(([jid]) => jid) });
 }, { aliases: ['fedbans', 'fedlist'] });
 
 cmd('fedlog', 'group', 'Federation audit log (fbans, joins, transfers)', ctx => {
   const fed = fedOf(ctx);
   if (!fed) return R('🌐 No federation here.');
   if (!fedAdmin(ctx, fed) && !ctx.isAdmin) return R('🛡️ Federation/group admins only.');
-  const rows = (fed.log || []).slice(-15).reverse();
+  const rows = fed.log.slice(-15).reverse();
   if (!rows.length) return R(`🌐 *${fed.name}* — log empty.`);
   return R(`📜 *${fed.name} log*\n` + rows.map(e =>
     `│ ${new Date(e.at).toISOString().slice(0, 10)} ${e.type} ${e.target ? tag(e.target) : ''}` +
-    `${e.reason ? ' — ' + e.reason : ''} by ${tag(e.by || '')}`).join('\n'));
+    `${e.reason ? ' — ' + e.reason : ''} by ${e.by ? tag(e.by) : 'unknown'}`).join('\n'));
 });
 
 cmd('fedappeal', 'tools', 'Appeal a federation ban (DM the bot: .fedappeal <note>)', ctx => {
   const note = ctx.arg.trim();
   if (!note) return R('📩 Usage: .fedappeal <why the fban is wrong> — fed admins see it in .fbanlist');
-  let found = null;
-  for (const fed of Object.values(ctx.peace.db.federations || {}))
-    if (fed.bans?.[ctx.from]) { const b = fed.bans[ctx.from];
-      b.appeal = note.slice(0, 300);
-      (b.appeals ??= []).push({ at: Date.now(), note: b.appeal }); // history, never overwritten
-      found = fed; }
-  if (!found) return R('📩 No active fban found for you. If you were banned locally, ask that group admin (.unban is local).');
-  fedLog(found, { type: 'appeal', target: ctx.from, by: ctx.from, reason: note.slice(0, 120) });
-  return R(`📩 Appeal recorded for *${found.name}* (#${found.bans[ctx.from].appeals.length}) — fed admins review it in .fbanlist; history is kept, not overwritten.`);
+  if (note.length > 300) return R('📩 Appeal too long (300 characters max) — shorten it. Nothing recorded.');
+  const found = [];
+  for (const fed of Object.values(fedStore(ctx.peace.db))) {
+    const b = fed.bans[ctx.from];
+    if (!b) continue;
+    if (b.expires && b.expires < Date.now()) { delete fed.bans[ctx.from]; continue; }
+    b.appeal = note;
+    (b.appeals ??= []).push({ at: Date.now(), note }); // history, never overwritten
+    if (b.appeals.length > 20) b.appeals = b.appeals.slice(-20);
+    fedLog(fed, { type: 'appeal', target: ctx.from, by: ctx.from, reason: note.slice(0, 120) });
+    found.push(fed);
+  }
+  if (!found.length) return R('📩 No active fban found for you. If you were banned locally, ask that group admin (.unban is local).');
+  const first = found[0];
+  return R(`📩 Appeal recorded for *${first.name}* (#${first.bans[ctx.from].appeals.length})` +
+    (found.length > 1 ? ` and ${found.length - 1} other federation(s)` : '') +
+    ' — fed admins review it in .fbanlist; history is kept, not overwritten.');
 }, { usage: '.fedappeal <note>' });
 
 // Engine enforcement hook: fedbanned user speaking in a linked group.
 export function fedBanHit(db, chat, from) {
   const fedId = db.groups?.[chat]?.fedId;
   if (!fedId) return null;
-  const fed = db.federations?.[fedId];
+  const fed = fedStore(db)[fedId];
   const ban = fed?.bans?.[from];
   if (!ban) return null;
   if (ban.expires && ban.expires < Date.now()) { delete fed.bans[from]; return null; }

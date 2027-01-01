@@ -115,7 +115,8 @@ export const STARTER_STEPS = [
 ];
 export function starterQuest(db, chat) {
   const g = db.groups?.[chat] || {};
-  const fed = g.fedId ? db.federations?.[g.fedId] : null;
+  const fedRaw = g.fedId ? db.federations?.[g.fedId] : null;
+  const fed = (fedRaw && typeof fedRaw === 'object' && !Array.isArray(fedRaw)) ? fedRaw : null;
   const done = {
     panel: !!g.questPanel, welcome: !!g.welcome,
     protection: ['antibadword', 'antitag', 'antidelete', 'antiedit', 'welcome', 'goodbye']
@@ -144,9 +145,10 @@ export function exportSettings(db, chat) {
   const g = db.groups?.[chat] || {};
   const settings = {};
   for (const k of SETTING_KEYS) if (g[k] !== undefined) settings[k] = g[k];
-  const fed = g.fedId ? db.federations?.[g.fedId] : null;
+  const fedRaw = g.fedId ? db.federations?.[g.fedId] : null;
+  const fed = (fedRaw && typeof fedRaw === 'object' && !Array.isArray(fedRaw)) ? fedRaw : null;
   const bundle = { v: 1, kind: 'peace-settings', settings,
-    federation: fed ? { name: fed.name } : null };
+    federation: (fed && typeof fed.name === 'string') ? { name: fed.name.slice(0, 40) } : null };
   return 'PEACESET1.' + Buffer.from(JSON.stringify(bundle)).toString('base64url');
 }
 export function importSettings(db, chat, code) {
