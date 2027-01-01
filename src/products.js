@@ -76,20 +76,31 @@ export const productsCard = (products, source) => {
 };
 
 export async function sendProductList({ sock, chat, headerImage, prepare, generate,
-  timeoutMs = 15000 } = {}) {
-  let products = [], source = 'Peace showcase', route = null;
+  timeoutMs = 15000, retries = 1,
+  sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  let products = [], source = 'Peace showcase', route = null, attempts = 0;
   if (typeof sock?.getCatalog === 'function') {
     const businessId = String(sock.user?.id || '').split(':')[0].split('@')[0] || undefined;
-    try {
-      const catalog = await withTimeout(sock.getCatalog({ limit: 30 }), timeoutMs, { label: 'catalog' });
-      route = normalizeCatalogRoute(catalog, { businessId, showcase: PEACE_PRODUCTS });
-    } catch (e) {
-      console.error('products catalog:', e.message);
-      route = normalizeCatalogRoute(null, { showcase: PEACE_PRODUCTS });
-      route.error = { code: classifyRouteError(e),
-        retryable: ROUTE_ERRORS[classifyRouteError(e)].retryable };
-      route.cardText = ROUTE_ERRORS[route.error.code].card +
-        " Showing a general showcase instead — these are not this business's live products.";
+    // Retry taxonomy is only honest if retryable codes actually
+    // retry — bounded (default once), never auth/malformed/unset.
+    for (;;) {
+      attempts++;
+      try {
+        const catalog = await withTimeout(sock.getCatalog({ limit: 30 }), timeoutMs, { label: 'catalog' });
+        route = normalizeCatalogRoute(catalog, { businessId, showcase: PEACE_PRODUCTS });
+        break;
+      } catch (e) {
+        const code = classifyRouteError(e);
+        if (ROUTE_ERRORS[code].retryable && attempts <= retries) {
+          await sleep(250 * attempts); continue;
+        }
+        console.error('products catalog:', e.message);
+        route = normalizeCatalogRoute(null, { showcase: PEACE_PRODUCTS });
+        route.error = { code, retryable: ROUTE_ERRORS[code].retryable };
+        route.cardText = ROUTE_ERRORS[code].card +
+          " Showing a general showcase instead — these are not this business's live products.";
+        break;
+      }
     }
     if (route.ok) {
       products = route.products.map(p => ({ id: p.id, name: p.name,
@@ -106,7 +117,8 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     try {
       const sent = await sock.sendMessage(chat,
         { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(PEACE_PRODUCTS, source) });
-      return { ok: false, fallback: true, source, routeError: route?.error?.code || null,
+      return { ok: false, fallback: true, source, attempts, total: route?.total ?? null,
+        truncated: !!(route?.total > PEACE_PRODUCTS.length), routeError: route?.error?.code || null,
         dropped: route?.dropped || {},
         count: PEACE_PRODUCTS.length, msgId: sent?.key?.id || null };
     } catch (e2) {
@@ -130,12 +142,14 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     const msg = generate(chat, content, { userJid: sock.user.id });
     await withTimeout(sock.relayMessage(chat, msg.message,
       { messageId: msg.key.id, additionalNodes }), timeoutMs, { label: 'products' });
-    return { ok: true, source, count: products.length, dropped: route?.dropped || {}, msgId: msg.key.id };
+    return { ok: true, source, attempts, count: products.length, total: route?.total ?? null,
+      truncated: !!(route?.total > products.length), dropped: route?.dropped || {}, msgId: msg.key.id };
   } catch (e) {
     console.error('products fallback:', e.message);
     try {
-      const sent = await sock.sendMessage(chat, { text: productsCard(products, source) });
-      return { ok: false, fallback: true, source, count: products.length,
+      const sent = await sock.sendMessage(chat, { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(products, source) });
+      return { ok: false, fallback: true, source, attempts, count: products.length,
+        total: route?.total ?? null, truncated: !!(route?.total > products.length),
         error: e.message, msgId: sent?.key?.id || null };
     } catch (e2) {
       console.error('products fallback failed:', e2.message);
@@ -217,7 +231,7 @@ export function normalizeCatalogRoute(payload, ctx = {}) {
       imageUrl: safeImageUrl(entry.imageUrl ?? entry.image), priceIsZero: price === 0 });
   }
   if (!products.length) return fail('catalog_all_dropped');
-  const claimed = Number.isFinite(payload.total) ? payload.total : null;
+  const claimed = Number.isInteger(payload.total) && payload.total >= 0 ? payload.total : null;
   const totalHonest = claimed != null && claimed >= products.length;
   return { ok: true, source: 'catalog', products, dropped, error: null,
     total: totalHonest ? claimed : null,
