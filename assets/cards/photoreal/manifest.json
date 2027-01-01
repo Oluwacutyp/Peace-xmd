@@ -270,6 +270,42 @@
    "prompt": "photorealistic sunken abyss catacombs, lantern explorer, submerged giant statues",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-flying.jpg": {
+   "sha256": "64777c3d3d563378763cfb62bae0ecc8c2d965de25e0279d5e67a5d0c3167aec",
+   "bytes": 110230,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic cultivators riding flying swords above clouds at sunrise, epic scale",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-healer.jpg": {
+   "sha256": "e33ae961804222d6e72714ea4c8b817f2e9186be1d42d09bac67a83a65d9b1bf",
+   "bytes": 113930,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic healer cultivator with glowing green qi healing wounded warrior, lantern pavilion",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-arraymaster.jpg": {
+   "sha256": "08deac54cfc146bf34ed3173476df3b652a2f830a0a0caf56d669b0461bceba5",
+   "bytes": 113177,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic array master placing glowing formation stones on mountain peak, energy lines",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/store-spiritblade.jpg": {
+   "sha256": "9e04cd79a4acffe0d3753320ca743a0f945f8937e7810cc1098d673bd0bcf25a",
+   "bytes": 99989,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic spirit grade blade glowing on dark wood rack, lantern-lit sect store",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
