@@ -44,7 +44,7 @@ export function resolveByName(users, arg) {
     if (exact.length === 1)
       return { jid: exact[0].jid, name: exact[0].name, consumed: take };
     if (exact.length > 1)
-      return { ambiguous: exact.slice(0, MAX_NAME_CANDIDATES).map(r => r.name) };
+      return { ambiguous: candidateLabels(exact.slice(0, MAX_NAME_CANDIDATES)) };
   }
   const q = tokens[0];
   if (q.length < 3 || /^\d+$/.test(q)) return null;
@@ -53,7 +53,7 @@ export function resolveByName(users, arg) {
   if (pref.length === 1)
     return { jid: pref[0].jid, name: pref[0].name, consumed: 1 };
   if (pref.length > 1)
-    return { ambiguous: pref.slice(0, MAX_NAME_CANDIDATES).map(r => r.name) };
+    return { ambiguous: candidateLabels(pref.slice(0, MAX_NAME_CANDIDATES)) };
   return null;
 }
 
@@ -133,13 +133,78 @@ function nameByDigits(users) {
   return phone;
 }
 
-// @digits must not be the head of a JID (@digits@lid / @digits@g.us):
-// that form resolves by exact JID below or stays exactly as typed.
-const TAG_RE = /(^|[^\w@])@(\d{7,15})(?![\w@])/g;
-const RAW_JID_RE = /(^|[^\w@])(\d{7,15})@(s\.whatsapp\.net|lid)(?![\w.-])/g;
-// Leading-@ form people paste from tag lists: @digits@s.whatsapp.net.
-const LEADING_JID_RE =
-  /(^|[^\w@])@(\d{7,15})@(s\.whatsapp\.net|lid)(?![\w.-])/g;
+// Tag forms: @digits (never the head of a JID — @digits@g.us stays
+// exactly as typed), raw digits@s.whatsapp.net / digits@lid, and
+// the leading-@ form people paste from tag lists. Combined into
+// ANY_TAG_RE below.
+
+// Duplicate display names in ONE message rendered identically —
+// "@Stephanie vs @Stephanie", mentions carrying identity nobody
+// could read. When two distinct known people sharing a name both
+// render in the same message, each gains a short honest
+// distinguisher: the last digits of their own number, extended
+// only until the colliding set separates (never a raw JID). A
+// lone Stephanie, or the same Stephanie twice, stays plain
+// @Stephanie. Command-by-name ambiguity uses the same labels, so
+// candidates are never an identical-name list.
+function dupLabels(hits) {
+  const byName = new Map();
+  for (const hit of hits) {
+    const key = norm(hit.name);
+    if (!byName.has(key)) byName.set(key, new Map());
+    byName.get(key).set(hit.jid, hit);
+  }
+  const labels = new Map();
+  for (const group of byName.values()) {
+    const people = [...group.values()];
+    if (people.length < 2) {
+      if (people.length) labels.set(people[0].jid, people[0].name);
+      continue;
+    }
+    let len = 4;
+    const digitsOf = h => String(h.jid).split('@')[0];
+    const suffix = h => digitsOf(h).slice(-len);
+    // Extend only while different numbers still share a suffix;
+    // identical digits (phone/LID twins) split by the LID mark.
+    while (len < 10 && people.some((a, i) => people.some((b, j) =>
+      j > i && digitsOf(a) !== digitsOf(b) &&
+      suffix(a) === suffix(b)))) len++;
+    for (const h of people) {
+      const lid = String(h.jid).endsWith('@lid') &&
+        people.some(o => o !== h &&
+          String(o.jid).split('@')[0] === String(h.jid).split('@')[0]);
+      labels.set(h.jid, `${h.name} (…${suffix(h)}${lid ? ' LID' : ''})`);
+    }
+  }
+  return labels;
+}
+function candidateLabels(rows) {
+  const labels = dupLabels(rows.map(r =>
+    ({ jid: r.jid, name: cleanDisplayName(r.name) || r.name })));
+  return rows.map(r => labels.get(r.jid) || r.name);
+}
+// One left-to-right pass over all three tag forms, so the
+// duplicate pre-scan counts occurrences in exactly render order.
+const ANY_TAG_RE = new RegExp(
+  '(^|[^\\w@])(?:@(\\d{7,15})@(s\\.whatsapp\\.net|lid)(?![\\w.-])' +
+  '|(\\d{7,15})@(s\\.whatsapp\\.net|lid)(?![\\w.-])' +
+  '|@(\\d{7,15})(?![\\w@]))', 'g');
+function hitOf(m, byDigits, byJid) {
+  if (m[2]) return byJid.get(`${m[2]}@${m[3]}`);
+  if (m[4]) return byJid.get(`${m[4]}@${m[5]}`);
+  return byDigits.get(m[6]);
+}
+function scanHits(strings, byDigits, byJid) {
+  const hits = [];
+  for (const s of strings) {
+    for (const m of String(s).matchAll(ANY_TAG_RE)) {
+      const hit = hitOf(m, byDigits, byJid);
+      if (hit) hits.push(hit);
+      if (hits.length >= MAX_RENDER_TAGS) return hits;
+    }
+  }
+  return hits;
+}
 // Exact JID -> { jid, name }: a typed raw JID names only its own
 // suffix twin — phone digits that happen to equal a known LID (or
 // vice versa) are a different person until proven otherwise, so
@@ -190,28 +255,14 @@ export function renderDisplayNames(reply, users) {
   if (!byDigits.size && !byJid.size) return reply;
   const tagged = new Set();
   let rendered = 0;
-  const hitFor = digits => {
-    const hit = byDigits.get(digits);
-    if (!hit || rendered >= MAX_RENDER_TAGS) return null;
-    rendered++; tagged.add(hit.jid); return hit;
-  };
-  const render = s => s
-    .replace(LEADING_JID_RE, (whole, pre, digits, suffix) => {
-      const hit = byJid.get(`${digits}@${suffix}`);
-      if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
-      rendered++; tagged.add(hit.jid);
-      return `${pre}@${hit.name}`;
-    })
-    .replace(RAW_JID_RE, (whole, pre, digits, suffix) => {
-      const hit = byJid.get(`${digits}@${suffix}`);
-      if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
-      rendered++; tagged.add(hit.jid);
-      return `${pre}@${hit.name}`;
-    })
-    .replace(TAG_RE, (whole, pre, digits) => {
-      const hit = hitFor(digits);
-      return hit ? `${pre}@${hit.name}` : whole;
-    });
+  const labels = dupLabels(scanHits(
+    surfaces.map(([o, k]) => o[k]), byDigits, byJid));
+  const render = s => s.replace(ANY_TAG_RE, (whole, pre, ...rest) => {
+    const hit = hitOf([whole, pre, ...rest], byDigits, byJid);
+    if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
+    rendered++; tagged.add(hit.jid);
+    return `${pre}@${labels.get(hit.jid) || hit.name}`;
+  });
   for (const [obj, key] of surfaces) obj[key] = render(obj[key]);
   if (tagged.size)
     reply.mentions = [...new Set([...(reply.mentions || []), ...tagged])];
@@ -312,6 +363,13 @@ export function renderRelayMessage(message, users) {
   if (!byDigits.size && !byJid.size) return message;
   let rendered = 0;
   const taggedByContainer = new Map();
+  const surfaceText = s => {
+    if (!s.json) return s.obj[s.key];
+    try { return JSON.parse(s.obj[s.key])?.display_text || ''; }
+    catch { return ''; }
+  };
+  const labels = dupLabels(scanHits(
+    surfaces.map(surfaceText), byDigits, byJid));
   const note = (hit, container) => {
     rendered++;
     if (container) {
@@ -319,24 +377,14 @@ export function renderRelayMessage(message, users) {
         taggedByContainer.set(container, new Set());
       taggedByContainer.get(container).add(hit.jid);
     }
-    return `@${hit.name}`;
+    return `@${labels.get(hit.jid) || hit.name}`;
   };
   // Raw typed JIDs resolve by exact JID only (never digits alone);
   // @digits keeps the phone-wins/LID-fallback rule. Unknown raw
   // JIDs stay exactly as typed — honest, never invented.
-  const render = (s, container) => s
-    .replace(LEADING_JID_RE, (whole, pre, digits, suffix) => {
-      const hit = byJid.get(`${digits}@${suffix}`);
-      return hit && rendered < MAX_RENDER_TAGS
-        ? `${pre}${note(hit, container)}` : whole;
-    })
-    .replace(RAW_JID_RE, (whole, pre, digits, suffix) => {
-      const hit = byJid.get(`${digits}@${suffix}`);
-      return hit && rendered < MAX_RENDER_TAGS
-        ? `${pre}${note(hit, container)}` : whole;
-    })
-    .replace(TAG_RE, (whole, pre, digits) => {
-      const hit = byDigits.get(digits);
+  const render = (s, container) => s.replace(ANY_TAG_RE,
+    (whole, pre, ...rest) => {
+      const hit = hitOf([whole, pre, ...rest], byDigits, byJid);
       return hit && rendered < MAX_RENDER_TAGS
         ? `${pre}${note(hit, container)}` : whole;
     });
