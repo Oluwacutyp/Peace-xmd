@@ -71,7 +71,7 @@ import { sendPollV6 } from './pollv6.js';
 import { dueInvent, completeDue, ghostCloseCard, requeueGhost, recordGhostVote, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
-import { sendProductList } from './products.js';
+import { sendProductList, productsCard, PEACE_PRODUCTS } from './products.js';
 import { revealViewOnce, vaultRecord } from './viewonce.js';
 import { indexMedia, tombstoneMedia, vaultEnvelope } from './mediavault.js';
 import { prewarmYtdlp } from './download.js';
@@ -439,13 +439,17 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'deleteCurrent': await sock.sendMessage(chat, { delete: msg.key }); break;
     case 'poll': {
       const poll = action.poll || { question: action.question, options: action.options, selectable: 1 };
-      await sendPollV6({ sock, chat, poll, prepareImage: async () => {
+      const pr = await sendPollV6({ sock, chat, poll, prepareImage: async () => {
         const img = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
         const media = await prepareWAMessageMedia(
           { image: img, caption: '🌌 Peace-xmd — Think Creativity · Think Peace 🥷🏼' },
           { upload: sock.waUploadToServer });
         return media.imageMessage;
       } });
+      if (pr.fallback && pr.dropped?.length)
+        await sock.sendMessage(chat, { text:
+          `🗳️ Poll sent as a normal poll — ${pr.dropped.join(', ')} not available here.` })
+          .catch(() => {});
       break; }
     case 'ghostpoll': {
       const messageId = '3EB0' + inventRandom(18).toString('hex').toUpperCase();
@@ -1463,6 +1467,23 @@ async function sendReplyNow(reply, msg, chat) {
   // Channel/newsletter: plain post only (no interactive/quoted/poll
   // — those silently fail in channels, owner live 2026-12-31).
   if (isChannelJid(chat)) {
+    // Poll/product-list actions cannot post in a channel: strip
+    // them and say so in the post instead of relaying into void
+    // (empty-text .products sent nothing visible, then relayed).
+    const unsafe = [reply.action, ...(reply.actions || [])]
+      .filter(a => a && ['poll', 'ghostpoll', 'products'].includes(a.type));
+    if (unsafe.length) {
+      const kinds = [...new Set(unsafe.map(a => a.type === 'products'
+        ? 'product list' : 'poll'))].join(' and ');
+      reply = { ...reply,
+        text: (reply.text ? reply.text + '\n\n' : '')
+          + (unsafe.some(a => a.type === 'products')
+            ? productsCard(PEACE_PRODUCTS, 'Peace showcase') + '\n'
+            : '')
+          + `(${kinds} can't post in a channel — use .products/.poll in a group or DM.)`,
+        action: unsafe.includes(reply.action) ? null : reply.action,
+        actions: (reply.actions || []).filter(a => !unsafe.includes(a)) };
+    }
     await sendBounded(chat, channelPayload(reply), undefined, 'channel send')
       .catch(e => console.error('channel send', e.message));
     await runReplyActions(reply, msg, chat);

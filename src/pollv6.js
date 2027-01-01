@@ -19,21 +19,39 @@ const clean = (s, cap) => { const t = String(s ?? '').replace(BAD, '').replace(/
 const DUR = { m: 60000, h: 3600000, d: 86400000 };
 export function parsePollArgs(arg = '') {
   let s = String(arg), hide = false, add = false, quoteImage = false;
-  let endsMs = null, selectable = 1;
-  s = s.replace(/--hide\b/g, () => (hide = true, ''))
+  let endsMs = null, selectable = 1, multiSet = false;
+  // Flags live after the question: "--hide" inside the question
+  // text is words, not a flag that rewrites the question.
+  const bar = s.indexOf('|');
+  const head = bar < 0 ? s : s.slice(0, bar);
+  let tail = bar < 0 ? '' : s.slice(bar);
+  tail = tail.replace(/--hide\b/g, () => (hide = true, ''))
        .replace(/--add\b/g, () => (add = true, ''))
        .replace(/--quote\s+image\b/g, () => (quoteImage = true, ''))
        .replace(/--ends\s+(\d+)([mhd])\b/g, (_, n, u) => (endsMs = +n * DUR[u], ''))
-       .replace(/--multi\s+(\d+)\b/g, (_, n) => (selectable = Math.max(1, +n), ''));
-  const [rawQ, ...rawOpts] = s.split('|');
+       .replace(/--multi\s+(\d+)\b/g, (_, n) => (multiSet = true, selectable = +n, ''));
+  const unknown = tail.match(/--[a-z]+/i);
+  if (unknown) return { error: `Unknown poll flag ${unknown[0]}. Flags: --hide --add --ends 24h --multi 2 --quote image` };
+  const [rawQ, ...rawOpts] = (head + tail).split('|');
+  if ([...clean(rawQ, 9999)].length > 255)
+    return { error: 'Poll question too long: max 255 characters.' };
+  const cleaned = rawOpts.map(o => clean(o, 9999)).filter(Boolean);
+  if (cleaned.some(o => [...o].length > 100))
+    return { error: 'Poll option too long: max 100 characters each.' };
+  if (cleaned.length > 12)
+    return { error: `Too many poll options: ${cleaned.length} given, max 12.` };
+  if (new Set(cleaned).size !== cleaned.length)
+    return { error: 'Duplicate poll options — each option must be different.' };
   const question = clean(rawQ, 255);
-  const options = [...new Set(rawOpts.map(o => clean(o, 100)).filter(Boolean))].slice(0, 12);
+  const options = cleaned;
   if (!question || options.length < 2)
     return { error: 'Usage: .poll Question? | Option1 | Option2 [--hide] [--add] [--ends 24h] [--multi 2] [--quote image]' };
-  if (endsMs != null && (!Number.isFinite(endsMs) || endsMs > 366 * DUR.d))
-    return { error: 'Poll end too far: --ends max 366d.' };
+  if (endsMs != null && (!Number.isFinite(endsMs) || endsMs <= 0 || endsMs > 366 * DUR.d))
+    return { error: 'Poll end must be between 1m and 366d: --ends 24h.' };
+  if (multiSet && (selectable < 1 || selectable > options.length))
+    return { error: `--multi must be between 1 and ${options.length} for this poll.` };
   return { question, options, hide, add, quoteImage,
-    endsMs, selectable: Math.max(1, Math.min(selectable, options.length)) };
+    endsMs, selectable };
 }
 
 export function buildPollV6({ question, options, hide, add, selectable = 1,
@@ -73,7 +91,7 @@ export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
     let quotedImage = null;
     if (poll.quoteImage && prepareImage)
       quotedImage = await withTimeout(prepareImage(), timeoutMs, { label: 'poll-quote' });
-    const botJid = String(sock.user?.id || '').split(':')[0].split('@')[0] + '@s.whatsapp.net';
+    const botJid = String(sock.user?.id || '').replace(/^(\d+):\d+@/, '$1@');
     const content = buildPollV6({ ...poll, chat, botJid, quotedImage,
       endTime: poll.endsMs ? now + poll.endsMs : undefined });
     await withTimeout(sock.relayMessage(chat, content,
@@ -86,6 +104,9 @@ export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
     const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
       values: poll.options, selectableCount: poll.selectable || 1 } });
     return { ok: false, fallback: true, error: e.message,
+      dropped: [poll.hide && 'hidden names', poll.add && 'add-option',
+        poll.endsMs && 'end time', poll.quoteImage && 'quoted image']
+        .filter(Boolean),
       msgId: sent?.key?.id || null };
   }
 }

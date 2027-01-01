@@ -35,8 +35,9 @@ const cleanId = (v, rejectLong = false) => {
   return !id || (rejectLong && id.length > 256) ? '' : id.slice(0, 256);
 };
 const cleanMentions = mentions => [...new Set((Array.isArray(mentions) ? mentions : [])
-  .filter(j => typeof j === 'string'
-    && (j.endsWith('@s.whatsapp.net') || j.endsWith('@lid'))))].slice(0, 50);
+  .map(j => typeof j === 'string' ? j.replace(/^(\d+):\d+@/, '$1@') : '')
+  .filter(j => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@s\.whatsapp\.net$/.test(j)
+    || /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@lid$/.test(j)))].slice(0, 50);
 // Header media law mirrors channelPayload: real Buffer, normalized
 // mime, svg never rides, 16MB bound — else null so the direct
 // media path sends it instead of buttons claiming/dropping it.
@@ -58,7 +59,7 @@ const headerFor = reply => {
 export const normButtons = (buttons = []) => {
   const seen = new Set(); const out = [];
   for (const b of (Array.isArray(buttons) ? buttons : [])) {
-    const id = cleanId(typeof b === 'string' ? b : b?.id);
+    const id = cleanId(typeof b === 'string' ? b : b?.id, true);
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const raw = typeof b === 'string' ? '' : cleanText(b?.label || b?.text, 40);
@@ -155,6 +156,7 @@ export function buttonTapId(message) {
 export function nativeCardPayloads(reply, mentions = []) {
   if (!reply?.nativeCard || !reply.text) return null;
   const btns = replyButtons(reply);
+  if (!btns.length) return null; // no buttons = no card; direct path
   const { header, claim } = headerFor(reply);
   if (!claim) return null;
   const ms = cleanMentions(mentions);

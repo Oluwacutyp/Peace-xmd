@@ -5,7 +5,7 @@ test('normButtons refuses garbage, dedupes, cleans label/id', () => {
   assert.deepEqual(normButtons([null, '.menu', '.menu']), [{ label: '🥷 Menu', id: '.menu' }]);
   assert.deepEqual(normButtons('.menu'), []);
   assert.deepEqual(normButtons([{ label: 'X', id: { evil: 1 } }]), []);
-  assert.equal(normButtons([{ label: 'X', id: '.x ' + 'a'.repeat(500) }])[0].id.length, 256);
+  assert.deepEqual(normButtons([{ label: 'X', id: '.x ' + 'a'.repeat(500) }]), []); // oversize id rejected, never sliced into a different command
   const b = normButtons([{ label: 'Pay' + BIDI + 'evil' + CTL, id: '.pay' }])[0];
   assert.ok(!b.label.includes(BIDI) && !b.label.includes(CTL));
   assert.deepEqual(replyButtons({ choices: [null] }), []);

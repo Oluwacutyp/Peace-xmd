@@ -43,7 +43,7 @@ export function buildProductList({ products, botJid, thumb, source } = {}) {
   products = normalizeProducts(products);
   if (!products.length)
     throw new Error('product list needs at least one valid product id');
-  if (!/^\d{3,15}@s\.whatsapp\.net$/.test(String(botJid || '')))
+  if (!/^[1-9]\d{2,14}@s\.whatsapp\.net$/.test(String(botJid || '')))
     throw new Error('product list needs a valid business owner jid');
   const honest = source === 'bot catalog'
     ? '🌌 Peace-xmd\nChoose a product from the list'
@@ -53,7 +53,7 @@ export function buildProductList({ products, botJid, thumb, source } = {}) {
       title: 'Peace-xmd Products', description: honest,
       buttonText: 'View products', footerText: '🌌 peacethefirst 🥷🏼', listType: 2,
       productListInfo: {
-        headerImage: thumb ? { jpegThumbnail: thumb } : undefined,
+        headerImage: (Buffer.isBuffer(thumb) || thumb instanceof Uint8Array) && thumb.length && thumb.length <= 100000 ? { jpegThumbnail: thumb } : undefined,
         businessOwnerJid: botJid,
         productSections: [{ title: 'Peace-xmd',
           products: products.map(p => ({ productId: String(p.id) })) }],
@@ -70,7 +70,7 @@ export const productsCard = (products, source) => {
   return [
   '🌌 *Peace-xmd Products* 🥷🏼',
   honestSource === 'bot catalog' ? 'From the bot catalog:' : 'Showcase (business catalog not set up yet — order in chat):',
-  ...shown.map(p => `◆ *${p.name || p.id}*${p.price > 0 ? ` — ${p.currency ? p.currency + ' ' : ''}${p.price}` : ''}${p.note ? ` — ${p.note}` : ''}`),
+  ...shown.map(p => `◆ *${p.name || p.id}*${p.price != null && p.price >= 0 ? ` — ${p.currency ? p.currency + ' ' : ''}${p.price}` : ''}${p.note ? ` — ${p.note}` : ''}`),
   '', '▶ .pass Galaxy Pass · .shop credits · .house every product',
   ].join('\n');
 };
@@ -135,13 +135,17 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
   try {
     if (typeof sock?.relayMessage !== 'function') throw new Error('relayMessage missing');
     let thumb;
-    if (headerImage && prepare) {
+    if (headerImage && prepare && Buffer.isBuffer(headerImage)
+        && headerImage.length && headerImage.length <= 16e6) {
       const media = await withTimeout(prepare({ image: headerImage },
         { upload: sock.waUploadToServer }), timeoutMs, { label: 'products-header' });
       if (media?.imageMessage?.jpegThumbnail)
         thumb = Buffer.from(media.imageMessage.jpegThumbnail);
     }
-    const botJid = String(sock.user?.id || '').split(':')[0].split('@')[0] + '@s.whatsapp.net';
+    const uid = String(sock.user?.id || '');
+    if (!/^\d+:\d+@s\.whatsapp\.net$/.test(uid) && !/^\d+@s\.whatsapp\.net$/.test(uid))
+      throw new Error('business owner jid unavailable (LID session)');
+    const botJid = uid.split(':')[0].split('@')[0] + '@s.whatsapp.net';
     const { content, additionalNodes } = buildProductList({ products, botJid, thumb, source });
     const msg = generate(chat, content, { userJid: sock.user.id });
     await withTimeout(sock.relayMessage(chat, msg.message,
@@ -168,8 +172,9 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
 // error taxonomy with labelled showcase fallback, never silence.
 export function sanitizeRouteText(v, cap) {
   if (typeof v !== 'string') return '';
-  return v.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g, ' ')
-    .replace(/@(\d{5,})/g, '@ $1').replace(/\s+/g, ' ').trim().slice(0, cap);
+  const t = v.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g, ' ')
+    .replace(/@(\d{5,})/g, '@ $1').replace(/\s+/g, ' ').trim();
+  return [...t].slice(0, cap).join('');
 }
 export function safeImageUrl(v) {
   if (typeof v !== 'string' || v.length > 512) return null;

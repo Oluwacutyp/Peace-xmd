@@ -30,14 +30,17 @@ export const BIZ_INTERACTIVE_NODES = [{ tag: 'biz', attrs: {}, content: [
 // Private chats also carry the bot node; groups biz only.
 export const bizNodesFor = chat => String(chat || '').endsWith('@g.us')
   || String(chat || '').endsWith('@newsletter')
+  || String(chat || '').endsWith('@broadcast')
   ? BIZ_INTERACTIVE_NODES
   : [...BIZ_INTERACTIVE_NODES, { tag: 'bot', attrs: { biz_bot: '1' } }];
 
 export const isChannelJid = jid => String(jid || '').endsWith('@newsletter');
 
-const cleanTitle = s => String(s ?? '')
+const cleanTitle = s => [...String(s ?? '')
   .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
-  .replace(/\s+/g, ' ').trim().slice(0, 80);
+  .replace(/\d{5,}(?::\d+)?@(?:s\.whatsapp\.net|lid|g\.us|newsletter)/g, '@member')
+  .replace(/\+?\d[\d\s-]{6,}\d/g, '@member')
+  .replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
 // Surrogate-safe truncation with an honest marker.
 const truncTo = (t, cap) => {
   if (t.length <= cap) return t;
@@ -51,8 +54,9 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
   const btns = replyButtons(reply);
   const header = { title: cleanTitle(reply?.cardTitle) || '🥷🏼 Peace-xmd',
     hasMediaAttachment: !!(mediaMsg.imageMessage || mediaMsg.videoMessage),
-    ...(mediaMsg.imageMessage ? { imageMessage: mediaMsg.imageMessage } : {}),
-    ...(mediaMsg.videoMessage ? { videoMessage: mediaMsg.videoMessage } : {}) };
+    // One header medium only: both set is a shape clients drop.
+    ...(mediaMsg.imageMessage ? { imageMessage: mediaMsg.imageMessage }
+      : mediaMsg.videoMessage ? { videoMessage: mediaMsg.videoMessage } : {}) };
   // Unwrapped: viewOnce-wrapped interactive is blocked on
   // WhatsApp Web/iOS and couldn't-load live (2026-12-31).
   return { interactiveMessage: {
@@ -64,8 +68,9 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
       buttonParamsJson: JSON.stringify({ display_text: truncTo(String(b.label), 40), id: String(b.id).slice(0, 256) }),
     })) },
     ...(() => { const ms = [...new Set((Array.isArray(mentions) ? mentions : [])
-      .filter(j => typeof j === 'string'
-        && (j.endsWith('@s.whatsapp.net') || j.endsWith('@lid'))))].slice(0, 50);
+      .map(j => typeof j === 'string' ? j.replace(/^(\d+):\d+@/, '$1@') : '')
+      .filter(j => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@s\.whatsapp\.net$/.test(j)
+        || /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@lid$/.test(j)))].slice(0, 50);
       return ms.length ? { contextInfo: { mentionedJid: ms } } : {}; })(),
   } };
 }
@@ -90,7 +95,7 @@ export function channelPayload(reply, opts = {}) {
   const caption = truncTo(raw, maxCaption);
   let payload;
   if (m.buffer != null) {
-    if (!Buffer.isBuffer(m.buffer)) return omitted('unreadable media');
+    if (!Buffer.isBuffer(m.buffer) || !m.buffer.length) return omitted('unreadable media');
     if (m.buffer.length > maxMediaBytes)
       return omitted('too large for a channel post');
     payload = kind === 'audio'
@@ -99,7 +104,9 @@ export function channelPayload(reply, opts = {}) {
   } else if (m.filePath) {
     // Streamed files bypassed every bound (boundPayload cannot size
     // a stream): stat first, missing/oversize is named, never sent.
-    let size; try { size = statSync(m.filePath).size; }
+    let size; try { const st = statSync(m.filePath);
+      if (!st.isFile() || !st.size) return omitted('file unavailable');
+      size = st.size; }
     catch { return omitted('file unavailable'); }
     if (size > maxMediaBytes) return omitted('too large for a channel post');
     payload = kind === 'audio'
@@ -126,8 +133,15 @@ export async function sendNativeCard(sock, chat, reply, deps) {
   const timeoutMs = deps.timeoutMs || 12000;
   const m = reply.media;
   let mediaMsg = {};
-  if (m?.buffer && /^(image|video)\//.test(m.mimetype || '')) {
-    const kind = m.mimetype.startsWith('image/') ? 'image' : 'video';
+  if (m) {
+    // Media the header cannot carry must throw into the direct
+    // fallback, never silently vanish from a card claiming it.
+    const mime = String(m.mimetype || '').toLowerCase().split(';')[0].trim();
+    const kind = mime.startsWith('image/') && mime !== 'image/svg+xml' ? 'image'
+      : mime.startsWith('video/') ? 'video' : null;
+    if (!kind || !Buffer.isBuffer(m.buffer) || !m.buffer.length
+        || m.buffer.length > 16e6)
+      throw new Error('card media not header-safe');
     mediaMsg = await withTimeout(
       deps.prepare({ [kind]: m.buffer }, { upload: sock.waUploadToServer }),
       timeoutMs, { label: 'card prepare' });
