@@ -22,13 +22,13 @@ function isDefault(v, d) {
   if (v === null || typeof v !== 'object' || d.v === null || typeof d.v !== 'object') return false;
   if (Array.isArray(v)) return v.length === 0 && d.json === '[]';
   if (d.json === '{}') { for (const _ in v) return false; return !Array.isArray(d.v); }
-  return JSON.stringify(v) === d.json;
+  try { return JSON.stringify(v) === d.json; } catch { return false; }
 }
 
 export function compactReplacer(key, value) {
   // only the jianghu.novel object (its parent has a realm)
   if (key !== 'novel' || !value || typeof value !== 'object' || this.realm === undefined) return value;
-  const def = defaults(), out = {};
+  const def = defaults(), out = Object.create(null);
   for (const k in value) {
     const d = def.get(k);
     if (!d || !isDefault(value[k], d)) out[k] = value[k];
@@ -36,11 +36,13 @@ export function compactReplacer(key, value) {
   return out;
 }
 
+const plain = v => v && typeof v === 'object' && !Array.isArray(v);
 export function rehydrate(db) {
+  // Corrupt peace.json rows must never crash boot (servercap17).
   const users = [];
-  for (const scope of Object.values(db.scopes || {}))
-    for (const u of Object.values(scope.users || {}))
-      if (u.jianghu?.novel) users.push(u);
+  for (const scope of Object.values(plain(db?.scopes) ? db.scopes : {}))
+    for (const u of Object.values(plain(scope?.users) ? scope.users : {}))
+      if (plain(u?.jianghu?.novel)) users.push(u);
   if (!users.length) return; // no novel state: defaults stay unloaded
   const def = defaults();
   for (const u of users) {
@@ -48,7 +50,7 @@ export function rehydrate(db) {
     for (const [k, d] of def)
       if (n[k] === undefined) n[k] = structuredClone(d.v);
     // derived default ensureNovel also applies; handlers re-run it anyway
-    if (n.citizen && n.citizen.lifetime === undefined)
+    if (plain(n.citizen) && n.citizen.lifetime === undefined)
       n.citizen.lifetime = n.citizen.pts;
   }
 }

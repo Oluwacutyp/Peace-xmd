@@ -7,9 +7,16 @@ import { readBoundedJson } from './mediaguard.js';
 export const REPO = 'Oluwacutyp/Peace-xmd';
 
 export function parseVersion(v) {
-  const m = String(v || '').trim().replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)/);
+  // Exact finite semver only: huge digits became Infinity and
+  // '1.2.3junk' parsed as a release (servercap17).
+  const m = String(v ?? '').trim().match(/^v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/i);
   return m ? m.slice(1).map(Number) : null;
 }
+const ghUrl = u => typeof u === 'string' &&
+  u.startsWith('https://github.com/') && u.length <= 300
+  ? u : `https://github.com/${REPO}/releases`;
+const clipV = v => parseVersion(v)
+  ? String(v).trim().replace(/^v/i, '') : 'unknown';
 
 export function isNewer(latest, current) {
   const a = parseVersion(latest), b = parseVersion(current);
@@ -27,11 +34,12 @@ export async function checkForUpdate(currentVersion, fetchImpl = fetch) {
       { headers, signal: AbortSignal.timeout(8000) });
     if (res.ok) {
       const j = await readBoundedJson(res, 1024 * 1024);
-      const latest = String(j.tag_name || '').replace(/^v/i, '');
-      if (parseVersion(latest)) return { current: currentVersion, latest,
+      const latest = String(j?.tag_name || '').replace(/^v/i, '');
+      if (parseVersion(latest)) return { current: clipV(currentVersion), latest,
         updateAvailable: isNewer(latest, currentVersion),
-        url: j.html_url || `https://github.com/${REPO}/releases`,
-        name: j.name || `v${latest}` };
+        url: ghUrl(j.html_url),
+        name: typeof j.name === 'string' && j.name
+          ? j.name.slice(0, 120) : `v${latest}` };
     }
   } catch {}
   try { // no releases yet — main's package.json is the source of truth
@@ -40,16 +48,17 @@ export async function checkForUpdate(currentVersion, fetchImpl = fetch) {
       { headers, signal: AbortSignal.timeout(8000) });
     if (res.ok) {
       const j = await readBoundedJson(res, 256 * 1024);
-      if (parseVersion(j.version)) return { current: currentVersion, latest: j.version,
+      if (parseVersion(j?.version)) return { current: clipV(currentVersion),
+        latest: String(j.version).trim().replace(/^v/i, ''),
         updateAvailable: isNewer(j.version, currentVersion),
-        url: `https://github.com/${REPO}`, name: `v${j.version}` };
+        url: `https://github.com/${REPO}`, name: `v${clipV(j.version)}` };
     }
   } catch {}
-  return { current: currentVersion, latest: null, updateAvailable: false, url: null };
+  return { current: clipV(currentVersion), latest: null, updateAvailable: false, url: null };
 }
 
 export function updateMessage(info) {
   return `⬆️ *Peace-xmd update available*\n` +
-    `Running v${info.current} → latest v${info.latest}\n${info.url}\n` +
+    `Running v${clipV(info?.current)} → latest v${clipV(info?.latest)}\n${ghUrl(info?.url)}\n` +
     'Pull/redeploy to update — your session + data survive on the volume.';
 }

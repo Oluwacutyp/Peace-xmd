@@ -7,29 +7,38 @@ export function cgroupLimitBytes(read = p => fs.readFileSync(p, 'utf8')) {
   for (const p of ['/sys/fs/cgroup/memory.max',
     '/sys/fs/cgroup/memory/memory.limit_in_bytes']) {
     try {
-      const v = read(p).trim();
-      if (v && v !== 'max') { const n = Number(v); if (n > 0) return n; }
+      const v = String(read(p) ?? '').trim();
+      if (v && v !== 'max') { const n = Number(v);
+        if (Number.isSafeInteger(n) && n > 0) return n; }
     } catch {}
   }
   return null;
 }
 export function detectLowMem(env = process.env, limit = cgroupLimitBytes()) {
-  const flag = String(env.PEACE_LOW_MEM || 'auto').toLowerCase();
+  const flag = String(env?.PEACE_LOW_MEM || 'auto').trim().toLowerCase();
   if (['on', '1', 'true', 'yes'].includes(flag)) return true;
   if (['off', '0', 'false', 'no'].includes(flag)) return false;
-  return limit !== null && limit <= 384 * 1024 * 1024;
+  return Number.isFinite(limit) && limit > 0 && limit <= 384 * 1024 * 1024;
 }
 let cached = null;
 export const lowMem = () => cached ??= detectLowMem();
 export const memLine = (tag = 'mem') => {
-  const u = process.memoryUsage();
-  return `${tag} rss=${Math.round(u.rss / 1048576)}MB heap=${Math.round(u.heapUsed / 1048576)}/${Math.round(u.heapTotal / 1048576)}MB ext=${Math.round(u.external / 1048576)}MB lowMem=${lowMem()}`;
+  // memoryUsage throws on restricted hosts; timeline must not
+  // crash boot there (servercap17, rssMbSafe law).
+  const t = String(tag ?? 'mem').slice(0, 40) || 'mem';
+  try {
+    const u = process.memoryUsage();
+    return `${t} rss=${Math.round(u.rss / 1048576)}MB heap=${Math.round(u.heapUsed / 1048576)}/${Math.round(u.heapTotal / 1048576)}MB ext=${Math.round(u.external / 1048576)}MB lowMem=${lowMem()}`;
+  } catch { return `${t} rss=unknown lowMem=${lowMem()}`; }
 };
 // Timeline sampler: one line a minute so the next OOM has a trail
 // (which minute, how fast RSS climbed) instead of a bare exit 137.
 export function startMemTimeline(log = console.log, ms = 60000) {
-  log(memLine('mem boot'));
-  return setInterval(() => log(memLine()), ms).unref?.();
+  const every = Number.isFinite(ms)
+    ? Math.min(3600000, Math.max(1000, ms)) : 60000;
+  const safe = () => { try { log(memLine('mem')); } catch {} };
+  try { log(memLine('mem boot')); } catch {}
+  return setInterval(safe, every).unref?.();
 }
 
 // RSS degrade decisions (planning thresholds 350/500/700MB, tune
@@ -48,7 +57,11 @@ export function rssMbSafe(read = () => process.memoryUsage().rss) {
   } catch { return null; }
 }
 export function memLevel(rssMb, t = MEM_THRESHOLDS) {
-  if (rssMb == null || !Number.isFinite(rssMb)) return { level: 'unknown', degrade: false, reason: 'rss_unavailable' };
+  const th = k => Number.isFinite(t?.[k]) && t[k] > 0
+    ? t[k] : MEM_THRESHOLDS[k];
+  t = { warnMb: th('warnMb'), criticalMb: th('criticalMb'),
+    hardMb: th('hardMb') };
+  if (rssMb == null || !Number.isFinite(rssMb) || rssMb < 0) return { level: 'unknown', degrade: false, reason: 'rss_unavailable' };
   if (rssMb >= t.hardMb) return { level: 'hard', degrade: true, skipMedia: true, reason: 'rss_hard' };
   if (rssMb >= t.criticalMb) return { level: 'critical', degrade: true, skipMedia: true, reason: 'rss_critical' };
   if (rssMb >= t.warnMb) return { level: 'warn', degrade: false, reason: 'rss_warn' };
@@ -58,7 +71,7 @@ export function nextDegrade(prev, rssMb, t = MEM_THRESHOLDS) {
   const m = memLevel(rssMb, t);
   if (m.level === 'unknown') return prev;
   if (m.degrade) return true;
-  return !!(prev && rssMb >= t.warnMb);
+  return !!(prev && rssMb >= (Number.isFinite(t?.warnMb) && t.warnMb > 0 ? t.warnMb : MEM_THRESHOLDS.warnMb));
 }
 export function cardFallback({ title, lines, error, degraded } = {}) {
   const why = degraded ? 'low memory' : error ? 'card render failed' : 'card unavailable';
@@ -66,6 +79,9 @@ export function cardFallback({ title, lines, error, degraded } = {}) {
   return { text: [`${String(title ?? 'Card').slice(0, 80) || 'Card'} (text version — ${why})`, ...safe].join('\n').slice(0, 4000), fallback: true, reason: why };
 }
 export function boundPayload(payload, { maxBytes = 65536, maxItems = 50 } = {}) {
+  maxBytes = Number.isFinite(maxBytes) && maxBytes >= 0 ? maxBytes : 65536;
+  maxItems = Number.isFinite(maxItems)
+    ? Math.min(10000, Math.max(0, Math.floor(maxItems))) : 50;
   if (payload == null || typeof payload !== 'object') return { ok: false, error: 'payload_not_object' };
   const out = Array.isArray(payload.items)
     ? { ...payload, items: payload.items.slice(0, maxItems), truncated: payload.items.length > maxItems } : payload;
@@ -91,7 +107,8 @@ export const CONVERSION_LIMITS = {
 };
 const fin = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 export function estimatePeakMb(kind, input = {}, { cold = false } = {}) {
-  const L = CONVERSION_LIMITS[kind];
+  const L = Object.hasOwn(CONVERSION_LIMITS, kind)
+    ? CONVERSION_LIMITS[kind] : null;
   if (!L || !fin(input.bytes)) return null;
   let mb = input.bytes * L.peakMult / 1e6;
   if (kind === 'sticker' && fin(input.width) && fin(input.height))
@@ -99,7 +116,8 @@ export function estimatePeakMb(kind, input = {}, { cold = false } = {}) {
   return Math.round(mb + (cold ? 120 : 0));
 }
 export function conversionDecision(kind, input = {}, ctx = {}) {
-  const L = CONVERSION_LIMITS[kind];
+  const L = Object.hasOwn(CONVERSION_LIMITS, kind)
+    ? CONVERSION_LIMITS[kind] : null;
   if (!L) return { action: 'refuse', reason: 'unknown_kind', message: 'Conversion unavailable for that kind.' };
   if (!fin(input.bytes) || !input.bytes) return { action: 'refuse', reason: 'bad_input', message: 'That file looks empty or unreadable — nothing converted.' };
   if (input.bytes > L.maxBytes) return { action: 'refuse', reason: 'too_large', message: `File too large to convert here (limit ${Math.round(L.maxBytes / 1e6)}MB) — nothing converted.` };
@@ -123,7 +141,7 @@ export function conversionDecision(kind, input = {}, ctx = {}) {
 }
 export function outputBound(kind, out = {}) {
   const caps = { waveform: 2e6, document: 25e6, sticker: 1e6 };
-  if (!caps[kind]) return { ok: false, reason: 'unknown_kind' };
+  if (!Object.hasOwn(caps, kind)) return { ok: false, reason: 'unknown_kind' };
   if (!fin(out.bytes)) return { ok: false, reason: 'bad_output' };
   if (out.bytes > caps[kind]) return { ok: false, reason: 'output_too_large', message: 'Converted file came out too large to send — nothing sent.' };
   return { ok: true };
