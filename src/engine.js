@@ -840,6 +840,18 @@ export class Peace {
     if (this.db.settings.mode === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
     if (isGroup && this.db.groups[chat]?.onlyadmin && !isAdmin && !isOwner) return null;
+    // UX23 exact doors: .help/.menu extra tokens were ignored
+    // (.help wallet banana, .menu economy 2 banana showed pages).
+    // Valid: bare, .help <cmd>, .menu me, .menu/.help <cat|all|galaxy> [page].
+    if (cmd === 'help' || cmd === 'menu') {
+      const a0 = (args[0] || '').toLowerCase().replace(/^\./, '');
+      const pageDoor = args.length === 2 && /^\d+$/.test(args[1]) &&
+        (CATEGORIES.includes(a0) || a0 === 'all' || (cmd === 'menu' && a0 === 'galaxy'));
+      const okDoor = !args.length || pageDoor ||
+        (args.length === 1 && !(cmd === 'menu' && /^\d+$/.test(a0)));
+      if (!okDoor)
+        return R(`⚠️ Extra “${(args.length === 1 ? args : args.slice(1)).join(' ').slice(0, 40)}” — nothing shown. Usage: .${cmd}${cmd === 'menu' ? ' [me|<category> [page]|all [page]]' : ' [<command>|<category> [page]]'}`);
+    }
     if (cmd === 'help' && !arg) {
       // Contextual help (item 16): state first — broke/wanted/
       // injured/clan/travelling/cultivating — doors tuned to it.
@@ -1854,6 +1866,8 @@ export class Peace {
         return R(`✅ ${u.name} wins ${fmt(mathPay.paid)}!${mathPay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''}${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
       }
       case 'season': {
+        if ((sub0 === 'econ' || sub0 === 'economy') && args.length > 1)
+          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .season econ`);
         if (sub0 === 'econ' || sub0 === 'economy') {
           const es = econSeasonOf(this.db);
           const daysLeft = Math.max(0, Math.ceil((es.endsAt - now()) / 864e5));
