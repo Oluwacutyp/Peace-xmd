@@ -243,6 +243,8 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
    &&reply.choices.every(c=>new RegExp('^\\.'+name+' (\\d+|[a-d])$')
      .test(String(c?.cmd||'')))?reply.choices.length:0;
  const cap=GRID.has(name)?(MOVES[name]||[]).length
+   +((reply.buttons||[]).some(b=>b&&typeof b==='object'
+     &&b.label==='🎨 Photoreal art')?1:0)
    :reply.exactButtons?10:listing?6
    :choiceCount?Math.min(10,Math.max(3,choiceCount)):3;
  const usable=id=>{const m=meta.get(id.slice(1).split(/\s+/)[0].toLowerCase());

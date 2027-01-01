@@ -50,7 +50,9 @@ const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second
 // Zero-token, bounded, art rides the inspected .imagine door.
 const ECON_ALIAS = { dep: 'deposit', with: 'withdraw', pay: 'give',
   slot: 'slots', hireall: 'trainall', gold: 'buygold',
-  goldtier: 'buygold' };
+  goldtier: 'buygold', c4: 'connect4', potato: 'hotpotato',
+  emojiquiz: 'emojiguess', quiz: 'trivia', tictactoe: 'ttt',
+  cf: 'coinflip', flip: 'coinflip' };
 const ECON_DEED = {
   deposit: /🏦 Deposited ₦/, withdraw: /💸 Withdrew ₦/,
   give: /🤝 .* → .*: ₦/, daily: /🎁 Daily ₦/, weekly: /🎁 Weekly ₦/,
@@ -67,7 +69,23 @@ const ECON_DEED = {
   tax: /Tax arrears paid|works Lv\d+\*|tax rate set|\*Skimmed ₦|TAX REVOLT/,
   slots: /🎰 .*\|.*\n(?:Won|Lost) ₦/,
   register: /✅ Registered,/,
-  joint: /JOINT CLASH INVITE|JOINT CLASH — (?:VICTORY|REPELLED)|declined the joint clash/ };
+  joint: /JOINT CLASH INVITE|JOINT CLASH — (?:VICTORY|REPELLED)|declined the joint clash/,
+  // Fun/game settle receipts were bare the same way: wins, losses,
+  // draws and the potato boom narrate; starts, hints, mid-game
+  // boards, usage and refusals stay clean.
+  wordle: /🎉 \*.*\* in \d+ — \+₦|💀 Out of tries/,
+  riddle: /🎉 Correct! .* in \d+s → \+₦|⌛ Time's up!/,
+  emojiguess: /🎉 Correct! .* in \d+s → \+₦|⌛ Time's up!/,
+  guess: /🎉 \*Correct in \d+ tr/,
+  trivia: /✅ Correct! \+₦|❌ Wrong\. Answer:/,
+  scramble: /🎉 Correct! .* solved in \d+s|⌛ Time's up! Word was/,
+  hangman: /🎉 \*.*\* — you win|💀 Hanged!/,
+  rps: /🏆 You win!|💀 Devon wins|🤝 Draw|🏆 \*@.* wins\*|🤝 draw, bets refunded|Challenge declined, escrow refunded/,
+  ttt: /🏆 You win|💀 Devon wins|🤝 Draw|🏆 \*.* wins\*|Challenge declined\./,
+  connect4: /🏆 \*CONNECT FOUR!\*|🤝 Board full|Challenge declined\./,
+  hotpotato: /💥🥔 \*BOOM!\*/,
+  dice: /🎲 You rolled \*\d\*/,
+  coinflip: /🪙 \*(?:Heads|Tails)\*/ };
 const ECON_SUB = { armoury: ['upgrade'], sf: ['upgrade'],
   loan: ['borrow', 'repay', 'bailbond'],
   biz: ['open', 'stock', 'staff', 'collect', 'upgrade', 'close'],
