@@ -36,9 +36,11 @@ test('wastickers zip: contents.json + tray + webp, crc valid', () => {
 
 test('user pack add/remove cap', () => {
   const u = {};
-  assert.equal(userPackAdd(u, 'AAAA').ok, true);
-  assert.equal(userPackAdd(u, 'AAAA').ok, false); // dupe
-  for (let i = 0; i < 40; i++) userPackAdd(u, 'B' + i);
+  const wb = n => { const b = Buffer.alloc(30); b.write('RIFF', 0);
+    b.write('WEBP', 8); b[20] = n; return b.toString('base64'); };
+  assert.equal(userPackAdd(u, wb(1)).ok, true);
+  assert.equal(userPackAdd(u, wb(1)).ok, false); // dupe
+  for (let i = 0; i < 40; i++) userPackAdd(u, wb(i + 2));
   assert.equal(u.stickerPack.length, 30);
   assert.equal(userPackRemove(u, 1).ok, true);
   assert.equal(u.stickerPack.length, 29);

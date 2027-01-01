@@ -35,7 +35,8 @@ test('sticker user pack bounds', () => {
   const u = {};
   assert.equal(userPackAdd(u, 'A'.repeat(800000)).ok, false);
   assert.equal(userPackAdd(u, 'not base64!!').ok, false);
-  assert.equal(userPackAdd(u, Buffer.from('webp').toString('base64')).ok, true);
+  const wb = Buffer.alloc(30); wb.write('RIFF', 0); wb.write('WEBP', 8);
+  assert.equal(userPackAdd(u, wb.toString('base64')).ok, true);
   assert.equal(userPackRemove(u, 1.5).ok, false);
   assert.equal(u.stickerPack.length, 1);
   assert.equal(userPackRemove(u, 1).ok, true);

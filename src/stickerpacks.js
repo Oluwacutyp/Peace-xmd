@@ -12,6 +12,17 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { withTimeout } from './watchdog.js';
 const A = 'assets/';
+// Scale law: every pack surface bounded + cleaned (bidi/C0 out),
+// name-not-JID in user text, zero-token deterministic.
+export const cleanPackText = (v, max = 80) =>
+  String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
+    .trim().slice(0, max);
+export const isWebp = buf => Buffer.isBuffer(buf) && buf.length >= 12
+  && buf.toString('ascii', 0, 4) === 'RIFF'
+  && buf.toString('ascii', 8, 12) === 'WEBP';
+const cleanEmojis = e => (Array.isArray(e) ? e : [])
+  .filter(x => typeof x === 'string' && x.length <= 16)
+  .map(x => cleanPackText(x, 16)).filter(Boolean).slice(0, 3);
 export const PACKS = [
   { id: 'peacethefirst', name: 'peacethefirst 🌌', publisher: 'peacethefirst',
     tray: A + 'house/peacethefirst-avatar-1024.png',
@@ -58,7 +69,7 @@ export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerC
   || (['xmd', 'bot'].includes(String(id).toLowerCase()) ? PACKS[1] : null);
 
 export function packCard(p) {
-  return `🌌 *${p.name}* sticker pack\n👤 Publisher: ${p.publisher}\n` +
+  return `🌌 *${cleanPackText(p.name, 60)}* sticker pack\n👤 Publisher: ${cleanPackText(p.publisher, 60)}\n` +
     `🎨 ${p.stickers.length} galaxy stickers\n` +
     `Native pack below — tap it to add the whole pack to WhatsApp.`;
 }
@@ -71,12 +82,12 @@ export function packsCard() {
 // contents.json per WhatsApp sticker-pack spec (sticker-maker import).
 export function contentsJson(pack, files) {
   return { android_play_store_link: '', ios_app_store_link: '',
-    sticker_packs: [{ identifier: pack.id, name: pack.name,
-      publisher: pack.publisher, tray_image_file: 'tray.png',
+    sticker_packs: [{ identifier: cleanPackText(pack.id, 64).replace(/[^a-z0-9-]/gi, '-'), name: cleanPackText(pack.name, 60),
+      publisher: cleanPackText(pack.publisher, 60), tray_image_file: 'tray.png',
       publisher_email: '', publisher_website: 'https://github.com/Oluwacutyp',
       privacy_policy_website: '', license_agreement_website: '',
       animated_sticker_pack: files.some(f => f.animated ?? isAnimatedWebp(f.buffer)),
-      stickers: files.map(f => ({ image_file: f.name, emojis: f.emojis || ['🌌'] })) }] };
+      stickers: files.slice(0, USER_PACK_CAP).map(f => ({ image_file: f.name, emojis: cleanEmojis(f.emojis).length ? cleanEmojis(f.emojis) : ['🌌'] })) }] };
 }
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -89,7 +100,20 @@ export function crc32(buf) {
   return (c ^ 0xFFFFFFFF) >>> 0;
 }
 // Store-only zip (no compression lib needed; webp/png already compressed).
+export const ZIP_MAX_ENTRIES = 64, ZIP_MAX_BYTES = 16 * 1024 * 1024;
 export function zipStore(entries) {
+  if (!Array.isArray(entries) || entries.length > ZIP_MAX_ENTRIES)
+    throw new Error('sticker pack zip entry cap exceeded');
+  const seen = new Set(); let total = 0;
+  for (const e of entries) {
+    if (!e || typeof e.name !== 'string'
+      || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(e.name)
+      || e.name.includes('..') || seen.has(e.name))
+      throw new Error('sticker pack zip entry name refused');
+    if (!Buffer.isBuffer(e.buffer)) throw new Error('sticker pack zip entry not a buffer');
+    seen.add(e.name); total += e.buffer.length;
+    if (total > ZIP_MAX_BYTES) throw new Error('sticker pack zip too large');
+  }
   const locals = [], centrals = []; let offset = 0;
   for (const { name, buffer } of entries) {
     const nameBuf = Buffer.from(name), crc = crc32(buffer);
@@ -137,9 +161,9 @@ export function stickerMeta(pack, files) {
   return files.map((f, i) => ({
     fileName: `sticker-${i + 1}.webp`,
     isAnimated: f.animated ?? isAnimatedWebp(f.buffer),
-    emojis: f.emojis || ['🌌'],
-    accessibilityLabel: f.label || pack.stickers?.[i]?.label
-      || `${pack.name} sticker ${i + 1}`,
+    emojis: cleanEmojis(f.emojis).length ? cleanEmojis(f.emojis) : ['🌌'],
+    accessibilityLabel: cleanPackText(f.label || pack.stickers?.[i]?.label
+      || `${cleanPackText(pack.name, 40)} sticker ${i + 1}`, 80),
     isLottie: false, mimetype: 'image/webp',
   }));
 }
@@ -148,6 +172,13 @@ export function buildNativePackZip(pack, files, trayWebp) {
     throw new Error(`native sticker pack needs at least ${NATIVE_PACK_MIN} stickers`);
   if (files.length > USER_PACK_CAP)
     throw new Error(`native sticker pack cap is ${USER_PACK_CAP} stickers`);
+  for (const f of files) {
+    if (!isWebp(f?.buffer)) throw new Error('native sticker pack needs webp stickers');
+    if (f.buffer.length > 1024 * 1024)
+      throw new Error('native sticker too large (1MB bound)');
+  }
+  if (trayWebp && (!isWebp(trayWebp) || trayWebp.length > 1024 * 1024))
+    throw new Error('native sticker tray webp bound refused');
   const meta = stickerMeta(pack, files);
   return zipStore([
     ...files.map((f, i) => ({ name: meta[i].fileName, buffer: f.buffer })),
@@ -167,15 +198,15 @@ export function ensureStickerPackMediaType(baileys) {
 export function buildStickerPackMessage({ pack, files, enc, upload,
   zipLength, packId, now = Date.now() } = {}) {
   return { stickerPackMessage: {
-    stickerPackId: packId
-      || `${pack.id}-${randomBytes(4).toString('hex')}`,
-    name: pack.name, publisher: pack.publisher,
+    stickerPackId: cleanPackText(packId, 64).replace(/[^a-z0-9-]/gi, '-')
+      || `${cleanPackText(pack.id, 40).replace(/[^a-z0-9-]/gi, '-')}-${randomBytes(4).toString('hex')}`,
+    name: cleanPackText(pack.name, 60), publisher: cleanPackText(pack.publisher, 60),
     stickers: stickerMeta(pack, files),
     fileLength: enc.fileLength, fileSha256: enc.fileSha256,
     fileEncSha256: enc.fileEncSha256, mediaKey: enc.mediaKey,
     directPath: upload.directPath,
-    packDescription: pack.description
-      || `${pack.name} — galaxy sticker pack by ${pack.publisher}`,
+    packDescription: cleanPackText(pack.description
+      || `${cleanPackText(pack.name, 40)} — galaxy sticker pack by ${cleanPackText(pack.publisher, 40)}`, 200),
     mediaKeyTimestamp: Math.floor(now / 1000),
     trayIconFileName: 'tray_icon.webp',
     stickerPackSize: zipLength, stickerPackOrigin: 2,
@@ -185,6 +216,7 @@ export function buildStickerPackMessage({ pack, files, enc, upload,
 // relay. No bot-number gate: any paired account can send its packs.
 export async function sendNativeStickerPack({ sock, chat, pack, files,
   trayWebp, baileys, generate, now = Date.now(), timeoutMs = 30000 } = {}) {
+  timeoutMs = Number.isFinite(timeoutMs) ? Math.min(120000, Math.max(1000, timeoutMs)) : 30000;
   if (!sock?.user?.id) throw new Error('sticker pack: bot not connected');
   if (typeof sock.relayMessage !== 'function'
     || typeof sock.waUploadToServer !== 'function')
@@ -225,20 +257,43 @@ export const USER_PACK_CAP = 30;
 // Per-sticker bound: base64 of a WA sticker (<=~512KB webp).
 // Unbounded strings turned the user record into db bloat.
 export const USER_STICKER_MAX_B64 = 700000;
+function packList(u) {
+  if (!u || typeof u !== 'object') return null;
+  if (!Array.isArray(u.stickerPack)) u.stickerPack = [];
+  return u.stickerPack;
+}
 export function userPackAdd(u, b64) {
-  u.stickerPack ??= [];
-  if (typeof b64 !== 'string' || !b64 ||
+  const list = packList(u);
+  if (!list || typeof b64 !== 'string' || !b64 || b64.length % 4 !== 0 ||
       b64.length > USER_STICKER_MAX_B64 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(b64))
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(b64) ||
+      !isWebp(Buffer.from(b64, 'base64')))
     return { ok: false, why: 'that sticker is too large or unreadable' };
-  if (u.stickerPack.includes(b64)) return { ok: false, why: 'already in your pack' };
-  if (u.stickerPack.length >= USER_PACK_CAP) return { ok: false, why: `pack full (${USER_PACK_CAP})` };
-  u.stickerPack.push(b64);
-  return { ok: true, count: u.stickerPack.length };
+  if (list.includes(b64)) return { ok: false, why: 'already in your pack' };
+  if (list.length >= USER_PACK_CAP) return { ok: false, why: `pack full (${USER_PACK_CAP})` };
+  list.push(b64);
+  return { ok: true, count: list.length };
 }
 export function userPackRemove(u, n) {
-  u.stickerPack ??= [];
-  if (!Number.isInteger(n) || !(n >= 1 && n <= u.stickerPack.length)) return { ok: false, why: 'no sticker at that number' };
-  u.stickerPack.splice(n - 1, 1);
-  return { ok: true, count: u.stickerPack.length };
+  const list = packList(u);
+  if (!list || !Number.isInteger(n) || !(n >= 1 && n <= list.length)) return { ok: false, why: 'no sticker at that number' };
+  list.splice(n - 1, 1);
+  return { ok: true, count: list.length };
+}
+// Scale-safe read: legacy/corrupt packs can hold anything — only
+// bounded valid webp, cap 30, dropped counted honestly. The loose
+// fallback loop must never flood a chat with a legacy pack.
+export function userPackFiles(u) {
+  const list = packList(u) || [];
+  const files = []; let dropped = 0;
+  for (const b64 of list) {
+    if (files.length >= USER_PACK_CAP) { dropped++; continue; }
+    if (typeof b64 !== 'string' || b64.length > USER_STICKER_MAX_B64
+      || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) { dropped++; continue; }
+    const buffer = Buffer.from(b64, 'base64');
+    if (!isWebp(buffer)) { dropped++; continue; }
+    files.push({ buffer, emojis: ['🌌'],
+      label: `my Peace sticker ${files.length + 1}` });
+  }
+  return { files, dropped };
 }

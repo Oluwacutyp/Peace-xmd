@@ -76,7 +76,7 @@ import { lowMem, startMemTimeline, memLine, rssMbSafe, memLevel,
   nextDegrade, cardFallback, conversionDecision, outputBound,
   vvRevealDecision } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
-import { packById, packCard, buildWastickers, userPackAdd,
+import { packById, packCard, buildWastickers, userPackAdd, userPackFiles,
   sendNativeStickerPack } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
@@ -571,11 +571,9 @@ async function runAction(action, msg, chat, replyText = '') {
         break;
       }
       if (action.type === 'stickerpackMine') {
-        const mine = u.stickerPack || [];
-        if (!mine.length) { await sock.sendMessage(chat, { text:
+        const { files: myFiles, dropped } = userPackFiles(u);
+        if (!myFiles.length) { await sock.sendMessage(chat, { text:
           '🎒 Your pack is empty. Reply to an image with `.stickerpack add`, or grab `.stickerpack peacethefirst`.' }, { quoted: msg }); break; }
-        const myFiles = mine.map((b64, i) => ({ buffer: Buffer.from(b64, 'base64'),
-          emojis: ['🌌'], label: `my Peace sticker ${i + 1}` }));
         // Native pack first (tap → add whole pack); loose stickers
         // only as honest fallback / below the 3-sticker WA floor.
         let native = null;
@@ -591,7 +589,7 @@ async function runAction(action, msg, chat, replyText = '') {
         }
         if (native) { await sock.sendMessage(chat, { text:
           `🎒 *Your sticker pack* — ${native.count} sticker(s)${native.animated ? ` · ${native.animated} animated` : ''}\nTap the pack above to add it whole.` }); break; }
-        await sock.sendMessage(chat, { text: `🎒 *Your sticker pack* — ${mine.length} sticker(s)${mine.length < 3 ? ' · add ' + (3 - mine.length) + ' more for a native tap-to-add pack' : ''}` });
+        await sock.sendMessage(chat, { text: `🎒 *Your sticker pack* — ${myFiles.length} sticker(s)${dropped ? ` · ${dropped} unreadable/over-cap skipped` : ''}${myFiles.length < 3 ? ' · add ' + (3 - myFiles.length) + ' more for a native tap-to-add pack' : ''}` });
         for (const f of myFiles) await sock.sendMessage(chat, { sticker: f.buffer });
         break;
       }

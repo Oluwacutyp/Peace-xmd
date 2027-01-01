@@ -445,11 +445,13 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   const sub = (ctx.args[0] || '').toLowerCase();
   if (!sub) return R(packsCard(), { buttons: PACKS.map(p => ({ id: `.stickerpack ${p.id}`, text: `🌌 ${p.name}` })) });
   if (sub === 'add') return R('', { action: { type: 'stickerpackAdd' } });
-  if (sub === 'remove') { const r = userPackRemove(ctx.u || {}, parseInt(ctx.args[1], 10));
+  if (sub === 'remove') { const r = userPackRemove(ctx.u || {}, /^\d+$/.test(ctx.args[1] || '') ? Number(ctx.args[1]) : NaN);
     return R(r.ok ? `🗑️ Removed. Your pack: ${r.count} sticker(s).` : `⚠️ ${r.why}. \`.stickerpack mine\` to see numbers.`); }
   if (sub === 'mine') return R('', { action: { type: 'stickerpackMine' } });
   const pack = packById(sub);
-  if (!pack) return R(`⚠️ No pack "${sub}".\n\n${packsCard()}`);
+  if (!pack) { const shown = /@|\.whatsapp|\d{7,}/.test(sub) ? 'that pack'
+    : sub.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40);
+    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`); }
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
 }, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|mine|add|remove <n>]' });
 cmd('fakecall', 'makers', 'Fake video call: reply to a video → bot rings you, video loops as its camera', ctx => {
