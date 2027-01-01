@@ -81,6 +81,7 @@ let updateInfo = { current: VERSION, latest: null, updateAvailable: false };
 const peace = new Peace({
   file: process.env.PEACE_DATA || 'data/peace.json',
   owner: process.env.PEACE_OWNER || '',
+  ownerName: process.env.PEACE_OWNER_NAME || '',
 });
 let sock = null, backoff = 2000, connected = false, lastQr = '';
 // Self-command guard: bot-sent ids persist (ring in db) so a restart
@@ -1238,7 +1239,7 @@ async function start() {
       console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);
       // Bot identity known: owner-syndicate adoption must never seat
       // the bot account as Boss (PEACE_OWNER mis-set to bot number).
-      peace.noteBotJid?.(sock.user?.id?.split(':')[0] + '@s.whatsapp.net');
+      peace.noteBotJid?.(sock.user?.id?.split(':')[0] + '@s.whatsapp.net', sock.user?.name || '');
       // yt-dlp warm-up waits out the connect/initial-sync window —
       // provisioning at boot spiked RSS into the 256MB OOM kill.
       if (!prewarmScheduled) { prewarmScheduled = true;

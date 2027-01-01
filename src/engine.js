@@ -154,7 +154,8 @@ function freshUser(name) {
 }
 
 export class Peace {
-  constructor({ file = null, rng = Math.random, owner = '', fetchImpl = null, downloader = null, maker = null, searcher = null } = {}) {
+  constructor({ file = null, rng = Math.random, owner = '', ownerName = '', fetchImpl = null, downloader = null, maker = null, searcher = null } = {}) {
+    this._ownerNameOpt = ownerName;
     this.file = file; this.rng = rng;
     // PEACE_OWNER arrives as a bare number on real hosts; sender ids are
     // JIDs. Normalize once or owner recognition (and owner DMs) silently
@@ -190,6 +191,10 @@ export class Peace {
     Object.defineProperty(this.db, 'users', { enumerable: false, configurable: true,
       get: () => scopeUsers(this.db, this.currentScope()),
       set: v => { this.db.scopes[this.currentScope()].users = v; } });
+    // Explicit owner display name (PEACE_OWNER_NAME) wins over any
+    // recorded/polluted name; unset falls back to 'Peacethefirst' in
+    // syndicate display — never the bot account's pushName.
+    if (this._ownerNameOpt) (this.db.settings ??= {}).ownerName = this._ownerNameOpt;
     ensureOwnerSyndicate(this.db, this.owner);
     const legacyWorld = this.db.world; delete this.db.world;
     if (legacyWorld) (this.db.scopes[ARENA] ??= { users: {} }).world ??= legacyWorld;
@@ -203,9 +208,10 @@ export class Peace {
   // Adapter reports the bot account on connect: re-run adoption with
   // bot identity known so a PEACE_OWNER set to the bot number cannot
   // seat the bot as syndicate Boss.
-  noteBotJid(jid) { if (!jid) return; this.botJid = jid;
+  noteBotJid(jid, name = '') { if (!jid) return; this.botJid = jid;
+    if (name) this.botName = name;
     if (this.owner) this.owner = canonicalJid(this.db, this.owner);
-    ensureOwnerSyndicate(this.db, this.owner, '', { botJid: jid }); }
+    ensureOwnerSyndicate(this.db, this.owner, '', { botJid: jid, botName: name }); }
   withScope(scope, fn) { return scopeAls.run(scope || ARENA, fn); }
   withChatScope(chat, isGroup, fn) {
     return this.withScope(scopeFor(this.db, chat, isGroup), fn); }
@@ -369,7 +375,7 @@ export class Peace {
     const me = this.db.users[from];
     if (me?.afk && !/^[.!/#]afk\b/.test(raw)) delete me.afk;
     if (isGroup && chat) {
-      ensureOwnerSyndicate(this.db, this.owner, chat, { botJid: botJid || this.botJid });
+      ensureOwnerSyndicate(this.db, this.owner, chat, { botJid: botJid || this.botJid, botName: this.botName || '' });
       const g = (this.db.groups[chat] ??= {});
       const act = (g.activity ??= {});
       const a = (act[from] ??= { count: 0, last: 0, name: '' });
@@ -494,7 +500,9 @@ export class Peace {
     // is the bot's ("cutyp rebirth") — never rename the owner record
     // with it (live: syndicate Boss displayed the bot name).
     const u = this.user(from, selfCmd ? '' : name);
-    if (!selfCmd && name && this.owner && from === this.owner)
+    if (!selfCmd && name && this.owner && from === this.owner
+        && name !== this.botName && name !== this.db.settings?.botName
+        && !(this.botJid && from === this.botJid))
       (this.db.settings ??= {}).ownerName = name;
     const isTrueOwner = !!(this.owner && from === this.owner);
     const isOwner = isTrueOwner || this.db.sudo.includes(from);

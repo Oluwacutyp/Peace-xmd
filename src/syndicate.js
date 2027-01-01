@@ -40,7 +40,13 @@ const gangs=ctx=>(ctx.peace.db.gangs??={});
 export function ensureOwnerSyndicate(db, owner, chat='', opts={}){
  if(!db||!owner) return null;
  const botJid=typeof opts==='string'?opts:(opts?.botJid||'');
- db.gangs??={};
+ db.gangs??={}; db.settings??={};
+ // Bot account pushName (e.g. "cutyp rebirth") is never the owner's
+ // name: record it so display paths can refuse it, and purge any
+ // ownerName already polluted with it.
+ if(opts?.botName) db.settings.botName=opts.botName;
+ if(db.settings.botName&&db.settings.ownerName===db.settings.botName)
+   delete db.settings.ownerName;
  // Owner identity resolution (live: Boss stayed the bot account):
  // PEACE_OWNER may arrive as LID, phone, or — misconfigured — the bot's
  // own number. Canonicalize through the learned LID<->phone map; the
@@ -86,10 +92,20 @@ export function syndicatePower(ctx,g){ ensureSyndicate(g);
   return s+10+(u?.level||1)*5+(u?.jianghu?.realm||0)*25+(u?.jianghu?.stage||0)*2+Object.values(u?.units||{}).reduce((a,n)=>a+n,0);},0);
  return crew+officerPower(g)*10+g.turrets+g.armory+g.fortressTier*20; }
 const log=(g,type,by,note)=>{g.log.push({at:Date.now(),type,by,note}); if(g.log.length>100)g.log=g.log.slice(-100);};
+// Owner display name: recorded genuine owner name, else the house
+// default. NEVER a user-record name for the owner-syndicate Boss —
+// that record is the bot account's ("cutyp rebirth") when PEACE_OWNER
+// is mis-set to the bot number with no sudo, or pre-fix selfreply
+// pollution renamed the owner record (live 2027-01-01).
+export const ownerDisplayName=db=>{
+ const n=db.settings?.ownerName;
+ return (n&&n!==db.settings?.botName)?n:'Peacethefirst'; };
 const nameOf=(ctx,jid)=>{
  const db=ctx.peace.db, forms=identityForms(db,jid);
- if(db.settings?.ownerName&&ctx.peace.owner&&sameIdentity(db,jid,ctx.peace.owner))
-   return db.settings.ownerName;
+ const isOwnerSynBoss=Object.values(db.gangs||{})
+   .some(g=>g.autoOwner&&g.leader&&sameIdentity(db,jid,g.leader));
+ if(isOwnerSynBoss||(ctx.peace.owner&&sameIdentity(db,jid,ctx.peace.owner)))
+   return ownerDisplayName(db);
  const arena=db.scopes?.[ARENA]?.users||{};
  for(const f of forms) if(arena[f]?.name) return arena[f].name;
  for(const f of forms) if(db.users[f]?.name) return db.users[f].name;

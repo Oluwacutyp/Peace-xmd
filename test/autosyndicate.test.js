@@ -97,3 +97,29 @@ test('owner identity: PEACE_OWNER mistakenly set to bot number seats sudo owner 
  assert.equal(g.ranks[OWNER],'boss');
  assert.match(r.text,/Syndicate Boss:\* Peace/);
 });
+
+test('owner identity: PEACE_OWNER=bot, no sudo, polluted bot record — boss displays Peacethefirst, never bot name', async()=>{
+ const p=makeOwner(BOT); // host misconfig: owner env is the bot number, no sudo set
+ p.db.gangs.peacethefirst={id:'peacethefirst',name:'Peacethefirst',leader:BOT,
+  members:[BOT],treasury:0,vaultDiamonds:0,wins:0,losses:0,ranks:{[BOT]:'boss'}};
+ // bot account user record carries its WhatsApp pushName (live shape)
+ p.db.scopes.arena.users[BOT]={wallet:0,bank:0,name:'cutyp rebirth'};
+ // selfreply .clan in group: from=owner(=bot), name suppressed
+ let r=await say(p,'.clan',{from:BOT,name:'',botJid:BOT,selfCmd:true});
+ assert.match(r.text,/Syndicate Boss:\* Peacethefirst/);
+ assert.doesNotMatch(r.text,/cutyp rebirth/);
+ r=await say(p,'.clan roster',{from:BOT,name:'',botJid:BOT,selfCmd:true});
+ assert.match(r.text,/Peacethefirst — Boss/);
+ assert.doesNotMatch(r.text,/cutyp rebirth/);
+});
+
+test('owner identity: polluted owner record name never displays as boss; explicit owner name wins', async()=>{
+ const p=makeOwner(OWNER);
+ p.db.scopes.arena.users[OWNER]={wallet:0,bank:0,name:'cutyp rebirth'}; // pre-fix selfreply pollution
+ let r=await say(p,'.clan',{botJid:BOT});
+ assert.match(r.text,/Syndicate Boss:\* Peacethefirst/);
+ assert.doesNotMatch(r.text,/cutyp rebirth/);
+ // genuine owner message records real name and it takes over
+ r=await say(p,'.clan',{from:OWNER,name:'Peace',botJid:BOT});
+ assert.match(r.text,/Syndicate Boss:\* Peace/);
+});
