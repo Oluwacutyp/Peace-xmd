@@ -957,6 +957,30 @@
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect graduation hall, a young disciple in ceremonial robes receiving a glowing jade medallion from an elder on a lantern-lit dais, fellow disciples celebrating, petals drifting through golden light, no readable text, no watermark, no logo",
    "sha256": "c3cfe19ab7a0f5ca598ee0b7dc95764e2d5a4e70161e9fc44c18631b00fd2521"
   },
+  "novelsystems/guild.jpg": {
+   "bytes": 132305,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect guild hall, guild master in ornate teal robes presiding over a grand round table of cultivator guild leaders with glowing jade tokens and spirit-stone ledgers, lantern-lit timber hall with banners without any writing, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "5837119549236c22972da77a6f52c9074945018045f3102845dced1bcc4ee17e"
+  },
+  "novelsystems/heir.jpg": {
+   "bytes": 135537,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect heir hall, a young heir in white and gold ceremonial robes kneeling to receive a glowing ancestral jade seal from an elderly patriarch, elders watching in a marble ancestral hall with lanterns and incense smoke, solemn golden light, no readable text, no watermark, no logo",
+   "sha256": "c2729b14de85ff0cdadab353be336065009a083922cccdeb4af7a6861764c5c6"
+  },
+  "novelsystems/hunger.jpg": {
+   "bytes": 132181,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect hunger hall, a gaunt cultivator in tattered robes reaching toward a glowing spirit fruit tree laden with luminous golden peaches in a misty stone courtyard, dramatic shafts of dawn light, no readable text, no watermark, no logo",
+   "sha256": "190d0cf74fd4a314c3ee7992f5063753f48ede713f62f33dac14df46de5d41c2"
+  },
+  "novelsystems/hunter.jpg": {
+   "bytes": 121096,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect hunter hall, a cultivator hunter in dark leather and fur cloak with a glowing spirit bow tracking a luminous white spirit deer through a misty bamboo forest at dusk, cinematic teal and gold light, no readable text, no watermark, no logo",
+   "sha256": "67146a872dcf9ae295ebe5caa856834722872ec215940894e81deabec79c253f"
+  },
   "novelsystems/lock.jpg": {
    "bytes": 135557,
    "height": 640,
