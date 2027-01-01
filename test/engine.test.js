@@ -47,7 +47,7 @@ test('hire all, trainall, hq power, clash, rob', () => {
   assert.match(say(p, '.hq').text, /ATK/);
   say(p, '.wallet', {}); p.user('b@s.whatsapp.net', 'Bola').wallet = 1000000;
   assert.match(say(p, '.clash @b', { mentions: ['b@s.whatsapp.net'] }).text, /VICTORY|DEFEAT/);
-  assert.match(say(p, '.rob @b', { mentions: ['b@s.whatsapp.net'] }).text, /VICTORY|REPELLED/);
+  assert.match(say(p, '.rob @b', { mentions: ['b@s.whatsapp.net'] }).text, /regrouping|calm window/); // shared regroup state: clash->rob cannot bypass
 });
 
 test('slots, math first-correct pays once, heist, tools', () => {

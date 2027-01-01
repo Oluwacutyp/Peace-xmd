@@ -8,6 +8,8 @@
 // never hardcoded past dates. Every modifier shown is applied.
 import { resolveForces } from './forces.js';
 import { travelPlan, recordRegroup, regroupRefusal } from './regroup.js';
+import { addFatigue, fatiguePenalty } from './geography.js';
+const VAULT_NODE = { lagos: 'ikoyi', ibadan: 'ibadan', ph: 'ph', enugu: 'enugu', kano: 'kano', abuja: 'abuja' };
 export const WEEK = 7 * 86400e3;
 export const PASS_PRICE = 25_000_000; // in-game ₦, never real money
 export const LOCKER_SEED = 100_000_000;
@@ -171,10 +173,11 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   heatBox.heatAt = nowMs;
   const heatPenalty = Math.min(0.3, heatBox.heat / 300); // continuous: every raid heats the response
   const defence = Math.round(vault.defence * (vault.id === 'ibadan' ? 1.2 : 1));
-  const chance = Math.min(0.85, Math.max(0.1, 0.25 + power / (power + defence) - heatPenalty));
+  const chance = Math.min(0.85, Math.max(0.1, 0.25 + power / (power + defence) - heatPenalty - fatiguePenalty(u) * 0.5));
+  addFatigue(u, 18);
   if (rng() >= chance) {
     u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 2);
-    const f = resolveForces({ u, heat: heatBox.heat, stakes: vault.loot[0], rng, fmt, success: false });
+    const f = resolveForces({ u, heat: heatBox.heat, stakes: vault.loot[0], rng, fmt, success: false, node: VAULT_NODE[vault.id] });
     if (f.heatAfter != null) heatBox.heat = f.heatAfter;
     db.seasonLocker = lockerOf(db) + f.fine + f.seized;
     return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance).\n${f.text}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo} · Evidence Locker ${fmt(db.seasonLocker)}. \n${heistTravel.text}\n${heistRegroup.text}\nTrain: .trainall · gear: .quicktrade`);
@@ -194,7 +197,7 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   }
   heatBox.heat = Math.min(100, heatBox.heat + 5);
   const f = resolveForces({ u, heat: vault.id === 'ph' ? Math.min(100, heatBox.heat + 25) : heatBox.heat,
-    stakes: loot, rng, fmt, success: true });
+    stakes: loot, rng, fmt, success: true, node: VAULT_NODE[vault.id] });
   if (f.heatAfter != null) heatBox.heat = f.heatAfter;
   loot = Math.round(loot * f.lootKeptPct / 100);
   if (f.fine + f.seized) db.seasonLocker = lockerOf(db) + f.fine + f.seized;

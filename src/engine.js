@@ -49,6 +49,7 @@ import { slotReply } from './slotcard.js';
 import { walletCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
 import { resolveForces, forceTier } from './forces.js';
 import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
+import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -636,6 +637,7 @@ export class Peace {
           `│ 🏠 Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`, 
           ...((j.stones || j.qi || j.cores || j.realm) ? [`│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`] : []),
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
+          `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
@@ -733,6 +735,10 @@ export class Peace {
           const blast = mentions[0] ? consumeBunkerBlast(this.db, mentions[0]) : null;
           if (blast) net = Math.round(net * (blast.charged ? 0.25 : 0.75));
           net = Math.min(pool, net);
+          u.heat = Math.min(100, (u.heat || 0) + 3); addFatigue(u, 10);
+          const fWin = resolveForces({ u, heat: u.heat, stakes: net, rng: this.rng, fmt, success: true });
+          if (fWin.heatAfter != null) u.heat = fWin.heatAfter;
+          net = Math.round(net * fWin.lootKeptPct / 100);
           if (vault) t.bank -= net; else t.wallet -= net;
           const tithe = gangTithe(this.db, from, net);
           u.wallet += tithe.keep; u.wins++; t.losses++;
@@ -743,11 +749,11 @@ export class Peace {
             loot: { label: vault ? 'Vault Breached' : 'Pocket Looted', gross, net, block, insured },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`, ...(blast ? [`🚪 Allied bunker blast doors (${blast.host.name} ${blast.left}/${blast.max} Blast Defenses) absorbed ${blast.charged ? 75 : 25}% of the loot.`] : []), robTravel.text, robRegroup.text, robCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
+            extra: [fWin.text, `💰 Wallet: ${fmt(u.wallet)} · 🔥 heat ${u.heat}/100 · 🥵 fatigue ${Math.round(u.fatigue)}/100 · Record ${u.wins}W/${u.losses}L`, ...(blast ? [`🚪 Allied bunker blast doors (${blast.host.name} ${blast.left}/${blast.max} Blast Defenses) absorbed ${blast.charged ? 75 : 25}% of the loot.`] : []), robTravel.text, robRegroup.text, robCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           return { text, buttons: ['.hq', '.wallet', '.trainall'], mentions };
         }
-        u.losses++; t.wins++; u.heat = Math.min(100, (u.heat || 0) + 4);
+        u.losses++; t.wins++; u.heat = Math.min(100, (u.heat || 0) + 4); addFatigue(u, 16);
         const f = resolveForces({ u, heat: u.heat, stakes: pool, rng: this.rng, fmt, success: false });
         if (f.heatAfter != null) u.heat = f.heatAfter; const fine = f.fine + f.seized;
         const text = battleReport({ ...base,
@@ -952,6 +958,7 @@ export class Peace {
           const jointRegroup = recordRegroup(leader, { kind: 'joint', travelMin: jointTravel.travelMin });
           recordRegroup(ally, { kind: 'joint', travelMin: jointTravel.travelMin });
           const jointCalm = recordCalm(foe);
+          leader.last.clash = now(); ally.last.clash = now(); addFatigue(leader, 14); addFatigue(ally, 12); addFatigue(foe, 10);
           const a1 = powerBreakdown(leader, UNITS, findItem), a2 = powerBreakdown(ally, UNITS, findItem);
           const atk = { atk: a1.atk + a2.atk, gearAtk: a1.gearAtk + a2.gearAtk,
             weapons: a1.weapons + a2.weapons, vests: a1.vests + a2.vests };
@@ -1018,12 +1025,12 @@ export class Peace {
           return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first). No ammo spent.`);
         { const rr = regroupRefusal(u); if (rr) return R(rr + ' No ammo spent.', ['.hq', '.trainall', '.buy ammo']);
           const cr = calmRefusal(t); if (cr) return R(cr + ' No ammo spent.', ['.hq', '.trainall']); }
-        u.ammo--;
         const shootTravel = travelPlan(u, t);
         const shootRegroup = recordRegroup(u, { kind: 'shoot', travelMin: shootTravel.travelMin });
         const shootCalm = recordCalm(t);
+        u.ammo--; addFatigue(u, 8); u.heat = Math.min(100, (u.heat || 0) + 2);
         const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
-        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
+        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6) * (1 - fatiguePenalty(u)));
         const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
         if (rollA > rollD) {
           const loot = Math.min(t.wallet, Math.round(t.wallet * 0.05) + 5000);
@@ -1066,15 +1073,18 @@ export class Peace {
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
           const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
+        // No clock: clash again now, tired troops fight at a penalty.
+        const tired = fatiguePenalty(u);
         u.last.clash = now();
         const clashTravel = travelPlan(u, t);
         const clashRegroup = recordRegroup(u, { kind: 'clash', travelMin: clashTravel.travelMin });
         const clashCalm = recordCalm(t);
         const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
-        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6));
-        const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
+        const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6) * (1 - tired));
+        const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6) * (1 - fatiguePenalty(t)));
         const base = { attackerName: u.name, defenderName: t.name, atk, def, rollA, rollD,
           arsenalA: arsenalLine([u], findItem), arsenalD: arsenalLine([t], findItem), UNITS, fmt };
+        addFatigue(u, 14); addFatigue(t, 10);
         if (rollA > rollD) {
           const gross = Math.min(t.wallet, stealCap(this.power(u).total, this.power(t).total,
             Math.round(t.wallet * 0.15) + 10000));
@@ -1087,7 +1097,7 @@ export class Peace {
             loot: { label: 'Loot', gross, net, block },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`🏆 Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)} · Wallet ${fmt(u.wallet)}`, clashTravel.text, clashRegroup.text, clashCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
+            extra: [`🏆 Record ${u.wins}W/${u.losses}L · 🥵 fatigue ${Math.round(u.fatigue)}/100${tired ? ` (fought at −${Math.round(tired * 100)}%)` : ''} · Wallet ${fmt(u.wallet)}`, clashTravel.text, clashRegroup.text, clashCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           const card = momentReply({ kicker: 'CLASH VICTORY', title: `${u.name} wins`, name: u.name,
             sect: u.jianghu?.sect, lines: [`Beat ${t.name} · roll ${rollA.toLocaleString()} vs ${rollD.toLocaleString()}`,

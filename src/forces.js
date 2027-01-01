@@ -5,6 +5,7 @@
 // clean escape / chased but escaped / arrested / seized. Arrest and
 // seizure are consequences (fine, injury, asset seizure, case closed),
 // never a lockout timer.
+import { pursuitOdds, openCase, locationOf } from './geography.js';
 export const FORCES = [
   { id: 'police', name: '🚔 Police', minHeat: 0 },
   { id: 'efcc', name: '🦅 EFCC', minHeat: 40 },
@@ -27,12 +28,14 @@ export function shelterOf(u, gang = null) {
 // Resolve the forces' response to one crime. Mutates u (wallet, injury,
 // arrests/seizures counters). Returns outcome + lootKeptPct so callers
 // credit only what survives. Shown odds = applied odds.
-export function resolveForces({ u, heat = 0, stakes = 0, rng = Math.random, fmt = x => '₦' + x, success = false }) {
+export function resolveForces({ u, heat = 0, stakes = 0, rng = Math.random, fmt = x => '₦' + x, success = false, node = null, crimeState = null }) {
   const force = forceTier(heat, stakes);
-  const intercept = Math.min(0.75, Math.max(0.05,
-    0.08 + heat / 250 + (stakes >= 5_000_000 ? 0.15 : stakes >= 1_500_000 ? 0.08 : 0)
-    - (u?.lawyer ? 0.1 : 0)));
-  const pct = Math.round(intercept * 100);
+  // Forces are somewhere: station strength, federal offices and
+  // jurisdiction move the odds. Shown odds = applied odds.
+  const at = node || (u ? locationOf(u).node.id : 'yaba');
+  const odds = pursuitOdds({ u, heat, stakes, node: at, crimeState });
+  const intercept = odds.intercept;
+  const pct = odds.pct;
   if (rng() >= intercept)
     return { outcome: 'clean', force, intercept: pct, lootKeptPct: 100, seized: 0, fine: 0,
       text: `🌫️ ${force.name} response ${pct}% — you vanished before they arrived.` };
@@ -47,8 +50,9 @@ export function resolveForces({ u, heat = 0, stakes = 0, rng = Math.random, fmt 
   if (roll < seizeAt + 0.35) { // arrested: fine + ICU, loot lost
     const fine = Math.min(u.wallet || 0, Math.max(25_000, Math.round(stakes * 0.1)));
     u.wallet -= fine; u.arrests = (u.arrests || 0) + 1; u.injury = (u.injury || 0) + 1;
+    const kase = openCase(u, { node: at, stakes, force: force.name });
     return { outcome: 'arrested', force, intercept: pct, lootKeptPct: 0, seized: 0, fine,
-      text: `🚔 *ARRESTED by ${force.name}!* Intercept ${pct}%. Fine ${fmt(fine)}${success ? ', loot confiscated' : ''}, ICU injury +1. Released — no timer, but your heat is on record.` };
+      text: `🚔 *ARRESTED by ${force.name}!* Intercept ${pct}%. Fine ${fmt(fine)}${success ? ', loot confiscated' : ''}, ICU injury +1. Case opened: ${kase.charge}, bail ${fmt(kase.bail)}, evidence ${kase.evidence}% — .court. No lockout; the law is a system, not a timer.` };
   }
   const fine = Math.min(u.wallet || 0, Math.round(stakes * 0.03));
   u.wallet -= fine;

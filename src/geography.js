@@ -1,0 +1,378 @@
+// Living-world geography — the map is a system, not flavour.
+// Originated design (owner 2027-01-01: "you started taking my words
+// as the design"): Nigeria is a node graph. Every node has a real
+// position, a force presence (police station strength, EFCC office,
+// FBI liaison), a hospital tier, a court, a price index, an airport
+// or port or neither. Distance is physics: travel time = km / mode
+// speed x Lagos go-slow x road quality, compressed 12:1 so a
+// Lagos->Ibadan run is minutes of real life, not hours. Forces are
+// SOMEWHERE: intercept odds rise near strong stations and federal
+// offices, local police lose jurisdiction across a state line while
+// EFCC/FBI do not. Fatigue replaces command timers: clash tired at
+// a real power penalty, or regroup (minutes scale with exhaustion
+// and losses) at HQ/hospital/safehouse. Arrest opens a court case —
+// charge, bail, evidence that decays, a trial — never a lockout.
+// Turf is presence that decays; rival turf taxes your travel.
+// Regional prices make arbitrage a route you must physically run.
+const R = (text, extra = {}) => Array.isArray(extra)
+  ? { text, buttons: extra } : { text, buttons: [], ...extra };
+const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// id, name, state, lat, lon, police(0-3), efcc, fbi, hospital(0-3),
+// court, priceIndex, airport, port, road(quality 0.7-1.1)
+const RAW = [
+  ['yaba','Yaba','Lagos',6.51,3.37,2,0,0,2,1,1.00,0,0,0.9],
+  ['lekki','Lekki','Lagos',6.45,3.47,2,0,0,3,0,1.25,0,0,0.95],
+  ['ikoyi','Ikoyi','Lagos',6.45,3.43,3,1,0,3,1,1.30,0,0,1.0],
+  ['ikeja','Ikeja','Lagos',6.60,3.35,3,1,0,2,1,1.05,1,0,0.9],
+  ['ajah','Ajah','Lagos',6.47,3.57,1,0,0,1,0,0.95,0,0,0.8],
+  ['badagry','Badagry','Lagos',6.42,2.88,1,0,0,1,0,0.85,0,1,0.75],
+  ['abeokuta','Abeokuta','Ogun',7.15,3.35,2,0,0,2,1,0.90,0,0,0.9],
+  ['ibadan','Ibadan','Oyo',7.38,3.90,3,1,0,3,1,0.92,1,0,0.95],
+  ['akure','Akure','Ondo',7.25,5.19,2,0,0,2,1,0.88,0,0,0.9],
+  ['benin','Benin City','Edo',6.34,5.60,2,1,0,2,1,0.90,1,0,0.9],
+  ['enugu','Enugu','Enugu',6.44,7.49,2,1,0,3,1,0.95,1,0,0.95],
+  ['ph','Port Harcourt','Rivers',5.01,6.99,3,1,0,3,1,1.10,1,1,0.9],
+  ['calabar','Calabar','Cross River',4.98,8.34,2,0,0,2,1,0.90,1,1,0.9],
+  ['abuja','Abuja','FCT',9.06,7.49,3,1,1,3,1,1.20,1,0,1.1],
+  ['jos','Jos','Plateau',9.93,8.89,2,0,0,2,1,0.85,1,0,0.9],
+  ['kaduna','Kaduna','Kaduna',10.52,7.44,2,1,0,2,1,0.85,1,0,0.95],
+  ['kano','Kano','Kano',12.00,8.52,3,1,0,2,1,0.82,1,0,1.0],
+  ['maiduguri','Maiduguri','Borno',11.83,13.15,2,0,0,1,1,0.80,1,0,0.8],
+];
+export const NODES = RAW.map(([id,name,state,lat,lon,police,efcc,fbi,hospital,court,price,airport,port,road]) =>
+  ({ id, name, state, lat, lon, police, efcc: !!efcc, fbi: !!fbi, hospital,
+     court: !!court, price, airport: !!airport, port: !!port, road }));
+const BY_ID = new Map(NODES.map(n => [n.id, n]));
+export const nodeOf = id => BY_ID.get(String(id || '').toLowerCase()) || BY_ID.get('yaba');
+export const findNode = q => {
+  const k = String(q || '').toLowerCase().replace(/[^a-z]/g, '');
+  return NODES.find(n => n.id === k || n.name.toLowerCase().replace(/[^a-z]/g, '') === k) || null;
+};
+export function distanceKm(a, b) {
+  const A = nodeOf(a), B = nodeOf(b), rad = d => d * Math.PI / 180;
+  const h = Math.sin(rad(B.lat - A.lat) / 2) ** 2 +
+    Math.cos(rad(A.lat)) * Math.cos(rad(B.lat)) * Math.sin(rad(B.lon - A.lon) / 2) ** 2;
+  return Math.round(12742 * Math.asin(Math.sqrt(h)) * 1.25); // road factor
+}
+
+// Modes: speed km/h, cost per km, what it demands of you. Convoy is
+// slower than a car but troops aboard cut ambush/checkpoint risk;
+// flight is fastest but the manifest tells federal forces exactly
+// where you land. Boat only between ports, customs-light.
+export const MODES = {
+  foot:   { label: '🚶 Foot', kmh: 5, perKm: 0 },
+  bike:   { label: '🏍️ Bike', kmh: 45, perKm: 30 },
+  car:    { label: '🚗 Car', kmh: 80, perKm: 120, needs: 'car' },
+  convoy: { label: '🪖 Convoy', kmh: 55, perKm: 200, needs: 'troops' },
+  boat:   { label: '⛵ Boat', kmh: 35, perKm: 60, needs: 'ports' },
+  flight: { label: '✈️ Flight', kmh: 700, perKm: 350, needs: 'airports', flat: 150_000 },
+};
+const TIME_COMPRESSION = 12; // 1 real minute = 12 world minutes
+const watHour = now => new Date(now + 3600e3).getUTCHours();
+export const trafficFactor = (from, to, now = Date.now()) => {
+  const lagos = nodeOf(from).state === 'Lagos' || nodeOf(to).state === 'Lagos';
+  const h = watHour(now);
+  return lagos && ((h >= 7 && h < 10) || (h >= 16 && h < 20)) ? 1.8 : 1;
+};
+const troopsOf = u => Object.values(u?.units || {}).reduce((a, q) => a + q, 0);
+const carsOf = u => Object.values(u?.cars || {}).reduce((a, q) => a + q, 0);
+
+export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opts = {}) {
+  const from = nodeOf(fromId), to = findNode(toId) || nodeOf(toId);
+  const m = MODES[mode] || MODES.bike;
+  if (from.id === to.id) return { ok: false, why: `You are already in ${to.name}.` };
+  if (m.needs === 'car' && !carsOf(u)) return { ok: false, why: '🚗 No car in your garage — .cars to buy one, or ride bike.' };
+  if (m.needs === 'troops' && troopsOf(u) < 5) return { ok: false, why: `🪖 Convoy needs 5+ troops deployed (you have ${troopsOf(u)}) — .hire all.` };
+  if (m.needs === 'airports' && (!from.airport || !to.airport))
+    return { ok: false, why: `✈️ No airport in ${!from.airport ? from.name : to.name} — fly from Ikeja/Ibadan/Abuja/Kano…` };
+  if (m.needs === 'ports' && (!from.port || !to.port))
+    return { ok: false, why: '⛵ Boat runs port to port only (Badagry · PH · Calabar).' };
+  const km = distanceKm(from.id, to.id);
+  const traffic = mode === 'flight' || mode === 'boat' ? 1 : trafficFactor(from.id, to.id, now);
+  const minutes = Math.max(1, Math.round(
+    (km / (m.kmh * (mode === 'flight' ? 1 : to.road))) * 60 / TIME_COMPRESSION * traffic)
+    + (mode === 'flight' ? 4 : 0)); // check-in
+  let cost = Math.round(((m.flat || 0) + km * m.perKm) * to.price);
+  let turfTax = 0;
+  const turf = opts.db ? turfOf(opts.db, to.id, now) : null;
+  if (turf?.gang && turf.gang !== opts.gang && turf.presence >= 20) {
+    turfTax = Math.round(cost * 0.5 + turf.presence * 1000);
+    cost += turfTax;
+  }
+  // Checkpoint exposure: heat + strong stations on the destination,
+  // convoy/boat shed it, flight manifest feeds federal forces.
+  const heat = u?.heat || 0;
+  const checkpoint = clamp(Math.round(
+    (heat >= 40 ? 15 : heat >= 20 ? 6 : 0) + to.police * 2
+    - (mode === 'convoy' ? 10 : mode === 'boat' ? 8 : 0)), 0, 60);
+  return { ok: true, from: from.id, to: to.id, mode, km, minutes, cost, turfTax,
+    turfGang: turfTax ? turf.gang : null, checkpoint,
+    manifest: mode === 'flight',
+    label: `${m.label} ${from.name} → ${to.name} · ${km}km · ~${minutes} min · ${fmt(cost)}` +
+      (traffic > 1 ? ' · 🚦 go-slow ×1.8' : '') +
+      (turfTax ? ` · 🏴 ${turf.gang} turf tax ${fmt(turfTax)}` : '') +
+      (checkpoint ? ` · 🚧 checkpoint risk ${checkpoint}%` : '') +
+      (mode === 'flight' ? ' · 📋 manifest: federal forces see you land' : '') };
+}
+
+export const geoOf = u => (u.geo ??= { node: 'yaba', since: Date.now() });
+export function settleTravel(u, now = Date.now()) {
+  const g = geoOf(u);
+  if (g.route && now >= g.route.arriveAt) {
+    const arrived = g.route.to;
+    g.node = arrived; g.since = now; delete g.route;
+    return { arrived };
+  }
+  return {};
+}
+export function locationOf(u, now = Date.now()) {
+  settleTravel(u, now);
+  const g = geoOf(u);
+  return { node: nodeOf(g.node), enRoute: g.route || null, since: g.since };
+}
+export function startTravel(u, toId, mode = 'bike', now = Date.now(), opts = {}) {
+  settleTravel(u, now);
+  const g = geoOf(u);
+  const plan = travelPlan(u, g.route?.to || g.node, toId, mode, now, opts);
+  if (!plan.ok) return plan;
+  if ((u.wallet || 0) + (u.bank || 0) < plan.cost)
+    return { ok: false, why: `Need ${fmt(plan.cost)} for the run — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.` };
+  const fromBank = Math.max(0, plan.cost - (u.wallet || 0));
+  u.wallet -= plan.cost - fromBank; u.bank -= fromBank;
+  g.route = { from: plan.from, to: plan.to, mode, departAt: now,
+    arriveAt: now + plan.minutes * 60000, checkpoint: plan.checkpoint,
+    manifest: plan.manifest };
+  if (plan.manifest && (u.heat || 0) >= 40) u.manifestHeat = plan.to;
+  return plan;
+}
+
+// --- Fatigue / regroup: the anti-spam is bodies, not clocks. ------
+export const addFatigue = (u, amt) => (u.fatigue = clamp((u.fatigue || 0) + amt, 0, 100));
+export function settleRegroup(u, now = Date.now()) {
+  if (u.regroupUntil && now >= u.regroupUntil) {
+    const rested = Math.round((u.regroupFatigue || 0));
+    u.fatigue = Math.max(0, (u.fatigue || 0) - rested);
+    delete u.regroupUntil; delete u.regroupFatigue;
+    return { fatigue: u.fatigue };
+  }
+  return { fatigue: u.fatigue || 0 };
+}
+export const fatiguePenalty = (u, now = Date.now()) => {
+  settleRegroup(u, now);
+  return clamp((u.fatigue || 0) / 220, 0, 0.45);
+};
+export function startRegroup(u, now = Date.now()) {
+  settleRegroup(u, now);
+  const f = u.fatigue || 0;
+  if (f <= 0) return { ok: false, why: '💪 Fresh already — no regroup needed. Clash, rob, heist.' };
+  // Emergent 4/5/16: light skirmish ~4 min, hard fight ~8, a
+  // shattered force ~16+. Hospital/HQ nodes regroup faster.
+  const node = locationOf(u, now).node;
+  const care = 1 + node.hospital * 0.25;
+  const minutes = clamp(Math.round(f / 6 / care), 2, 20);
+  u.regroupUntil = now + minutes * 60000;
+  u.regroupFatigue = f;
+  return { ok: true, minutes, node: node.name, fatigue: f };
+}
+
+// --- Pursuit: forces have stations, jurisdiction, response. ------
+export function pursuitOdds({ u, heat = 0, stakes = 0, node = 'yaba', crimeState = null }) {
+  const n = nodeOf(node);
+  const federal = heat >= 75 || stakes >= 5_000_000;
+  const efccTier = heat >= 40 || stakes >= 1_500_000;
+  let intercept = 0.08 + heat / 250
+    + (stakes >= 5_000_000 ? 0.15 : stakes >= 1_500_000 ? 0.08 : 0)
+    + n.police * 0.03
+    + (efccTier && n.efcc ? 0.05 : 0)
+    + (federal && n.fbi ? 0.08 : 0)
+    - (u?.lawyer ? 0.1 : 0)
+    - fatiguePenalty(u) * 0.1; // tired crews get caught: fatigue feeds pursuit
+  if (crimeState && crimeState !== n.state && !efccTier) intercept *= 0.5;
+  if (u?.manifestHeat === n.id) intercept += 0.1;
+  intercept = clamp(intercept, 0.03, 0.85);
+  return { intercept: Math.round(intercept * 100) / 100, pct: Math.round(intercept * 100),
+    node: n, federal, jurisdictionDrop: !!(crimeState && crimeState !== n.state && !efccTier) };
+}
+
+// --- Turf: presence decays, must be fed by showing up. ------------
+export function turfOf(db, nodeId, now = Date.now()) {
+  const t = db?.turf?.[nodeId];
+  if (!t) return null;
+  const days = (now - t.at) / 864e5;
+  return { gang: t.gang, presence: Math.max(0, Math.round(t.presence - days * 4)) };
+}
+export function claimTurf(db, nodeId, gang, now = Date.now()) {
+  db.turf ??= {};
+  const cur = turfOf(db, nodeId, now);
+  const presence = cur?.gang === gang ? clamp(cur.presence + 25, 0, 100) : 40;
+  db.turf[nodeId] = { gang, presence, at: now };
+  return turfOf(db, nodeId, now);
+}
+
+// --- Court: arrest is a case, evidence decays, bail is a door. ----
+export function openCase(u, { node = 'yaba', stakes = 0, force = 'Police', now = Date.now() } = {}) {
+  u.case = { node, force, charge: stakes >= 5_000_000 ? 'Armed vault robbery'
+      : stakes >= 1_500_000 ? 'Grand theft / EFCC fraud count' : 'Street robbery',
+    bail: Math.max(100_000, Math.round(stakes * 0.2)),
+    evidence: clamp(40 + Math.round(stakes / 200_000), 40, 95),
+    openedAt: now, courtAt: now + 30 * 60000 };
+  return u.case;
+}
+export const evidenceNow = (u, now = Date.now()) => !u.case ? 0
+  : clamp(Math.round(u.case.evidence - (now - u.case.openedAt) / 60000), 5, 95);
+
+// --- Commands ------------------------------------------------------
+const gangOf = (peace, from) =>
+  Object.values(peace?.db?.gangs || {}).find(g => g.members?.includes(from)) || null;
+const C = [];
+const cmd = (name, desc, run, aliases = []) =>
+  C.push({ name, category: 'economy', desc, run, usage: `.${name}`, aliases,
+    ownerOnly: false, groupOnly: false, adminOnly: false });
+
+cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, from, args, peace }) => {
+  const db = peace?.db || {};
+  const sub = (args[0] || '').toLowerCase();
+  const loc = locationOf(u);
+  if (sub === 'go' || sub === 'travel') {
+    const dest = findNode(args[1]);
+    if (!dest) return R(`🧭 Go where? Nodes: ${NODES.map(n => n.id).join(' · ')}\n\`\`\`.whereami go ibadan bike\`\`\``,
+      [{ label: '🗺️ Map', id: '.whereami map' }, { label: '💰 Wallet', id: '.wallet' }]);
+    const gang = gangOf(peace, from);
+    const plan = startTravel(u, dest.id, (args[2] || 'bike').toLowerCase(), Date.now(),
+      { db, gang: gang?.name });
+    if (!plan.ok) return R(`🧭 ${plan.why}`, [{ label: '🗺️ Map', id: '.whereami map' },
+      { label: '🚗 Cars', id: '.cars' }, { label: '💰 Wallet', id: '.wallet' }]);
+    return R(`🧭 *ON THE ROAD*\n${plan.label}\nArrival in ~${plan.minutes} min — light commands still work en route. \`.flee <node>\` reroutes if heat rises.`,
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏃 Flee Route', id: '.flee' },
+       { label: '💰 Wallet', id: '.wallet' }]);
+  }
+  if (sub === 'map') {
+    const rows = NODES.map(n => {
+      const t = turfOf(db, n.id);
+      return `│ ${n.id === loc.node.id ? '📍' : '·'} *${n.name}* (${n.state}) ${distanceKm(loc.node.id, n.id)}km · 🚔${n.police}${n.efcc ? ' 🦅' : ''}${n.fbi ? ' 🕵️' : ''} 🏥${n.hospital}${n.airport ? ' ✈️' : ''}${n.port ? ' ⛵' : ''} · prices ×${n.price}${t?.presence ? ` · 🏴 ${t.gang} ${t.presence}` : ''}`;
+    });
+    return R(`┌─ム 🗺️ *LIVING MAP* — you: ${loc.node.name}\n${rows.join('\n')}\n│ \`\`\`.whereami go <node> [bike|car|convoy|boat|flight]\`\`\`\n╰──────────────────╯`,
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏃 Flee', id: '.flee' },
+       { label: '⚖️ Court', id: '.court' }, { label: '🏥 Hospital', id: '.hospital' }]);
+  }
+  if (sub === 'claim') {
+    const gang = gangOf(peace, from);
+    if (!gang) return R('🏴 Turf is syndicate work — join or found one first: .clan', ['.clan', '.whereami map']);
+    const t = claimTurf(db, loc.node.id, gang.name);
+    return R(`🏴 *${gang.name}* presence in ${loc.node.name}: ${t.presence}/100. Rival travel through here pays your tax. Presence decays — show up to feed it.`,
+      [{ label: '🗺️ Map', id: '.whereami map' }, { label: '👑 Syndicate', id: '.clan' }]);
+  }
+  const n = loc.node;
+  const cheap = [...NODES].sort((a, b) => a.price - b.price)[0];
+  const dear = [...NODES].sort((a, b) => b.price - a.price)[0];
+  const turf = turfOf(db, n.id);
+  return R([
+    `┌─ム 📍 *${n.name}, ${n.state}*${loc.enRoute ? ` — en route to ${nodeOf(loc.enRoute.to).name}, ~${Math.max(1, Math.ceil((loc.enRoute.arriveAt - Date.now()) / 60000))} min` : ''}`,
+    `│ 🚔 Police strength ${n.police}/3${n.efcc ? ' · 🦅 EFCC office' : ''}${n.fbi ? ' · 🕵️ FBI liaison' : ''} · 🏥 Hospital tier ${n.hospital}${n.court ? ' · ⚖️ Court' : ''}${n.airport ? ' · ✈️ Airport' : ''}${n.port ? ' · ⛵ Port' : ''}`,
+    `│ 💹 Prices ×${n.price} — arbitrage: buy ${cheap.name} ×${cheap.price}, sell ${dear.name} ×${dear.price} (run the route, carry the risk)`,
+    `│ 🔥 Heat ${u.heat || 0}/100 · 🥵 Fatigue ${Math.round(u.fatigue || 0)}/100${fatiguePenalty(u) ? ` (−${Math.round(fatiguePenalty(u) * 100)}% fight power)` : ''}${u.case ? ` · ⚖️ Open case: ${u.case.charge}, bail ${fmt(u.case.bail)}` : ''}`,
+    ...(turf?.presence ? [`│ 🏴 Turf: ${turf.gang} presence ${turf.presence}/100`] : []),
+    '│ ```.whereami go <node> [mode]``` · ```.whereami map``` · ```.whereami claim```',
+    '╰──────────────────╯',
+  ].join('\n'), [{ label: '🗺️ Living Map', id: '.whereami map' },
+    { label: '🏃 Flee', id: '.flee' }, { label: '🛌 Regroup', id: '.regroup' },
+    { label: '⚖️ Court', id: '.court' }, { label: '🏥 Hospital', id: '.hospital' }]);
+}, ['location']);
+
+cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, args, peace }) => {
+  const loc = locationOf(u);
+  const dest = findNode(args[0]);
+  if (!dest) {
+    // Recommend the nearest node across a state line with weak police.
+    const options = NODES.filter(n => n.state !== loc.node.state)
+      .sort((a, b) => distanceKm(loc.node.id, a.id) / (1 + (3 - a.police)) -
+                      distanceKm(loc.node.id, b.id) / (1 + (3 - b.police))).slice(0, 3);
+    return R(`🏃 *FLEE* — heat ${u.heat || 0}/100 in ${loc.node.name} (${loc.node.state}).\nCrossing a state line halves local-police pursuit; EFCC/FBI (heat 40+) follow you anywhere.\n` +
+      options.map(n => `• *${n.name}* (${n.state}) ${distanceKm(loc.node.id, n.id)}km · 🚔${n.police} — \`\`\`.flee ${n.id}\`\`\``).join('\n'),
+      options.map(n => ({ label: `🏃 Flee to ${n.name}`, id: `.flee ${n.id}` })));
+  }
+  const gang = gangOf(peace, from);
+  const plan = startTravel(u, dest.id, (args[1] || (carsOf(u) ? 'car' : 'bike')).toLowerCase(),
+    Date.now(), { db: peace?.db || {}, gang: gang?.name });
+  if (!plan.ok) return R(`🏃 ${plan.why}`, [{ label: '📍 Where Am I', id: '.whereami' }]);
+  const drop = dest.state !== loc.node.state && (u.heat || 0) < 40;
+  return R(`🏃 *BREAKING CONTACT*\n${plan.label}\n${drop ? '🛂 State line ahead — local police pursuit halves once you cross.' : (u.heat || 0) >= 40 ? '🦅 Federal heat: jurisdiction will not save you — reach a safehouse/bunker or let heat cool.' : 'Clean road.'}`,
+    [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🗺️ Map', id: '.whereami map' }]);
+});
+
+cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
+  if ((args[0] || '').toLowerCase() === 'cancel' && u.regroupUntil) {
+    delete u.regroupUntil; delete u.regroupFatigue;
+    return R(`⚔️ Regroup cut short — fatigue ${Math.round(u.fatigue || 0)}/100 stands. You fight tired at −${Math.round(fatiguePenalty(u) * 100)}% power.`,
+      [{ label: '🏰 HQ', id: '.hq' }, { label: '📍 Where Am I', id: '.whereami' }]);
+  }
+  const r = startRegroup(u);
+  if (!r.ok) return R(`🛌 ${r.why}`, [{ label: '🏰 HQ', id: '.hq' }, { label: '⚔️ Clash', id: '.clash' }]);
+  return R(`🛌 *REGROUPING in ${r.node}* — fatigue ${Math.round(r.fatigue)}/100, ~${r.minutes} min to full strength.\nAttacking before then is allowed — at −${Math.round(fatiguePenalty(u) * 100)}% power and hotter pursuit. \`.regroup cancel\` to move now.`,
+    [{ label: '🏰 HQ', id: '.hq' }, { label: '📍 Where Am I', id: '.whereami' },
+     { label: '🏥 Hospital', id: '.hospital' }]);
+});
+
+cmd('court', 'Your case: charge, bail, evidence, trial', ({ u, args }) => {
+  if (!u.case) return R('⚖️ No open case. Clean record — keep it that way, or don\'t: .rob · .heist lagos',
+    [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+  const c = u.case, sub = (args[0] || '').toLowerCase(), ev = evidenceNow(u);
+  if (sub === 'bail') {
+    if ((u.wallet || 0) + (u.bank || 0) < c.bail)
+      return R(`⚖️ Bail is ${fmt(c.bail)} — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}. Evidence decays while you wait (${ev}% now).`,
+        [{ label: '⚖️ Case', id: '.court' }, { label: '💰 Wallet', id: '.wallet' }]);
+    const fromBank = Math.max(0, c.bail - u.wallet);
+    u.wallet -= c.bail - fromBank; u.bank -= fromBank;
+    u.heat = Math.max(0, (u.heat || 0) - 20); delete u.case;
+    return R(`⚖️ *BAILED OUT* — ${fmt(c.bail)} posted, case closed, heat −20 (now ${u.heat}/100). The court keeps the bond; the streets keep you.`,
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+  }
+  if (sub === 'trial') {
+    if (Date.now() < c.courtAt)
+      return R(`⚖️ Trial in ~${Math.ceil((c.courtAt - Date.now()) / 60000)} min at ${nodeOf(c.node).name} court. Evidence ${ev}% and decaying — waiting is a defence. Bail door: \`.court bail\` (${fmt(c.bail)}).`,
+        [{ label: `💸 Post Bail ${fmt(c.bail)}`, id: '.court bail' }, { label: '⚖️ Case', id: '.court' }]);
+    const convictOdds = clamp(ev - (u.lawyer ? 25 : 0), 5, 95);
+    const convicted = Math.random() * 100 < convictOdds;
+    delete u.case;
+    if (convicted) {
+      const fine = Math.min(u.wallet || 0, c.bail * 2);
+      u.wallet -= fine; u.convictions = (u.convictions || 0) + 1;
+      u.heat = Math.min(100, (u.heat || 0) + 10);
+      return R(`⚖️ *CONVICTED* — ${c.charge}. Evidence ${ev}%, conviction odds were ${convictOdds}%. Fine ${fmt(fine)}, record ${u.convictions} conviction(s), heat +10. A lawyer (.lawyer) cuts evidence hard next time.`,
+        [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+    }
+    u.heat = Math.max(0, (u.heat || 0) - 30);
+    return R(`⚖️ *ACQUITTED* — ${c.charge} thrown out. Evidence had rotted to ${ev}%. Heat −30 (now ${u.heat}/100). Walk free.`,
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+  }
+  return R(`┌─ム ⚖️ *CASE FILE — ${c.charge}*\n│ Arresting force: ${c.force} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(c.bail)} — closes the case, heat −20\n│ Trial: ${Date.now() >= c.courtAt ? 'ready — `.court trial`' : `in ~${Math.ceil((c.courtAt - Date.now()) / 60000)} min`}\n╰──────────────────╯`,
+    [{ label: `💸 Post Bail ${fmt(c.bail)}`, id: '.court bail' },
+     { label: '⚖️ Face Trial', id: '.court trial' }, { label: '📍 Where Am I', id: '.whereami' }]);
+});
+
+cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args }) => {
+  const n = locationOf(u).node;
+  const injury = u.injury || 0;
+  if ((args[0] || '').toLowerCase() === 'treat') {
+    if (!injury && !u.icuUntil) return R('🏥 Nothing to treat — you are whole. .whereami · .hq',
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);
+    if (!n.hospital) return R(`🏥 No hospital in ${n.name} — travel: .whereami go lekki (tier 3)`,
+      [{ label: '🗺️ Map', id: '.whereami map' }]);
+    const cost = Math.round((injury * 400_000 + (u.icuUntil ? 2_000_000 : 0)) * n.price / n.hospital);
+    if ((u.wallet || 0) + (u.bank || 0) < cost)
+      return R(`🏥 Treatment ${fmt(cost)} at ${n.name} (tier ${n.hospital}) — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}. Cheaper tiers: Ajah/Badagry ×0.85.`,
+        [{ label: '💰 Wallet', id: '.wallet' }, { label: '🗺️ Map', id: '.whereami map' }]);
+    const fromBank = Math.max(0, cost - u.wallet);
+    u.wallet -= cost - fromBank; u.bank -= fromBank;
+    u.injury = 0; delete u.icuUntil; u.fatigue = Math.max(0, (u.fatigue || 0) - 30);
+    return R(`🏥 *DISCHARGED from ${n.name}* — paid ${fmt(cost)}, injury cleared, fatigue −30. Back to the streets.`,
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);
+  }
+  return R(`┌─ム 🏥 *${n.name} HOSPITAL* — tier ${n.hospital}/3 · prices ×${n.price}\n│ Injury: ${injury}${u.icuUntil ? ' · 🚨 in ICU' : ''} · Fatigue ${Math.round(u.fatigue || 0)}/100\n│ Treatment here: ${fmt(Math.round((injury * 400_000 + (u.icuUntil ? 2_000_000 : 0)) * n.price / Math.max(1, n.hospital)))}\n│ Higher tier = faster, dearer. \`\`\`.hospital treat\`\`\`\n╰──────────────────╯`,
+    [{ label: '🏥 Get Treated', id: '.hospital treat' },
+     { label: '🗺️ Map', id: '.whereami map' }, { label: '🛌 Regroup', id: '.regroup' }]);
+});
+
+export const GEO_COMMANDS = C;

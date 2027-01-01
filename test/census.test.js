@@ -22,6 +22,7 @@ const RECENT_LANES = {
   selfreply: ['selfreply'],
   syndicate: ['clan','lawyer','bunker'],
   nuke: ['nuke','nukeshield','icu'],
+  geography: ['whereami','flee','regroup','court','hospital'],
 };
 
 test('census: every recent lane registered, no duplicate names', () => {
@@ -34,6 +35,8 @@ test('census: every recent lane registered, no duplicate names', () => {
     assert.ok(allNames.includes(a), `alias .${a} missing`);
   assert.equal(new Set(primaries).size, primaries.length, 'duplicate primaries');
   assert.equal(new Set(allNames).size, allNames.length, 'duplicate names+aliases');
+  assert.equal(ALL_COMMANDS.length, 3511);
+  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 9586);
 });
 
 test('census: measured pins agree with package.json description', () => {
@@ -41,6 +44,4 @@ test('census: measured pins agree with package.json description', () => {
   const pinned = Number(pkg.description.match(/\((\d+) commands\)/)?.[1]);
   assert.equal(ALL_COMMANDS.length, pinned,
     `registry ${ALL_COMMANDS.length} != package.json pin ${pinned}`);
-  assert.equal(ALL_COMMANDS.length, 3506);
-  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 9580);
 });
