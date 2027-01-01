@@ -268,7 +268,7 @@ test('registry: batch4 primaries, honest count', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['property', 'vehicle', 'arena', 'tourney'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 3690);
+  assert.equal(ALL_COMMANDS.length, 3691);
   assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length,
-    10102); // +4 primaries, +estate/vehicles aliases
+    10105); // +4 primaries, +estate/vehicles aliases
 });

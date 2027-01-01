@@ -279,7 +279,7 @@ test('registry: batch5 primaries, honest count', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['koyoruba', 'studio', 'storefront', 'assistant', 'shipproof'])
     assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 3690);
+  assert.equal(ALL_COMMANDS.length, 3691);
   assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length,
-    10102); // +5 primaries, +5 aliases
+    10105); // +5 primaries, +5 aliases
 });

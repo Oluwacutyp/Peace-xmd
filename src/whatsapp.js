@@ -56,6 +56,8 @@ import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } fro
 import { sendNativeCard, sendCardWithFallback, bizNodesFor, isChannelJid, channelPayload } from './nativecard.js';
 import { renderShape, contentKind } from './rendermatrix.js';
 import { ledgerStateForStatus } from './delivery.js';
+import { changeOutfit, downloadOutfitResult, outfitCaption, OutfitSessions, createOutfitQueue } from './outfit.js';
+const outfitSessions=new OutfitSessions(); const outfitQueue=createOutfitQueue();
 import { errorReply } from './errors.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
   admitSelfMessage, selfReplyEnabled, ensureDotReply } from './selfchat.js';
@@ -1634,6 +1636,42 @@ async function runAction(action, msg, chat, replyText = '') {
           friendlyActionError('docThumb', e) }, { quoted: msg });
       }
       break; }
+    case 'outfitCancel': outfitSessions.take(chat+':'+(msg.key.participant||chat)); break;
+    case 'outfit': {
+      const who=msg.key.participant||chat, key=chat+':'+who;
+      const q=quotedOf(msg); const inner=q?.message?.viewOnceMessageV2?.message||q?.message?.viewOnceMessage?.message||q?.message;
+      let buf=null;
+      try{ if(inner?.imageMessage) buf=await dlMedia(q,8);
+        else if(msg.message?.imageMessage) buf=await dlMedia(msg,8); }catch(e){
+        await sendActionText(chat,'👕 Could not read that photo ('+String(e.message||e).slice(0,100)+') — send it again, then reply .outfit <clothes>.'); break; }
+      if(buf&&!action.prompt){ outfitSessions.set(key,buf);
+        await sendActionText(chat,'📸 Photo saved for 5 minutes. Now send the clothes prompt — e.g. red hoodie and black jeans | 9:16 — or tap a style.',
+          {buttons:[{label:'👕 Red hoodie',id:'.outfit red hoodie and black jeans'},{label:'🤵 Suit',id:'.outfit elegant black suit'},{label:'🥷 Menu',id:'.menu'}]}); break; }
+      if(!buf) buf=outfitSessions.take(key);
+      if(!buf){ await sendActionText(chat,'👕 *AI Clothes Changer*\nReply to a photo with .outfit red hoodie and black jeans | 9:16\nOr send a photo captioned .outfit, then send the prompt. Aspects: 1:1 16:9 9:16 4:3 3:4 auto',
+        {buttons:[{label:'🎨 Imagine instead',id:'.imagine galaxy outfit'},{label:'🥷 Menu',id:'.menu'}]}); break; }
+      if(!action.prompt){ await sendActionText(chat,'👕 Send the clothes prompt now — e.g. red hoodie | 9:16'); outfitSessions.set(key,buf); break; }
+      const t0=Date.now(); let statusKey=null,lastEdit=0;
+      const stage=async label=>{ const now=Date.now(); if(statusKey&&now-lastEdit<4000)return; lastEdit=now;
+        const text='👕 '+label+'… ('+Math.round((now-t0)/1000)+'s)';
+        try{ if(!statusKey){const m=await sock.sendMessage(chat,{text},{quoted:msg}); statusKey=m?.key;}
+          else await sock.sendMessage(chat,{text,edit:statusKey}); }catch{} };
+      try{ await stage('Uploading photo');
+        const out=await outfitQueue.run(key,async()=>{
+          const r=await changeOutfit({buffer:buf,prompt:action.prompt,aspect:action.aspect,
+            onStage:s=>stage(s==='upload'?'Uploading photo':s==='create'?'Creating outfit':'Generating outfit')});
+          await stage('Downloading result'); return downloadOutfitResult(r.resultUrl);});
+        const caption=outfitCaption(action.prompt,action.aspect,(Date.now()-t0)/1000);
+        outfitSessions.set(key,buf); // another outfit reuses source photo
+        await sendReply({text:caption,exactButtons:true,
+          buttons:[{label:'👕 Another outfit',id:'.outfit'},{label:'🔁 Same again',id:('.outfit '+action.prompt+' | '+action.aspect).slice(0,200)},{label:'🥷 Menu',id:'.menu'}],
+          media:{type:'image',buffer:out.buffer,mimetype:out.mimetype,caption}},msg,chat);
+        if(statusKey)await sock.sendMessage(chat,{delete:statusKey}).catch(()=>{});
+      }catch(e){ outfitSessions.set(key,buf);
+        await sendActionText(chat,'⚠️ Outfit failed: '+String(e.message||e).slice(0,180)+'\nYour photo is kept 5 minutes — tap Retry.',
+          {buttons:[{label:'🔁 Retry',id:('.outfit '+action.prompt+' | '+action.aspect).slice(0,200)},{label:'🥷 Menu',id:'.menu'}]});
+        if(statusKey)await sock.sendMessage(chat,{delete:statusKey}).catch(()=>{}); }
+      break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
@@ -2446,7 +2484,9 @@ async function start() {
           if (st.gcpresence && body)
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
-        const heavyCmd = /^\.(play|song|video|ytmp3|ytmp4|download|tiktok|instagram|livephoto|imagine|flux|draw)\b/i.test(body.trim());
+        let effBody=body;
+        if(body&&!/^[.!/#]/.test(body.trim())&&outfitSessions.has(chat+':'+from)) effBody='.outfit '+body.trim();
+        const heavyCmd = /^\.(play|song|video|ytmp3|ytmp4|download|tiktok|instagram|livephoto|imagine|flux|draw|outfit|clothes)\b/i.test(effBody.trim());
         const heavyT0 = Date.now();
         if (heavyCmd) { console.log(`heavy start ${body.trim().slice(0, 60)} chat=${chat}`);
           // Ack bounded: it sat awaited BEFORE dispatch, so a hung
@@ -2459,12 +2499,12 @@ async function start() {
         const reply = await withTimeout(peace.handle({ from, msgId: msg.key.id, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           // selfreply: pushName is the bot account's, from is the owner
           name: selfCmd ? '' : (msg.pushName || ''), chat, selfCmd,
-          text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
+          text: effBody, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           meta: groupMetaForCmd,
           quotedFrom: quotedOf(msg)?.key.participant || quotedOf(msg)?.key.participantAlt || '' }),
           heavyCmd ? 90000 : 20000, { label: 'command', fallback: { ...timeoutReply(body, from, chat), __heavyTimeout: !!heavyCmd } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
-        const finalReply = ensureDotReply(body, reply);
+        const finalReply = ensureDotReply(effBody, reply);
         if (/^[.!/#]\s*\w+/.test(body.trim()))
           console.log(`cmd ${body.trim().split(/\s+/)[0]} self=${selfCmd ? 1 : 0} reply=${finalReply ? (finalReply.nativeCard ? 'nativeCard' : finalReply.media ? 'media' : finalReply.action ? 'action' : 'text') : 'none'} chat=${chat}`);
         if (finalReply?.__heavyTimeout) {

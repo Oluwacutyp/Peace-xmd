@@ -191,7 +191,7 @@ import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
   learnIdentity, canonicalJid, RateLimiter, fuzzySuggest, naturalRoute,
   shielded, stealCap } from './corepack.js';
 const scopeAls = new AsyncLocalStorage();
-const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','play','video','ytmp3','ytmp4','download','song']);
+const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','outfit','clothes','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
 const PLACEHOLDER_NAMES = new Set(['', 'player', 'undefined', 'null', 'nan', 'unknown', 'traveller']);
 // Display-name law lives in the identity graph (Batch 1 item 6):
