@@ -27628,7 +27628,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'counterveto:counter2,prime2,revoke2,triple2;curse:accept99,care1,remove1;' +
   'cursefusion:fuse2,fusion2,nominate2,pick2;curseoverride:combo2,override2,prime2,restore2;' +
   'cursephase:ban2,rite2,transfer2;curseveto:veto2;deathodds:cure1;decree:issue2,recall1,revoke1;' +
-  'disciple:promote1,rules1,stipend1;dissentappeal:appeal2,claim2,file2,judge2,royalty2,vote2;' +
+  'disciple:promote1,rules1,stipend1;dissentappeal:appeal2,claim2,file2,judge3,royalty2,vote3;' +
   'dissentauction:auction3,bid3,compound1,grow1;dissentbid:auction3,bid3,compound1,grow1;' +
   'dissentclaim:claim1,claimroyalty1,compoundclaim1,royalty1;' +
   'dissentcompound:cite2,compound1,grow1,precedent2;dissentoverrule:citation2,cite2,overrule2,strike2;' +
@@ -27639,11 +27639,11 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'elderlaw:@1,proxy2;endowmentbid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
   'endowmentlaw:cite2,claim1,compound1,grow1,precedent2,royalty1;enlighten:0;' +
   'factionpact:accept3,ally3,steal2,theft2,tribute3,truce3;factionwar:declare1,defend1,strike1;' +
-  'fame:bond2,title1;forfeitappeal:appeal1,claim1,file1,judge1,stipend1,vote2;' +
+  'fame:bond2,title1;forfeitappeal:appeal1,claim1,file1,judge2,stipend1,vote2;' +
   'forfeitbid:auction3,bid3,cite2,claim1,precedent2,royalty1;' +
   'forfeitclaim:auction3,bid3,claim1,compoundclaim1;forfeitcompound:compound1,draw1,grow1,yield1;' +
   'forfeitprecedent:cite2,precedent2,stipend1,tier1;forfeitroyalty:claim1,endow2,endowment2,royalty1;' +
-  'forgeryappeal:appeal1,buy2,buyout2,file1,judge2,vote2;forgerybid:cite2,claim1,precedent2,royalty1;' +
+  'forgeryappeal:appeal1,buy2,buyout2,file1,judge3,vote3;forgerybid:cite2,claim1,precedent2,royalty1;' +
   'forgeryclaim:auction4,buyback4,claim1,compoundclaim1;forgerycompound:buy2,buyback2,compound1,grow1;' +
   'forgerylaw:cite2,claim1,precedent2,royalty1;forgeryprecedent:cite2,counter3,counterbid3,precedent2;' +
   'forgeryroyalty:auction2,claim1,close2,royalty1;gen10syndicate:buyback2,hire2,join2,list2,sell2;' +
@@ -27658,7 +27658,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'heirinherit:abdicate1,citations1,cite2,designate2,name2,pass1,precedent2;' +
   'heirpact:accept2,auth4,authenticate4,guild4,join4,propose2,treaty2;' +
   'heirset:attempt1,law1,precedent2,precedents1,trial1;' +
-  'heirtourney:arbitrate4,coronation1,crown1,enter2,host2,join2,open2,panel4,start2,vote4;' +
+  'heirtourney:arbitrate4,coronation1,crown1,enter2,host2,join2,open2,panel5,start2,vote4;' +
   'heirwar:declare1,forge2,open1,strike1;higherfaction:pledge2,tribute3;' +
   'higherworld:explore1,home1,return1,travel2;hunger:buy2,eat1;' +
   'hunterguild:contract2,fraud2,investigate2,join1;' +
@@ -27790,8 +27790,76 @@ const novelHandDoor = (name, ctx) => {
     if (!second.includes(act) && !(second.includes('#') && novelCanonInt(act)))
       return R(`⚠️ Unknown “${String(args[1]).slice(0, 40)}” — nothing done. Usage: .${name} ${sub} <${second.join('|')}>`);
   }
+  // Third-level side words: closed word sets past a known sub/action
+  // (vote guilty|innocent, panel vote <lot> disputant|other [cite],
+  // appeal vote <lot> appellant|uphold, auth judge approve|reject...).
+  // Bogus sides were usage-refused in-body unnamed — or, past a clean
+  // side (cite flag, judge trailing word), silently ignored while the
+  // vote recorded. Name the bogus word, nothing done. Bare doors keep
+  // their in-body usage/status; free text (patent names) kept.
+  const act = (args[1] || '').toLowerCase();
+  const bad = (word, usage) => R(`⚠️ Unknown “${String(word).slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  for (const [n2, sub2, act2, at, words, usage] of NOVEL_SIDE) {
+    if (name !== n2 || sub !== sub2 || (act2 && act !== act2)) continue;
+    if (args[at] !== undefined && !words.split(',').includes(String(args[at]).toLowerCase()))
+      return bad(args[at], usage);
+  }
+  // Lot words on the vote/panel doors: junk lots usage-refused unnamed.
+  const lotAt = name === 'heirtourney' && sub === 'panel' && ['seat', 'join', 'vote'].includes(act) ? 2
+    : name === 'heirtourney' && sub === 'vote' ? 1
+    : name === 'sectregalia' && sub === 'appeal' && act === 'vote' ? 2
+    : (name === 'precedentdissent' || name === 'dissentappeal')
+      && ['vote', 'judge'].includes(sub) ? 1 : -1;
+  if (lotAt >= 0 && args[lotAt] !== undefined && !novelCanonInt(args[lotAt]))
+    return bad(args[lotAt], `.${name} ${sub}${lotAt === 2 ? ' ' + act : ''} <lot#>`);
+  // Panel citation flag: only 'cite' may follow a clean side.
+  const citeAt = name === 'heirtourney' && sub === 'panel' && act === 'vote' ? 4
+    : name === 'heirtourney' && sub === 'vote' ? 3 : -1;
+  if (citeAt >= 0 && args[citeAt] !== undefined
+    && String(args[citeAt]).toLowerCase() !== 'cite')
+    return bad(args[citeAt], `.heirtourney ${sub === 'panel' ? 'panel vote' : 'vote'} <lot> <disputant|other> [cite]`);
+  // Auth judge verdicts are found past an optional @candidate; a bogus
+  // verdict word, or a trailing word past a clean verdict, is named.
+  if ((name === 'treatyrenewal' || name === 'renewalratify')
+    && sub === 'auth' && ['judge', 'vote'].includes(act)) {
+    const rest = args.slice(2).filter(a => !String(a).startsWith('@'));
+    const vi = rest.findIndex(a => ['approve', 'reject'].includes(String(a).toLowerCase()));
+    if (rest.length && vi < 0) return bad(rest[0], `.${name} auth judge @candidate <approve|reject>`);
+    if (vi >= 0 && rest.length > vi + 1) return bad(rest[vi + 1], `.${name} auth judge @candidate <approve|reject>`);
+    if (vi > 0) return bad(rest[0], `.${name} auth judge @candidate <approve|reject>`);
+  }
+  // Forgery appeal voices find piece/side in any order past an optional
+  // @holder; every other word, and any second piece/side, is named.
+  if (name === 'forgeryappeal' && ['vote', 'judge'].includes(sub)) {
+    let piece = false, side = false;
+    for (const a of args.slice(1)) {
+      const w2 = String(a).toLowerCase();
+      if (w2.startsWith('@')) continue;
+      if (REGALIA[w2] && !piece) { piece = true; continue; }
+      if (['restore', 'uphold'].includes(w2) && !side) { side = true; continue; }
+      return bad(a, '.forgeryappeal vote @holder <piece> <restore|uphold>');
+    }
+  }
   return null;
 };
+const NOVEL_SIDE = [
+  ['mayorlaw', 'vote', null, 1, 'guilty,innocent', '.mayorlaw vote <guilty|innocent>'],
+  ['heirtourney', 'panel', 'vote', 3, 'disputant,other', '.heirtourney panel vote <lot> <disputant|other> [cite]'],
+  ['heirtourney', 'vote', null, 2, 'disputant,other', '.heirtourney vote <lot> <disputant|other> [cite]'],
+  ['sectregalia', 'appeal', 'vote', 3, 'appellant,uphold', '.sectregalia appeal vote <lot> <appellant|uphold>'],
+  ['relicprovenance', 'vote', null, 1, 'confirm,dismiss', '.relicprovenance vote <confirm|dismiss>'],
+  ['relicprovenance', 'succession', null, 1, 'confirm,dismiss', '.relicprovenance succession <confirm|dismiss>'],
+  ['precedentdissent', 'vote', null, 2, 'appellant,uphold', '.precedentdissent vote <lot> <appellant|uphold>'],
+  ['dissentappeal', 'vote', null, 2, 'restore,uphold', '.dissentappeal vote <lot> <restore|uphold>'],
+  ['dissentappeal', 'judge', null, 2, 'restore,uphold', '.dissentappeal judge <lot> <restore|uphold>'],
+  ['royaltyappeal', 'vote', null, 1, 'refund,uphold', '.royaltyappeal vote <refund|uphold> <patent name>'],
+  ['royaltyappeal', 'judge', null, 1, 'refund,uphold', '.royaltyappeal judge <refund|uphold> <patent name>'],
+  ['forfeitappeal', 'vote', null, 1, 'refund,uphold', '.forfeitappeal vote <refund|uphold>'],
+  ['forfeitappeal', 'judge', null, 1, 'refund,uphold', '.forfeitappeal judge <refund|uphold>'],
+  ['heirfaction', 'join', null, 1, 'true,rival', '.heirfaction join <true|rival>'],
+  ['mayortax', 'set', null, 1, 'progressive,flat', '.mayortax set <progressive|flat>'],
+  ['mayortax', 'schedule', null, 1, 'progressive,flat', '.mayortax schedule <progressive|flat>'],
+];
 const NOVEL_SECOND = {};
 for (const part of ('antiduel:immunity=advance,attempt;antiduel:quest=advance,attempt;' +
   'betrayal:ransom=demand,pay,release;hallcapstone:report=file;hallcapstone:solvency=file;' +
