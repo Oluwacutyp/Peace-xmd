@@ -5,7 +5,7 @@
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
-import { cardArt, attachCard } from './cardart.js';
+import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
@@ -396,7 +396,15 @@ const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
           && b.label === '🎨 Photoreal art'))
           buttons.splice(Math.min(2, buttons.length), 0,
             { label: '🎨 Photoreal art', id: lore.art });
-        return { ...out, text: out.text + `\n🎙️ ${lore.story}`, buttons };
+        // Own runtime-composed deed card, same pipeline; 🎨 kept.
+        const deed = String(sub || name).replace(/[^a-z0-9-]/gi, '')
+          .slice(0, 30) || name;
+        const carded = attachComposed(
+          { ...out, text: out.text + `\n🎙️ ${lore.story}`, buttons },
+          `jianghu|${name}|${deed}`, `✨ ${deed}`,
+          String(desc || name).split(':')[0].slice(0, 60));
+        if (!out.exactButtons) delete carded.exactButtons;
+        return carded;
       }
       return out;
     } });

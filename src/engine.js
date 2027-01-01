@@ -23,7 +23,7 @@ import { menuReply } from './menucard.js';
 import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
-import { cardArt } from './cardart.js';
+import { cardArt, attachComposed } from './cardart.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, transferRisk, recordSanctionFlag, treasuryPay, treasuryIn, econSeasonOf, PROFILES } from './groupfocus.js';
 import { settleDefaults, worksOf } from './economy.js';
@@ -138,11 +138,19 @@ const econNarrate = (r, cmd, arg) => {
   // Register already carries three real doors; art must not
   // displace one under the cap-3 decorator.
   const exact = deed === 'register' ? { exactButtons: true } : {};
-  return slotCard
-    ? { ...r, ...exact, text, buttons,
-        media: { ...r.media, caption: r.media.caption === t
-          ? text : r.media.caption + `\n🎙️ ${lore.story}` } }
-    : { ...r, ...exact, text, buttons };
+  if (slotCard) return { ...r, ...exact, text, buttons,
+    media: { ...r.media, caption: r.media.caption === t
+      ? text : r.media.caption + `\n🎙️ ${lore.story}` } };
+  // Own runtime-composed deed card (same pipeline as novelsystems):
+  // instant in-bubble image, zero bundled bytes; 🎨 door kept.
+  const act = String(sub && ECON_SUB[deed] ? sub : deed)
+    .replace(/[^a-z0-9-]/gi, '').slice(0, 30) || deed;
+  const out = attachComposed({ ...r, ...exact, text, buttons },
+    `deed|${deed}|${act}`, `✨ ${act}`, 'Peace Galaxy deed');
+  // Card must not change button semantics: grid deeds (connect4)
+  // keep their move buttons via the decorator, register keeps exact.
+  if (deed !== 'register' && !r.exactButtons) delete out.exactButtons;
+  return out;
 };
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
