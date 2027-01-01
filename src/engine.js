@@ -725,7 +725,12 @@ export class Peace {
         // Careers/workloops/living display/action doors (handlers take no argument):
         'career','clockin','paycheck','resign','activeworks','depositall','club',
         'crafts','mastery','craftsmen','world','supply','nextmove',
-        'grouplock','groupunlock','groupunmute','moneyledger'];
+        'grouplock','groupunlock','groupunmute','moneyledger',
+        // Remaining pack no-arg action/display doors (handlers take no argument):
+        'vcf','squidjoin','lawyer','breakup','acceptpartner','rejectpartner',
+        'gamestats','topgames','myaccounts','fbanlist','fedlog','community',
+        'permissions','rankxp','listfilters','partner','friends','guide',
+        'menu2','creator','tagme','getschedule'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
