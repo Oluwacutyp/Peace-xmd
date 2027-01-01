@@ -429,6 +429,8 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
 cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args, peace, from }) => {
   const n = locationOf(u).node;
   const injury = u.injury || 0;
+  if (args.length > 1 || (args[0] && args[0].toLowerCase() !== 'treat'))
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing treated or charged. Usage: .hospital [treat]`);
   if ((args[0] || '').toLowerCase() === 'treat') {
     if (!injury && !u.icuUntil) return R('🏥 Nothing to treat — you are whole. .whereami · .hq',
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);

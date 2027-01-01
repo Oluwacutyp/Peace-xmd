@@ -454,6 +454,10 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
 // ── Open world ───────────────────────────────────────────────────────────
 cmd('travel', 'jianghu', 'Travel the open world', ctx => {
   const j = ensureJ(ctx.u), id = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel <id>`);
+  if (id && !REGIONS[id])
+    return R(`⚠️ Unknown region “${id.slice(0, 40)}” — you stayed put. Bare .travel lists regions.`);
   if (!REGIONS[id]) return R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
     `${rid} — ${r.name} (danger ${'💀'.repeat(r.danger)})\n   ${r.desc}`).join('\n') + `\nYou are in ${REGIONS[j.region].name}. Travel: .travel <id>`,
     Object.keys(REGIONS).slice(0, 4).map(r => `.travel ${r}`));
@@ -903,6 +907,8 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
   if (j.dailyDay !== today) { j.dailyDay = today; j.daily = {}; }
   const quests = [['cultivate','Cultivate once',30],['explore','Explore once',30],['contract','Finish a contract/duel',50],['cook','Cook or brew',20]];
   let sub = (ctx.args[0] || '').toLowerCase(); if (sub === 'galaxy') sub = 'cultivation';
+  if (ctx.args.length > 1 || (sub && sub !== 'claim'))
+    return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing claimed. Usage: .dailyquest [claim]`);
   if (sub === 'claim') {
     let xp = 0;
     for (const [key, , reward] of quests) if ((j.quests[key] || 0) > 0 && !j.daily[key]) { j.daily[key] = true; xp += reward; }
@@ -1276,6 +1282,10 @@ cmd('quests', 'jianghu', 'Generated quest board scaled to your power/attributes'
 }, ['questboard','missions']);
 cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
+  if ((sub && !['accept','attempt','go','abandon','log'].includes(sub)) ||
+      (sub !== 'accept' && ctx.args.length > 1) || ctx.args.length > 2 ||
+      (sub === 'accept' && !/^[1-5]$/.test(ctx.args[1] || '')))
+    return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing accepted or changed. Usage: .quest [accept <1-5>|attempt|abandon|log]`);
   if (sub === 'accept') {
     if (j.activeQuest) return R(`Active quest: ${j.activeQuest.title}. Attempt: .quest attempt · abandon: .quest abandon`);
     if (!j.board) j.board = questBoard(ctx.u, ctx.peace.rng);

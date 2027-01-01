@@ -89,6 +89,9 @@ cmd('moneyledger',
 cmd('networth',
   'Net worth oracle: depreciated assets, business, Galaxy, debts — same total everywhere (.networth [@user])',
   ctx => {
+    const extra = ctx.args.filter(a => !/^@/.test(a));
+    if (extra.length || ctx.mentions.length > 1)
+      return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing shown. Usage: .networth [@user]`);
     const db = ctx.peace.db;
     const tid = ctx.mentions[0] || ctx.from;
     const t = tid === ctx.from ? ctx.u : ctx.peace.user(tid);

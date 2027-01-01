@@ -869,7 +869,7 @@ export class Peace {
         'vcf','squidjoin','lawyer','breakup','acceptpartner','rejectpartner',
         'gamestats','topgames','myaccounts','fbanlist','fedlog','community',
         'permissions','rankxp','listfilters','partner','friends','guide',
-        'menu2','creator','tagme','getschedule'];
+        'menu2','creator','tagme','getschedule','rest'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';

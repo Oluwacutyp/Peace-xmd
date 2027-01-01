@@ -332,6 +332,8 @@ cmd('nukeshield', 'economy',
   'Galaxy Anti-Nuke Dome: 100% blast immunity, 7 days',
   ctx => {
     const sub = (ctx.args[0] || '').toLowerCase();
+    if (ctx.args.length > 1 || (sub && !['buy', 'status'].includes(sub)))
+      return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing bought. Usage: .nukeshield [buy|status]`);
     const until = ctx.u.nukeshieldUntil || 0;
     if (sub === 'status' || (sub !== 'buy' && until > Date.now())) {
       const days = Math.max(0, (until - Date.now()) / 864e5);
