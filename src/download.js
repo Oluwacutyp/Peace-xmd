@@ -18,12 +18,15 @@ export const YTDLP_TIMEOUTS = { versionMs: 5000, fetchMs: 30000,
 export const PLAY_BUDGET_MS = 75000;
 export const API_RUNG_BUDGET_MS = 25000;
 
-// Child RSS cap (low-mem): node already sits ~158MB on the 256MB
-// host; an uncapped PyInstaller yt-dlp child took the cgroup over
-// and the kernel Killed the WHOLE bot (live 2026-12-31 19:22).
-// Poll /proc VmRSS and kill the CHILD past the cap — honest error
-// reply, bot stays alive.
-export const CHILD_RSS_LIMIT_MB = 88;
+// Child RSS cap (low-mem): node sits ~145MB on the 256MB host.
+// Round 1 (88MB cap, 200ms poll) still died live 2026-12-31 19:55:
+// the PyInstaller child spikes past the cgroup between polls, so
+// polling can never save a binary that big. Law now: low-mem NEVER
+// spawns the PyInstaller binary (or pip) — InnerTube pure JS, then
+// the 3MB yt-dlp zipapp under system python3 (measured peak RSS
+// ~72MB; 145+72 < 256), then honest error. Cap 80MB + 50ms poll is
+// the backstop for the zipapp child, not the primary defence.
+export const CHILD_RSS_LIMIT_MB = 80;
 
 export function ytdlpArgs(target, kind, low = lowMem()) {
   // Low-mem: smallest adequate stream — a 48-64kbps m4a song is
@@ -70,8 +73,32 @@ function findVideoRenderers(node, out = [], depth = 0) {
   }
   return out;
 }
-export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem(),
-  budgetMs = API_RUNG_BUDGET_MS } = {}) {
+export async function innertubeSearch(query, { fetchImpl = fetch,
+  limit = 5 } = {}) {
+  const res = await fetchImpl(
+    `https://www.youtube.com/youtubei/v1/search?key=${INNERTUBE_KEY}`,
+    { method: 'POST', signal: AbortSignal.timeout(8000),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: String(query), context: { client:
+        { clientName: 'WEB', clientVersion: '2.20241201.00.00' } } }) });
+  if (!res.ok) throw new Error('innertube search HTTP ' + res.status);
+  return findVideoRenderers(await res.json()).slice(0, limit).map(h => ({
+    id: h.videoId,
+    title: h.title?.runs?.map(r => r.text).join('') || 'video',
+    duration: h.lengthText?.simpleText || '' }));
+}
+export function pickVideoFormat(formats = [], low = lowMem()) {
+  const muxed = formats.filter(f => f?.url &&
+    /^video\//.test(f.mimeType || '') && f.audioQuality);
+  const ok = muxed.filter(f => !low || (f.height || 0) <= 360);
+  return (ok.length ? ok : muxed)
+    .sort((a, b) => (b.height || 0) - (a.height || 0))[0] || null;
+}
+export async function innertubeAudio(target, opts = {}) {
+  return innertubeMedia(target, { ...opts, kind: 'audio' });
+}
+export async function innertubeMedia(target, { fetchImpl = fetch, low = lowMem(),
+  budgetMs = API_RUNG_BUDGET_MS, kind = 'audio' } = {}) {
   const deadline = Date.now() + budgetMs;
   const left = () => deadline - Date.now();
   if (process.env.PEACE_PLAY_API === 'off') throw new Error('api rung off');
@@ -115,8 +142,10 @@ export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem()
       const status = j.playabilityStatus?.status;
       if (status && status !== 'OK')
         throw new Error('innertube player ' + status);
-      const fmt = pickAudioFormat(j.streamingData?.adaptiveFormats, low);
-      if (!fmt) throw new Error('innertube player: no direct audio stream');
+      const fmt = kind === 'audio'
+        ? pickAudioFormat(j.streamingData?.adaptiveFormats, low)
+        : pickVideoFormat(j.streamingData?.formats, low);
+      if (!fmt) throw new Error('innertube player: no direct ' + kind + ' stream');
       const secs = Number(j.videoDetails?.lengthSeconds || 0);
       return { title: j.videoDetails?.title || title || 'media',
         url: fmt.url,
@@ -155,6 +184,8 @@ export function friendlyYtdlpError(raw, target = '') {
     return `this media${where} is region-restricted`;
   if (/enoent|not found/.test(low) && /yt-dlp/.test(low))
     return 'downloader engine could not be provisioned on this host (binary download and pip fallback both failed)';
+  if (/no python3|python3.*not found|spawn python/.test(low))
+    return 'this host has no python3 for the low-memory downloader and the big downloader binary would OOM-kill the bot — song not fetched, bot stays alive';
   if (/exceeded memory limit/.test(low))
     return 'the downloader hit this host\'s memory limit and was stopped to keep the bot alive — try again, or a shorter song';
   if (/etimedout|timed out|timeout/.test(low))
@@ -207,7 +238,7 @@ const defaultExec = (file, args, opts = {}) => new Promise((resolve, reject) => 
     if (rss && rss > rssCap) { child.kill('SIGKILL');
       done(reject, new Error(
         `yt-dlp exceeded memory limit (${Math.round(rss)}MB > ${rssCap}MB) — stopped to keep the bot alive`)); }
-  }, 200) : null;
+  }, 50) : null;
   poller?.unref?.();
   child.stdout.on('data', d => { stdout += d;
     if (stdout.length > cap) { child.kill('SIGKILL');
@@ -231,8 +262,10 @@ export function ensureYtdlp(deps = {}) {
 }
 async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
   dir = process.env.PEACE_TOOLS_DIR || path.join(os.tmpdir(), 'peace-xmd-tools'),
-  platform = process.platform, arch = process.arch, env = process.env } = {}) {
+  platform = process.platform, arch = process.arch, env = process.env,
+  low = lowMem() } = {}) {
   const errors = [];
+  if (low) return provisionZipapp({ exec, fetchImpl, dir, env, errors });
   const trySpec = async spec => {
     await exec(spec.file, [...spec.prefix, '--version'],
       { timeout: YTDLP_TIMEOUTS.versionMs, env: { ...process.env, ...(spec.env || {}) } });
@@ -294,6 +327,57 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
   } catch (e) { errors.push('pip: ' + e.message); }
   throw new Error('yt-dlp provisioning failed — ' + errors.join(' · ').slice(0, 300));
 }
+// Low-mem provisioning: zipapp under system python3 ONLY. The
+// standalone PyInstaller binary is banned here — it OOM-killed the
+// whole bot twice (19:22, 19:55) faster than any RSS poller reacts.
+// No python3 -> honest error, bot alive.
+async function provisionZipapp({ exec, fetchImpl, dir, env, errors }) {
+  const trySpec = async spec => {
+    await exec(spec.file, [...spec.prefix, '--version'],
+      { timeout: YTDLP_TIMEOUTS.versionMs, env: { ...process.env } });
+    return spec;
+  };
+  let py = null;
+  for (const cand of ['python3', 'python']) {
+    try { await exec(cand, ['--version'],
+      { timeout: YTDLP_TIMEOUTS.versionMs, env: { ...process.env } });
+      py = cand; break;
+    } catch (e) { errors.push(cand + ': ' + e.message); }
+  }
+  if (!py) throw new Error('yt-dlp provisioning failed (low-mem): no python3 on this host — ' +
+    errors.join(' · ').slice(0, 200));
+  // yt_dlp module already installed? Smallest spawn of all.
+  try { return await trySpec({ file: py, prefix: ['-m', 'yt_dlp'], source: 'python' }); }
+  catch (e) { errors.push('module: ' + e.message); }
+  const zipapp = path.join(dir, 'yt-dlp.zipapp');
+  if (fs.existsSync(zipapp)) {
+    try { return await trySpec({ file: py, prefix: [zipapp], source: 'zipapp-cache' }); }
+    catch (e) { errors.push('zipapp-cache: ' + e.message); }
+  }
+  try {
+    const res = await fetchImpl(
+      'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp',
+      { redirect: 'follow', signal: AbortSignal.timeout(YTDLP_TIMEOUTS.fetchMs) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = zipapp + '.part';
+    let bytes = 0;
+    const out = fs.createWriteStream(tmp);
+    try {
+      if (res.body) for await (const chunk of res.body) { bytes += chunk.length;
+        if (!out.write(chunk)) await new Promise(r => out.once('drain', r)); }
+      else { const buf = Buffer.from(await res.arrayBuffer()); bytes = buf.length; out.write(buf); }
+      await new Promise((resolve, reject) => out.end(err => err ? reject(err) : resolve()));
+    } catch (e) { out.destroy(); fs.rmSync(tmp, { force: true }); throw e; }
+    if (bytes < 1_000_000 || bytes > 12_000_000) {
+      fs.rmSync(tmp, { force: true });
+      throw new Error('zipapp size wrong: ' + bytes); }
+    fs.renameSync(tmp, zipapp);
+    return await trySpec({ file: py, prefix: [zipapp], source: 'zipapp' });
+  } catch (e) { errors.push('zipapp: ' + e.message); }
+  throw new Error('yt-dlp provisioning failed (low-mem zipapp) — ' +
+    errors.join(' · ').slice(0, 300));
+}
 // Warm the engine at boot so the first .play does not pay the download.
 export function prewarmYtdlp() {
   return ensureYtdlp().then(s => { console.log('yt-dlp ready source=' + s.source); return s.source; })
@@ -335,10 +419,10 @@ export function makeDownloader(run = null, deps = {}) {
     console.log(`download start kind=${kind} target=${String(target).slice(0, 60)}`);
     // Low-mem audio: API rung first — no child process at all.
     // Failure (bot-check, non-YouTube) falls through to capped yt-dlp.
-    if (low && kind === 'audio') {
+    if (low) {
       try {
-        const got = await innertubeAudio(target,
-          { fetchImpl: deps.fetchImpl || fetch, low });
+        const got = await innertubeMedia(target,
+          { fetchImpl: deps.fetchImpl || fetch, low, kind });
         console.log(`download ok kind=${kind} via=api ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
         return got;
       } catch (e) {
@@ -375,7 +459,18 @@ export function parseYtdlpSearch(stdout) {
 }
 export function makeSearcher(run = null, deps = {}) {
   const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
+  const low = deps.low ?? lowMem();
   return async (query, limit = 5) => {
+    if (low) {
+      try {
+        const got = await innertubeSearch(query,
+          { fetchImpl: deps.fetchImpl || fetch, limit });
+        if (got.length) return got;
+      } catch (e) {
+        console.log('search api rung miss (' +
+          String(e.message || e).slice(0, 80) + ') — zipapp rung');
+      }
+    }
     try {
       return parseYtdlpSearch(await exec(ytdlpSearchArgs(query, limit)));
     } catch (err) {

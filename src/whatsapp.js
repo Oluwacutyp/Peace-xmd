@@ -1236,11 +1236,10 @@ async function start() {
       // yt-dlp warm-up waits out the connect/initial-sync window —
       // provisioning at boot spiked RSS into the 256MB OOM kill.
       if (!prewarmScheduled) { prewarmScheduled = true;
-        // Low-mem (256MB): NO prewarm — the 180s binary download +
-        // --version exec was the ~4-5min OOM kill. .play provisions
-        // on demand instead, when the user actually asks.
-        if (lowMem()) console.log('yt-dlp prewarm skipped (low-mem profile); provisions on first .play');
-        else setTimeout(() => prewarmYtdlp().then(src => src &&
+        // Low-mem (256MB): prewarm is zipapp-only now (3MB stream +
+        // python3 --version, no PyInstaller spawn — that binary
+        // OOM-killed the bot twice). Still delayed past sync.
+        setTimeout(() => prewarmYtdlp().then(src => src &&
           console.log('yt-dlp engine ready via', src)), 180000).unref?.(); }
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
