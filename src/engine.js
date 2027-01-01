@@ -249,8 +249,10 @@ export const hasWeapon=u=>Object.entries(u.items||{}).some(([id,q])=>q>0&&AMMO_C
 export const ammoOf=u=>{ if(u.ammo===undefined) u.ammo=Object.entries(u.items||{}).reduce((a,[id,q])=>a+(AMMO_CHARGES[id]||0)*q,0); return u.ammo; };
 export const cloutOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*q,0);
 export const upkeepOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*q,0);
-const _art={};
-function cardArt(file){ if(!(file in _art)){ try{_art[file]=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards',file));}catch{_art[file]=Buffer.alloc(0);} } return _art[file]; }
+const _art=new Map();
+function cardArt(file){ if(_art.has(file)){ const buf=_art.get(file); _art.delete(file); _art.set(file,buf); return buf; }
+  let buf; try{buf=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards',file));}catch{buf=Buffer.alloc(0);}
+  _art.set(file,buf); while(_art.size>12) _art.delete(_art.keys().next().value); return buf; }
 const JOBS = [['Okada rider', 8000], ['POS agent', 15000], ['Tailor', 22000], ['Crypto trader', 60000], ['Landlord', 120000]];
 const allItems = () => Object.entries(SHOP).flatMap(([cat, items]) => items.map(i => ({ ...i, cat })));
 export const findItem = id => allItems().find(i => i.id === String(id).toLowerCase());
@@ -317,6 +319,19 @@ export const unitLoreOf = id => { const k = String(id || '').toLowerCase();
   return Object.hasOwn(UNIT_LORE, k) ? UNIT_LORE[k] : null; };
 export const unitArtDoorOf = id => { const l = unitLoreOf(id);
   return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
+// Bundled per-item card art (tools/generate-item-art.py): every lore
+// entry ships its own card under assets/cards/items/, read lazily
+// through the bounded cache — instant, zero-token, zero-network.
+// Missing asset (sparse deploy) leaves the reply exactly as before;
+// the 🎨 photoreal provider door stays the upgrade path.
+export const itemArtOf = id => { const k = String(id || '').toLowerCase();
+  if (!/^[a-z0-9]+$/.test(k) || (!loreOf(k) && !unitLoreOf(k))) return Buffer.alloc(0);
+  return cardArt(`items/${k}.jpg`); };
+const attachItemArt = (out, id, title) => { const buf = itemArtOf(id);
+  if (buf.length) { out.exactButtons = true; out.nativeCard = true;
+    out.cardTitle = title;
+    out.media = { type: 'image', buffer: buf, mimetype: 'image/jpeg', caption: out.text }; }
+  return out; };
 // Market event: deterministic per WAT day, shown price = applied price.
 const EVENTS = [
   { name:'FX deflation crash', pct:-25, note:'gear cheaper, pocket cash safe' },
@@ -1412,11 +1427,11 @@ export class Peace {
           const i = findItem(args[0]), price = priceOf(i), l = loreOf(i.id);
           const owned = i.cat === 'land' ? (u.land[i.id] || 0) : (u.items[i.id] || 0);
           const afford = price <= u.wallet + u.bank;
-          return { text: `┌─ム 🛒 *${i.name}* · ${i.cat}\n│ 🎙️ ${l ? l[0] : PURPOSE[i.id] || ''}\n│ ${afford ? '✅' : '❌'} ${fmt(price)} · owned ${owned}${i.cap ? '/' + i.cap : ''}${i.atk ? ` · ATK ${i.atk}/DEF ${i.def}` : ''}${i.rent ? ` · rent ${fmt(i.rent)}/day` : ''}\n│ Purpose: ${PURPOSE[i.id] || ''}\n│ Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
+          return attachItemArt({ text: `┌─ム 🛒 *${i.name}* · ${i.cat}\n│ 🎙️ ${l ? l[0] : PURPOSE[i.id] || ''}\n│ ${afford ? '✅' : '❌'} ${fmt(price)} · owned ${owned}${i.cap ? '/' + i.cap : ''}${i.atk ? ` · ATK ${i.atk}/DEF ${i.def}` : ''}${i.rent ? ` · rent ${fmt(i.rent)}/day` : ''}\n│ Purpose: ${PURPOSE[i.id] || ''}\n│ Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
             buttons: [{ label: `🛒 Buy ${i.name}`, id: `.buy ${i.id}` },
               ...(l ? [{ label: '🎨 Photoreal art', id: artDoorOf(i.id) }] : []),
               { label: `🛒 ${i.cat}`, id: `.shop ${i.cat}` }, { label: '⚡ Quick Trade', id: '.quicktrade' }],
-            exactButtons: true };
+            exactButtons: true }, i.id, `🛒 ${i.name}`);
         }
         if (cmd === 'shop' && args.length > 1)
           return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .shop [weapons|defence|tools|land]`);
@@ -1473,8 +1488,9 @@ export class Peace {
         treasuryIn(this.db, price * qty, { kind: 'sink', from, detail: `shop buy ${qty}x ${item.id}` });
         const receipt=`✅ Bought ${qty}× ${item.name}${loreOf(item.id) ? `\n🎙️ ${loreOf(item.id)[0]}` : ''} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
-        const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
-        if(artFile&&cardArt(artFile).length){out.exactButtons=true;out.nativeCard=true;out.cardTitle=`✅ ${item.name}`;out.media={type:'image',buffer:cardArt(artFile),mimetype:'image/jpeg',caption:receipt};}
+        attachItemArt(out,item.id,`✅ ${item.name}`);
+        if(!out.media){ const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
+          if(artFile&&cardArt(artFile).length){out.exactButtons=true;out.nativeCard=true;out.cardTitle=`✅ ${item.name}`;out.media={type:'image',buffer:cardArt(artFile),mimetype:'image/jpeg',caption:receipt};} }
         return out;
       }
       case 'cars': case 'garage': {
@@ -1482,11 +1498,11 @@ export class Peace {
         if (cmd === 'cars' && args.length === 1 && findCar(args[0])) {
           const c = findCar(args[0]), price = priceOf(c), l = loreOf(c.id);
           const own = qtyOf(u.cars[c.id]);
-          return { text: `┌─ム 🚗 *${c.name}*\n│ 🎙️ ${l ? l[0] : ''}\n│ ${price <= u.wallet + u.bank ? '✅' : '❌'} ${fmt(price)} · owned ${own} · clout +${c.clout} · upkeep ${fmt(c.upkeep)}/day\n│ Pocket ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
+          return attachItemArt({ text: `┌─ム 🚗 *${c.name}*\n│ 🎙️ ${l ? l[0] : ''}\n│ ${price <= u.wallet + u.bank ? '✅' : '❌'} ${fmt(price)} · owned ${own} · clout +${c.clout} · upkeep ${fmt(c.upkeep)}/day\n│ Pocket ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
             buttons: [{ label: `🚗 Buy ${c.name}`, id: `.buycar ${c.id}` },
               ...(l ? [{ label: '🎨 Photoreal art', id: artDoorOf(c.id) }] : []),
               { label: '🚗 Dealership', id: '.cars' }, { label: '🏎️ Garage', id: '.garage' }],
-            exactButtons: true };
+            exactButtons: true }, c.id, `🚗 ${c.name}`);
         }
         if (cmd === 'cars' && args.length > 0)
           return R(`⚠️ No car “${args.join(' ').slice(0, 40)}” — nothing shown. Cars: ${CARS.map(c => c.id).join(' · ')} — e.g. .cars bugatti`, ['.cars']);
@@ -1519,8 +1535,9 @@ export class Peace {
         treasuryIn(this.db, price, { kind: 'sink', from, detail: `car buy ${car.id}` });
         const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}!${loreOf(car.id) ? `\n🎙️ ${loreOf(car.id)[0]}` : ''} Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🏎️ Garage',id:'.garage'},{label:'🚗 Dealership',id:'.cars'},{label:'💰 Wallet',id:'.wallet'}]);
-        out.exactButtons=true;out.nativeCard=true;out.cardTitle=`🚗 ${car.name}`;
-        if(cardArt('cars-dealership.jpg').length)out.media={type:'image',buffer:cardArt('cars-dealership.jpg'),mimetype:'image/jpeg',caption:receipt};
+        attachItemArt(out,car.id,`🚗 ${car.name}`);
+        if(!out.media){ out.exactButtons=true;out.nativeCard=true;out.cardTitle=`🚗 ${car.name}`;
+          if(cardArt('cars-dealership.jpg').length)out.media={type:'image',buffer:cardArt('cars-dealership.jpg'),mimetype:'image/jpeg',caption:receipt}; }
         return out;
       }
       case 'sellcar': {
@@ -1622,11 +1639,11 @@ export class Peace {
         const owned = u.units[unitId] || 0;
         if ((args[1] || '').toLowerCase() === 'info') {
           const lore = unitLoreOf(unitId);
-          return R(`┌─ム ⚔️ *${unit.name}* · ${fmt(unit.price)} each\n│ 🎙️ ${lore[0]}\n│ Owned ${owned}/${unit.cap} · ATK ${unit.atk}/DEF ${unit.def} each\n│ Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
+          return attachItemArt(R(`┌─ム ⚔️ *${unit.name}* · ${fmt(unit.price)} each\n│ 🎙️ ${lore[0]}\n│ Owned ${owned}/${unit.cap} · ATK ${unit.atk}/DEF ${unit.def} each\n│ Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
             [{ label: `⚔️ Hire 1 ${unit.name}`, id: `.hire ${unitId}` },
              { label: '⚔️ Hire all affordable', id: `.hire ${unitId} all` },
              { label: '🎨 Photoreal art', id: unitArtDoorOf(unitId) },
-             { label: '⚔️ All units', id: '.hire' }]);
+             { label: '⚔️ All units', id: '.hire' }]), unitId, `⚔️ ${unit.name}`);
         }
         if (args[1] !== undefined && !['all', 'max'].includes(args[1].toLowerCase()) && !(/^[1-9]\d*$/.test(args[1])))
           return R(`⚠️ Quantity “${args[1]}” is not a count — nothing hired. Use .hire ${unitId} <n>|all|info`);
@@ -1638,7 +1655,7 @@ export class Peace {
         recordEvent(this.db,{type:'hire',from,amount:-unit.price*qty,detail:`${qty}x ${unitId}`});
         treasuryIn(this.db, unit.price * qty, { kind: 'sink', from, detail: `hire ${qty}x ${unitId}` });
         const p = this.power(u);
-        return R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}).\n🎙️ ${unitLoreOf(unitId)[0]}\nPower ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']);
+        return attachItemArt(R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}).\n🎙️ ${unitLoreOf(unitId)[0]}\nPower ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']), unitId, `⚔️ ${unit.name}`);
       }
       case 'trainall': case 'hireall': {
         if (args[0] !== undefined) return R(`⚠️ .${cmd} takes no argument (“${args[0]}”) — nothing trained. Bare .${cmd} cap-fills.`);
