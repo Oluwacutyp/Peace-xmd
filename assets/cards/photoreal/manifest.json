@@ -882,6 +882,12 @@
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
   },
+  "novelsystems/claim.jpg": {
+   "bytes": 139200,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect claim hall, a disciple kneeling and raising a glowing jade token toward a towering stone stele wreathed in golden light, elders watching from a lantern-lit dais, banners and incense smoke, dramatic cinematic light, no readable text, no watermark, no logo",
+   "sha256": "e16842514f46e77122eed802730cfcea1ce2f55410098423995a2ec1a671d8b7"
+  },
   "novelsystems/dissent.jpg": {
    "bytes": 124173,
    "height": 640,
@@ -890,6 +896,12 @@
    "sha256": "e4d4dfa69b6864a5739b715b2de624262a247ef8f031abb49410a6cfada9b874",
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
+  },
+  "novelsystems/endowment.jpg": {
+   "bytes": 141837,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect endowment hall, a benefactor elder pouring a stream of glowing spirit stones from a bronze vessel into an ornate foundation altar, young disciples bowing in gratitude, warm lantern light and rising golden motes, no readable text, no watermark, no logo",
+   "sha256": "e404b3ed7d7883f08eb535a3589ed03c41b68dc491c27e83df5647847c998f64"
   },
   "novelsystems/forfeit.jpg": {
    "bytes": 102624,
@@ -941,6 +953,18 @@
    "inspected": true,
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect royalty treasury hall, streams of glowing golden spirit stones flowing along carved channels into ornate bronze coffers, robed clerks with abacuses, jade scales, lantern light, shelves of blank scrolls, no readable text, no watermark, no logo",
    "sha256": "7d8e3ad163e4d90c1841e71c58c844e136606ba81c166b52d0c5f4a548b8535a"
+  },
+  "novelsystems/sunset.jpg": {
+   "bytes": 124998,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect sunset hall on a cliff terrace at golden dusk, an elder in flowing robes closing a great bronze gate as the huge setting sun sinks behind misty mountain peaks, glowing amber lanterns, long shadows across stone steps, no readable text, no watermark, no logo",
+   "sha256": "ae8e3fa1ad9e7f31f5e9f7468706a75345e3c06dacb91ba2a30f1cd3e3ef2042"
+  },
+  "novelsystems/ultimate.jpg": {
+   "bytes": 132469,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect ultimate hall, a lone cultivator ascending glowing golden stairs toward a radiant celestial gate above the clouds, a colossal dragon statue coiled around stone pillars, rays of divine light, epic scale, no readable text, no watermark, no logo",
+   "sha256": "4e6bb629475c331ef3df86822f0f23592afd70e012573edb36090fd324ef6c6a"
   },
   "weapon.jpg": {
    "bytes": 125817,
