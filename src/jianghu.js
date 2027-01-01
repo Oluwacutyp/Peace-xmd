@@ -323,8 +323,74 @@ const ACH = [ ['first_blood','Win a duel/contract', j => j.duels >= 1], ['founda
   ['sect_elder','Earn 1000 sect contribution', j => j.contribution >= 1000], ['heir','Finish Season 1 story', j => !!j.flags.heir || !!j.flags.free] ];
 
 const C = [];
+// Deed-receipt narration: sect/path/profession/region lists, info
+// and choose receipts narrate, but core jianghu deed receipts
+// (cultivate, explore, sect errand, rest, forge/alchemy/profession
+// work…) were bare — no 🎙️ line, no 🎨 art door. Composed once in
+// the cmd wrapper: explicit deed commands narrate on success,
+// read-only hubs/subs and refusals/usage/help stay clean.
+// Zero-token, bounded, art rides the inspected .imagine door.
+const J_DEED = new Set(['cultivate', 'breakthrough', 'sect', 'skills',
+  'story', 'explore', 'mercenary', 'forge', 'alchemy', 'profession',
+  'duel', 'pass', 'mines', 'wheel', 'blackjack', 'hit', 'stand',
+  'vrmmo', 'auction', 'cores', 'cook', 'aura', 'servant', 'refine',
+  'hiddenquest', 'system', 'transform', 'evolve', 'systemshop',
+  'awaken', 'trial', 'ability', 'cells', 'crystalshop', 'shadow',
+  'family', 'form', 'soulforge', 'quest', 'shift', 'scene',
+  'worktable', 'decision', 'consolidate', 'rest', 'bodytrain',
+  'bodybreakthrough', 'blessing', 'favor']);
+const J_BARE_DEED = new Set(['cultivate', 'explore', 'breakthrough',
+  'rest', 'awaken', 'transform', 'evolve', 'hit', 'stand',
+  'consolidate', 'bodytrain', 'bodybreakthrough', 'blessing']);
+const J_READ_SUBS = new Set(['list', 'rules', 'ledger', 'library',
+  'rank', 'report', 'panel', 'status', 'view', 'show', 'check',
+  'help', 'board', 'top', 'info', 'mine', 'owned']);
+const jDeedOk = (name, sub, text) => {
+  if (!J_DEED.has(name)) return false;
+  if (!sub && !J_BARE_DEED.has(name)) return false;
+  if (sub && J_READ_SUBS.has(sub)) return false;
+  const t = String(text || '');
+  if (t.startsWith('┌─') || t.includes('🎙️')) return false;
+  if (/nothing done|nothing changed|Unknown “|Extra “|Usage:|⚠️/.test(t)) return false;
+  const head = t.replace(/^[^A-Za-z₦]+/, '').slice(0, 140);
+  if (/^(Need|No |Not |Already|Choose|Pick|Cannot|Can't|Refused|Invalid|Missing|Join|Out of|Mahayana|Promotion quest|Enlightenment gate|First\b)/.test(head))
+    return false;
+  if (/\balready\b[^.\n]{0,60}(\.|$)/i.test(head)) return false;
+  if (/\b(costs?|needs?|requires?)\b[^.\n]{0,80}\((have|you) /i.test(head)) return false;
+  if (/\bfirst[:.]/i.test(head)) return false;
+  return true;
+};
+const jReceiptLore = (name, desc, sub) => {
+  const deed = String(sub || name).replace(/[^a-z0-9-]/gi, '').slice(0, 30) || name;
+  const topic = String(desc || name).split(':')[0].toLowerCase().slice(0, 60);
+  let h = 0; for (const c of name + deed) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const tales = [
+    `The mountain clerks enter this ${deed} in the ${topic} ledger — the jianghu takes note.`,
+    `Lanterns sway over the road; this ${deed} is another name the sects will remember.`,
+    `They say the ${topic} tells its own story — today it reads: ${deed}, sealed in qi.`,
+    `In the Galaxy, patience compounds and the bold are crowned: ${deed} done.`,
+    `A bell rings somewhere beyond the ridge — ${deed}, witnessed in spirit stones.`,
+    `Old hands nod at the teahouse board: ${deed}, and the living world keeps flowing.`];
+  return { story: tales[h % tales.length].slice(0, 180),
+    art: `.imagine photorealistic wuxia cultivator, ${deed} scene, ${topic}, misty jianghu mountains, cinematic light`.slice(0, 200) };
+};
 const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
-  C.push({ name, category, desc, run, usage: `.${name}`, aliases, ownerOnly:!!opts.ownerOnly, groupOnly:!!opts.groupOnly, adminOnly:!!opts.adminOnly });
+  C.push({ name, category, desc, usage: `.${name}`, aliases, ownerOnly:!!opts.ownerOnly, groupOnly:!!opts.groupOnly, adminOnly:!!opts.adminOnly,
+    run: ctx => {
+      const out = run(ctx);
+      const sub = ((ctx.args || [])[0] || '').toLowerCase();
+      if (out && typeof out.text === 'string' && !out.media && !out.list
+        && !out.nativeCard && jDeedOk(name, sub, out.text)) {
+        const lore = jReceiptLore(name, desc, sub);
+        const buttons = Array.isArray(out.buttons) ? [...out.buttons] : [];
+        if (!buttons.some(b => b && typeof b === 'object'
+          && b.label === '🎨 Photoreal art'))
+          buttons.splice(Math.min(2, buttons.length), 0,
+            { label: '🎨 Photoreal art', id: lore.art });
+        return { ...out, text: out.text + `\n🎙️ ${lore.story}`, buttons };
+      }
+      return out;
+    } });
 
 // ── Hub / character ──────────────────────────────────────────────────────
 cmd('galaxy', 'jianghu', 'Galaxy hub: story, sects, contracts, forge', ctx => {
