@@ -36,6 +36,17 @@ export function startMemTimeline(log = console.log, ms = 60000) {
 // from live host): unknown RSS never invented, hysteresis holds
 // degrade until below warn so cards do not flap.
 export const MEM_THRESHOLDS = { warnMb: 350, criticalMb: 500, hardMb: 700 };
+// RSS in MB, or null when unreadable (restricted hosts throw from
+// memoryUsage) — unknown is never invented as 0, so memLevel and
+// conversionDecision see 'unknown', not a fake healthy reading.
+// whatsapp.js imports this from here; it must stay exported.
+export function rssMbSafe(read = () => process.memoryUsage().rss) {
+  try {
+    const n = read();
+    return typeof n === 'number' && Number.isFinite(n) && n > 0
+      ? Math.round(n / 1048576) : null;
+  } catch { return null; }
+}
 export function memLevel(rssMb, t = MEM_THRESHOLDS) {
   if (rssMb == null || !Number.isFinite(rssMb)) return { level: 'unknown', degrade: false, reason: 'rss_unavailable' };
   if (rssMb >= t.hardMb) return { level: 'hard', degrade: true, skipMedia: true, reason: 'rss_hard' };
