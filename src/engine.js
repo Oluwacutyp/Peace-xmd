@@ -25,6 +25,9 @@ import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, PROFILES } from './groupfocus.js';
+import { recordRecent, personalMenu, onboardingReply, contextualHelp,
+  accessPrefsOf, applyAccess, invalidateHome, recordUndo,
+  CONFIRM_THRESHOLD, favsOf, bestNext } from './discovery.js';
 import { antilinkMode } from './groupguards.js';
 import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
@@ -257,6 +260,9 @@ export class Peace {
     // unified-settings migration, restart-journal recovery.
     this.delivery = new DeliveryLedger(500);
     this.retryRegistry = new RetryRegistry(200);
+    // Batch 2 item 17: confirmations share the retry binding
+    // (sender+chat, single-use, expiry) — one mechanism, two doors.
+    this.confirmRegistry = new RetryRegistry(200);
     this.contractCensus = CONTRACT_CENSUS;
     this.quarantined = QUARANTINED;
     this.queueStats = null; // adapter attaches live lane counts
@@ -563,11 +569,21 @@ export class Peace {
           caption: r.text, buttons: r.buttons || [] });
       }
       const users = scopeUsers(this.db, scope);
-      return renderDisplayNames(fixLidMentions(applyEmphasis(decorateReply(r, { cmd,
+      // Batch 2: recent (bounded, owner-only record), home cache
+      // invalidation on economy/personal events, accessibility
+      // render (compact/large/reduced/audio) as the last seam.
+      if (r?.text && mu) recordRecent(mu, meta?.name || cmd);
+      if (['economy', 'jianghu'].includes(meta?.category) ||
+          ['access', 'fav', 'focus', 'daily', 'work', 'give', 'buy',
+           'sellall', 'deposit', 'withdraw'].includes(cmd))
+        invalidateHome(from);
+      const rendered = renderDisplayNames(fixLidMentions(applyEmphasis(decorateReply(r, { cmd,
         arg, known: KNOWN, meta: META_ALL,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
         isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
         category: meta?.category || 'economy' }), emphasisOf(this.db, opts.chat, from)), users), users);
+      return applyAccess(rendered, accessPrefsOf(this.db, from),
+        { from, skipAudio: cmd === 'access' });
     };
     const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)
@@ -581,7 +597,7 @@ export class Peace {
     if (out?.then) out.then(done, done); else done();
     return out;
   }
-  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false, meta = null }) {
+  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false, meta = null, _confirmed = '' }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
     this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
@@ -762,28 +778,10 @@ export class Peace {
     if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
     if (isGroup && this.db.groups[chat]?.onlyadmin && !isAdmin && !isOwner) return null;
     if (cmd === 'help' && !arg) {
-      // Useful-first: group/channel management is why the bot earns its
-      // place; games after. (.menu keeps the full category doors.)
+      // Contextual help (item 16): state first — broke/wanted/
+      // injured/clan/travelling/cultivating — doors tuned to it.
       this.save();
-      return { exactButtons: true, buttons: [
-          { label: '🛠️ Admin panel', id: '.adminpanel' },
-          { label: '🥷 Menu', id: '.menu' },
-          { label: '📋 All commands', id: '.menu all' },
-          { label: '🏠 House', id: '.house' }],
-        text: [
-        '🥷 *Peace-xmd* — useful first',
-        '',
-        '🛡️ *Group* — .adminpanel · .gcsettings',
-        '   .antilink · .tagall · .warn · .kick · .rules',
-        '🌐 *Federation* — .federation · .fban · .community',
-        '📡 *Channel* — .chanauto · .chanpost · .chanstats',
-        '💰 *Economy* — .wallet · .daily · .work · .shop',
-        '⚔️ *Galaxy war* — .hire all · .trainall · .hq',
-        '🤖 *Own bot* — .deploy · .pair',
-        '',
-        '🎮 .menu games · .menu all — everything else',
-        '❓ .help <command> — what one command does',
-      ].join('\n') };
+      return contextualHelp(this.db, u, from, chat);
     }
     if (cmd === 'help' && arg) {
       const want = arg.trim().toLowerCase().replace(/^\./, '').split(/\s+/)[0];
@@ -808,8 +806,15 @@ export class Peace {
           ...ALL_COMMANDS.filter(x => x.category === c).slice(0, 8).map(x => `.${x.name} — ${String(x.desc || '').slice(0, 44)}`)]),
         '.menustyle 1 compact · 3 card'].join('\n'), ['.menu economy', '.menustyle 1']);
     }
+    if (cmd === 'menu' && arg.trim().toLowerCase() === 'me') {
+      this.save();
+      return personalMenu(this.db, u, from, chat);
+    }
     if (cmd === 'menu' || cmd === 'help') {
       const out = menuReply({ category: arg, prefix, name: u.name,
+        personal: !arg ? { recent: (u.recent || []).slice(0, 3),
+          favs: favsOf(u).slice(0, 3),
+          next: bestNext(this.db, u, from) } : null,
         uptimeSec: (Date.now() - (this.startedAt || Date.now())) / 1000,
         mode: this.db.settings.mode || 'public', emphasis: emphasisOf(this.db, chat, from) });
       this.save(); return out;
@@ -895,7 +900,7 @@ export class Peace {
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
       return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
-    if (['ping','stop','start','register','wallet','balance','bal','bank','inventory','inv','land','cars','garage','quicktrade'].includes(cmd) && args.length)
+    if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','cars','garage','quicktrade'].includes(cmd) && args.length)
       return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${cmd} takes no argument, nothing changed or shown. Usage: .${cmd}`);
     switch (cmd) {
       case 'ping': {
@@ -903,8 +908,17 @@ export class Peace {
         return R(`🏓 Peace-xmd alive · ${ALL_COMMANDS.length.toLocaleString()} commands · mode ${this.db.settings.mode || 'public'} · up ${up >= 60 ? Math.floor(up / 60) + 'h ' + (up % 60) + 'm' : up + 'm'}\nTry .menu · .daily · .nextmove`, ['.menu', '.daily', '.nextmove']);
       }
       case 'stop': if (!isOwner) return R('Owner only.'); this.db.stopped = true; return R('🛑 Stopped. Owner: .start to resume.');
-      case 'start': if (!isOwner) return R('Owner only.'); this.db.stopped = false; return R('▶️ Peace-xmd running.');
-      case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(100000)} in wallet. Try .daily, .shop, .help`);
+      case 'start': {
+        // Owner stop is sticky and .start resumes it; for everyone
+        // else (and the owner while running) .start is the
+        // first-60s onboarding tour (item 14).
+        if (isOwner && this.db.stopped) {
+          this.db.stopped = false;
+          return R('▶️ Peace-xmd running.');
+        }
+        return onboardingReply(this.db, u, from, arg);
+      }
+      case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(100000)} in wallet. First 60 seconds: .start — then .daily, .shop, .home`, [{ label: '🌱 Start tour', id: '.start' }, { label: '🎁 Daily', id: '.daily' }, { label: '🛒 Shop', id: '.shop' }]);
       case 'help': return R([
         '🥷 *Peace-xmd* — economy & fun',
         '💰 .wallet .bank .deposit <amt|all> .withdraw <amt|all> .give @user <amt>',
@@ -1019,8 +1033,22 @@ export class Peace {
         const cap = now() - (u.created || 0) < 7 * D ? 200000 : Infinity;
         if ((u.givenToday || 0) + amt > cap)
           return R(`🛡️ New-player transfer cap: ${fmt(cap)}/day for your first week (alt-farming guard). Sent today ${fmt(u.givenToday || 0)} — try ${fmt(Math.max(0, cap - (u.givenToday || 0)))} or less.`);
+        // Expensive transfer confirm card (item 17): bound
+        // sender+chat, single-use, expiry — hijack cannot consume.
+        if (amt >= CONFIRM_THRESHOLD && _confirmed !== `.give ${amt}`) {
+          const code = this.confirmRegistry.register(
+            { text: `.give ${amt}`, from, chat,
+              mentions: [mentions[0]] });
+          return R(`🛡️ *Confirm transfer* — ${fmt(amt)} to ${t.name}. ` +
+            `That is a big move; nothing has moved yet.\n` +
+            `Confirm code: ${code} (yours only, this chat, 30 min)`,
+            [{ label: `✅ Confirm ${fmt(amt)}`, id: `.undo confirm ${code}` },
+             { label: '💰 Wallet', id: '.wallet' }]);
+        }
         u.givenToday = (u.givenToday || 0) + amt;
         u.wallet -= amt; t.wallet += amt;
+        recordUndo(this.db, { from, to: mentions[0], amount: amt,
+          toName: t.name, kind: 'transfer' });
         recordLedger(this.db, { kind: 'transfer', from, to: mentions[0], amount: amt });
         // Sanction alt-funnel: moving sanctioned pocket cash to
         // another account is allowed (freedom) but watched (balance)
@@ -1034,7 +1062,9 @@ export class Peace {
         }
         recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
         recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
-        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}`);
+        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}\n↩️ Changed your mind? .undo reverses it for 5 minutes (escrow window).`,
+          [{ label: '↩️ Undo transfer', id: '.undo' },
+           { label: '💰 Wallet', id: '.wallet' }]);
       }
       case 'daily': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);

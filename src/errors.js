@@ -57,14 +57,15 @@ export class RetryRegistry {
     this.ttlMs = ttlMs;
     this.map = new Map();
   }
-  register({ text, from = '', chat = '' } = {}) {
+  register({ text, from = '', chat = '', mentions = [] } = {}) {
     const now = Date.now();
     for (const [k, v] of this.map)
       if (now - v.at > this.ttlMs) this.map.delete(k);
     let code = supportCode();
     while (this.map.has(code)) code = supportCode();
     this.map.set(code, { text: String(text || '').slice(0, 200),
-      from, chat, at: now });
+      from, chat, at: now,
+      mentions: (Array.isArray(mentions) ? mentions : []).slice(0, 5) });
     while (this.map.size > this.cap)
       this.map.delete(this.map.keys().next().value);
     return code;

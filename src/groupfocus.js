@@ -11,7 +11,7 @@ const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 
 export const PROFILES = {
-  galaxy:   { icon: '🌌', label: 'Galaxy',   cats: ['jianghu','economy','yoruba','games','group','tools'],
+  galaxy:   { icon: '🌌', label: 'Galaxy',   cats: ['jianghu','economy','group','tools','yoruba','games'],
     doors: [['🌌 Galaxy','.galaxy'],['🧘 Cultivate','.cultivate'],['💰 Wallet','.wallet'],['🧭 Next move','.nextmove']],
     home: 'Cultivation, sects, story and the living world lead.', pulse: 1, footer: true },
   military: { icon: '🎖️', label: 'Military', cats: ['economy','group','jianghu','tools','games'],
@@ -48,8 +48,9 @@ export function orderCats(cats, emphasis) {
 export function applyEmphasis(reply, emphasis) {
   if (!reply || typeof reply !== 'object' || !reply.text) return reply;
   // exactButtons is a contract (state doors, native cards, confirm
-  // pairs): profile doors must not pad it and quiet must not slice it.
-  if (reply.exactButtons) return reply;
+  // pairs): profile doors must not pad it. Quiet is the one
+  // exception (Batch 2 item 19, quiet-2 law): truly minimal means
+  // designed sets slice to 2 too — confirm pairs are 2 and survive.
   const p = PROFILES[emphasis] || PROFILES.galaxy;
   if (emphasis === 'quiet') {
     reply.buttons = (reply.buttons || []).slice(0, 2);
@@ -110,6 +111,10 @@ function buildIndex() {
   // RSS pressure / .find mode off.
   INDEX = SOURCE.map(c => ({ name: c.name, cat: c.category,
     desc: String(c.desc || '').slice(0, 90),
+    permission: c.permission || (c.trueOwnerOnly ? 'true-owner'
+      : c.ownerOnly ? 'owner' : c.ownerOrAdmin ? 'owner-or-admin'
+      : c.adminOnly ? 'admin' : 'public'),
+    example: String(c.usage || `.${c.name}`).slice(0, 60),
     keys: new Set([c.name, ...(c.aliases || []),
       ...tokens(c.desc).slice(0, 8)]) }));
   return INDEX;
@@ -124,12 +129,14 @@ const edit1 = (a, b) => { // bounded fuzzy: prefix or 1-edit on short names
   }
   return edits + (a.length - i) + (b.length - j) <= 1;
 };
-export function findCommands(query, limit = 5) {
+export function findCommands(query, limit = 5, who = {}) {
   const rss = rssMbSafe();
   if (rss != null && rss > 220) unloadFinder(); // OOM guard: shed index first
   const q = tokens(query).join(' ');
   if (!q) return [];
-  if (CACHE.has(q)) { const v = CACHE.get(q); CACHE.delete(q); CACHE.set(q, v); return v; }
+  const whoKey = `${q}|${who.isOwner ? 'o' : who.isAdmin ? 'a' : 'm'}`;
+  if (CACHE.has(whoKey)) { const v = CACHE.get(whoKey);
+    CACHE.delete(whoKey); CACHE.set(whoKey, v); return v; }
   const idx = INDEX || buildIndex();
   if (!idx) return [];
   const qt = tokens(query);
@@ -146,11 +153,16 @@ export function findCommands(query, limit = 5) {
       if (e.keys.has(t)) score += 8;
     }
     for (const s of want) if (e.name === s) score += 25;
-    if (score > 0) scored.push({ name: e.name, cat: e.cat, desc: e.desc, score });
+    if (score > 0) scored.push({ name: e.name, cat: e.cat,
+      desc: e.desc, score, permission: e.permission,
+      example: e.example,
+      usable: e.permission === 'public' || !!who.isOwner ||
+        (e.permission !== 'owner' && e.permission !== 'true-owner' &&
+         !!who.isAdmin) });
   }
   const hits = scored.sort((a, b) => b.score - a.score || a.name.length - b.name.length)
     .slice(0, limit);
-  CACHE.set(q, hits);
+  CACHE.set(whoKey, hits);
   if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value);
   return hits;
 }
@@ -282,12 +294,19 @@ cmd('find', 'tools', 'Find a command in plain words — local, zero AI tokens (.
   if (!ctx.arg) return R('🔎 *Find a command in plain words* — local index, zero AI tokens.\nExamples: .find show my money · .find remove spammer · .find thunder god',
     { buttons: [{ label: '💰 Show my money', id: '.find show my money' },
       { label: '🛡️ Remove spammer', id: '.find remove spammer' }] });
-  const hits = findCommands(ctx.arg);
+  const hits = findCommands(ctx.arg, 5,
+    { isAdmin: ctx.isAdmin, isOwner: ctx.isOwner });
   if (!hits.length) return R(`🔎 No command matched “${ctx.arg.slice(0, 60)}”. Try fewer words: .find money · .find game`,
     { buttons: [{ label: '📋 All commands', id: '.menu all' }] });
+  const note = h => h.usable ? ''
+    : h.permission === 'admin' || h.permission === 'owner-or-admin'
+      ? ' 🛡️ admin-only — ask a group admin to run it'
+      : ' 🥷 owner-only';
   return R(['🔎 *Closest commands* (local, zero tokens)',
-    ...hits.map(h => `• *.${h.name}* — ${h.desc || h.cat}`)].join('\n'),
-    { buttons: hits.slice(0, 4).map(h => ({ label: `▶ ${h.name}`, id: `.${h.name}` })),
+    ...hits.map(h => `• *.${h.name}* — ${h.desc || h.cat}${note(h)}\n` +
+      `  Example: ${h.example}`)].join('\n'),
+    { buttons: hits.filter(h => h.usable).slice(0, 3)
+        .map(h => ({ label: `▶ ${h.name}`, id: `.${h.name}` })),
       exactButtons: true });
 }, { usage: '.find <plain words> · .find mode off|admins|everyone', aliases: ['finder'] });
 

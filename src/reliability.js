@@ -5,6 +5,7 @@
 // count; every other batch surface is a mode of an existing door.
 import { deliveryView } from './delivery.js';
 import { ensureJournal, journalIsDone, commandKind } from './journal.js';
+import { censusTextFromSource } from './discovery.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -67,16 +68,20 @@ cmd('delivery', 'owner',
           'cooldown, cost, buttons and fallback (or the default).');
       return R(lines.join('\n'), { buttons: ['.delivery', '.menu'] });
     }
+    if (mode === 'census') {
+      return R(censusTextFromSource(),
+        { buttons: ['.delivery contract', '.menu'] });
+    }
     if (mode && mode !== 'all')
       return R(`📬 Unknown mode *${mode}* — modes: .delivery ` +
         '(this chat) · .delivery all · .delivery journal · ' +
-        '.delivery queue · .delivery contract',
+        '.delivery queue · .delivery contract · .delivery census',
         { buttons: ['.delivery', '.menu'] });
     return R(deliveryView(peace.delivery,
       { chat: mode === 'all' ? '' : ctx.chat }),
       { buttons: ['.delivery journal', '.delivery queue', '.menu'] });
   }, { ownerOrAdmin: true,
-    usage: '.delivery [all|journal|queue|contract]' });
+    usage: '.delivery [all|journal|queue|contract|census]' });
 
 cmd('retry', 'tools',
   'Retry a failed command by its support code (single-use, yours only)',

@@ -124,8 +124,10 @@ test('.menu all + categories: clipped rows, Menu door, no stray filler', async (
 test('.help: exact labelled doors, no inferred junk buttons', async () => {
   const p = mk();
   const r = await H(p, '.help');
-  assert.deepEqual(btns(r).map(b => b.id),
-    ['.adminpanel', '.menu', '.menu all', '.house']);
+  // Batch 2: contextual help, cap-3 law — state door first.
+  const ids = btns(r).map(b => b.id);
+  assert.ok(ids.length <= 3 && ids.includes('.menu') &&
+    ids.includes('.menu all'), JSON.stringify(ids));
   for (const l of r.text.split('\n'))
     assert.ok([...l].length <= 60, 'crammed help line: ' + l);
 });

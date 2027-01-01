@@ -13,7 +13,7 @@ test('exactButtons replies keep exactly their doors (land card)', async () => {
   assert.deepEqual(ids(r), ['.buy yaba', '.rent', '.wallet']);
 });
 
-test('exactButtons state doors gain no profile filler; quiet cannot slice them', async () => {
+test('exactButtons state doors gain no profile filler; quiet slices to 2 (batch2 quiet-2 law)', async () => {
   const p = new Peace({ owner: 'owner@s.whatsapp.net', rng: () => 0.5 });
   const say = t => p.handle({ from: 'owner@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text: t, isGroup: true });
   await say('.worldpulse on');
@@ -22,7 +22,7 @@ test('exactButtons state doors gain no profile filler; quiet cannot slice them',
   const exact = { text: 'x', exactButtons: true,
     buttons: [{ label: 'A', id: '.a' }, { label: 'B', id: '.b' }, { label: 'C', id: '.c' }] };
   assert.deepEqual(ids(applyEmphasis(structuredClone(exact), 'galaxy')), ['.a', '.b', '.c']);
-  assert.deepEqual(ids(applyEmphasis(structuredClone(exact), 'quiet')), ['.a', '.b', '.c']);
+  assert.deepEqual(ids(applyEmphasis(structuredClone(exact), 'quiet')), ['.a', '.b']);
 });
 
 test('non-exact replies still surface profile doors', async () => {

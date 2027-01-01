@@ -12,6 +12,13 @@ import { HOUSE } from './house.js';
 import { boldSans, smallCaps, monoNum } from './unicode.js';
 import { menuDoors, menuChoices } from './buttons.js';
 import { orderCats, PROFILES } from './groupfocus.js';
+import { honestCensus } from './discovery.js';
+let _census = null;
+const censusLine = () => {
+  _census ??= honestCensus(ALL_COMMANDS);
+  return `${monoNum(_census.primaries)} primaries · ` +
+    `${monoNum(_census.aliases)} aliases · ${monoNum(_census.modes)} modes`;
+};
 
 const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const clean = (s, cap) => [...String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
@@ -43,7 +50,7 @@ export const fmtUptime = s => {
 };
 
 export function menuCaption(opts = {}) {
-  let { prefix = '.', name = '', uptimeSec = 0, mode = 'public', emphasis = 'galaxy' } = opts ?? {};
+  let { prefix = '.', name = '', uptimeSec = 0, mode = 'public', emphasis = 'galaxy', personal = null } = opts ?? {};
   prefix = /^[^\w\s]{1,2}$/.test(clean(prefix, 4)) ? clean(prefix, 4) : '.'; name = clean(name, 40); mode = clean(mode, 20) || 'public';
   // One category per line: the old two-column rows wrapped the second
   // column mid-word on phone-width cards (crammed/cropped), and the
@@ -55,8 +62,12 @@ export function menuCaption(opts = {}) {
   return [
     `🥷 *${boldSans('PEACE-XMD')}* ✦ peacethefirst`,
     `👤 ${name || 'traveller'} · ⚡ ${monoNum(ALL_COMMANDS.length)} commands`,
+    `📊 ${censusLine()} — aliases/modes never sold as commands`,
     `⌨️ prefix ${prefix} · ⏱️ up ${fmtUptime(uptimeSec)} · ${mode}`,
     `${prof.icon} focus ${prof.label} — ${prof.home}`,
+    ...(personal ? [`🧭 Next: ${personal.next.label} · ` +
+      `⭐ ${personal.favs.length ? personal.favs.map(n => '.' + n).join(' ') : 'no favourites yet'} · ` +
+      `🕘 ${personal.recent.length ? personal.recent.map(n => '.' + n).join(' ') : 'fresh start'} — .menu me`] : []),
     '',
     ...cats,
     '',
@@ -78,13 +89,14 @@ const asset = rel => {
 // caption cap can't carry 1,800 names; categories are the shop doors).
 export function menuReply(opts = {}) {
   let { category = '', prefix = '.', name = '', uptimeSec = 0,
-    mode = 'public', now = new Date(), emphasis = 'galaxy' } = opts ?? {};
+    mode = 'public', now = new Date(), emphasis = 'galaxy',
+    personal = null } = opts ?? {};
   prefix = /^[^\w\s]{1,2}$/.test(clean(prefix, 4)) ? clean(prefix, 4) : '.';
   const cat = clean(category, 60).toLowerCase();
   if (cat === 'all' || cat.startsWith('all ')) return registryMenu(cat, prefix, name, emphasis);
   if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix, name, emphasis);
   const note = cat ? `⚠️ No category “${clean(cat.split(/\s+/)[0], 30)}” — pick one below:\n\n` : '';
-  const text = note + menuCaption({ prefix, name, uptimeSec, mode, emphasis });
+  const text = note + menuCaption({ prefix, name, uptimeSec, mode, emphasis, personal });
   const buttons = menuDoors(prefix);
   const choices = menuChoices(prefix); // reaction fallback doors
   if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons, choices };

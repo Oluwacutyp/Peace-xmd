@@ -3,6 +3,7 @@
 import { COMMANDS } from './commands.js';
 import { menuDoors, menuChoices } from './buttons.js';
 import { setFinderSource, orderCats, PROFILES } from './groupfocus.js';
+import { setDiscoverySource, categoryDoor } from './discovery.js';
 
 export const ECONOMY = [
   ['ping','Check bot alive'],['register','Create your account'],['help','This menu'],
@@ -21,6 +22,7 @@ export const ECONOMY = [
 
 export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
 setFinderSource(ALL_COMMANDS);
+setDiscoverySource(ALL_COMMANDS);
 // Useful-first category order: management/tools before games.
 const CAT_ORDER = ['group', 'tools', 'economy', 'ai', 'owner', 'jianghu',
   'search', 'downloaders', 'makers', 'coding', 'games', 'arcade', 'fun',
@@ -53,7 +55,10 @@ export function menu(category = '', prefix = '.', user = '', emphasis = 'galaxy'
     if (page > 1) nav.push({ label: `⬅ Page ${page - 1}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page - 1}` });
     if (pages > 2) nav.push({ label: `⏭ Last (${pages})`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${pages}` });
     const title = cat === 'all' ? 'ALL COMMANDS' : cat === 'jianghu' ? 'GALAXY' : cat.toUpperCase();
-    return { text: `┌─ム ${cat === 'all' ? '📋' : ICON[cat] || '•'} *${title}* (${all.length} commands) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
+    const door = cat === 'all' ? null : categoryDoor(cat);
+    const doorHead = door
+      ? `${door.blurb}\nTry: ${door.examples.join(' · ')}\n` : '';
+    return { text: `┌─ム ${cat === 'all' ? '📋' : ICON[cat] || '•'} *${title}* (${all.length} commands) · page ${page}/${pages}\n${doorHead}${rows.join('\n')}\n╰──────────────────╯`,
       buttons: [...nav, { label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 4)],
       choices: [...nav.slice(0, 2).map(b => ({ label: b.label, cmd: b.id })), ...menuChoices(prefix)].slice(0, 4) };
   }

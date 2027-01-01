@@ -39,7 +39,9 @@ const LABEL={menu:'🥷 Menu',house:'🏠 House',channel:'📡 Channel',daily:'�
  armoury:'🛡️ Armoury',sf:'🚀 Sci-fi arsenal',clash:'⚔️ Clash',joint:'🤝 Joint clash',
  rob:'🥷 Rob',buy:'🛒 Buy',sellall:'💰 Sell all',adminpanel:'🛠️ Admin panel',
  nuke:'☢️ Tactical nuke',nukeshield:'🛡️ Anti-nuke dome',icu:'🏥 ICU',
- federation:'🤝 Federation',community:'🌌 Community',next:'➡ Next'};
+ federation:'🤝 Federation',community:'🌌 Community',next:'➡ Next',
+ fav:'⭐ Favourites',home:'🏠 Home',undo:'↩️ Undo',access:'♿ Accessibility',
+ start:'🌱 Start tour',census:'📊 Census'};
 const EXACT={'.bunker':'🚪 Bunker status','.exit bunker':'🚪 Exit bunker','.bunker repair':'🛡️ Repair blast doors','.bunker extend':'⏳ Extend shelter','.deposit all':'🏦 Deposit all','.withdraw all':'💸 Withdraw all',
  '.nuke shelter':'🚪 Run to bunker','.nuke status':'☢️ Strike status',
  '.nuke salvage':'☢️ Salvage fallout','.nuke abort':'🕊️ Abort strike',
@@ -52,7 +54,8 @@ const EXACT={'.bunker':'🚪 Bunker status','.exit bunker':'🚪 Exit bunker','.
  '.menu downloaders':'⬇️ Downloaders','.menu makers':'🎨 Makers',
  '.menu search':'🔎 Search menu','.menu tools':'🧰 Tools menu',
  '.menu group':'👥 Group menu','.menu ai':'🤖 AI menu','.menu coding':'💻 Coding menu',
- '.menu islamic':'📿 Islamic menu','.menu all':'📋 All commands',
+ '.menu islamic':'📿 Islamic menu','.menu all':'📋 All commands','.menu me':'🥷 My menu',
+ '.delivery census':'📊 Honest census','.delivery contract':'📜 Contract',
  '.shop weapons':'🔫 Weapons','.shop defence':'🛡️ Defence','.shop tools':'🧰 Tools',
  '.shop land':'🏝️ Land','.buy ammo':'🔫 Buy ammo','.buy all':'🛒 Buy all',
  '.hire all':'🪖 Hire all','.realm info':'🌐 Realm info',

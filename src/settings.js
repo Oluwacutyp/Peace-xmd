@@ -59,6 +59,11 @@ export const SETTINGS_SCHEMA = [
   { key: 'emphasis', scope: 'group', type: 'mode', modes: ['galaxy', 'military', 'yoruba', 'business', 'gaming', 'quiet'], default: 'galaxy', label: 'Group focus', personalKey: 'emphasis' },
   // ── Personal (the person writes, overrides group) ──
   { key: 'focus', scope: 'personal', type: 'mode', modes: ['galaxy', 'military', 'yoruba', 'business', 'gaming', 'quiet'], default: 'galaxy', label: 'Personal focus' },
+  { key: 'compact', scope: 'personal', type: 'bool', default: false, label: 'Compact replies', accessKey: 'compact' },
+  { key: 'largetext', scope: 'personal', type: 'bool', default: false, label: 'Large-text replies', accessKey: 'largeText' },
+  { key: 'audioreply', scope: 'personal', type: 'bool', default: false, label: 'Audio replies (opt-in)', accessKey: 'audioReply' },
+  { key: 'reducedbuttons', scope: 'personal', type: 'bool', default: false, label: 'Reduced buttons', accessKey: 'reducedButtons' },
+  { key: 'language', scope: 'personal', type: 'mode', modes: ['en', 'yo', 'pcm', 'ha', 'ig'], default: 'en', label: 'Language', accessKey: 'language' },
 ];
 
 const BY_KEY = new Map(SETTINGS_SCHEMA.map(s => [s.key, s]));
@@ -95,6 +100,12 @@ export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
       : { value: def.default, source: 'default', def };
   }
   if (def.scope === 'personal') {
+    if (def.accessKey) {
+      const v = db.accessPrefs?.[from]?.[def.accessKey];
+      return v !== undefined
+        ? { value: v, source: 'personal', def }
+        : { value: def.default, source: 'default', def };
+    }
     const v = db.personalFocus?.[from];
     return v !== undefined
       ? { value: v, source: 'personal', def }
@@ -164,7 +175,9 @@ export function setSetting(db, key, value,
   if (def.scope === 'owner') (db.settings ??= {})[def.key] = c.value;
   else if (def.scope === 'personal') {
     if (!from) return { ok: false, reason: 'personal setting needs a person' };
-    (db.personalFocus ??= {})[from] = c.value;
+    if (def.accessKey)
+      ((db.accessPrefs ??= {})[from] ??= {})[def.accessKey] = c.value;
+    else (db.personalFocus ??= {})[from] = c.value;
   } else {
     if (!chat) return { ok: false, reason: 'group setting needs a group' };
     const g = ((db.groups ??= {})[chat] ??= {});
