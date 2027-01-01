@@ -131,6 +131,8 @@ function c4Win(b, p) {
 cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>', ctx => {
   const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
   const target = ctx.mentions[0];
+  if (target && ctx.botJid && target === ctx.botJid)
+    return R('🔴 Peace itself cannot accept a PvP challenge — nothing challenged, no escrow moved. PvP: .connect4 @user [bet]');
   if (target && target !== ctx.from) {
     const rest = ctx.args.filter(a => !a.startsWith('@'));
     if (rest.length > 1 || (rest[0] && !/^\d+$/.test(rest[0])))

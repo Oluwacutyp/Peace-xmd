@@ -121,6 +121,8 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
     ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet; delete g.rpsPvp;
     return R('✊ Challenge declined, escrow refunded.');
   }
+  if (target && ctx.botJid && target === ctx.botJid)
+    return R('✊ Peace itself cannot answer a PvP challenge — nothing wagered, no escrow locked. Solo: .rps rock · PvP: .rps @user rock [bet]');
   if (target && target !== ctx.from) {
     if (!choice) return R('Usage: .rps @user rock|paper|scissors [bet]');
     if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
@@ -182,6 +184,8 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
   const g = games(ctx);
   const arg = (ctx.args[0] || '').toLowerCase();
   const target = ctx.mentions[0];
+  if (target && ctx.botJid && target === ctx.botJid)
+    return R('❌⭕ Peace itself cannot accept a PvP challenge — nothing challenged, no escrow moved. Solo: .ttt · PvP: .ttt @user [bet]');
   if (target && target !== ctx.from) {
     const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
     if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
