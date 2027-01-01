@@ -66,6 +66,8 @@ for (const [name, label] of [
 ]) {
   cmd(name, 'group', `${label} on/off`, ctx => {
     const on = (ctx.args[0] || '').toLowerCase();
+    if (ctx.args.length > 1)
+      return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing changed. Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
     if (!['on', 'off'].includes(on))
       return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
     gset(ctx)[name] = on === 'on';
@@ -293,6 +295,10 @@ cmd('agecalc', 'tools', 'Age from birthdate', ctx => {
 cmd('wcg', 'games', 'Word chain: next word starts with last letter', ctx => {
   const g = (ctx.peace.db.games[ctx.chat] ??= {});
   const sub = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra "${ctx.args[1]}" — nothing changed. Usage: .wcg <word>|start|stop`);
+  if (!g.wcg && sub && sub !== 'start')
+    return R(`⚠️ No live Word Chain — "${sub.slice(0, 40)}" is not a start. Usage: .wcg start, then .wcg <word>`);
   if (sub === 'start' || !g.wcg) {
     g.wcg = { last: 'peace', used: ['peace'], players: {}, alive: true };
     return R('🔤 *Word Chain* started! Last word: *peace* — next word starts with *E*. .wcg <word>');

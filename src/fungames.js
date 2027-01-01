@@ -52,6 +52,8 @@ cmd('wordle', 'Wordle: guess the 5-letter word in 6 tries', ctx => {
   const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
   if (ctx.args.length > 1)
     return R(`Extra word "${ctx.args[1]}" — nothing changed. Usage: .wordle [new|<5-letter word>]`);
+  if (!g.wordle && arg && arg !== 'new')
+    return R(`⚠️ No live Wordle — "${arg.slice(0, 40)}" is not a guess yet. Usage: .wordle new, then .wordle <5-letter word>`);
   if (!g.wordle || arg === 'new') {
     g.wordle = { word: drawFromPool(ctx.peace, `wordle:${ctx.chat}`, WORDLE_WORDS), tries: [] };
     return R(`🟩 *WORDLE* — 5 letters, 6 tries. 🟩 right spot · 🟨 wrong spot · ⬛ absent\nGuess: .wordle <word>`);

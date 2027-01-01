@@ -141,8 +141,10 @@ const SHAYARI = [
   'Ishq ne hum ko nikamma kar diya,\nWarna hum bhi aadmi the kaam ke.',
   'Teri ek jhalak se dil ko qaraar aaya,\nBarson ka bhatka hua musafir ghar aaya.'];
 cmd('shayari', 'fun', 'Romantic shayari couplet', ctx =>
-  R(`🌹 *Shayari*${ctx.mentions[0] ? ` for ${who(ctx)}` : ''}\n${pick(ctx, SHAYARI)}`,
-    { mentions: ctx.mentions }), { usage: '.shayari [@user]' });
+  ctx.arg && !ctx.mentions[0]
+    ? R(`⚠️ Unknown option "${ctx.arg.slice(0, 40)}" — nothing shown. Usage: .shayari [@user]`)
+    : R(`🌹 *Shayari*${ctx.mentions[0] ? ` for ${who(ctx)}` : ''}\n${pick(ctx, SHAYARI)}`,
+      { mentions: ctx.mentions }), { usage: '.shayari [@user]' });
 
 // ── Fancy text (real unicode styles) ─────────────────────────────────────
 const range = (s, upper, lower, digit) => [...s].map(c => {
@@ -378,6 +380,8 @@ cmd('mention', 'group', 'Mention a member, or .mention all <message>', ctx => {
 }, { groupOnly: true, usage: '.mention @user <message>' });
 cmd('getjid', 'tools', 'JID of a user, this group, or yourself', ctx => {
   const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub && sub !== 'group' && !ctx.mentions[0])
+    return R(`⚠️ Unknown option "${ctx.arg.slice(0, 40)}" — nothing shown. Usage: .getjid [@user|group]`);
   if (sub === 'group') {
     if (!ctx.isGroup) return R('Not in a group here.');
     return R(`🆔 Group JID: ${ctx.chat}`);

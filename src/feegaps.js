@@ -407,6 +407,8 @@ const PRIVACY = [
 for (const [name, key, label] of PRIVACY) {
   cmd(name, 'owner', `${label}: all|contacts|contact_blacklist|none`, ctx => {
     const v = (ctx.args[0] || '').toLowerCase();
+    if (ctx.args.length > 1)
+      return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing changed. Usage: .${name} all|contacts|contact_blacklist|none`);
     if (!['all', 'contacts', 'contact_blacklist', 'none'].includes(v))
       return R(`Usage: .${name} all|contacts|contact_blacklist|none`);
     return R(`🔒 ${label} → ${v}.`, { action: act('privacy', { key, value: v }) });
@@ -590,6 +592,8 @@ const VAR_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolik
 cmd('allvar', 'owner', 'All bot variables', ctx => R('⚙️ *Variables*\n' +
   VAR_KEYS.map(k => `${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`).join('\n')), { ownerOnly: true });
 cmd('getvar', 'owner', 'Get a bot variable', ctx => {
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing shown. Usage: .getvar <name>`);
   const k = (ctx.args[0] || '').toLowerCase();
   if (!VAR_KEYS.includes(k)) return R(`Variables: ${VAR_KEYS.join(', ')}`);
   return R(`${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`);

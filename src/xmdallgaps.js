@@ -157,9 +157,13 @@ cmd('getpp', 'tools', 'Profile picture of a user (or .getpp group)', ctx => {
     ? ctx.chat : (ctx.mentions[0] || ctx.from);
   return R('', { action: act('getpp', { target }) });
 }, { usage: '.getpp [@user|group]' });
-cmd('setpp', 'owner', 'Set bot profile pic from replied image (.setpp group = group pic)', ctx =>
-  R('🖼️ Profile picture updating…',
-    { action: act('setpp', { scope: (ctx.args[0] || '').toLowerCase() === 'group' ? 'group' : 'bot' }) }),
+cmd('setpp', 'owner', 'Set bot profile pic from replied image (.setpp group = group pic)', ctx => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1 || (sub && sub !== 'group'))
+    return R(`⚠️ Unknown option "${ctx.arg.slice(0, 40)}" — nothing changed. Usage: .setpp [group] (reply to image)`);
+  return R('🖼️ Profile picture updating…',
+    { action: act('setpp', { scope: sub === 'group' ? 'group' : 'bot' }) });
+},
   { ownerOnly: true, usage: '.setpp [group] (reply to image)' });
 
 // ── Fun ──────────────────────────────────────────────────────────────────
