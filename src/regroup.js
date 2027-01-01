@@ -7,6 +7,7 @@
 // two rapid ops free, then the same ladder. Victims get an
 // escalating calm window so one player cannot be farmed.
 // Streak decays after 45m idle past ready — calm resets to 4m.
+import { locationOf, nodeOf } from './geography.js';
 export const REGROUP_LADDER_MIN = [4, 5, 16];
 export const CALM_DECAY_MS = 45 * 60e3;
 const COMBAT = new Set(['clash', 'joint', 'shoot']);
@@ -48,8 +49,16 @@ export function troopSpeed(u = {}) {
   return Math.round(Math.min(220, Math.max(24, speed)));
 }
 
+// ONE geography: a player's position is their geography node
+// (whereami/travel), converted to the km grid; Galaxy region is
+// the fallback for players who never travelled. Vault cities map
+// to their geography node; international stays on the grid.
+const CITY_NODE = { lagos: 'ikoyi', ibadan: 'ibadan', ph: 'ph', enugu: 'enugu', kano: 'kano', abuja: 'abuja' };
+const nodeKm = n => [Math.round((n.lon - 3.37) * 110), Math.round((n.lat - 6.51) * 111)];
 const posOf = x => {
-  if (typeof x === 'string') return POS[x] || POS.lagos;
+  if (typeof x === 'string')
+    return CITY_NODE[x] ? nodeKm(nodeOf(CITY_NODE[x])) : POS[x] || POS.lagos;
+  if (x?.geo?.node || x?.geo?.travel) return nodeKm(locationOf(x).node);
   return POS[x?.jianghu?.region] || POS[x?.region] || POS.qinghe;
 };
 

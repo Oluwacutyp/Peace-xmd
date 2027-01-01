@@ -69,7 +69,7 @@ const asset = rel => {
 export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 0,
   mode = 'public', now = new Date() } = {}) {
   const cat = String(category).trim().toLowerCase();
-  if (cat === 'all') return registryMenu('', prefix);
+  if (cat === 'all' || cat.startsWith('all ')) return registryMenu(cat, prefix);
   if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix);
   const text = menuCaption({ prefix, name, uptimeSec, mode });
   const buttons = menuDoors(prefix);

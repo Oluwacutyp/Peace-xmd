@@ -298,7 +298,7 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
     `│ ⚠️ Warn limit ${g.warnLimit || 3} · active warnings ${warns} (.warnings)`,
     `│ 👋 Welcome ${g.welcome ? 'ON' : 'OFF'} · rules ${g.rules ? 'set' : 'not set'} (.setwelcome .rules)`,
     `│ 🌐 Federation: ${fed ? `*${fed.name}* · ${fed.groups.length} group(s) · ${Object.keys(fed.bans || {}).length} fban(s)` : 'none — .federation create <name>'}`,
-    `│ 💓 World pulse: ${g.worldpulse ? 'ON' : 'OFF'} · world ${g.worldMode || 'blend'} (.worldpulse .worldmode)`,
+    `│ 💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · world ${g.worldMode || 'blend'} (.worldpulse .worldmode)`,
     '│ 📡 Channel: .chanauto · .chanpost · .chanstats',
     '│ 🤖 Own bot: .deploy — pair your number, run Peace-xmd yourself',
   ].join('\n'), { buttons: ['.gcsettings', '.federation info', '.groupinfo', '.deploy'] });

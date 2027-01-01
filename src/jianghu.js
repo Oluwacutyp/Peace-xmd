@@ -569,7 +569,7 @@ cmd('wheel', 'arcade', 'Fortune wheel', ctx => {
   const bet = Math.max(100, parseInt(ctx.args[0]) || 0);
   if (!bet || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
-  const seg = [[0,'💀 Bust'],[0.5,'Half back'],[1,'Money back'],[1.5,'Nice'],[2,'Double'],[3,'Triple'],[5,'JACKPOT slice'],[0,'💀 Bust']];
+  const seg = [[0,'💀 Bust'],[0,'💀 Bust'],[0.5,'Half back'],[0.5,'Half back'],[1,'Money back'],[1.5,'Nice'],[2,'Double'],[5,'JACKPOT slice']]; // EV 0.94x — house edge, no mint
   const [mult, label] = seg[Math.floor(ctx.peace.rng() * seg.length)];
   const win = Math.round(bet * mult); ctx.u.wallet += win;
   return R(`🎡 Wheel spins… *${label}* ${mult}× → ${fmt(win)}. Wallet ${fmt(ctx.u.wallet)}`, ['.wheel 10000', '.arcade']);

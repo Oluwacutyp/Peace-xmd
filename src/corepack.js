@@ -422,6 +422,10 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     db.userLinks[targetScope][id] = source;
   } else {
     const copy = structuredClone(srcUser);
+    // Taint never travels: owner-granted/non-exportable money stays
+    // in its realm (exportableWallet was defined but never called).
+    copy.wallet = Math.max(0, (copy.wallet || 0) - (copy.tainted || 0) - (copy.nonExportable || 0));
+    copy.tainted = 0; copy.nonExportable = 0;
     copy.land = {}; copy.units = {}; // realm-local stays behind
     copy.shieldUntil = Date.now() + 24 * 3600e3; // arrival shield
     copy.importedFrom = source;

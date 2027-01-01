@@ -334,12 +334,14 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
      bunkerNote=`\n🚪 *Allied bunker blast doors absorbed the breach* (${blast.host.name} Blast Defenses ${blast.left}/${blast.max}) — loot cut ${blast.charged?75:25}%.`; }
    const breach=breachPersonalVaults(target,pa,pd,ctx.peace.rng);
    let breachNote='';
+   const treasuryLoot=loot; // breach debited from personal vaults already — never again from treasury
    if(breach.total>0){ loot+=breach.total;
      breachNote=`\n🔐 *Personal vaults breached!* ${fmt(breach.total)} cracked from ${target.name} operatives' sealed vaults (${Math.round(breach.pct*100)}% each, breach chance was ${Math.round(breach.chance*100)}%).`;
      log(target,'pvault-breach',ctx.from,fmt(breach.total)); }
    else if(breach.sealed>0) breachNote=`\n🔐 ${target.name} personal vaults HELD (${fmt(breach.sealed)} sealed, breach chance ${Math.round(breach.chance*100)}% — the fortress doors kept them).`;
    const dia=Math.floor(loot/1000);
-   target.treasury-=loot; target.vaultDiamonds=Math.max(0,target.vaultDiamonds-dia);
+   target.treasury=Math.max(0,target.treasury-treasuryLoot);
+   target.vaultDiamonds=Math.max(0,target.vaultDiamonds-Math.floor(treasuryLoot/1000));
    g.treasury+=loot; g.vaultDiamonds+=dia; g.wins++; target.losses++;
    g.rep=(g.rep||0)+5; g.territoryPts=(g.territoryPts||0)+10;
    target.territoryPts=Math.max(0,(target.territoryPts||0)-5);
@@ -420,12 +422,13 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
 
 cmd('lawyer','economy','Lawyer: burn personal + syndicate heat/bounty for a fee (.lawyer)',ctx=>{
  const g=mineOf(ctx); const j=ctx.u.jianghu??={};
- const heat=g?g.heat:0, bounty=j.bounty||0, chaos=j.chaos||0;
- if(!heat&&!bounty&&!chaos) return R('⚖️ *Lawyer on retainer.* No heat, bounty or chaos on your name — nothing to bury. Raid/heist first, then call me.',{buttons:['.clan heat','.heist lagos']});
- const cost=250000+heat*10000+bounty*50000;
- if(ctx.u.wallet<cost) return R(`⚖️ Lawyer wants ${fmt(cost)} (heat ${heat}, bounty ${bounty}). Wallet ${fmt(ctx.u.wallet)} — .work · .daily · ask Boss .clan share`);
- ctx.u.wallet-=cost;
+ const heat=g?g.heat:0, bounty=j.bounty||0, chaos=j.chaos||0, pHeat=ctx.u.heat||0;
+ if(!heat&&!bounty&&!chaos&&!pHeat) return R('⚖️ *Lawyer on retainer.* No heat, bounty or chaos on your name — nothing to bury. Raid/heist first, then call me.',{buttons:['.clan heat','.heist lagos']});
+ const cost=250000+heat*10000+pHeat*10000+bounty*50000;
+ if(ctx.u.wallet+ctx.u.bank<cost) return R(`⚖️ Lawyer wants ${fmt(cost)} (heat ${heat}, personal ${pHeat}, bounty ${bounty}). Pocket ${fmt(ctx.u.wallet)} + bank ${fmt(ctx.u.bank)} — .work · .daily · ask Boss .clan share`);
+ const pull=Math.max(0,cost-ctx.u.wallet); ctx.u.bank-=pull; ctx.u.wallet+=pull-cost;
  if(g)g.heat=Math.max(0,g.heat-20); j.bounty=0; j.chaos=Math.max(0,chaos-2);
- return R(`⚖️ *Lawyer handled it.* Paid ${fmt(cost)} — syndicate heat ${g?g.heat+'/100':'—'}, your bounty cleared, chaos ${j.chaos}. Paperwork says you were never there.`,{buttons:['.clan heat','.wallet']});
+ ctx.u.heat=Math.max(0,pHeat-25); ctx.u.lawyer=true; ctx.u.lawyerUntil=Date.now()+7*864e5;
+ return R(`⚖️ *Lawyer handled it.* Paid ${fmt(cost)} — syndicate heat ${g?g.heat+'/100':'—'}, personal heat ${ctx.u.heat}/100, bounty cleared, chaos ${j.chaos}. Retainer 7d: intercept −10%, trial evidence −25%. Paperwork says you were never there.`,{buttons:['.clan heat','.wallet']});
 },{usage:'.lawyer'});
 export const SYNDICATE_COMMANDS=C;

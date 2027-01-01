@@ -35,10 +35,10 @@ const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', react
 export function menu(category = '', prefix = '.', user = '') {
   let [cat, pageArg] = String(category).trim().toLowerCase().split(/\s+/);
   if (cat === 'galaxy') cat = 'jianghu'; // surface name Galaxy, internal key unchanged
-  if (cat && CATEGORIES.includes(cat)) {
+  if (cat === 'all' || (cat && CATEGORIES.includes(cat))) {
     // Paginate: Galaxy alone is 2,100+ rows / ~300KB — WhatsApp
     // truncates it behind Read more. 50 rows/page, tappable next/prev.
-    const all = ALL_COMMANDS.filter(c => c.category === cat);
+    const all = cat === 'all' ? ALL_COMMANDS : ALL_COMMANDS.filter(c => c.category === cat);
     const PER = 50, pages = Math.max(1, Math.ceil(all.length / PER));
     const page = Math.min(pages, Math.max(1, parseInt(pageArg) || 1));
     const rows = all.slice((page - 1) * PER, page * PER)

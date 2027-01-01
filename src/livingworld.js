@@ -4,7 +4,7 @@
 // seasons/events, group raids, a GM that quests from live world state,
 // reputation/legacy, and a portable character code across WA/TG/Canary.
 // VIP = cosmetics/convenience/status only. Never power.
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { recordStreak } from './gamepools.js';
 import { webhookEvent } from './corepack.js';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
@@ -38,27 +38,36 @@ cmd('world', 'Living world: market, factions, territory, season, chronicle', ctx
 cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase(), good = (ctx.args[1] || '').toLowerCase();
-  const qty = Math.max(1, parseInt(ctx.args[2]) || 1);
+  const qty = Math.min(1000, Math.max(1, parseInt(ctx.args[2]) || 1)); // liquidity cap/trade
   if ((sub === 'buy' || sub === 'sell') && GOODS[good]) {
     const price = w.prices[good];
     const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : j.mats[good];
     if (sub === 'sell') {
       if (hold < qty) return R(`You hold ${hold} ${GOODS[good].name}. Gather: .explore .contracts`);
       const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
-      const total = Math.round(price * qty * mods.sellMult * tMult);
+      // Slippage: every unit executes through the supply curve —
+      // flooding crashes your own average price (no round-trip mint).
+      let gross = 0; for (let i = 0; i < qty; i++) gross += movePrice(w, good, 2);
+      const fee = Math.round(gross * 0.02);
+      const total = Math.min(w.factions.merchants.treasury,
+        Math.round(gross * mods.sellMult * tMult) - fee);
       if (good === 'cores') j.cores -= qty; else if (good === 'stones') j.stones -= qty; else j.mats[good] -= qty;
-      ctx.u.wallet += total;
-      const newPrice = movePrice(w, good, qty * 2); // your supply crashes the price
+      ctx.u.wallet += total; w.factions.merchants.treasury -= total;
+      const newPrice = w.prices[good];
       factionRemember(w, 'merchants', ctx.u.name, `sold ${qty} ${good}`, 1);
       chronicle(w, `📈 ${ctx.u.name} sold ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
       return R(`⚖️ Sold ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood} ${mods.sellMult >= 1 ? '+' : ''}${Math.round((mods.sellMult-1)*100)}%${tMult > 1 ? `, territory bonus +${Math.round((tMult-1)*100)}%` : ''}). Your supply moved the market: now ${fmt(newPrice)}. Wallet ${fmt(ctx.u.wallet)}`, ['.market', '.world']);
     }
     const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
-    const total = Math.round(price * qty * mods.buyMult / tMult);
-    if (ctx.u.wallet < total) return R(`Need ${fmt(total)}. Wallet ${fmt(ctx.u.wallet)}.`);
-    ctx.u.wallet -= total;
+    // Slippage up the curve + 2% merchant fee: buy-then-sell loses.
+    let gross = 0; const sim = { supply: { ...w.supply }, prices: { ...w.prices } };
+    for (let i = 0; i < qty; i++) gross += movePrice(sim, good, -2);
+    const total = Math.round(gross * mods.buyMult / tMult * 1.02);
+    if (ctx.u.wallet < total) return R(`Need ${fmt(total)} (slippage incl.). Wallet ${fmt(ctx.u.wallet)}.`);
+    ctx.u.wallet -= total; w.factions.merchants.treasury += total;
+    w.supply = sim.supply; w.prices = sim.prices;
     if (good === 'cores') j.cores += qty; else if (good === 'stones') j.stones += qty; else j.mats[good] += qty;
-    const newPrice = movePrice(w, good, -qty * 2); // demand spikes price
+    const newPrice = w.prices[good];
     chronicle(w, `📈 ${ctx.u.name} bought ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
     return R(`⚖️ Bought ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood}${tMult > 1 ? `, territory bonus` : ''}). Demand moved price to ${fmt(newPrice)}.`, ['.market', '.forge']);
   }
@@ -89,7 +98,9 @@ cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx =
     if (!held.length) return R('Your faction holds no territory. Win some: .territory war <region>');
     const days = Math.min(7, Math.floor((Date.now() - (j.territoryClaimAt || 0)) / 86400e3));
     if (days < 1) return R(`🏯 Treasury trickle already claimed today. Held: ${held.map(r => REGIONS[r].name).join(', ')} — claim again tomorrow.`);
-    const pay = held.length * 5000 * days;
+    const faction = w.factions[sectFaction(j.sect)];
+    const pay = Math.min(faction.treasury, held.length * 5000 * days);
+    faction.treasury -= pay; // trickle is paid FROM the faction, not minted
     j.territoryClaimAt = Date.now(); ctx.u.wallet += pay;
     return R(`🏯 *Treasury trickle:* ${held.length} region(s) × ${days} day(s) = +${fmt(pay)}. Wallet ${fmt(ctx.u.wallet)}`, ['.territory', '.market']);
   }
@@ -134,10 +145,14 @@ cmd('supply', 'Profession supply chains feed the market', ctx => {
   if (!j.profession) return R('Pick a profession first: .profession — each feeds a supply chain into the living market.');
   const [good, product] = chains[j.profession];
   if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
-  j.energy -= 15;
   const qty = 3 + Math.floor(ctx.peace.rng() * 5);
+  const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : (j.mats[good] || 0);
+  if (hold < qty) return R(`🔗 Supply needs ${qty} ${GOODS[good].name} input (hold ${hold}) — gather .explore/.contracts or .market buy ${good} ${qty}. Production consumes inputs, it does not mint.`);
+  j.energy -= 15;
+  if (good === 'cores') j.cores -= qty; else if (good === 'stones') j.stones -= qty; else j.mats[good] -= qty;
   const price = movePrice(w, good, qty); // your production adds supply
-  const pay = Math.round(price * qty * 0.6);
+  const pay = Math.min(w.factions.merchants.treasury, Math.round(price * qty * 0.6));
+  w.factions.merchants.treasury -= pay;
   ctx.u.wallet += pay; j.profXp += 25;
   factionRemember(w, 'merchants', ctx.u.name, `supplied ${product}`, 2);
   chronicle(w, `🔗 ${ctx.u.name} (${j.profession}) supplied ${qty} ${good} → ${product}; ${good} price ${fmt(price)}`);
@@ -301,8 +316,16 @@ cmd('legacy', 'Reputation, titles, legacy heir', ctx => {
   }
   return R(`👑 *${ctx.u.name}* — rep ${j.rep} · chaos ${j.chaos} · deaths ${j.deaths}\nTitles: ${titles.join(' · ') || 'none yet — earn them in the world'}\n` +
     `Chronicle mentions: ${w.chronicle.filter(c => c.includes(ctx.u.name)).length}\n.legacy heir (Foundation+)`, ['.world', '.cultivator']);
-}, ['titles', 'heir']);
+}, ['heir','heirtitles']); // 'titles' alias shadowed earned-titles surface
 
+// Charsave codes are HMAC-signed (whole-system audit: checksum-of-
+// itself was forgeable mint). Secret: PEACE_CHARSAVE_SECRET env for
+// cross-surface, else a persisted per-host secret. Legacy unsigned
+// codes are rejected.
+const charsaveSecret = db => process.env.PEACE_CHARSAVE_SECRET ||
+  ((db.settings ??= {}).charsaveSecret ??= randomBytes(24).toString('hex'));
+const charsaveSign = (db, payload) =>
+  createHmac('sha256', charsaveSecret(db)).update(payload).digest('hex').slice(0, 16);
 cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx => {
   const j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase();
@@ -313,7 +336,7 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
     const payload = Buffer.from(JSON.stringify({ v:1, name: ctx.u.name, wallet: exportable,
       jianghu: j, originRealm, nonce,
       trust: originRealm === 'arena' ? 'trusted' : 'untrusted' })).toString('base64url');
-    const sum = createHash('sha256').update(payload).digest('hex').slice(0, 8);
+    const sum = charsaveSign(ctx.peace.db, payload);
     return R(`🎒 *Character code* (same character on WhatsApp/Telegram/Canary — paste into .charsave import there):\nPEACE1.${payload}.${sum}`);
   }
   if (sub === 'import') {
@@ -322,10 +345,11 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
     if (!linked && !ctx.isTrueOwner)
       return R('🛡️ Charsave import blocked in an isolated realm. Import in DM/Arena or an owner-linked group (.realm link arena).');
     const code = (ctx.args[1] || '').trim();
-    const m = code.match(/^PEACE1\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})$/);
+    const m = code.match(/^PEACE1\.([A-Za-z0-9_-]+)\.([0-9a-f]{16})$/);
     if (!m) return R('Usage: .charsave import PEACE1.<code>.<checksum>');
-    const sum = createHash('sha256').update(m[1]).digest('hex').slice(0, 8);
-    if (sum !== m[2]) return R('❌ Checksum failed — code corrupted or tampered.');
+    const sum = charsaveSign(ctx.peace.db, m[1]);
+    if (!timingSafeEqual(Buffer.from(sum), Buffer.from(m[2])))
+      return R('🛡️ Signature failed — code forged, corrupted, or from another host (set PEACE_CHARSAVE_SECRET on both surfaces).');
     try {
       const data = JSON.parse(Buffer.from(m[1], 'base64url').toString());
       if (data.v !== 1 || !data.jianghu) return R('❌ Unknown character format.');

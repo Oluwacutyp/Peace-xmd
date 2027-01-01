@@ -154,7 +154,9 @@ test('living world: market moves, faction memory, territory, supply, raid, GM, l
   assert.match((await say(p, '.gm deliver')).text, /GM quest complete/);
   assert.match((await say(p, '.legacy')).text, /Titles/);
   const exp = await say(p, '.charsave export');
-  const code = exp.text.match(/PEACE1\.[A-Za-z0-9_-]+\.[0-9a-f]{8}/)[0];
+  process.env.PEACE_CHARSAVE_SECRET = 'test-shared-secret';
+  const exp2 = await say(p, '.charsave export');
+  const code = exp2.text.match(/PEACE1\.[A-Za-z0-9_-]+\.[0-9a-f]{16}/)[0];
   const p2 = mk(() => 0.5);
   const imp = await p2.handle({ from:'x@s.whatsapp.net', name:'X', chat:'g@g.us', text:'.charsave import ' + code, isGroup:true });
   assert.match(imp.text, /imported/);

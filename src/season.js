@@ -9,6 +9,7 @@
 import { resolveForces } from './forces.js';
 import { travelPlan, recordRegroup, regroupRefusal } from './regroup.js';
 import { addFatigue, fatiguePenalty } from './geography.js';
+import { addHeat, heatOf } from './connections.js';
 const VAULT_NODE = { lagos: 'ikoyi', ibadan: 'ibadan', ph: 'ph', enugu: 'enugu', kano: 'kano', abuja: 'abuja' };
 export const WEEK = 7 * 86400e3;
 export const PASS_PRICE = 25_000_000; // in-game ₦, never real money
@@ -172,19 +173,20 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   const heatBox = gang || u;
   heatBox.heat = Math.max(0, (heatBox.heat || 0) - Math.floor((nowMs - (heatBox.heatAt || nowMs)) / 3600e3));
   heatBox.heatAt = nowMs;
-  const heatPenalty = Math.min(0.3, heatBox.heat / 300); // continuous: every raid heats the response
+  heatOf(u); // player heat reconciled with Galaxy bounty/chaos
+  const heatPenalty = Math.min(0.3, Math.max(heatBox.heat, u.heat || 0) / 300); // continuous: every raid heats the response
   const defence = Math.round(vault.defence * (vault.id === 'ibadan' ? 1.2 : 1));
   const chance = Math.min(0.85, Math.max(0.1, 0.25 + power / (power + defence) - heatPenalty - fatiguePenalty(u) * 0.5));
   addFatigue(u, 18);
   if (rng() >= chance) {
-    u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 2);
+    u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 2); addHeat(u, 2);
     const f = resolveForces({ u, heat: heatBox.heat, stakes: vault.loot[0], rng, fmt, success: false, node: VAULT_NODE[vault.id] });
     if (f.heatAfter != null) heatBox.heat = f.heatAfter;
     db.seasonLocker = lockerOf(db) + f.fine + f.seized;
     return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance).\n${f.text}${watched ? '\n👁️ *Watchlist tail:* SWAT was pre-positioned — intercept included your surveillance.' : ''}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo} · Evidence Locker ${fmt(db.seasonLocker)}. \n${heistTravel.text}\n${heistRegroup.text}\nTrain: .trainall · gear: .quicktrade`);
   }
   if (vault.id === 'lagos' && rng() < 0.10) {
-    u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 3);
+    u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 3); addHeat(u, 3);
     return R(`🚦 *Go-slow!* 🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo}. The vault cracked, then Lagos traffic swallowed the getaway — loot lost, crew scattered. No fine; pride only.\n${heistTravel.text}\n${heistRegroup.text}`);
   }
   let loot = Math.round(vault.loot[0] + rng() * (vault.loot[1] - vault.loot[0]));
@@ -193,26 +195,29 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   let lockerShare = 0;
   if (vault.id === 'abuja' && u.galaxyPass) {
     loot = Math.round(loot * 1.25); notes.push('Galaxy Pass bonus +25% applied');
-    lockerShare = Math.round(lockerOf(db) * 0.05);
-    db.seasonLocker -= lockerShare; notes.push(`Evidence Locker breached +${fmt(lockerShare)} (pool now ${fmt(db.seasonLocker)})`);
+    lockerShare = Math.round(lockerOf(db) * 0.05); // debited only if escape succeeds
   }
-  heatBox.heat = Math.min(100, heatBox.heat + 5);
+  heatBox.heat = Math.min(100, heatBox.heat + 5); addHeat(u, 5);
   const f = resolveForces({ u, heat: vault.id === 'ph' ? Math.min(100, heatBox.heat + 25) : heatBox.heat,
     stakes: loot, rng, fmt, success: true, node: VAULT_NODE[vault.id] });
   if (f.heatAfter != null) heatBox.heat = f.heatAfter;
   loot = Math.round(loot * f.lootKeptPct / 100);
+  if (loot <= 0) lockerShare = 0; // seized/arrested: locker + shard survive confiscation no more
+  else if (lockerShare) { db.seasonLocker -= lockerShare;
+    notes.push(`Evidence Locker breached +${fmt(lockerShare)} (pool now ${fmt(db.seasonLocker)})`); }
   if (f.fine + f.seized) db.seasonLocker = lockerOf(db) + f.fine + f.seized;
   const walletShare = Math.round(loot * 0.7), vaultShare = loot - walletShare;
   u.wallet += walletShare + lockerShare; u.bank += vaultShare; u.wins++;
   u.shards ??= {};
   let shardNote = '';
-  if (!vault.intl && !u.shards[vault.id]) {
+  if (loot > 0 && !vault.intl && !u.shards[vault.id]) {
     u.shards[vault.id] = 1;
     shardNote = `\n💎 *${vault.name} shard claimed* (${CITIES.filter(c => u.shards[c.id]).length}/6) — .shards`;
-  } else if (!vault.intl && rng() < 0.3) {
+  } else if (loot > 0 && !vault.intl && rng() < 0.3) {
     shardNote = `\n💎 Shard drop rolled (30% repeat chance): duplicate ${vault.name} shard melted into the set glow (${CITIES.filter(c => u.shards[c.id]).length}/6).`;
-  } else if (vault.intl && rng() < 0.2) {
-    const missing = CITIES.filter(c => !u.shards[c.id]);
+  } else if (loot > 0 && vault.intl && rng() < 0.2) {
+    const week = Math.floor((nowMs - (db.settings?.seasonStart || nowMs)) / WEEK);
+    const missing = CITIES.filter(c => !u.shards[c.id] && c.unlockWeek <= week); // no locked-city shard smuggle
     if (missing.length) {
       const got = missing[Math.floor(rng() * missing.length)];
       u.shards[got.id] = 1;

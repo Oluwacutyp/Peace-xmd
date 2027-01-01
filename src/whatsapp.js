@@ -1339,12 +1339,13 @@ async function start() {
         mentions: [author] }).catch(() => {});
       return;
     }
-    if (peace.db.settings?.gcevents === false) return;
+    // gcevents gates welcome/goodbye TEXT only — never join security
+    // (antiforeign/local/fed bans run regardless; audit P1).
     for (const p of participants) {
       const tag = tagOf(p);
       // LID ids are not phone prefixes (audit): unknown identity skips.
-      if (action === 'add' && g.antiforeign && jidOf(p).endsWith('@s.whatsapp.net')
-          && !jidOf(p).split('@')[0].startsWith(g.antiforeign)) {
+      if (action === 'add' && (g.antiforeign || g.antifake) && jidOf(p).endsWith('@s.whatsapp.net')
+          && !jidOf(p).split('@')[0].startsWith(g.antiforeign || '234')) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
         await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${g.antiforeign} numbers allowed here.`,
           mentions: [p] }).catch(() => {});
@@ -1356,10 +1357,10 @@ async function start() {
           mentions: [p] }).catch(() => {});
         continue;
       }
-      if (action === 'add' && g.welcome)
+      if (action === 'add' && g.welcome && peace.db.settings?.gcevents !== false)
         await sock.sendMessage(id, { text: (g.welcomeText || '👋 Welcome @user! Send .menu to start.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
-      if (action === 'remove' && g.goodbye)
+      if (action === 'remove' && g.goodbye && peace.db.settings?.gcevents !== false)
         await sock.sendMessage(id, { text: (g.goodbyeText || '👋 @user left.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
     }

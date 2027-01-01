@@ -124,9 +124,22 @@ export const geoOf = u => (u.geo ??= { node: 'yaba', since: Date.now() });
 export function settleTravel(u, now = Date.now()) {
   const g = geoOf(u);
   if (g.route && now >= g.route.arriveAt) {
-    const arrived = g.route.to;
+    const route = g.route, arrived = route.to;
     g.node = arrived; g.since = now; delete g.route;
-    return { arrived };
+    // Tail sheds only on COMPLETED low-profile arrival (starting
+    // travel shed it free, repeatable — audit P0).
+    if (u.watchlist?.until > now && (route.mode === 'boat' || route.mode === 'foot'))
+      u.watchlist.until -= (route.mode === 'boat' ? 12 : 6) * 3600e3;
+    // Checkpoint resolves on arrival, not display-only.
+    let checkpointHit = false;
+    if (route.checkpoint && Math.random() < route.checkpoint && (u.heat || 0) >= 20) {
+      checkpointHit = true;
+      const fine = Math.min(u.wallet || 0, Math.round((u.wallet || 0) * 0.02) + 50000);
+      u.wallet -= fine; u.heat = Math.min(100, (u.heat || 0) + 5);
+      u.lastCheckpoint = { node: arrived, fine, at: now };
+    }
+    if (u.manifestHeat === arrived) delete u.manifestHeat;
+    return { arrived, checkpointHit };
   }
   return {};
 }
@@ -138,7 +151,7 @@ export function locationOf(u, now = Date.now()) {
 export function startTravel(u, toId, mode = 'bike', now = Date.now(), opts = {}) {
   settleTravel(u, now);
   const g = geoOf(u);
-  const plan = travelPlan(u, g.route?.to || g.node, toId, mode, now, opts);
+  const plan = travelPlan(u, g.node, toId, mode, now, opts); // reroute from where you ARE
   if (!plan.ok) return plan;
   if ((u.wallet || 0) + (u.bank || 0) < plan.cost)
     return { ok: false, why: `Need ${fmt(plan.cost)} for the run — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.` };
@@ -148,9 +161,7 @@ export function startTravel(u, toId, mode = 'bike', now = Date.now(), opts = {})
     arriveAt: now + plan.minutes * 60000, checkpoint: plan.checkpoint,
     manifest: plan.manifest };
   if (plan.manifest && ((u.heat || 0) >= 40 || u.watchlist?.until > now)) u.manifestHeat = plan.to;
-  if (u.watchlist?.until > now && (mode === 'boat' || mode === 'foot'))
-    u.watchlist.until -= (mode === 'boat' ? 12 : 6) * 3600e3; // laying low sheds the tail
-  return plan;
+  return plan; // tail sheds on arrival (settleTravel), never on departure
 }
 
 // --- Fatigue / regroup: the anti-spam is bodies, not clocks. ------
@@ -192,8 +203,8 @@ export function pursuitOdds({ u, heat = 0, stakes = 0, node = 'yaba', crimeState
     + n.police * 0.03
     + (efccTier && n.efcc ? 0.05 : 0)
     + (federal && n.fbi ? 0.08 : 0)
-    - (u?.lawyer ? 0.1 : 0)
-    - fatiguePenalty(u) * 0.1; // tired crews get caught: fatigue feeds pursuit
+    - (u?.lawyer && (!u.lawyerUntil || u.lawyerUntil > Date.now()) ? 0.1 : 0)
+    + fatiguePenalty(u) * 0.1; // tired crews get caught: fatigue feeds pursuit
   if (crimeState && crimeState !== n.state && !efccTier) intercept *= 0.5;
   if (u?.manifestHeat === n.id) intercept += 0.1;
   // Watchlist tail: surveillance pre-positions the response.
