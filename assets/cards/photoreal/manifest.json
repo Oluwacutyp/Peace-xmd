@@ -630,6 +630,42 @@
    "prompt": "photorealistic dark green Range Rover Autobiography on coastal road at sunset, ocean spray",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/g63.jpg": {
+   "sha256": "5c82930ef910f8369c4925bebe20d599c308ebae805d6d25e57caf710cb9d67f",
+   "bytes": 109703,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic matte black G63 luxury SUV on Lagos coastal road at dusk, palms",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/rolls.jpg": {
+   "sha256": "2da93d52280da2ab2800debd41735aff47bf6913b135b2eaab9ecb4347ee9e64",
+   "bytes": 142004,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic deep blue Rolls-Royce Ghost before Lagos luxury hotel at golden hour",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-secttourney.jpg": {
+   "sha256": "08e375010e184bc169490bb1acb1718e408c13ba4b9ac38f9a27280bfeb6623e",
+   "bytes": 148426,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic vast sect tournament arena, thousands of cultivators, stone rule tablet",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-doppelganger.jpg": {
+   "sha256": "0d89c5ded75df1e2a368575ffc28a397016bc85197fc99d776829f5f385fdca3",
+   "bytes": 97648,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic doppelganger beast mirroring warrior in misty swamp duel",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
