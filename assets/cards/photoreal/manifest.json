@@ -981,6 +981,12 @@
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect hunter hall, a cultivator hunter in dark leather and fur cloak with a glowing spirit bow tracking a luminous white spirit deer through a misty bamboo forest at dusk, cinematic teal and gold light, no readable text, no watermark, no logo",
    "sha256": "67146a872dcf9ae295ebe5caa856834722872ec215940894e81deabec79c253f"
   },
+  "novelsystems/jianghu.jpg": {
+   "bytes": 100199,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese jianghu martial world hall, wandering swordsmen and sect envoys gathered around a lantern-lit inn table with swords, wine jars and a glowing jade map token, misty mountain rooftops beyond open windows, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "990c3595a234effd3659b58e65c8cc6a5d4c857749300186ba2a85b559874c6d"
+  },
   "novelsystems/lock.jpg": {
    "bytes": 135557,
    "height": 640,
@@ -989,6 +995,24 @@
    "sha256": "90d2a7f006312b98ae77098d5606aa2a7a543f19e11110b772daed01483dc7a6",
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
+  },
+  "novelsystems/mission.jpg": {
+   "bytes": 109916,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect mission hall, a cultivator receiving a glowing jade mission token from an elder at a stone counter, rows of hanging wooden task tablets without any writing, lantern-lit timber hall, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "6681968c38bced56a10d2c6b7035747afa4039d39ca54322b83b100de2d70d1f"
+  },
+  "novelsystems/moon.jpg": {
+   "bytes": 140429,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect moon hall, a cultivator in pale silver robes meditating on a circular stone platform beneath a huge full moon, glowing moonlight pooling like liquid silver, osmanthus trees and mist, serene blue and gold light, no readable text, no watermark, no logo",
+   "sha256": "95a3083db449a7e331f36ea60b8bbe23a4daec318136d3b3323073ddddff87d4"
+  },
+  "novelsystems/pack.jpg": {
+   "bytes": 124258,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect pack hall, a cultivator pack leader standing with a pack of majestic spirit wolves with glowing amber eyes in a lantern-lit stone courtyard at dusk, banners without any writing, cinematic teal and gold light, no readable text, no watermark, no logo",
+   "sha256": "e5910b672f72e3f6c913d3c70e57cb2f84dbe5feb05ed1cdc46948e5460b8667"
   },
   "novelsystems/release.jpg": {
    "bytes": 127475,
