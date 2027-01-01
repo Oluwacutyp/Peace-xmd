@@ -49,7 +49,9 @@ import { sendNativeCard, sendCardWithFallback, BIZ_INTERACTIVE_NODES, isChannelJ
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids,
   admitSelfMessage, selfReplyEnabled, ensureDotReply } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
-  normalizeParticipants, installProcessGuards } from './identity.js';
+  normalizeParticipants, installProcessGuards, samePerson } from './identity.js';
+import { validUserJid, participantOutcome, friendlyActionError,
+  friendlyError } from './grouptargets.js';
 import { fedBanHit, formatCommunity } from './useful.js';
 installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
@@ -302,8 +304,38 @@ async function runAction(action, msg, chat, replyText = '') {
   if (!action || !sock) return;
   const meta = chat.endsWith('@g.us') ? await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null) : null;
   switch (action.type) {
-    case 'participants':
-      await sock.groupParticipantsUpdate(chat, action.targets, action.op); break;
+    case 'participants': {
+      // Defense in depth (live .promote admin): never send an
+      // empty/invalid JID to the participants query — it hangs
+      // until the Baileys query timeout and leaks its id.
+      const targets = [...new Set((action.targets || [])
+        .map(t => normalizeJid(t)).filter(validUserJid))];
+      if (!targets.length)
+        throw friendlyError('Nobody was named for that change — mention them, reply to their message, or use .promote me.');
+      const rows = meta?.participants || [];
+      if (rows.length && !participantAdmin(rows,
+          [sock.user?.id?.split(':')[0] + '@s.whatsapp.net', ...ownJids(sock.user)]))
+        throw friendlyError('I am not an admin in this group, so WhatsApp will not let me change members. Make Peace-xmd an admin first.');
+      const wire = targets.map(t => {
+        const row = rows.find(r => samePerson(r, [t]));
+        if (rows.length && action.op !== 'add' && !row)
+          throw friendlyError(`${tagOf(t)} is not in this group, so nothing changed.`);
+        if (row && action.op === 'promote' && row.admin)
+          throw friendlyError(`${tagOf(t)} is already an admin — nothing to promote.`);
+        if (row && action.op === 'demote' && !row.admin)
+          throw friendlyError(`${tagOf(t)} is not an admin — nothing to demote.`);
+        if (row && action.op === 'add')
+          throw friendlyError(`${tagOf(t)} is already in this group.`);
+        // Address the row the way this group's metadata does
+        // (LID-addressed groups reject/ignore phone-form targets).
+        return row?.id || t;
+      });
+      const result = await withTimeout(
+        sock.groupParticipantsUpdate(chat, wire, action.op),
+        20000, { label: 'participants:' + action.op });
+      const outcome = participantOutcome(result);
+      if (!outcome.ok) throw friendlyError(outcome.reason);
+      break; }
     case 'groupSetting': await sock.groupSettingUpdate(chat, action.setting); break;
     case 'groupSubject': await sock.groupUpdateSubject(chat, action.value); break;
     case 'groupDescription': await sock.groupUpdateDescription(chat, action.value); break;
@@ -461,8 +493,8 @@ async function runAction(action, msg, chat, replyText = '') {
         if (kind === 'audio' || kind === 'sticker')
           await sendActionText(chat, action.context, { mentions: action.mentions || [] });
       } catch (e) {
-        await sendActionText(chat, '🗄️ Could not resend that vault item — WhatsApp may have expired the media (' +
-          String(e.message || e).slice(0, 80) + '). The index entry stays; ask the sender to re-send it.');
+        console.error('mediavault resend', e.message);
+        await sendActionText(chat, '🗄️ Could not resend that vault item — WhatsApp may have expired the media. The index entry stays; ask the sender to re-send it.');
       }
       break; }
     case 'sticker': case 'toimg': {
@@ -1070,7 +1102,7 @@ async function runAction(action, msg, chat, replyText = '') {
         }
       } catch (e) {
         await sock.sendMessage(chat, { text:
-          `🗳️ Channel poll ${action.op} refused: ${e.message}` }, { quoted: msg });
+          friendlyActionError('chanPoll', e) }, { quoted: msg });
       }
       break; }
     case 'encComment': {
@@ -1098,7 +1130,7 @@ async function runAction(action, msg, chat, replyText = '') {
           { quoted: msg });
       } catch (e) {
         await sock.sendMessage(chat, { text:
-          `💬 Encrypted comment refused: ${e.message}` }, { quoted: msg });
+          friendlyActionError('encComment', e) }, { quoted: msg });
       }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
@@ -1130,7 +1162,46 @@ async function sendReply(reply, msg, chat) {
 const sendBounded = (chat, payload, opts, label, ms = 30000) =>
   withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
 
+// Actions whose reply text CLAIMS a completed change ("✅ @x
+// promoted.", "🔇 Group muted"). Those run BEFORE the text is
+// sent: success is only announced once WhatsApp confirms, and a
+// failure sends one honest line instead of a false success plus
+// an error plus a snag (live .promote admin, 2027-01-01).
+const CONFIRM_AFTER = new Set(['participants', 'groupSetting',
+  'groupSubject', 'groupDescription', 'groupRevoke', 'block']);
+const SILENT_ACTION_FAIL = new Set(['deleteCurrent', 'restart',
+  'presence', 'autobio', 'deleteQuoted']);
+// Run reply actions bounded; failure = ONE friendly line (raw
+// e.message — query ids, codes — stays in the log). Returns
+// false when any action failed.
+async function runReplyActions(reply, msg, chat, only = null) {
+  let ok = true;
+  const actions = [reply.action, ...(reply.actions || [])].filter(Boolean)
+    .filter(a => !only || only.has(a.type));
+  for (const a of actions) {
+    try {
+      await withTimeout(runAction(a, msg, chat, reply.text), 90000,
+        { label: 'action:' + a.type });
+    } catch (e) {
+      ok = false;
+      console.error('action', a.type, e.message);
+      if (!SILENT_ACTION_FAIL.has(a.type))
+        await sock.sendMessage(chat,
+          { text: friendlyActionError(a.type, e) },
+          msg ? { quoted: msg } : undefined).catch(() => {});
+    }
+  }
+  return ok;
+}
+
 async function sendReplyNow(reply, msg, chat) {
+  const allActions = [reply.action, ...(reply.actions || [])].filter(Boolean);
+  if (reply.text && !reply.media && !reply.nativeCard && !reply.poll &&
+      allActions.length && allActions.every(a => CONFIRM_AFTER.has(a.type))) {
+    const ok = await runReplyActions(reply, msg, chat, CONFIRM_AFTER);
+    if (!ok) return; // friendly failure already sent; no false success
+    reply = { ...reply, action: null, actions: [] };
+  }
   // Media guard first: url media downloaded+validated, buffer mimetype
   // sniffed, provider failure -> honest reply. Without this, buttons
   // claimed url-media replies and dropped the media (.imagine live).
@@ -1164,9 +1235,7 @@ async function sendReplyNow(reply, msg, chat) {
   if (isChannelJid(chat)) {
     await sendBounded(chat, channelPayload(reply), undefined, 'channel send')
       .catch(e => console.error('channel send', e.message));
-    for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-      await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
-        await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}). Try again.` }).catch(() => {}); });
+    await runReplyActions(reply, msg, chat);
     return;
   }
   // Card order (live timeline): sendMessage({interactive}) rendered
@@ -1199,10 +1268,7 @@ async function sendReplyNow(reply, msg, chat) {
         const sent = await sendCard(reply);
         registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
           owner: reply.choiceOwner || null });
-        for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-          await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
-            if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
-              await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
+        await runReplyActions(reply, msg, chat);
         return;
       } catch (e) { console.error('native card fallback:', e.message); }
     }
@@ -1214,10 +1280,7 @@ async function sendReplyNow(reply, msg, chat) {
       const sent = await sendCard(reply);
       registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
         owner: reply.choiceOwner || null });
-      for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-        await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
-            if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
-              await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
+      await runReplyActions(reply, msg, chat);
       return;
     } catch (e) { console.error('native buttons fallback:', e.message); }
   }
@@ -1239,7 +1302,7 @@ async function sendReplyNow(reply, msg, chat) {
         registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
           owner: reply.choiceOwner || null }); }
     } catch (e) { console.error('direct send', e.message);
-      await sendBounded(chat, { text: `⚠️ That reply didn't send (${String(e.message || e).slice(0, 100)}). Try again.` },
+      await sendBounded(chat, { text: '⚠️ That reply did not send — try again in a moment.' },
         { quoted: msg }, 'error send', 10000).catch(() => {}); }
   } else if (reply.text) {
     try {
@@ -1258,10 +1321,7 @@ async function sendReplyNow(reply, msg, chat) {
       registerChoices(peace.db, sent.key.id, { chat, poll: true,
         options: reply.poll.options }); }
   }
-  for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
-    await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
-            if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))
-              await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
+  await runReplyActions(reply, msg, chat);
 }
 
 let prewarmScheduled = false;
@@ -1658,7 +1718,7 @@ async function start() {
           // selfreply: pushName is the bot account's, from is the owner
           name: selfCmd ? '' : (msg.pushName || ''), chat, selfCmd,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
-          quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
+          quotedFrom: quotedOf(msg)?.key.participant || quotedOf(msg)?.key.participantAlt || '' }),
           heavyCmd ? 90000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.', __heavyTimeout: !!heavyCmd } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
         const finalReply = ensureDotReply(body, reply);

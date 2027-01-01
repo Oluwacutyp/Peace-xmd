@@ -306,10 +306,12 @@ export class Peace {
     if (this.owner) this.owner = canonicalJid(this.db, this.owner);
     const from = canonicalJid(this.db, opts.from);
     const mentions = (opts.mentions || []).map(id => canonicalJid(this.db, id));
+    const quotedFrom = opts.quotedFrom
+      ? canonicalJid(this.db, opts.quotedFrom) : '';
     const scope = scopeFor(this.db, chat, isGroup);
     const t0 = Date.now();
     const rawOut = scopeAls.run(scope, () =>
-      this._handle({ ...opts, from, mentions }));
+      this._handle({ ...opts, from, mentions, quotedFrom }));
     // Buttons everywhere: every command reply leaves through the
     // next-action decorator (explicit preserved, moves/toggles/
     // pagination/mentioned/category doors inferred, cap 10).
@@ -608,7 +610,7 @@ export class Peace {
         }
       }
       const out = entry.run({ peace: this, u, from, name: u.name, chat, arg, args, cmd,
-        mentions, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin, botJid });
+        mentions, quotedFrom, isOwner, isTrueOwner, isGroup, isAdmin, botAdmin, botJid });
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }
 

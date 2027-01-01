@@ -113,7 +113,11 @@ export class SendQueue {
 // the queue task; the 25s default timed the task out mid-.play and
 // the caller reported failure while work continued unseen.
 export const sendTimeoutForReply = reply =>
-  reply?.media || ['viewonce','sticker','toimg'].includes(reply?.action?.type) ? 120000 : 25000;
+  // Action replies run their action (bounded 90s in the adapter)
+  // inside the queue task; a 25s budget fired the watchdog snag
+  // while a participants update was still running, then the
+  // action reported again (live .promote admin, 2027-01-01).
+  reply?.media || reply?.action || reply?.actions?.length ? 120000 : 25000;
 // Per-user heavy-command circuit breaker.
 export class RateLimiter {
   constructor(limit = 6, windowMs = 60000) {

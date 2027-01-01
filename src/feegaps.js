@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { aiDownReply } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
+import { resolveGroupTargets } from './grouptargets.js';
 import vm from 'node:vm';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -404,8 +405,10 @@ for (const [name, label] of [['spotify', 'Spotify'], ['soundcloud', 'SoundCloud'
 
 // ── Owner / sudo / coding ────────────────────────────────────────────────
 cmd('addsudo', 'owner', 'Add sudo user (owner-level commands)', ctx => {
-  const t = ctx.mentions[0] || (ctx.args[0] ? ctx.args[0].replace(/\D/g, '') + '@s.whatsapp.net' : null);
-  if (!t) return R('Usage: .addsudo @user');
+  // Word args never digit-strip into an empty JID (promote-admin
+  // live bug family); mention, quoted author, or a real number.
+  const t = resolveGroupTargets(ctx).targets[0];
+  if (!t) return R('🥷 Who becomes sudo? .addsudo @user, reply to their message with .addsudo, or .addsudo 2348012345678');
   const sudo = (ctx.peace.db.sudo ??= []);
   if (!sudo.includes(t)) sudo.push(t);
   return R(`🥷 @${t.split('@')[0]} is now sudo.`, { mentions: [t] });

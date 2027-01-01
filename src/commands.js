@@ -45,6 +45,7 @@ import { NUKE_COMMANDS } from './nuke.js';
 import { GEO_COMMANDS } from './geography.js';
 import { MEDIAVAULT_COMMANDS } from './mediavault.js';
 import { ENCCOMMENT_COMMANDS } from './enccomment.js';
+import { resolveGroupTargets } from './grouptargets.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -576,9 +577,20 @@ cmd('hidetag', 'group', 'Hidden tag everyone', ctx =>
 for (const [name, type, label] of [['kick','remove','kicked'],['add','add','added'],
   ['promote','promote','promoted'],['demote','demote','demoted']]) {
   cmd(name, 'group', `${label} a member`, ctx => {
-    const targets = ctx.mentions.length ? ctx.mentions
-      : ctx.args[0] ? [ctx.args[0].replace(/\D/g, '') + '@s.whatsapp.net'] : [];
-    if (!targets.length) return R(`Usage: .${name} @user`);
+    // Live 2027-01-01: ".promote admin" digit-stripped a word into
+    // the empty JID and hung the participants query. Targets now
+    // resolve as mention → replied-to author → me/admin (promote/
+    // demote) → typed number; a word alone names nobody.
+    const { targets } = resolveGroupTargets(ctx,
+      { selfWords: name === 'promote' || name === 'demote' });
+    if (!targets.length) return R(
+      `👥 Who should be ${label}?\n` +
+      `• .${name} @user — mention them\n` +
+      `• reply to their message with .${name}\n` +
+      (name === 'promote' || name === 'demote'
+        ? `• .${name} me — yourself\n` : '') +
+      `• .${name} 2348012345678 — by number`,
+      { buttons: ['.admins', '.groupinfo', '.menu group'] });
     return R(`✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} ${label}.`,
       { mentions: targets, action: act('participants', { op: type, targets }) });
   }, { groupOnly: true, adminOnly: true, usage: `.${name} @user` });
@@ -604,8 +616,8 @@ cmd('revoke', 'group', 'Reset invite link', () => R('♻️ Invite link reset �
 cmd('delete', 'group', 'Delete replied message', () => R('', { action: act('deleteQuoted') }),
   { groupOnly: true, adminOnly: true, aliases: ['del'] });
 cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
-  const t = ctx.mentions[0];
-  if (!t) return R('Usage: .warn @user');
+  const t = resolveGroupTargets(ctx).targets[0];
+  if (!t) return R('⚠️ Who gets the warning? .warn @user, or reply to their message with .warn');
   const warns = (gset(ctx).warns ??= {});
   warns[t] = (warns[t] || 0) + 1;
   const limit = gset(ctx).warnLimit || 3;
@@ -619,7 +631,8 @@ cmd('warnings', 'group', 'Check warnings', ctx => {
   return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/${gset(ctx).warnLimit || 3} warnings`, { mentions: [t] });
 }, { groupOnly: true });
 cmd('resetwarn', 'group', 'Clear warnings', ctx => {
-  const t = ctx.mentions[0]; if (!t) return R('Usage: .resetwarn @user');
+  const t = resolveGroupTargets(ctx).targets[0];
+  if (!t) return R('✅ Whose warnings? .resetwarn @user, or reply to their message with .resetwarn');
   if (gset(ctx).warns) gset(ctx).warns[t] = 0;
   return R(`✅ Warnings cleared for @${t.split('@')[0]}`, { mentions: [t] });
 }, { groupOnly: true, adminOnly: true });
@@ -698,7 +711,8 @@ cmd('ban', 'group', 'Ban user from THIS group only (.fban = federation-wide)', c
     { mentions: [t], action: act('participants', { op: 'remove', targets: [t] }) });
 }, { usage: '.ban @user' });
 cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
-  const t = ctx.mentions[0]; if (!t) return R('Usage: .unban @user');
+  const t = resolveGroupTargets(ctx).targets[0];
+  if (!t) return R('✅ Who is unbanned? .unban @user, or reply to their message with .unban');
   if (!ctx.isGroup) {
     if (!ctx.isOwner) return R('Owner only in DM.');
     ctx.peace.db.banned = ctx.peace.db.banned.filter(x => x !== t);
