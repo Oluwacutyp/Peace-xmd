@@ -13242,6 +13242,56 @@ export function ensureNovel(u) {
   n.panelCompoundAuctionCompoundAuctionHighkeepPrecedentsCited ??= false;
   n.panelCompoundAuctionCompoundAuctionHighkeepRoyalties ??= 0;
   n.sunsetCompoundAuctionCompoundAuctionHighkeepMarks ??= 0;
+  // Wave 305: first-in-pair stonekeeps over wave-303 highkeep skim
+  // pools. First-in-pair stonekeeps cite the compound-auction-
+  // compound-auction law standing in the first precedent pool (the
+  // pool the wave-33 charter auctions), paying the holder 5 stones
+  // and deepening the citer's next royalty claim on the wave-303
+  // highkeep skim pool by 15%; partner stonekeep compounding
+  // marks that highkeep skim pool (+10% growth atop each new
+  // skim), and the claim writes fresh law back into the precedent
+  // pool. Stonekeep-suffixed counters: the plain precedent/mark/
+  // obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork/shellkeep/towerhouse/peletower/fortalice/bastionkeep/citadelkeep/fortkeep/gatehouse/watchtower/keepfast/stronghold/donjonkeep/mottekeep/baileykeep/curtainwall/outerbailey/innerbailey/gatekeep/towerkeep/castlekeep/forthouse/outerkeep/innerkeep/highkeep/stonekeep-suffixed names already
+  // count cites/marks on the older pools. (No stonekeep-family
+  // name existed before, opening the stonekeep family after wave
+  // 304 closed highkeep; plain 'stonekeep'/'stonekeeps'/
+  // 'sectstonekeep' stay free.)
+  n.buybackCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.buybackCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.buybackCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.forgeryCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.dissentCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.dissentCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.claimCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.lockCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.lockCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.lockCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.ultimateCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.forfeitCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.forfeitCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.endowmentCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.reprieveCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.reprieveCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.releaseCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.royaltyCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.royaltyCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.graduationCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.reunionCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.reunionCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.dividendCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.resonanceCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.resonanceCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.yieldCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionStonekeepPrecedents ??= 0;
+  n.sunsetCompoundAuctionCompoundAuctionStonekeepPrecedentsCited ??= false;
+  n.sunsetCompoundAuctionCompoundAuctionStonekeepRoyalties ??= 0;
+  n.panelCompoundAuctionCompoundAuctionStonekeepMarks ??= 0;
   // hunger upkeep: decays with real time, meat is the fast restore
   const decay = Math.floor((Date.now() - n.hungerAt) / (6 * 3600e3)) * 8;
   if (decay > 0) { n.hunger = Math.max(0, n.hunger - decay); n.hungerAt = Date.now(); }
@@ -24432,6 +24482,43 @@ export const resonanceCompoundAuctionCompoundAuctionHighkeepMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 export const PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HIGHKEEP_PRECEDENT_ROYALTY = 5;
 export const sunsetCompoundAuctionCompoundAuctionHighkeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+// ── Wave 305 shared helpers (composed into wave 1–304 paths too) ────
+// Compound-auction-compound-auction stonekeep precedents stand in
+// the first precedent pool the wave-33 charter auctions; citing the
+// law pays the holder 5 and deepens the citer's next royalty claim
+// on the wave-303 highkeep skim pool by 15%, partner stonekeep
+// compounding marks that highkeep skim pool so every new skim
+// grows it +10% atop (foldSkimPool), and the claim writes fresh law
+// back into the precedent pool. Stonekeep-suffixed names: the
+// plain precedent/mark/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork/shellkeep/towerhouse/peletower/fortalice/bastionkeep/citadelkeep/fortkeep/gatehouse/watchtower/keepfast/stronghold/donjonkeep/mottekeep/baileykeep/curtainwall/outerbailey/innerbailey/gatekeep/towerkeep/castlekeep/forthouse/outerkeep/innerkeep/highkeep/stonekeep-suffixed
+// names already route to the older pools.
+export const BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const forgeryCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const claimCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const ultimateCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const endowmentCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const releaseCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const graduationCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const dividendCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const yieldCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
+  royaltyCompoundGrowth(pool);
+export const SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY = 5;
+export const panelCompoundAuctionCompoundAuctionStonekeepMarkGrowth = pool =>
   royaltyCompoundGrowth(pool);
 // Fold a skim into the opener's marked pool (+10% growth atop),
 // else pool it fresh for the opener.
@@ -67956,3 +68043,112 @@ cmd('panelhighkeep', 'Heir-war panel-compound-auction-compound-auction highkeep 
   precedentLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-HIGHKEEP', precedentCounter: 'panelCompoundAuctionCompoundAuctionHighkeepPrecedents',
   precedentRoyalty: PANEL_COMPOUND_AUCTION_COMPOUND_AUCTION_HIGHKEEP_PRECEDENT_ROYALTY, source: '.panelcharter auction close' }),
   ['panelcompoundauctioncompoundauctionhighkeeplaw', 'sunsetcompoundauctioncompoundauctionhighkeepmark']);
+
+
+// ── Wave 305: buyback stonekeeps, dissent stonekeeps, lock
+// stonekeeps, forfeit stonekeeps, reprieve stonekeeps, royalty
+// stonekeeps, reunion stonekeeps, resonance stonekeeps, sunset
+// stonekeeps.
+// Compound-auction-compound-auction stonekeep precedents +
+// partner compounding: buyback stonekeep precedents + forgery
+// compounding, dissent stonekeep precedents + claim compounding,
+// lock stonekeep precedents + ultimate compounding, forfeit
+// stonekeep precedents + endowment compounding, reprieve
+// stonekeep precedents + release compounding, royalty stonekeep
+// precedents + graduation compounding, reunion stonekeep
+// precedents + dividend compounding, resonance stonekeep
+// precedents + yield compounding, sunset stonekeep precedents +
+// panel compounding.
+// All composed into wave 1–304 state: citing the law in the first
+// precedent pool (the pool the wave-33 charter auctions) pays the
+// holder 5 stones and deepens the citer's next royalty claim on
+// the wave-303 highkeep skim pool by 15%, partner compounding
+// marks that highkeep skim pool (+10% growth atop each new
+// skim), and the claim writes fresh law back into the precedent
+// pool. Reuses the shared compoundPrecedentCmd body over wave-303
+// highkeep skim pools. Stonekeep-suffixed law/mark aliases and
+// counters: the plain precedent/mark/obelisk/monolith/pylon/menhir/dolmen/cromlech/cairn/trilithon/henge/barrow/tumulus/megalith/orthostat/capstone/sarsen/lintel/quern/broch/dun/rath/crannog/motte/bailey/keep/donjon/barbican/machicolation/portcullis/battlement/crenellation/bastion/redoubt/glacis/ravelin/casemate/curtain/barbette/hornwork/crownwork/tenaille/caponier/counterscarp/coveredway/parapet/embrasure/merlon/fleche/redan/lunette/bonnet/counterslope/banquette/terreplein/scarp/ditch/berm/bastionette/demilune/cavalier/orillon/placeofarms/covertway/talus/batter/revetment/enceinte/moat/fosse/escarp/salient/traverse/parados/sallyport/postern/rampart/bulwark/stockade/palisade/abatis/gabion/fascine/blockhouse/citadel/flank/gorge/chevauxdefrise/fraise/palanka/tabor/wagenburg/laager/zareba/boma/kraal/hillfort/oppidum/castellum/castrum/ringwork/shellkeep/towerhouse/peletower/fortalice/bastionkeep/citadelkeep/fortkeep/gatehouse/watchtower/keepfast/stronghold/donjonkeep/mottekeep/baileykeep/curtainwall/outerbailey/innerbailey/gatekeep/towerkeep/castlekeep/forthouse/outerkeep/innerkeep/highkeep/stonekeep-suffixed
+// law/mark aliases already route to the older commands. No
+// stonekeep-family name existed before; plain
+// 'stonekeep'/'stonekeeps'/'sectstonekeep' stay free.
+
+cmd('buybackstonekeep', 'Provenance buyback-compound-auction-compound-auction stonekeep precedents + forgery-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'buybackstonekeep', icon: '👑🏺🪨🔨💎📈', title: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'buybackCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'FORGERY-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'forgeryCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'buybackCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'buybackCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'BUYBACK-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'buybackCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: BUYBACK_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.buybackcharter auction close' }),
+  ['buybackcompoundauctioncompoundauctionstonekeeplaw', 'forgerycompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('dissentstonekeep', 'Precedent dissent-compound-auction-compound-auction stonekeep precedents + claim-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'dissentstonekeep', icon: '👑⚖️🪨🔨⛓️💎', title: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'dissentCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'CLAIM-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'claimCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'dissentCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'dissentCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'DISSENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'dissentCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: DISSENT_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.dissentcharter auction close' }),
+  ['dissentcompoundauctioncompoundauctionstonekeeplaw', 'claimcompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('lockstonekeep', 'Raid lock-compound-auction-compound-auction stonekeep precedents + ultimate-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'lockstonekeep', icon: '🏷️🌕🔒🪨🔨💎', title: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'lockCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ULTIMATE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'ultimateCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'lockCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'lockCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'LOCK-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'lockCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: LOCK_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.lockcharter auction close' }),
+  ['lockcompoundauctioncompoundauctionstonekeeplaw', 'ultimatecompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('forfeitstonekeep', 'Regent forfeit-compound-auction-compound-auction stonekeep precedents + endowment-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'forfeitstonekeep', icon: '🏛️👑⚖️🔨🪨💎', title: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'forfeitCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'ENDOWMENT-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'endowmentCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'forfeitCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'forfeitCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'FORFEIT-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'forfeitCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: FORFEIT_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.forfeitcharter auction close' }),
+  ['forfeitcompoundauctioncompoundauctionstonekeeplaw', 'endowmentcompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('reprievestonekeep', 'Stable league reprieve-compound-auction-compound-auction stonekeep precedents + release-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reprievestonekeep', icon: '🐎⬆️🕊️🪨🔨💎', title: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'reprieveCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'RELEASE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'releaseCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'reprieveCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'reprieveCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REPRIEVE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'reprieveCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: REPRIEVE_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.reprievecharter auction close' }),
+  ['reprievecompoundauctioncompoundauctionstonekeeplaw', 'releasecompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('royaltystonekeep', 'Patent royalty-compound-auction-compound-auction stonekeep precedents + graduation-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'royaltystonekeep', icon: '☠️🪨⚖️🔨💎📈', title: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'royaltyCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'GRADUATION-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'graduationCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'royaltyCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'royaltyCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'ROYALTY-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'royaltyCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: ROYALTY_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.royaltycharter auction close' }),
+  ['royaltycompoundauctioncompoundauctionstonekeeplaw', 'graduationcompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('reunionstonekeep', 'Pet syndicate reunion-compound-auction-compound-auction stonekeep precedents + dividend-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'reunionstonekeep', icon: '🐾🤝↩️🪨🔨💎', title: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'reunionCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'DIVIDEND-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'dividendCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'reunionCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'reunionCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'REUNION-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'reunionCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: REUNION_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.reunioncharter auction close' }),
+  ['reunioncompoundauctioncompoundauctionstonekeeplaw', 'dividendcompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('resonancestonekeep', 'Hunter guild hall resonance-compound-auction-compound-auction stonekeep precedents + yield-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'resonancestonekeep', icon: '🎯🏛️👑🎼🔔🪨', title: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'resonanceCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'YIELD-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'yieldCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'resonanceCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'resonanceCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'RESONANCE-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'resonanceCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: RESONANCE_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.resonancecharter auction close' }),
+  ['resonancecompoundauctioncompoundauctionstonekeeplaw', 'yieldcompoundauctioncompoundauctionstonekeepmark']);
+
+cmd('sunsetstonekeep', 'Heir-war sunset-compound-auction-compound-auction stonekeep precedents + panel-compound-auction-compound-auction compounding', ctx => compoundPrecedentCmd(ctx, world(ctx), {
+  cmdName: 'sunsetstonekeep', icon: '👑🌑🕊️🌇🪨🔨', title: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP PRECEDENTS / PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP COMPOUNDING',
+  skimList: 'sunsetCompoundAuctionCompoundAuctionRoyaltyPools', skimLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION',
+  compoundLabel: 'PANEL-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', compoundCounter: 'panelCompoundAuctionCompoundAuctionStonekeepMarks',
+  royaltyCounter: 'sunsetCompoundAuctionCompoundAuctionStonekeepRoyalties', precedentList: 'sunsetCompoundAuctionCompoundAuctionPrecedents',
+  precedentLabel: 'SUNSET-COMPOUND-AUCTION-COMPOUND-AUCTION-STONEKEEP', precedentCounter: 'sunsetCompoundAuctionCompoundAuctionStonekeepPrecedents',
+  precedentRoyalty: SUNSET_COMPOUND_AUCTION_COMPOUND_AUCTION_STONEKEEP_PRECEDENT_ROYALTY, source: '.sunsetcharter auction close' }),
+  ['sunsetcompoundauctioncompoundauctionstonekeeplaw', 'panelcompoundauctioncompoundauctionstonekeepmark']);
