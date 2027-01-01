@@ -90,6 +90,42 @@
    "prompt": "photorealistic alchemist workshop, bronze pill furnace with green-gold flames, luminous elixir vials, lantern light",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-shadow.jpg": {
+   "sha256": "1c25ef038805a0a4eb665bc9b2998a1679bf3f6bf4fa634c7c2e82d546aaf3fc",
+   "bytes": 102762,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic shadow sect temple in misty black pine mountains at night, hooded figures, moonlight and lantern glow",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-dragon.jpg": {
+   "sha256": "fdaf642944083c69b829087aee3f3f116bac1980bdd0c7cb1b35c87d20dcbb3b",
+   "bytes": 101426,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic golden eastern dragon coiling through storm clouds above mountain sect palace at dusk, lightning",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-blacksmith.jpg": {
+   "sha256": "a06beabcba68193a656994124fa9b266a740cfce729ec26072276b5eab14d3d4",
+   "bytes": 112782,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic master blacksmith forging glowing spirit sword on anvil, sparks, furnace light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/region-kaifeng.jpg": {
+   "sha256": "71a2967b6664bcc5f70739cf6b2f9427328bf5e0207019b4dc4d13413223fc59",
+   "bytes": 149215,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic ancient imperial capital at golden hour, palace rooftops, lantern market streets, river bridge",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
