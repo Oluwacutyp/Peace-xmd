@@ -45,26 +45,55 @@ export const journalKey = ({ chat = '', from = '', text = '',
   .update(`${chat}|${from}|${String(text).trim().toLowerCase()}|${msgId}`)
   .digest('hex').slice(0, 24);
 
+const KINDS = new Set(['safe', 'economy', 'destructive']);
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+// Persisted state is untrusted (servercap15): a corrupt journal
+// container/row crashed restart recovery outright, and a
+// pre-existing oversized ring stayed oversized forever (lowmem).
+// Sanitize on touch: valid rows kept (newest window), junk
+// dropped, identity/text bounded, rings trimmed to their caps.
 export function ensureJournal(db) {
-  db.journal ??= { pending: [], done: [] };
-  if (!Array.isArray(db.journal.pending)) db.journal.pending = [];
-  if (!Array.isArray(db.journal.done)) db.journal.done = [];
-  return db.journal;
+  if (!db.journal || typeof db.journal !== 'object' ||
+      Array.isArray(db.journal))
+    db.journal = { pending: [], done: [] };
+  const j = db.journal;
+  j.pending = (Array.isArray(j.pending) ? j.pending.slice(-1000) : [])
+    .filter(e => e && typeof e === 'object' &&
+      typeof e.key === 'string' && e.key && e.key.length <= 128)
+    .map(e => ({ key: e.key, chat: str(e.chat, 128),
+      from: str(e.from, 128), text: str(e.text, 200),
+      kind: KINDS.has(e.kind) ? e.kind : 'safe',
+      at: Number.isFinite(e.at) ? e.at : 0 }))
+    .slice(-JOURNAL_PENDING_MAX);
+  j.done = (Array.isArray(j.done) ? j.done.slice(-2000) : [])
+    .filter(e => e && typeof e === 'object' &&
+      typeof e.key === 'string' && e.key && e.key.length <= 128)
+    .map(e => ({ key: e.key,
+      at: Number.isFinite(e.at) ? e.at : 0 }))
+    .slice(-JOURNAL_DONE_MAX);
+  return j;
 }
 
 export function journalBegin(db, entry) {
   const j = ensureJournal(db);
+  if (!entry || typeof entry !== 'object' ||
+      typeof entry.key !== 'string' || !entry.key ||
+      entry.key.length > 128)
+    return { duplicate: false, invalid: true };
   if (j.done.some(d => d.key === entry.key)) return { duplicate: true };
   if (j.pending.some(p => p.key === entry.key)) return { already: true };
-  j.pending.push({ key: entry.key, chat: entry.chat || '',
-    from: entry.from || '', text: String(entry.text || '').slice(0, 200),
-    kind: entry.kind || 'safe', at: entry.at || Date.now() });
+  j.pending.push({ key: entry.key, chat: str(entry.chat, 128),
+    from: str(entry.from, 128), text: str(entry.text, 200),
+    kind: KINDS.has(entry.kind) ? entry.kind : 'safe',
+    at: Number.isFinite(entry.at) ? entry.at : Date.now() });
   while (j.pending.length > JOURNAL_PENDING_MAX) j.pending.shift();
   return { duplicate: false };
 }
 
 export function journalComplete(db, key, kind = null) {
   const j = ensureJournal(db);
+  if (typeof key !== 'string' || !key) return;
+  if (!KINDS.has(kind)) kind = null;
   // Kind defaults to the pending entry's own kind — completing an
   // economy command always records its idempotency key.
   kind ??= j.pending.find(p => p.key === key)?.kind || 'safe';
@@ -90,6 +119,12 @@ export const journalIsDone = (db, key) =>
 // Back-online digest: honest about what replayed, what did not,
 // and what the owner should re-issue by hand.
 export function journalDigest(interrupted, replayed = []) {
+  interrupted = (Array.isArray(interrupted) ? interrupted : [])
+    .filter(e => e && typeof e === 'object')
+    .map(e => ({ ...e, text: str(e.text, 200) }));
+  replayed = (Array.isArray(replayed) ? replayed : [])
+    .filter(e => e && typeof e === 'object')
+    .map(e => ({ ...e, text: str(e.text, 200) }));
   if (!interrupted.length) return null;
   const held = interrupted.filter(e => e.kind !== 'safe');
   const lines = [`🥷 *Peace-xmd back online* — ${interrupted.length} ` +

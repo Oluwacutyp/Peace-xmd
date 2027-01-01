@@ -17,8 +17,12 @@ import { econSeasonOf, treasuryIn, treasuryPay } from './groupfocus.js';
 import { roadClosure } from './geography.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const fin = (v, d = 0) => Number.isFinite(v) ? v : d;
 export const optedGroups = db =>
-  Object.entries(db.groups || {}).filter(([, g]) => g?.worldPulse && g?.emphasis !== 'quiet').map(([chat]) => chat);
+  Object.entries(isObj(db.groups) ? db.groups : {})
+    .filter(([, g]) => isObj(g) && g.worldPulse && g.emphasis !== 'quiet')
+    .map(([chat]) => chat);
 
 const watDay = (now = Date.now()) =>
   new Date(now).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
@@ -37,12 +41,22 @@ export const PULSE_EVENTS = [
   { id:'harvest', name:'🌾 Harvest glut', desc:'harvest: food prices fall, career demand steadies' },
 ];
 export function pulseConsequences(db, scope = 'arena', now = Date.now()) {
-  db.pulseFx ??= { queue: [], applied: [] };
+  // Persisted state is untrusted (servercap15): a corrupt pulseFx
+  // container/row crashed the 15s heartbeat every tick, forever.
+  if (!isObj(db.pulseFx)) db.pulseFx = { queue: [], applied: [] };
   const fx = db.pulseFx;
-  if (!Array.isArray(fx.queue)) fx.queue = [];
-  if (!Array.isArray(fx.applied)) fx.applied = [];
-  fx.queue = fx.queue.slice(-20);
-  fx.applied = fx.applied.slice(-50);
+  const rows = (v, cap) => (Array.isArray(v) ? v.slice(-500) : [])
+    .filter(e => isObj(e) && typeof e.id === 'string' && e.id)
+    .map(e => ({ id: e.id.slice(0, 128),
+      kind: typeof e.kind === 'string' ? e.kind.slice(0, 32) : '',
+      scope: typeof e.scope === 'string' ? e.scope.slice(0, 64) : '',
+      day: fin(e.day), at: fin(e.at),
+      note: typeof e.note === 'string' ? e.note.slice(0, 300) : '' }))
+    .slice(-cap);
+  fx.queue = rows(fx.queue, 20);
+  fx.applied = rows(fx.applied, 50);
+  scope = String(scope || 'arena').slice(0, 64);
+  if (!Number.isFinite(now)) now = Date.now();
   const day = Math.floor((now + 3600e3) / 864e5);
   let h = day * 31;
   for (const ch of String(scope)) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
@@ -52,10 +66,9 @@ export function pulseConsequences(db, scope = 'arena', now = Date.now()) {
     const record = { id, kind: ev.id, scope, day, at: now, note: ev.desc };
     // Apply bounded real effects inside the realm scope db.
     if (ev.id === 'storm') {
-      for (const g of Object.values(db.gangs || {}))
-        if (g && typeof g === 'object')
-          g.turrets = Math.max(0, (g.turrets || 0) - 10);
-      db.roadClosures ??= {};
+      for (const g of Object.values(isObj(db.gangs) ? db.gangs : {}))
+        if (isObj(g)) g.turrets = Math.max(0, fin(g.turrets) - 10);
+      if (!isObj(db.roadClosures)) db.roadClosures = {};
       db.roadClosures.yaba = { node:'yaba', reason:'storm flooding',
         delayMin: 6, until: now + 12 * 3600e3 };
       record.note += ' · turrets −10 per syndicate, Yaba road closed 12h';
@@ -64,10 +77,10 @@ export function pulseConsequences(db, scope = 'arena', now = Date.now()) {
         detail:'festival market levy' });
       record.note += ' · ₦250,000 festival levy into Yaba city fund';
     } else if (ev.id === 'policeop') {
-      for (const g of Object.values(db.gangs || {}))
-        if (g && typeof g === 'object' && (g.heat || 0) >= 75)
-          g.heat = Math.min(100, g.heat + 5);
-      db.roadClosures ??= {};
+      for (const g of Object.values(isObj(db.gangs) ? db.gangs : {}))
+        if (isObj(g) && fin(g.heat) >= 75)
+          g.heat = Math.min(100, fin(g.heat) + 5);
+      if (!isObj(db.roadClosures)) db.roadClosures = {};
       db.roadClosures.ikeja = { node:'ikeja', reason:'police operation',
         delayMin: 5, until: now + 12 * 3600e3 };
       record.note += ' · hot syndicates heat +5, Ikeja checkpoint cordon 12h';
@@ -85,9 +98,10 @@ export function pulseConsequences(db, scope = 'arena', now = Date.now()) {
 }
 export async function pulseTick(peace, send, now = Date.now()) {
   const db = peace.db;
-  db.pulse ??= { last: 0, ticks: 0 };
+  if (!Number.isFinite(now)) now = Date.now();
+  if (!isObj(db.pulse)) db.pulse = { last: 0, ticks: 0 };
   const p = db.pulse;
-  p.last = now; p.ticks = (p.ticks || 0) + 1;
+  p.last = now; p.ticks = Math.max(0, Math.floor(fin(p.ticks))) + 1;
   const groups = optedGroups(db);
   // Per-realm tick (audit P0): group opted chats by their realm, tick
   // each realm inside its explicit scope, announce only to that
@@ -98,13 +112,16 @@ export async function pulseTick(peace, send, now = Date.now()) {
     if (!byRealm.has(scope)) byRealm.set(scope, []);
     byRealm.get(scope).push(chat);
   }
-  p.realms ??= {};
+  if (!isObj(p.realms)) p.realms = {};
   for (const [scope, chats] of byRealm) {
-    const rp = p.realms[scope] ??= {};
+    if (!isObj(p.realms[scope])) p.realms[scope] = {};
+    const rp = p.realms[scope];
     const announce = async (text, eventId) => {
       for (const chat of chats) {
         const g = db.groups[chat];
-        if (g?.pulseQuiet) {
+        if (Array.isArray(g?.pulseQuiet) &&
+            g.pulseQuiet.length === 2 &&
+            g.pulseQuiet.every(Number.isFinite)) {
           const [a, b] = g.pulseQuiet, h = watHour(now);
           if (a <= b ? (h >= a && h < b) : (h >= a || h < b)) continue;
         }
@@ -157,10 +174,12 @@ export async function pulseTick(peace, send, now = Date.now()) {
       const day = watDay(now);
       if (rp.lastRecapDay !== day) {
         rp.lastRecapDay = day;
-        const prices = Object.entries(w.prices || {})
-          .map(([k, v]) => `${k} ₦${Math.round(v).toLocaleString()}`).join(' · ');
+        const prices = Object.entries(isObj(w.prices) ? w.prices : {})
+          .map(([k, v]) => `${k} ₦${Math.round(fin(v)).toLocaleString()}`).join(' · ');
         await announce(`📜 *CHRONICLE RECAP* — ${seasonOf(w).name} · ${eventOf(w).name}\n` +
-          (w.chronicle.slice(0, 5).join('\n') || 'The world is young. Make history.') +
+          ((Array.isArray(w.chronicle) ? w.chronicle : [])
+            .filter(x => typeof x === 'string').slice(0, 5)
+            .join('\n') || 'The world is young. Make history.') +
           `\n📈 ${prices}\n🍂 ${econSeasonOf(db, now).name} — ${econSeasonOf(db, now).note}\n.nextmove · .world · .raid`, `recap:${scope}:${day}`);
       }
     });
@@ -168,28 +187,42 @@ export async function pulseTick(peace, send, now = Date.now()) {
   // Nuke countdown warnings + detonation (event the group launched).
   await nukePulse(peace, send, now);
   // Timed-game expiry is per-chat already (keyed by chat).
-  for (const [chat, g] of Object.entries(db.games || {})) {
-    if (g?.scramble && typeof g.scramble === 'object' &&
-        now - g.scramble.at > g.scramble.durationMs) {
-      const word = g.scramble.word; delete g.scramble;
+  if (!isObj(db.games)) db.games = {};
+  for (const [chat, g] of Object.entries(db.games)) {
+    if (!isObj(g)) continue;
+    if (isObj(g.scramble) && Number.isFinite(g.scramble.at) &&
+        now - g.scramble.at > fin(g.scramble.durationMs)) {
+      const word = String(g.scramble.word || '').slice(0, 64);
+      delete g.scramble;
       try { await send(chat, `⌛ *Scramble expired* — word was *${word}*. New round: .scramble`); } catch {}
     }
-    if (g?.trivia?.at && now - g.trivia.at > 90_000) {
+    if (isObj(g.trivia) && Number.isFinite(g.trivia.at) &&
+        now - g.trivia.at > 90_000) {
       const t = g.trivia; delete g.trivia;
-      try { await send(chat, `⌛ *Trivia expired* — answer: ${'ABCD'[t.a]}. ${t.o[t.a]}. New: .trivia`); } catch {}
+      const opts = Array.isArray(t.o) ? t.o : [];
+      const ans = Number.isInteger(t.a) && opts[t.a] !== undefined
+        ? `${'ABCD'[t.a] || '?'}. ${String(opts[t.a]).slice(0, 200)}`
+        : 'unrecorded';
+      try { await send(chat, `⌛ *Trivia expired* — answer: ${ans}. New: .trivia`); } catch {}
     }
-    if (g?.hotpotato?.state === 'live' && now >= g.hotpotato.expiresAt) {
+    if (isObj(g.hotpotato) && g.hotpotato.state === 'live' &&
+        Number.isFinite(g.hotpotato.expiresAt) &&
+        now >= g.hotpotato.expiresAt) {
       const hp = g.hotpotato; delete g.hotpotato;
-      try { await send(chat, `💥 *Hot potato exploded* on @${String(hp.holder).split('@')[0]}! New game: .hotpotato`); } catch {}
+      try { await send(chat, `💥 *Hot potato exploded* on @${String(hp.holder || '').split('@')[0].slice(0, 32)}! New game: .hotpotato`); } catch {}
     }
   }
-  for (const [chat, game] of Object.entries(db.math || {})) {
-    if (game?.at && now - game.at > (game.durationMs || 90_000)) {
+  if (!isObj(db.math)) db.math = {};
+  for (const [chat, game] of Object.entries(db.math)) {
+    if (isObj(game) && Number.isFinite(game.at) &&
+        now - game.at > (fin(game.durationMs) || 90_000)) {
       delete db.math[chat];
-      try { await send(chat, `⌛ *Maths expired* — answer was *${game.ans}*. New: .maths ${game.tier || 'medium'}`); } catch {}
+      try { await send(chat, `⌛ *Maths expired* — answer was *${String(game.ans ?? '').slice(0, 64)}*. New: .maths ${String(game.tier || 'medium').slice(0, 32)}`); } catch {}
     }
   }
-  p.rssTrend ??= [];
+  p.rssTrend = (Array.isArray(p.rssTrend) ? p.rssTrend.slice(-200) : [])
+    .filter(r => isObj(r) && Number.isFinite(r.at))
+    .map(r => ({ at: r.at, rssMb: fin(r.rssMb) })).slice(-48);
   if (!p.rssTrend.length || now - p.rssTrend[p.rssTrend.length - 1].at >= 3600e3) {
     p.rssTrend.push({ at: now, rssMb: rssMbSafe() });
     p.rssTrend = p.rssTrend.slice(-48);
@@ -204,7 +237,10 @@ const cmd = (name, desc, run, opts = {}) =>
     ownerOnly: false, groupOnly: true, adminOnly: false });
 
 cmd('worldpulse', 'Admin: world announcements on|off|quiet <a>-<b>|status (boss/season/recap)', ctx => {
-  const g = (ctx.peace.db.groups[ctx.chat] ??= {});
+  if (!isObj(ctx.peace.db.groups)) ctx.peace.db.groups = {};
+  if (!isObj(ctx.peace.db.groups[ctx.chat]))
+    ctx.peace.db.groups[ctx.chat] = {};
+  const g = ctx.peace.db.groups[ctx.chat];
   const admin = ctx.isAdmin || ctx.isOwner;
   const quietTxt = g.pulseQuiet ? ` · quiet ${g.pulseQuiet[0]}:00–${g.pulseQuiet[1]}:00 WAT` : '';
   // Exact state-aware doors: never both toggles, never a status
