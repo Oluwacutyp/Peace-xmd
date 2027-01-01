@@ -623,6 +623,8 @@ export class Peace {
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
+    const trailing = (max, what, usage) => args.length > max
+      ? R(`⚠️ Extra “${args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
     const PHYSICAL = ['work','rob','clash','heist','shoot','joint','mine','fish','drill','clockin','duel','explore','travel','whereami','flee','nuke','raid','market','supply','territory','profession','mercenary','job','shift','cultivate','breakthrough','story','contracts'];
     if (u.jailUntil > Date.now() && PHYSICAL.includes(cmd))
       return R(`🚔 *JAIL* — ${u.name} is behind bars (${Math.ceil((u.jailUntil - Date.now()) / 60000)}m left). No ${cmd} from a cell: bail ${fmt(u.jailBail || 0)} via \`.court bail\`, an ally posts \`.court bail @you\`, or serve it — time decays evidence and heat.`,
@@ -692,7 +694,7 @@ export class Peace {
       return R(`🐢 *Rate limit* — heavy commands (AI/media/downloads) are capped at 6/min so the bot stays alive for everyone. Retry in ${retryS}s. Light doors stay open meanwhile:`,
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🧭 Best next move', id: '.nextmove' }, { label: '🥷 Menu', id: '.menu' }]);
     }
-    if (['clash','heist','shoot','joint'].includes(cmd) || (cmd === 'rob' && (args.length === 0 || (args.length === 1 && /^vault$/i.test(args[0])) || (args.length === 2 && /^@/.test(args[0]) && /^vault$/i.test(args[1]))))) u.attackedFirst = true;
+    if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || cmd === 'heist' || (cmd === 'rob' && (args.length === 0 || (args.length === 1 && /^vault$/i.test(args[0])) || (args.length === 2 && /^@/.test(args[0]) && /^vault$/i.test(args[1]))))) u.attackedFirst = true;
     if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
         [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -823,6 +825,7 @@ export class Peace {
         return out;
       }
       case 'deposit': case 'dep': {
+        { const tr = trailing(1, 'deposited', '.deposit <amount|all>'); if (tr) return tr; }
         if (u.depositSanctionUntil > Date.now())
           return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
             [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -833,6 +836,7 @@ export class Peace {
         u.wallet -= amt; u.bank += amt; return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)}`);
       }
       case 'withdraw': case 'with': {
+        { const tr = trailing(1, 'withdrawn', '.withdraw <amount|all>'); if (tr) return tr; }
         if (args[0] !== 'all' && !/^\d+$/.test(args[0] || '')) return R(`Usage: .withdraw <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing withdrawn.`);
         const amt = args[0] === 'all' ? u.bank : parseInt(args[0]);
         if (amt <= 0) return R('Usage: .withdraw <amount|all>');
@@ -981,6 +985,7 @@ export class Peace {
           [...SHOP[cat].filter(i => priceOf(i) <= u.wallet).slice(0, 3).map(i => `.buy ${i.id}`), '.quicktrade', '.hire all']);
       }
       case 'buy': {
+        { const tr = trailing(2, 'bought', '.buy <item> [n|all]'); if (tr) return tr; }
         const item = findItem(args[0]);
         if (!item) {
           return Promise.resolve(this._handle({ from, name, chat, text: '.quicktrade', mentions, isGroup, isAdmin, botAdmin, botJid }))
@@ -1031,6 +1036,7 @@ export class Peace {
         return out;
       }
       case 'buycar': {
+        { const tr = trailing(1, 'bought', '.buycar <id|number>'); if (tr) return tr; }
         u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car) return R(`🚗 Which car? Number or name: ${CARS.map((c,i)=>`${i+1} ${c.id}`).join(' · ')} — e.g. .buycar 1`,['.cars']);
         const price=priceOf(car);
@@ -1044,6 +1050,7 @@ export class Peace {
         return out;
       }
       case 'sellcar': {
+        { const tr = trailing(1, 'sold', '.sellcar <id|number>'); if (tr) return tr; }
         u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
         const val=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
@@ -1100,6 +1107,8 @@ export class Peace {
         return R(`🏠 Rent ${fmt(total)} − tax ${fmt(tax)} = ${fmt(total - tax)}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'hire': {
+        { const tr = trailing(2, 'hired', '.hire <unit> [n|all]'); if (tr) return tr; }
+        if ((args[0] || '').toLowerCase() === 'all' && args[1] !== undefined) return R(`⚠️ Extra “${args[1]}” — nothing hired. Usage: .hire all`);
         if ((args[0] || '').toLowerCase() === 'all')
           return this._handle({ from, name, chat, text: '.trainall', mentions, isGroup, isAdmin, botAdmin, botJid });
         const unit = UNITS[(args[0] || '').toLowerCase()];
@@ -1140,6 +1149,8 @@ export class Peace {
         const tiers = isSf ? SF_TIERS : ARMOURY_TIERS;
         const lv = u[key] || 0;
         const label = isSf ? 'Special Force' : 'Armoury';
+        if (args.length && (args[0] || '').toLowerCase() !== 'upgrade') return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .${cmd} — nothing upgraded. Bare .${cmd} to view, .${cmd} upgrade to upgrade.`);
+        { const tr = trailing(1, 'upgraded', `.${cmd} upgrade`); if (tr) return tr; }
         if ((args[0] || '').toLowerCase() === 'upgrade') {
           if (lv >= tiers.length - 1) return R(`🏆 ${label} maxed: *${tiers[lv]}* Lv ${lv}.`);
           const cost = ladderCost(lv);
@@ -1155,6 +1166,8 @@ export class Peace {
           [`.${cmd} upgrade`, '.hq', isSf ? '.armoury' : '.sf']);
       }
       case 'joint': {
+        { const bad = args.filter(a => !/^@/.test(a) && !/^(accept|decline)$/i.test(a));
+          if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — no invite sent, nothing fought. Usage: .joint @ally @target`); }
         this.db.jointInvites ??= {};
         const sub = (args[0] || '').toLowerCase();
         if (sub === 'accept' || sub === 'decline') {
@@ -1238,6 +1251,7 @@ export class Peace {
           exactButtons: true, mentions: [allyId, foeId] };
       }
       case 'shoot': {
+        { const bad = args.filter(a => !/^@/.test(a)); if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — nothing shot. Usage: .shoot @user`); }
         const t = target();
         if (!t) return R('🔫 *Shoot who?* .shoot @user — armed attack, consumes 1 ammo charge.', ['.shop weapons', '.hq']);
         if (!hasWeapon(u))
@@ -1303,6 +1317,7 @@ export class Peace {
         return hqOut;
       }
       case 'clash': {
+        { const bad = args.filter(a => !/^@/.test(a)); if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — nothing fought. Usage: .clash @user`); }
         const t = target(); if (!t) return R('Usage: .clash @user');
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
@@ -1356,6 +1371,7 @@ export class Peace {
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'slots': case 'slot': {
+        { const tr = trailing(1, 'played', '.slots <bet>'); if (tr) return tr; }
         if (args[0] !== undefined && !(/^\d+$/.test(args[0]) && parseInt(args[0]) >= 100 && parseInt(args[0]) <= u.wallet))
           return R(`Usage: .slots <bet> — bet must be ₦100 to ${fmt(u.wallet)} (your wallet). Nothing played.`, ['.slots 1000', '.wallet']);
         const bet = args[0] === undefined ? Math.min(u.wallet, 1000) : parseInt(args[0]);
@@ -1426,6 +1442,8 @@ export class Peace {
         return R(loreText(this.db), [{ label: '🗺️ Season Map', id: '.season' },
           { label: '💎 My Shards', id: '.shards' }, { label: '💥 Heist Lagos', id: '.heist lagos' }]);
       case 'shards': {
+        if (args.length && sub0 !== 'claim') return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .shards — nothing claimed. Bare .shards to view, .shards claim for the set bonus.`);
+        { const tr = trailing(1, 'claimed', '.shards claim'); if (tr) return tr; }
         if (sub0 === 'claim') {
           const held = CITIES.filter(c => u.shards?.[c.id]).length;
           if (u.shardClaimed) return R('🏆 Shard set bonus already claimed this season. .season for the finale.', ['.season', '.lore']);
@@ -1437,6 +1455,8 @@ export class Peace {
           { label: '💥 Heist Lagos', id: '.heist lagos' }, { label: '🎟️ Galaxy Pass', id: '.pass' }]);
       }
       case 'pass': {
+        if (args.length && sub0 !== 'buy') return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .pass — nothing bought. Bare .pass to view, .pass buy for the Galaxy Pass, .pass claim for free rewards.`);
+        { const tr = trailing(1, 'bought', '.pass buy'); if (tr) return tr; }
         if (sub0 === 'buy') {
           if (u.galaxyPass) return R('🎟️ You already hold the Galaxy Pass this season. Abuja +25% and locker breach are yours — .heist abuja', ['.heist abuja', '.season']);
           if (u.wallet + u.bank < PASS_PRICE)

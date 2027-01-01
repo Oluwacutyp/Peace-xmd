@@ -518,6 +518,7 @@ cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
 cmd('pass', 'jianghu', 'Free season pass & quests (VIP dormant)', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   const level = 1 + Math.floor(j.passXp / 100);
+  if (['claim', 'vip', 'chest'].includes(sub) && ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing claimed. Usage: .pass ${sub}`);
   if (sub === 'claim') {
     if (j.passClaimed >= level) return R(`Nothing to claim. Pass Lv${level}, xp ${j.passXp}. Play: .story .contracts .explore .cultivate`);
     let stones = 0, cash = 0;
