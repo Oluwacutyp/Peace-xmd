@@ -158,12 +158,16 @@ cmd('protection',
       clash: `⚔️ *Clash/shoot/joint:* wallet only. Insurance −80% then blast −${p.blastPct}% of remainder.\n` +
         `Combined saved on loot: *${p.clashSaved}%*. Bank/safe/clan vault/land/gear: 100% saved.`,
     };
-    const body = sub ? threats[sub]
-      : Object.values(threats).join('\n');
-    return R(`🛡️ *PROTECTION SIMULATOR — precedence order*\n` +
-      `${layers.join('\n')}\n${body}\n` +
-      `Contradiction law: layers apply in order on what remains, consumables burn once, combined saved never passes 100%.`,
-      [B('📑 Buy insurance', '.buy insurance'),
+    if (!sub) return R(`🛡️ *Your protection at a glance*\n` +
+      `💰 Exposed pocket ${fmt(u.wallet)} — threats eat this first. Bank ${fmt(u.bank)}, safe ${fmt(u.safe || 0)}, clan vault ${fmt(p.clanVault)} are sealed.\n` +
+      `☢️ Nuke cover: *${p.nuke.label}* · 🦹 Rob saved *${p.robSaved}%* · 🏴‍☠️ Raid saved *${p.raidSaved}%* · ⚔️ Clash saved *${p.clashSaved}%*\n` +
+      `📑 Insurance ${p.insured ? 'held (−80% loot once)' : 'none — .buy insurance'} · layers apply in precedence order on what remains.\nTap a threat for exact numbers. Depositing pocket cash is the cheapest protection there is.`,
+      [B('☢️ Nuke cover', '.protection nuke'),
+       B('🦹 Rob cover', '.protection rob'),
+       B('🏴‍☠️ Raid cover', '.protection raid')]);
+    return R(`🛡️ *PROTECTION — ${sub.toUpperCase()}*\n${layers.join('\n')}\n${threats[sub]}\n` +
+      `Layers apply in order on what remains, consumables burn once, combined saved never passes 100%.`,
+      [B('🛡️ All threats', '.protection'),
        B('🏦 Deposit all', '.deposit all'),
        B('🔐 Clan vault', '.clan vault')]);
   }, ['cover']);

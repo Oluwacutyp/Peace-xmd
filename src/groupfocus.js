@@ -108,17 +108,45 @@ const STOP = new Set('show my me the a an to for in of is i want please how do c
 const tokens = s => String(s || '').toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(t => t && !STOP.has(t));
 
+// Word-boundary clip: never cut mid-word (tap defect: desc ended
+// "...ledgered, never" with the rest silently gone).
+export const clipWords = (s, cap) => {
+  const t = String(s || '').trim();
+  if (t.length <= cap) return t;
+  const cut = t.slice(0, cap);
+  const at = cut.lastIndexOf(' ');
+  return (at > cap * 0.5 ? cut.slice(0, at) : cut).trimEnd() + ' …';
+};
+// Safe-run law: a finder/assistant tap may only RUN a command that
+// is public, needs no target/amount argument, and is not
+// destructive/economy-moving. Everything else gets a help door —
+// bare .kick/.ban/.rob buttons were the defect.
+const SAFE_RUN = new Set(['wallet','bank','balance','menu','home','ping',
+  'daily','profile','leaderboard','forbes','galaxy','shop','inventory',
+  'orisha','ase','ifa','nextmove','house','alive','runtime','quests',
+  'clan','hq','whereami','networth','protection','mint']);
+const UNSAFE_RUN = /^(kick|ban|unban|mute|warn|rob|steal|give|pay|deposit|withdraw|buy|sell|mint|addmoney|promote|demote|nuke|clash|shoot|heist|delete|remove|reset|set)/;
+export function safeRunDoor(hit) {
+  if (!hit || !hit.usable) return null;
+  if (UNSAFE_RUN.test(hit.name) && hit.name !== 'mint') return null;
+  if (SAFE_RUN.has(hit.name)) return `.${hit.name}`;
+  const ex = String(hit.example || '');
+  // Concrete example with no placeholder = runnable as shown.
+  if (/^\.[a-z0-9]+( [a-z0-9]+)*$/i.test(ex) &&
+      hit.permission === 'public') return ex;
+  return null;
+}
 function buildIndex() {
   if (!SOURCE) return null;
   // Compact: name + category + first 8 desc tokens only. ~3.7k rows,
   // a few hundred KB worst case, built on first .find, dropped on
   // RSS pressure / .find mode off.
   INDEX = SOURCE.map(c => ({ name: c.name, cat: c.category,
-    desc: String(c.desc || '').slice(0, 90),
+    desc: clipWords(c.desc, 90),
     permission: c.permission || (c.trueOwnerOnly ? 'true-owner'
       : c.ownerOnly ? 'owner' : c.ownerOrAdmin ? 'owner-or-admin'
       : c.adminOnly ? 'admin' : 'public'),
-    example: String(c.usage || `.${c.name}`).slice(0, 60),
+    example: clipWords(c.usage || `.${c.name}`, 60),
     keys: new Set([c.name, ...(c.aliases || []),
       ...tokens(c.desc).slice(0, 8)]) }));
   return INDEX;
@@ -545,9 +573,11 @@ cmd('find', 'tools', 'Find a command in plain words — local, zero AI tokens (.
   return R(['🔎 *Closest commands* (local, zero tokens)',
     ...hits.map(h => `• *.${h.name}* — ${h.desc || h.cat}${note(h)}\n` +
       `  Example: ${h.example}`)].join('\n'),
-    { buttons: hits.filter(h => h.usable).slice(0, 3)
-        .map(h => ({ label: `▶ ${h.name}`, id: `.${h.name}` })),
-      exactButtons: true });
+    { buttons: hits.slice(0, 3).map(h => {
+        const run = safeRunDoor(h);
+        return run ? { label: `▶ Run ${h.name}`, id: run }
+          : { label: `❓ How ${h.name} works`, id: `.help ${h.name}` };
+      }), exactButtons: true });
 }, { usage: '.find <plain words> · .find mode off|admins|everyone', aliases: ['finder'] });
 
 cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded issuance, supply + inflation (.mint <amount> · .mint supply)', ctx => {
@@ -557,9 +587,12 @@ cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded is
       { buttons: [{ label: '🏦 Supply', id: '.mint supply' }] });
   if ((ctx.args[0] || '').toLowerCase() === 'supply' || !ctx.args.length) {
     const s = supplyOf(db);
-    return R(`🏦 *Money supply*\nIssued (printed): ${fmt(s.issued)} · God-issued (owner): ${fmt(s.godIssued)}\n` +
-      `Burned: ${fmt(s.burned)} · Treasury liability: ${fmt(s.liability)}\nCirculating wallets+bank: ${fmt(s.circulating)}\n` +
-      `Inflation pressure: ${s.inflationPct}% · price pressure ×${s.pricePressure.toFixed(2)}\n` +
+    return R(`🏦 *Money supply — what the numbers mean*\n` +
+      `🌱 Genesis reserve ${fmt(s.genesis || 0)} — the starting money the world began with.\n` +
+      `🖨️ Printed since: ${fmt(s.issued)} by presidents/bosses · ${fmt(s.godIssued)} god-issued by the owner · 🔥 burned ${fmt(s.burned)} destroyed forever.\n` +
+      `💸 Circulating ${fmt(s.circulating)} — money in people's wallets+bank right now.\n` +
+      `🏦 Treasury liability ${fmt(s.liability)} — what the treasury owes back against everything issued; it must equal genesis + printed − burned.\n` +
+      `📈 Inflation ${s.inflationPct}% — printing past genesis pushes prices up (×${s.pricePressure.toFixed(2)}) and each naira buys less.\n` +
       `President/clan Boss may print: .mint <amount> (cap ${fmt(MINT_CAPS.boss)}/print). Every print is ledger-recorded.`,
       { buttons: [{ label: '💰 Wallet', id: '.wallet' }, { label: '📒 Ledger', id: '.moneyledger' }] });
   }

@@ -22,7 +22,7 @@ cmd('delivery', 'owner',
       return R('📬 *Delivery* is an owner/admin view — it shows ' +
         'message ids and queue state. Admins: .delivery in the ' +
         'group. Everyone: .ping shows the bot is alive.',
-        { buttons: ['.ping', '.menu'] });
+        { buttons: [{ label: '🏓 Ping', id: '.ping' }, { label: '🥷 Menu', id: '.menu' }] });
     const mode = (ctx.args[0] || '').toLowerCase();
     const peace = ctx.peace;
     if (mode === 'journal') {
@@ -37,7 +37,7 @@ cmd('delivery', 'owner',
         lines.push(`Last restart interrupted ` +
           `${peace.recovery.interrupted.length} command(s); ` +
           'economy/destructive were not replayed.');
-      return R(lines.join('\n'), { buttons: ['.delivery', '.menu'] });
+      return R(lines.join('\n'), { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     }
     if (mode === 'queue') {
       const lanes = peace.queueStats?.();
@@ -45,18 +45,18 @@ cmd('delivery', 'owner',
         return R('🐢 Queue lanes: owner > admin > game > media > ' +
           'background. Live lane counts attach when the WhatsApp ' +
           'adapter is running (not in this session).',
-          { buttons: ['.delivery', '.menu'] });
+          { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
       const lines = ['🐢 *Send queue lanes* (owner > admin > game ' +
         '> media > background; per-chat fairness, aging promotion)'];
       for (const [lane, v] of Object.entries(lanes))
         lines.push(`│ ${lane}: sent ${v.sent} · pending ${v.pending}` +
           ` · shed ${v.shed}`);
-      return R(lines.join('\n'), { buttons: ['.delivery', '.menu'] });
+      return R(lines.join('\n'), { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     }
     if (mode === 'contract') {
       const c = peace.contractCensus;
       if (!c) return R('📜 Contract census unavailable this session.',
-        { buttons: ['.delivery', '.menu'] });
+        { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
       const lines = [`📜 *Command contract* — ${c.ok} ok · ` +
         `${c.quarantined} quarantined · ${c.total} registered`,
         'Permission: ' + Object.entries(c.byPermission)
@@ -66,20 +66,20 @@ cmd('delivery', 'owner',
       if (!c.quarantined)
         lines.push('Every command declares handler, permission, ' +
           'cooldown, cost, buttons and fallback (or the default).');
-      return R(lines.join('\n'), { buttons: ['.delivery', '.menu'] });
+      return R(lines.join('\n'), { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     }
     if (mode === 'census') {
       return R(censusTextFromSource(),
-        { buttons: ['.delivery contract', '.menu'] });
+        { buttons: [{ label: '📜 Contract', id: '.delivery contract' }, { label: '🥷 Menu', id: '.menu' }] });
     }
     if (mode && mode !== 'all')
       return R(`📬 Unknown mode *${mode}* — modes: .delivery ` +
         '(this chat) · .delivery all · .delivery journal · ' +
         '.delivery queue · .delivery contract · .delivery census',
-        { buttons: ['.delivery', '.menu'] });
+        { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     return R(deliveryView(peace.delivery,
       { chat: mode === 'all' ? '' : ctx.chat }),
-      { buttons: ['.delivery journal', '.delivery queue', '.menu'] });
+      { buttons: [{ label: '📓 Journal', id: '.delivery journal' }, { label: '🐢 Queue', id: '.delivery queue' }, { label: '🥷 Menu', id: '.menu' }] });
   }, { ownerOrAdmin: true,
     usage: '.delivery [all|journal|queue|contract|census]' });
 
@@ -91,24 +91,24 @@ cmd('retry', 'tools',
       return R('🔁 *Retry* — tap Try again on a failure message, or ' +
         '.retry PX-XXXXXX with the support code it showed. Codes ' +
         'are single-use and belong to the person who failed.',
-        { buttons: ['.menu', '.house'] });
+        { buttons: [{ label: '🥷 Menu', id: '.menu' }, { label: '🏠 House', id: '.house' }] });
     const peace = ctx.peace;
     const { entry, error } = peace.retryRegistry.take(code,
       { from: ctx.from, chat: ctx.chat });
     if (error === 'not-yours')
       return R('🔁 That retry code belongs to another person/chat — ' +
         'nothing was run. Your own failures carry your own code.',
-        { buttons: ['.menu'] });
+        { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
     if (error)
       return R(`🔁 That retry code is ${error === 'expired'
         ? 'expired' : 'unknown or already used'} — nothing was run. ` +
         'Send the command again if you still want it.',
-        { buttons: ['.menu'] });
+        { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
     const name = entry.text.trim().replace(/^[.!/#]/, '')
       .split(/\s+/)[0].toLowerCase();
     if (name === 'retry')
       return R('🔁 A retry cannot retry a retry — send the original ' +
-        'command.', { buttons: ['.menu'] });
+        'command.', { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
     // Idempotency: a completed economy/destructive action is never
     // re-applied by its retry button.
     const kind = commandKind(name);

@@ -198,15 +198,25 @@ const pick = (ctx, arr) => {
 };
 const btns = list => list.map(([label, id]) => ({ label, id }));
 
-function pantheonCard(ctx) {
+const PANTHEON_PAGE = 4;
+function pantheonCard(ctx, page = 1) {
   const patron = ctx.peace?.db ? store(ctx.peace.db).patrons[ctx.from] : null;
-  const lines = ORISHA.map(o => `${o.emoji} *${o.plain}* — ${o.domain.split(',')[0]}`);
-  return R(`🪘 *ÀWỌN ÒRÌṢÀ — The Orisha*\n` +
+  const pages = Math.max(1, Math.ceil(ORISHA.length / PANTHEON_PAGE));
+  const p = Math.min(pages, Math.max(1, Math.floor(page) || 1));
+  const slice = ORISHA.slice((p - 1) * PANTHEON_PAGE, p * PANTHEON_PAGE);
+  const lines = slice.map(o => `${o.emoji} *${o.plain}* — ${o.domain.split(',')[0]}`);
+  // Cap-3 buttons: two Orisha doors + page door. Every Orisha is
+  // reachable by tap across pages — none buried below the fold.
+  const doors = slice.slice(0, 2)
+    .map(o => [`${o.emoji} ${o.plain}`, `.orisha ${o.id}`]);
+  if (p < pages) doors.push([`➡️ More Orisha ${p + 1}/${pages}`, `.orisha page ${p + 1}`]);
+  else if (p > 1) doors.push([`⬅️ Orisha page ${p - 1}`, `.orisha page ${p - 1}`]);
+  else doors.push(['🔮 Cast Ifa', '.ifa']);
+  return R(`🪘 *ÀWỌN ÒRÌṢÀ — The Orisha* (${p}/${pages})\n` +
     `Yoruba tradition stands in this house beside every other faith.\n\n${lines.join('\n')}\n\n` +
     (patron ? `🛡️ Your patron: *${orishaByName(patron)?.plain}* — ${orishaByName(patron)?.buff}\n\n` : '') +
-    `Tap one, or: \`.orisha shango\` · \`.orisha patron ogun\` · \`.orisha aura shango\``,
-    { buttons: btns([['⚡ Shango, thunder', '.orisha shango'], ['⚔️ Ogun, iron', '.orisha ogun'],
-      ['🔮 Cast Ifa', '.ifa'], ['🗣️ Incantation', '.ofo'], ['🌌 Galaxy menu', '.menu galaxy']]) });
+    `Tap one, or: \`.orisha shango\` · \`.orisha patron ogun\` · \`.orisha page ${p < pages ? p + 1 : 1}\``,
+    { buttons: btns(doors) });
 }
 function detailCard(o) {
   return R(`${o.emoji} *${o.name} (${o.plain})*\n_${o.greeting}_\n\n` +
@@ -495,6 +505,7 @@ export const ORISHA_COMMANDS = [
         const patron = ctx.peace?.db ? orishaByName(store(ctx.peace.db).patrons[ctx.from] || '') : null;
         return auraCard(o || patron || ORISHA[0], ctx.name || 'peacethefirst');
       }
+      if (mode === 'page') return pantheonCard(ctx, Number(rest) || 1);
       const o = orishaByName(ctx.arg);
       return o ? detailCard(o) : pantheonCard(ctx);
     } },

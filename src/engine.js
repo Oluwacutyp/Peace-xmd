@@ -614,8 +614,12 @@ export class Peace {
         enrichReply(r, { cmd, meta, metaMap: META_ALL,
           state: u ? { wallet: u.wallet, bank: u.bank, safe: u.safe,
             level: u.level, jianghu: u.jianghu || null,
-            affordable: allItems().filter(i => i.price <= u.wallet)
-              .sort((a, b) => a.price - b.price).slice(0, 3) } : null,
+            // Wallet-speed: catalogue scan only when enrich can use
+            // it (.buy usage) — was every command, every tap.
+            affordable: cmd === 'buy'
+              ? allItems().filter(i => i.price <= u.wallet)
+                  .sort((a, b) => a.price - b.price).slice(0, 3)
+              : [] } : null,
           siblings: meta ? ALL_COMMANDS.filter(c => c.category === meta.category) : [] });
       });
       // Level-milestone card moment: gain() flags crossing 10/25/50...;

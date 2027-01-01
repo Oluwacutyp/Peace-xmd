@@ -18,6 +18,10 @@ export class DeliveryLedger {
     this.ring = [];          // oldest → newest
     this.byId = new Map();   // id → entry (same objects)
     this.since = Date.now();
+    // Cumulative since-boot counters: ring eviction must not make
+    // counts shrink (tap defect: totals lied after 500 sends).
+    this.totals = { total: 0, queued: 0, sent: 0, delivered: 0,
+      read: 0, failed: 0 };
   }
   get size() { return this.ring.length; }
   get(id) { return this.byId.get(id) || null; }
@@ -31,6 +35,7 @@ export class DeliveryLedger {
       at: Date.now() };
     this.ring.push(entry);
     this.byId.set(entry.id, entry);
+    this.totals.total++; this.totals[entry.state]++;
     while (this.ring.length > this.cap) {
       const old = this.ring.shift();
       if (this.byId.get(old.id) === old) this.byId.delete(old.id);
@@ -44,18 +49,15 @@ export class DeliveryLedger {
     if (!e || RANK[state] === undefined) return false;
     if (state === 'failed') {
       if (RANK[e.state] >= RANK.delivered) return false;
+      this.totals[e.state]--; this.totals.failed++;
       e.state = 'failed'; e.at = Date.now(); return true;
     }
     if (RANK[state] <= RANK[e.state] || e.state === 'failed') return false;
+    this.totals[e.state]--; this.totals[state]++;
     e.state = state; e.at = Date.now();
     return true;
   }
-  stats() {
-    const s = { total: this.ring.length, queued: 0, sent: 0,
-      delivered: 0, read: 0, failed: 0 };
-    for (const e of this.ring) s[e.state] = (s[e.state] || 0) + 1;
-    return s;
-  }
+  stats() { return { ...this.totals, ring: this.ring.length }; }
   recent(n = 15, chat = '') {
     const rows = chat ? this.ring.filter(e => e.chat === chat) : this.ring;
     return rows.slice(-Math.max(1, Math.min(50, n))).reverse();
@@ -77,14 +79,17 @@ export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
   const s = ledger.stats();
   const rows = ledger.recent(limit, chat);
   const lines = [
-    `📬 *Delivery ledger* (since boot, ring ${ledger.size}/${ledger.cap})`,
+    `📬 *Delivery ledger* — ${s.total} sent since boot ` +
+    `(showing last ${rows.length}, ring ${ledger.size}/${ledger.cap})`,
     `📤 sent ${s.sent} · ✅ delivered ${s.delivered} · ` +
     `👁️ read ${s.read} · ❌ failed ${s.failed}`,
   ];
   if (!rows.length) lines.push('Nothing sent yet this boot.');
+  // No raw message ids / chat digits in the view — kind, state and
+  // age are what an admin acts on.
   for (const e of rows)
     lines.push(`${ICON[e.state] || '•'} ${e.kind} ${e.state} · ` +
-      `${e.id.slice(0, 12)} · ${e.chat.split('@')[0].slice(-6)}`);
+      `${Math.max(0, Math.round((Date.now() - e.at) / 1000))}s ago`);
   lines.push('Modes: .delivery all · .delivery journal · ' +
     '.delivery queue · .delivery contract');
   return lines.join('\n');

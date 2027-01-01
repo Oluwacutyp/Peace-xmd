@@ -121,7 +121,9 @@ test('delivery: bounded ring, monotonic states, stats', () => {
   assert.equal(led.get('m19').state, 'read');
   led.update('m18', 'failed');
   const s = led.stats();
-  assert.equal(s.read, 1); assert.equal(s.failed, 1); assert.equal(s.sent, 3);
+  // Cumulative since-boot counts: eviction never shrinks totals.
+  assert.equal(s.total, 20); assert.equal(s.read, 1);
+  assert.equal(s.failed, 1); assert.equal(s.sent, 18);
   assert.equal(led.update('nope', 'read'), false);
 });
 

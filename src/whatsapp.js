@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
@@ -370,12 +371,19 @@ const toSticker = async buf => {
 };
 // SVG needs a seekable input: piping it into ffmpeg's svg_pipe demuxer
 // yields no stream, so scene/slot cards silently fell back to text.
+const PNG_CACHE = new Map(); // svg hash -> png, bounded LRU
 const toPng = async buf => {
+  const key = createHash('sha1').update(buf).digest('hex');
+  const hit = PNG_CACHE.get(key);
+  if (hit) { PNG_CACHE.delete(key); PNG_CACHE.set(key, hit); return hit; }
   const tmp = path.join(os.tmpdir(), `peace-svg-${process.pid}-${Date.now()}.svg`);
   await fs.promises.writeFile(tmp, buf);
   try {
-    return await ffmpegPipe(['-i', tmp, '-frames:v', '1', '-f', 'image2pipe',
+    const png = await ffmpegPipe(['-i', tmp, '-frames:v', '1', '-f', 'image2pipe',
       '-vcodec', 'png', 'pipe:1'], Buffer.alloc(0));
+    PNG_CACHE.set(key, png);
+    while (PNG_CACHE.size > 24) PNG_CACHE.delete(PNG_CACHE.keys().next().value);
+    return png;
   } finally { fs.promises.unlink(tmp).catch(() => {}); }
 };
 

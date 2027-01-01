@@ -6,7 +6,7 @@
 // parallel duplicates. Counter-designs are the architecture:
 // ffmpeg queue flood, fake catalog ids, ambient token burn, env
 // leak, manipulation, auto-post/fake proof.
-import { findCommands, finderModeOf, recordLedger, treasuryIn }
+import { findCommands, finderModeOf, safeRunDoor, recordLedger, treasuryIn }
   from './groupfocus.js';
 import { classifyIntent, aiComplete, REFUSAL, logIntent }
   from './aiintent.js';
@@ -14,7 +14,11 @@ import { scrubEnvLeak } from './replyquality.js';
 import { templateCaption } from './chanauto.js';
 import { randomBytes } from 'node:crypto';
 
-const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+// Buttons-array form (economy.js shape): spreading an array into
+// the reply object silently dropped every button — tap defect.
+const R = (text, extra = {}) => Array.isArray(extra)
+  ? { text, buttons: extra, exactButtons: true }
+  : { text, buttons: [], ...extra };
 const B = (label, id) => ({ label, id });
 const fmt = n => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 const clean = (v, cap) => String(v || '')
@@ -342,11 +346,19 @@ cmd('assistant', 'ai',
       return R(`🤖 No real command matched “${words.slice(0, 60)}” in the local finder (zero tokens burned). Try fewer words, or \`.assistant research ${words.slice(0, 40)}\` if tokens are open. I did not run anything.`,
         [B('🔎 Find', `.find ${words.slice(0, 40)}`), B('📋 Menu', '.menu')]);
     const top = hits[0];
+    // Safe-run law: only public no-target commands get a Run tap.
+    // Kick/ban/rob/mint-class matches get a help door + guard note —
+    // a bare tap must never fire a destructive command.
+    const door = h => { const run = safeRunDoor(h);
+      return run ? B(`▶ Run ${h.name}`, run)
+        : B(`❓ How ${h.name} works`, `.help ${h.name}`); };
+    const topRun = safeRunDoor(top);
     return R(`🤖 Finder-first (zero tokens): *\.${top.name}* — ${clean(top.desc, 90)}\n` +
       (hits[1] ? `Also: ${hits.slice(1).map(h => `\`.${h.name}\``).join(' · ')}\n` : '') +
-      `What I did: matched your words locally. What I did not do: run it — your tap runs the real command, with its own guards.`,
-      [B(`▶ Run .${top.name}`, `.${top.name}`),
-       ...(hits[1] ? [B(`▶ .${hits[1].name}`, `.${hits[1].name}`)] : []),
+      (topRun
+        ? `Safe to run as-is — your tap runs the real command, with its own guards.`
+        : `This one needs a target/amount and its admin guards, so I will not fire it bare. Reply to the person and type \`.${top.name}\`, or tap How it works.`),
+      [door(top), ...(hits[1] ? [door(hits[1])] : []),
        B('📋 Menu', '.menu')]);
   }, { usage: '.assistant <plain words> · .assistant research <q> · .assistant tokens off|admins|everyone · .assistant memory on|off',
     aliases: ['aiassistant'] });

@@ -216,11 +216,14 @@ export function personalMenu(db, u, from, chat) {
     '',
     'Doors: .fav add <cmd> · .home · .menu all · .access',
   ];
+  // Tap law: recent/fav are doors, not just text. Cap 3 =
+  // best-next + top favourite + top recent (deduped).
   const buttons = [{ label: next.label, id: next.id }];
-  if (favs[0]) buttons.push({ label: `⭐ ${favs[0]}`, id: `.${favs[0]}` });
-  else if (recent[0])
-    buttons.push({ label: `🕘 ${recent[0]}`, id: `.${recent[0]}` });
-  buttons.push({ label: '🏠 Home', id: '.home' });
+  if (favs[0] && `.${favs[0]}` !== next.id)
+    buttons.push({ label: `⭐ ${favs[0]}`, id: `.${favs[0]}` });
+  const rec = recent.find(n => `.${n}` !== next.id && n !== favs[0]);
+  if (rec) buttons.push({ label: `🕘 ${rec}`, id: `.${rec}` });
+  if (buttons.length < 3) buttons.push({ label: '🏠 Home', id: '.home' });
   return R(lines.join('\n'),
     { buttons: buttons.slice(0, 3), exactButtons: true });
 }
