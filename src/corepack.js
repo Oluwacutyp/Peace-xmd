@@ -349,6 +349,132 @@ export class GroupMetaCache {
     this.stats.groupUpdates = (this.stats.groupUpdates || 0) + out.seen;
     return out;
   }
+  // Baileys 'groups.upsert': FULL metadata on join/sync. Priming it
+  // means the first message in a newly joined/synced group reads
+  // cache instead of awaiting a groupMetadata fetch. Only a
+  // sanitized copy is retained (known scalars + participant
+  // id/lid/phoneNumber/admin), never the caller's object graph.
+  // Bounded for the 256MB host: batch scan capped, participants
+  // capped per group, total cached participant rows budgeted, and
+  // speculative priming never evicts a hot fetched entry. A
+  // malformed authoritative upsert invalidates instead of priming
+  // wrong admin/member state; next read refetches.
+  primeGroupUpserts(groups) {
+    const out = { seen: 0, primed: 0, skipped: 0, invalidated: 0 };
+    if (!Array.isArray(groups)) return out;
+    const groupId = v => typeof v === 'string' && v.length > 5 &&
+      v.length <= 64 && v.endsWith('@g.us');
+    const userId = v => typeof v === 'string' && v.length > 5 &&
+      v.length <= 64 && (v.endsWith('@s.whatsapp.net') ||
+        v.endsWith('@lid'));
+    const rowBudget = 50000;
+    let cachedRows = 0;
+    for (const e of this.map.values()) {
+      cachedRows += Array.isArray(e?.value?.participants)
+        ? e.value.participants.length : 0;
+      if (cachedRows > rowBudget) break;
+    }
+    for (const g of groups.slice(0, 1000)) {
+      const id = g && typeof g === 'object' ? g.id : null;
+      if (!groupId(id)) continue;
+      out.seen++;
+      let ok = typeof g.subject === 'string' &&
+        g.subject.length >= 1 && g.subject.length <= 512 &&
+        Array.isArray(g.participants) && g.participants.length <= 1024;
+      const value = { id, subject: g.subject, participants: [] };
+      if (ok) {
+        for (const raw of g.participants) {
+          const p = typeof raw === 'string' ? { id: raw } : raw;
+          if (!p || typeof p !== 'object' || !userId(p.id) ||
+              (p.lid !== undefined && p.lid !== null && !userId(p.lid)) ||
+              (p.phoneNumber !== undefined && p.phoneNumber !== null &&
+                !userId(p.phoneNumber)) ||
+              (p.admin !== undefined && p.admin !== null &&
+                p.admin !== 'admin' && p.admin !== 'superadmin')) {
+            ok = false; break;
+          }
+          const row = { id: p.id };
+          if (p.lid) row.lid = p.lid;
+          if (p.phoneNumber) row.phoneNumber = p.phoneNumber;
+          if (p.admin) row.admin = p.admin;
+          value.participants.push(row);
+        }
+      }
+      if (ok && 'desc' in g) {
+        if (g.desc === null || g.desc === undefined) value.desc = undefined;
+        else if (typeof g.desc === 'string' && g.desc.length <= 4096)
+          value.desc = g.desc;
+        else ok = false;
+      }
+      for (const k of ['announce', 'restrict', 'isCommunityAnnounce']) {
+        if (ok && k in g) {
+          if (typeof g[k] === 'boolean') value[k] = g[k];
+          else ok = false;
+        }
+      }
+      if (ok && 'ephemeralDuration' in g) {
+        if (Number.isFinite(g.ephemeralDuration) &&
+            g.ephemeralDuration >= 0 && g.ephemeralDuration <= 7776000)
+          value.ephemeralDuration = g.ephemeralDuration;
+        else ok = false;
+      }
+      if (ok && 'linkedParent' in g) {
+        if (g.linkedParent === null || g.linkedParent === undefined)
+          value.linkedParent = undefined;
+        else if (groupId(g.linkedParent)) value.linkedParent = g.linkedParent;
+        else ok = false;
+      }
+      for (const k of ['creation', 'subjectTime']) {
+        if (ok && k in g) {
+          if (Number.isFinite(g[k]) && g[k] >= 0) value[k] = g[k];
+          else ok = false;
+        }
+      }
+      for (const k of ['owner', 'subjectOwner', 'descOwner']) {
+        if (ok && k in g && g[k] !== null && g[k] !== undefined) {
+          if (userId(g[k])) value[k] = g[k];
+          else ok = false;
+        }
+      }
+      if (ok && 'descId' in g && g.descId !== null &&
+          g.descId !== undefined) {
+        if (typeof g.descId === 'string' && g.descId.length <= 128)
+          value.descId = g.descId;
+        else ok = false;
+      }
+      const prev = this.map.get(id);
+      const prevRows = Array.isArray(prev?.value?.participants)
+        ? prev.value.participants.length : 0;
+      if (!ok) {
+        if (prev) cachedRows -= prevRows;
+        this.invalidate(id);
+        out.invalidated++;
+        continue;
+      }
+      if (!prev && this.map.size >= this.max) { out.skipped++; continue; }
+      if (cachedRows - prevRows + value.participants.length > rowBudget) {
+        // Over budget: never retain speculative rows the host cannot
+        // afford. Existing entry may be stale vs this upsert, so it
+        // invalidates and the next read fetches on demand.
+        if (prev) { cachedRows -= prevRows; this.invalidate(id);
+          out.invalidated++; }
+        else out.skipped++;
+        continue;
+      }
+      cachedRows += value.participants.length - prevRows;
+      this.map.delete(id);
+      this.map.set(id, { value, at: this.now() });
+      // Tombstone: a fetch started before this upsert must not
+      // overwrite the primed full metadata on completion.
+      this.tomb.delete(id); this.tomb.set(id, this.now());
+      while (this.tomb.size > this.max)
+        this.tomb.delete(this.tomb.keys().next().value);
+      out.primed++;
+    }
+    this.stats.groupUpserts = (this.stats.groupUpserts || 0) + out.seen;
+    this.stats.groupPrimed = (this.stats.groupPrimed || 0) + out.primed;
+    return out;
+  }
   clear() { this.map.clear(); this.tomb.clear(); }
 }
 const lev = (a, b) => {

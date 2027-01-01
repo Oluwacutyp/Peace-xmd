@@ -119,7 +119,8 @@ const presenceCache = new Map(); // jid -> lastKnownPresence
 // Group metadata: cached/coalesced (60s, negative 10s, bounded) —
 // inbound no longer awaits a fresh fetch per group message.
 // Invalidated on participant updates, admin actions, reconnect;
-// groups.update patches subject/desc/settings changed by others.
+// groups.update patches subject/desc/settings changed by others;
+// groups.upsert primes full metadata on join/sync.
 const metaCache = new GroupMetaCache();
 const groupMeta = (chat, opts) => metaCache.get(chat, () =>
   withTimeout(sock.groupMetadata(chat), 5000,
@@ -1690,6 +1691,12 @@ async function start() {
   // old name/desc for the rest of the 60s TTL.
   sock.ev.on('groups.update', updates => {
     metaCache.applyGroupUpdates(updates);
+  });
+
+  // Full metadata on join/sync: prime the cache (sanitized/bounded)
+  // so the first message in a new group does not await a fetch.
+  sock.ev.on('groups.upsert', groups => {
+    metaCache.primeGroupUpserts(groups);
   });
 
   sock.ev.on('group-participants.update', async ({ id, participants: rawParts, action, author: rawAuthor }) => {
