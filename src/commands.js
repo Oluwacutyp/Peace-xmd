@@ -194,8 +194,11 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
     m.turn = ctx.from === m.x ? m.o : m.x;
     return R(`${board}\n@${m.turn.split('@')[0]} (${m.turn === m.x ? 'X' : 'O'}) — .ttt <1-9>`, { mentions: [m.turn] });
   }
+  if (!g.ttt && arg && arg !== 'new')
+    return R(`❌⭕ Unknown move *${arg}* — no game was started. Start: \`.ttt\` · PvP: .ttt @user [bet]`);
   if (!g.ttt || arg === 'new') { g.ttt = Array(9).fill(''); return R(`❌⭕ Your move (X): .ttt <1-9> · PvP: .ttt @user [bet]\n${tttBoard(g.ttt)}`); }
-  const pos = parseInt(ctx.args[0]) - 1;
+  if (!/^[1-9]$/.test(arg)) return R(`Usage: .ttt <1-9> — no move played:\n${tttBoard(g.ttt)}`);
+  const pos = parseInt(arg) - 1;
   if (!(pos >= 0 && pos < 9) || g.ttt[pos]) return R(`Pick a free cell 1-9:\n${tttBoard(g.ttt)}`);
   g.ttt[pos] = 'X';
   let w = tttWinner(g.ttt);
@@ -211,6 +214,8 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
 }, { aliases: ['tictactoe'] });
 cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
   const g = games(ctx);
+  if (!g.hang && ctx.args[0] && ctx.args[0].toLowerCase() !== 'new')
+    return R(`🪢 Unknown guess *${ctx.args[0]}* — no game was started. Start: \`.hangman\``);
   if (!g.hang || ctx.args[0] === 'new') {
     const entry = drawFromPool(ctx.peace, `hang:${ctx.chat}`, HANG_WORDS);
     g.hang = { word: entry.word, cat: entry.cat, got: [], missed: [], wrong: 0 };
@@ -218,8 +223,8 @@ cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
     return R(`🪢 *Hangman* (${g.hang.cat}, ${g.hang.word.length} letters)\n${renderGallows(0)}\n${blank}\nGuess: .hangman <letter>`);
   }
   const raw = (ctx.args[0] || '').toLowerCase();
-  const letter = raw[0];
-  if (!letter || !/[a-z]/.test(letter)) return R('Usage: .hangman <letter> (or .hangman new)');
+  const letter = raw;
+  if (!/^[a-z]$/.test(letter)) return R('Usage: .hangman <letter> (or .hangman new) — no guess played.');
   g.hang.missed ??= [];
   if (g.hang.got.includes(letter) || g.hang.missed.includes(letter)) {
     const shown = [...g.hang.word].map(c => g.hang.got.includes(c) ? c : '_').join(' ');
@@ -249,6 +254,7 @@ cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
       { choices: g.trivia.o.map((o, i) => ({ label: `${'ABCD'[i]}. ${o}`.slice(0, 40), cmd: `.trivia ${'abcd'[i]}` })) });
   }
   const idx = 'abcd'.indexOf(ctx.args[0].toLowerCase());
+  if (idx < 0) return R(`🧠 Unknown option *${ctx.args[0]}* — question still live. Answer: .trivia <A-D>`);
   const t = g.trivia; delete g.trivia;
   recordStreak(ctx.u, 'trivia', idx === t.a);
   if (idx === t.a) { ctx.u.wallet += 20000; return R(`✅ Correct! +₦20,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
@@ -272,6 +278,8 @@ cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', 
     }
     return R(`⌛ Time's up! Word was *${oldWord}*. Start a new round: .scramble [easy|medium|hard]`);
   }
+  if (!g.scramble && arg && !isTier)
+    return R(`🔀 Unknown tier *${arg}* — no round was started. Start: .scramble [easy|medium|hard]`);
   if (!g.scramble || !arg || isTier) {
     const tier = isTier ? arg : 'medium';
     const cfg = SCRAMBLE_CONFIG[tier];
@@ -568,7 +576,9 @@ cmd('unb64', 'tools', 'Base64 decode', ctx => R(Buffer.from(ctx.arg, 'base64').t
 cmd('hash', 'tools', 'SHA-256 hash', ctx => R(createHash('sha256').update(ctx.arg).digest('hex')));
 cmd('uuid', 'tools', 'Random UUID', () => R(randomUUID()));
 cmd('password', 'tools', 'Strong password', ctx => {
-  const n = Math.min(64, Math.max(8, parseInt(ctx.args[0]) || 16));
+  if (ctx.args[0] && (!/^\d+$/.test(ctx.args[0]) || +ctx.args[0] < 8 || +ctx.args[0] > 64))
+    return R('Usage: .password [length 8-64] — nothing generated.');
+  const n = ctx.args[0] ? +ctx.args[0] : 16;
   return R(`🔐 ${randomBytes(n).toString('base64url').slice(0, n)}`);
 });
 cmd('time', 'tools', 'Current time (Lagos)', () => R(`🕐 ${new Date().toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })} WAT`));
@@ -848,7 +858,11 @@ cmd('stats', 'owner', 'Bot statistics', ctx => R(
 cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
-cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => houseReply('house', parseInt(ctx.args[0]) || 1), { aliases: ['peacethefirst'], usage: '.house [1|2]' });
+cmd('house', 'tools', 'peacethefirst house — every product + links', ctx =>
+  ctx.args[0] && !['1', '2'].includes(ctx.args[0])
+    ? R(`🏠 Unknown page *${ctx.args[0]}* — pages are .house 1 (products) and .house 2 (links).`)
+    : houseReply('house', ctx.args[0] ? +ctx.args[0] : 1),
+  { aliases: ['peacethefirst'], usage: '.house [1|2]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('products', 'tools', 'Native product list — bot catalog if set up, else Peace showcase (pass/bot/credits)', () =>
   R('', { action: { type: 'products' } }), { aliases: ['catalog', 'productlist'], usage: '.products' });
