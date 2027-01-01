@@ -5,6 +5,24 @@
 // QR scan | Pair code (phone number), token preserved across both.
 import { timingSafeEqual } from 'node:crypto';
 
+// Port/live-proof readiness: a garbage PORT string made Node listen
+// on a unix socket path (or crash EROFS) — health checks dead while
+// the bot looked up. Only a plain decimal 1-65535 is a port.
+export function resolvePort(value, fallback = 8080) {
+  const s = typeof value === 'number' ? String(value)
+    : typeof value === 'string' ? value.trim() : '';
+  if (!/^\d+$/.test(s)) return fallback;
+  const n = Number(s);
+  return n >= 1 && n <= 65535 ? n : fallback;
+}
+
+// Exact pathname routing: '/healthz?token=' 404'd (detail branch
+// dead) while '/pairXYZ'/'/metricsXYZ' matched by prefix.
+export function routePath(url) {
+  if (typeof url !== 'string' || !url.startsWith('/')) return '';
+  try { return new URL(url, 'http://x').pathname; } catch { return ''; }
+}
+
 export function webAuthorized(url, token) {
   if (!token) return false;
   const given = new URL(url, 'http://x').searchParams.get('token') || '';

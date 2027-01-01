@@ -35,7 +35,7 @@ import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfi
   PairingController, sanitizeUnpairedCreds } from './pairing.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
-import { webAuthorized, pairingPage } from './webpair.js';
+import { webAuthorized, pairingPage, resolvePort, routePath } from './webpair.js';
 import { dueChanPosts, completeChanPost, noteChanPostFailure, CHAN_ART, isChannelJid as isNewsletterJid, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
@@ -150,14 +150,21 @@ const cacheMsg = (chat, id, from, text) => {
 };
 
 http.createServer(async (req, res) => {
-  if (req.url?.startsWith('/pair')) {
+  const path = routePath(req.url);
+  if (path === '/pair') {
     if (!webAuthorized(req.url, process.env.PEACE_WEB_TOKEN)) {
       res.writeHead(403, { 'content-type': 'text/plain' });
       return res.end('Forbidden — set PEACE_WEB_TOKEN and pass ?token=');
     }
     if (req.method === 'POST') {
       let body = '';
-      for await (const chunk of req) body += chunk;
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 4096) {
+          res.writeHead(413, { 'content-type': 'text/plain' });
+          return res.end('Pairing form too large.');
+        }
+      }
       const params = new URLSearchParams(body);
       const phone = normalizePhone(params.get('phone'));
       if (!sock || !phone) {
@@ -190,7 +197,7 @@ http.createServer(async (req, res) => {
       paired: sessionStatus(process.env.PEACE_CREDS || '.creds').paired,
       uptimeMin: Math.floor((Date.now() - peace.startedAt) / 60000) }));
   }
-  if (req.url?.startsWith('/metrics')) {
+  if (path === '/metrics') {
     if (!webAuthorized(req.url, process.env.PEACE_WEB_TOKEN)) {
       res.writeHead(403, { 'content-type': 'text/plain' });
       return res.end('Forbidden — set PEACE_WEB_TOKEN and pass ?token=');
@@ -201,7 +208,7 @@ http.createServer(async (req, res) => {
         queue: { sent: sendQueue.sent, failed: sendQueue.failed, pending: sendQueue.pending, shed: sendQueue.shed, timedOut: sendQueue.timedOut },
         antiban: (await antiBanGateP).stats() })));
   }
-  if (req.url === '/healthz' || req.url === '/') {
+  if (path === '/healthz' || path === '/') {
     // Public liveness only (audit P1); detail needs web token.
     const detail = webAuthorized(req.url, process.env.PEACE_WEB_TOKEN);
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -213,7 +220,8 @@ http.createServer(async (req, res) => {
           users: Object.keys(peace.db.scopes?.arena?.users || {}).length }
       : { ok: true, connected }));
   } else { res.writeHead(404); res.end(); }
-}).listen(process.env.PORT || 8080);
+}).on('error', e => console.error('health server error:', e.message))
+  .listen(resolvePort(process.env.PORT));
 
 async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
   // Defense in depth: never post art+caption to a non-channel JID
