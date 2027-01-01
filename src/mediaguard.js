@@ -131,10 +131,26 @@ export async function boundedMediaDownload(msg, fetchBuffer, maxBytes) {
   const declared = mediaDeclaredBytes(msg);
   if (declared !== null && declared > max)
     throw new Error(`media-too-large: declared ${declared} over ${max} bytes — send a smaller file`);
-  const buf = await fetchBuffer();
-  if (buf && buf.length > max)
-    throw new Error(`media-too-large: ${buf.length} over ${max} bytes — send a smaller file`);
-  return buf;
+  const got = await fetchBuffer();
+  // Stream mode (servercap8): a lying/absent declaration must not
+  // buffer the whole file before the post-check — collect stops
+  // AT the cap and destroys the source, heap stays bounded.
+  if (got && !Buffer.isBuffer(got) && typeof got[Symbol.asyncIterator] === 'function') {
+    const chunks = []; let total = 0;
+    try {
+      for await (const chunk of got) {
+        const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += b.length;
+        if (total > max) throw new Error(
+          `media-too-large: over ${max} bytes — send a smaller file`);
+        chunks.push(b);
+      }
+    } catch (e) { got.destroy?.(); throw e; }
+    return Buffer.concat(chunks, total);
+  }
+  if (got && got.length > max)
+    throw new Error(`media-too-large: ${got.length} over ${max} bytes — send a smaller file`);
+  return got;
 }
 
 export function sniffMime(buf) {

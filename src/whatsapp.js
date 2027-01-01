@@ -296,7 +296,7 @@ const ffmpegPipe = (args, input) => new Promise((resolve, reject) => {
 // before downloading onto the 96MB heap. capMB by kind: image/
 // sticker/vision 16, video/document/vault 64 (ensureMedia MAX).
 const dlMedia = (m, capMB = 16, ctx) => boundedMediaDownload(m,
-  () => downloadMediaMessage(m, 'buffer', {}, ctx), capMB * 1024 * 1024);
+  () => downloadMediaMessage(m, 'stream', {}, ctx), capMB * 1024 * 1024);
 let memDegraded = false; // hysteresis state for card/media degrade
 const memNow = () => { const rss = rssMbSafe();
   memDegraded = nextDegrade(memDegraded, rss);

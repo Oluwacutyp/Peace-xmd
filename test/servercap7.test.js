@@ -53,8 +53,10 @@ test('normal media downloads; lying/absent declaration still bounded', async () 
 test('whatsapp routes every buffer download through the bound', () => {
   const src = fs.readFileSync(
     new URL('../src/whatsapp.js', import.meta.url), 'utf8');
+  // servercap8: stream mode only — buffer mode held whole file.
   const raw = src.match(/downloadMediaMessage\([^)]*'buffer'/g) || [];
-  assert.equal(raw.length, 1,
-    `only the dlMedia wrapper may call downloadMediaMessage buffer, saw ${raw.length}`);
+  assert.equal(raw.length, 0,
+    `no downloadMediaMessage buffer mode, saw ${raw.length}`);
+  assert.equal((src.match(/downloadMediaMessage\([^)]*'stream'/g) || []).length, 1);
   assert.match(src, /boundedMediaDownload/);
 });
