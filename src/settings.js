@@ -38,6 +38,7 @@ export const SETTINGS_SCHEMA = [
   { key: 'selfreply', scope: 'owner', type: 'bool', default: false, label: 'Bot replies to own commands' },
   { key: 'statussaver', scope: 'owner', type: 'bool', default: false, label: 'Save statuses to owner' },
   { key: 'econseason', scope: 'owner', type: 'bool', default: true, label: 'Economic seasons (price/wage/market modifiers)' },
+  { key: 'pulsefx', scope: 'owner', type: 'bool', default: true, label: 'World pulse consequences (storm/festival/police ops apply)' },
   { key: 'sanctionfee', scope: 'owner', type: 'bool', default: true, label: 'Anti-alt transfer graph fees/heat' },
   { key: 'gcpresence', scope: 'owner', type: 'mode', modes: ['off', 'typing', 'recording'], default: 'off', label: 'Group presence before replies' },
   // ── Group (admins write, inherit bot default where present) ──

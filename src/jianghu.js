@@ -5,6 +5,7 @@
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
+import { treasuryPay, recordLedger } from './groupfocus.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
@@ -210,6 +211,11 @@ export function ensureJ(u) {
   j.cores ??= 0; j.servants ??= []; j.aura ??= 0; j.world ??= 'real'; j.deaths ??= 0;
   j.hidden ??= {}; j.food ??= 0; j.system ??= null; j.sysLevel ??= 1; j.sysXp ??= 0;
   j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;
+  j.storyClaimed ??= {}; j.npcMemory ??= {}; j.storyDebts ??= []; j.karma ??= 0; j.disciples ??= 0;
+  if (!j.storyClaimed || typeof j.storyClaimed !== 'object') j.storyClaimed = {};
+  if (!j.npcMemory || typeof j.npcMemory !== 'object') j.npcMemory = {};
+  if (!Array.isArray(j.storyDebts)) j.storyDebts = [];
+  j.storyDebts = j.storyDebts.slice(-10);
   j.jobs ??= {}; j.job ??= null; j.shifts ??= 0; j.bankedQi ??= 0; j.bankedSysXp ??= 0; j.promotion ??= null; j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
   ensureConstitution(j);
   regenEnergy(j); // 1/2min, remainder kept, cap scales with realm/body
@@ -305,8 +311,13 @@ cmd('galaxy', 'jianghu', 'Galaxy hub: story, sects, contracts, forge', ctx => {
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
     `🏯 .sectexam · .missionhall · .enlighten · .meritvault · .soulhunt · .hunger/.moon · .ladders\n⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
 }, ['jianghu', 'wuxia']);
-cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
+cmd('cultivator', 'jianghu', 'Your cultivation profile + realm laws/karma (.cultivator laws)', ctx => {
   const j = ensureJ(ctx.u);
+  if ((ctx.args[0] || '').toLowerCase() === 'laws') {
+    const karma = j.karma || 0;
+    return R(`⚖️ *REALM LAWS — ${realmName(j)}*\n│ Bottleneck: qi ${j.qi}/${qiNeed(j)} · banked ${j.bankedQi||0} tempers the body (+${Math.round(tempering(j)*100)}%) — banked qi never auto-promotes; promotion quest + tribulation gate every stage.\n│ Import law: qi/banked arriving from another realm cap at this gate — no bottleneck bypass by import, tempering kept bounded.\n│ Karma ${karma} (${karma>0?'the heavens lean kind — tribulation mercy':karma<0?'debt to the heavens — tribulation bites harder':'balanced'}) · chaos ${j.chaos} · injury ${j.injury||0} · disciples ${j.disciples||0}\n│ Gear never carries breakthrough (celestial/soulbound excepted, capped). Weak prey teaches nothing. Sect politics: .sect politics`,
+      ['.breakthrough', '.sect politics', '.cultivate']);
+  }
   const ach = ACH.filter(([, , f]) => f(j)).map(([, d]) => d);
   return R(`🧘 *${ctx.u.name}* — ${realmName(j)}\nPower ${jPower(ctx.u)} · Qi ${j.qi}/${qiNeed(j)} · Stones ${j.stones}\n` +
     `Sect ${j.sect ? SECTS[j.sect].name : 'none'} (contribution ${j.contribution})\n` +
@@ -393,6 +404,31 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
       caption: `${SECTS[id].icon} You kneel before the ${SECTS[id].name} banner. Bonus: ${SECTS[id].bonus}.\nErrands earn contribution: .sect errand`,
       buttons: ['.sect errand', '.skills', '.story'] });
   }
+  if (sub === 'politics' || sub === 'disciples') {
+    if (!j.sect) return R('Join a sect first: .sect — politics needs a banner.', ['.sect']);
+    const rank = j.contribution >= 1000 ? 'Elder' : j.contribution >= 500 ? 'Inner Disciple' : j.contribution >= 150 ? 'Outer Disciple' : 'Servant Disciple';
+    if (sub === 'disciples') {
+      if (j.contribution < 500)
+        return R(`🎓 *Disciples* — Inner Disciple rank (500 contribution) may take disciples; you hold ${j.contribution} (${rank}). Errands: .sect errand`,
+          ['.sect errand', '.sect politics']);
+      if ((ctx.args[1] || '').toLowerCase() === 'take') {
+        if ((j.disciples || 0) >= 5) return R('🎓 Five disciples already — a master who takes more teaches none. Their errands feed your contribution.', ['.sect disciples']);
+        if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy to accept a disciple (have ${j.energy}).`);
+        j.disciples = (j.disciples || 0) + 1;
+        j.contribution += 30;
+        return R(`🎓 *Disciple accepted* (${j.disciples}/5) — they bow, you gain +30 contribution and a name that must not shame the ${SECTS[j.sect].name}. Their errands trickle contribution on yours.`,
+          ['.sect disciples', '.sect errand']);
+      }
+      const trickle = (j.disciples || 0) * 5;
+      if (trickle) j.contribution += trickle;
+      return R(`🎓 *Your disciples: ${j.disciples || 0}/5* (${rank}, ${SECTS[j.sect].name})${trickle ? ` — errand trickle +${trickle} contribution` : ''}. Take another: .sect disciples take (20 energy)`,
+        ['.sect disciples take', '.sect politics']);
+    }
+    const factions = ['Orthodox elders', 'Pragmatist hall', 'Young firebrands'];
+    const favoured = factions[Math.abs(j.contribution + (j.karma || 0)) % 3];
+    return R(`🏯 *SECT POLITICS — ${SECTS[j.sect].name}*\n│ Your rank: ${rank} · contribution ${j.contribution} · karma ${j.karma || 0} · disciples ${j.disciples || 0}\n│ Factions: ${factions.join(' · ')} — ${favoured} currently favour you.\n│ Elders watch chaos ${j.chaos} and bounty ${fmt(j.bounty)}; contribution buys voice, chaos spends it. Errands and disciples build standing: .sect errand · .sect disciples`,
+      ['.sect errand', '.sect disciples', '.sect']);
+  }
   if (sub === 'leave') { const old = j.sect; j.sect = null; j.contribution = 0;
     return R(old ? `🍃 You leave ${SECTS[old].name}. The gate closes softly. Contribution reset.` : 'You belong to no sect.'); }
   if (sub === 'errand') {
@@ -444,27 +480,50 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   // chapter unnamed, partial numbers (1abc/1.9/01/+1) acted as
   // pick 1, and extra words were ignored while choosing/restarting.
   if (ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .story [1-${storyNode(j.story).choices.length}|restart]`);
-  if ((ctx.args[0] || '').toLowerCase() === 'restart') { j.story = 'prologue'; j.flags = {}; return R('📖 Story restarted. .story'); }
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .story [1-${storyNode(j.story).choices.length}|restart|memory]`);
+  const storySub = (ctx.args[0] || '').toLowerCase();
+  if (storySub === 'memory') {
+    const npcs = Object.entries(j.npcMemory || {});
+    return R(`🧠 *STORY MEMORY — NPCs remember you*\n${npcs.length ? npcs.map(([n,m]) => `│ ${n}: ${m.note} (choice ${m.choice})`).join('\n') : '│ No NPC has marked you yet — choices write memory.'}\n💸 Story debts: ${(j.storyDebts||[]).length ? j.storyDebts.map(d=>`${d.to} ${fmt(d.amount)}`).join(' · ') : 'none'} · alliances: ${Object.keys(j.flags||{}).filter(f=>['heir','master','mother'].includes(f)).join(', ') || 'none yet'}\nRestarting re-reads the tale — loot/qi/stones claim once per chapter, memory and debts persist.`,
+      ['.story', '.galaxy']);
+  }
+  if (storySub === 'restart') { j.story = 'prologue';
+    return R('📖 Story restarted — but NPC memory, debts and claimed rewards persist. The village remembers you. .story', ['.story', '.story memory']); }
   const node = storyNode(j.story);
   if (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .story [1-${node.choices.length}|restart]`);
   const pickN = parseInt(ctx.args[0]);
-  if (!pickN) return R(`📖 *${node.title}*\n${node.text}\n\n` +
+  const remembered = j.npcMemory?.[node.id];
+  if (!pickN) return R(`📖 *${node.title}*${remembered ? `\n🧠 They remember you here — last time: “${remembered.note}”` : ''}\n${node.text}\n\n` +
     node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nTap, react 1️⃣-${['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'][node.choices.length-1] || node.choices.length}, or .story <1-${node.choices.length}>`,
     node.choices.map((_, i) => `.story ${i + 1}`),
     { choices: node.choices.map((c, i) => ({ label: c.label.slice(0, 40), cmd: `.story ${i + 1}` })),
       choiceOwner: ctx.from });
   const choice = node.choices[pickN - 1];
   if (!choice) return R(`Pick 1-${node.choices.length}.`);
-  const fx = choice.fx || {}, gains = [];
+  // Persistent story (item 37): rewards claim ONCE per chapter —
+  // restart re-reads, never re-farms. NPC memory, debts and
+  // alliances write through to economy/clan/geography.
+  const alreadyClaimed = j.storyClaimed?.[`${node.id}:${pickN}`] !== undefined;
+  const fx = alreadyClaimed ? {} : (choice.fx || {}), gains = [];
+  if (alreadyClaimed) gains.push('🧠 remembered choice — rewards already claimed, no replay farm');
+  j.storyClaimed[`${node.id}:${pickN}`] = pickN; // once per chapter+choice: branch exploration pays once, repeats never
+  j.npcMemory[node.id] = { choice: pickN, note: choice.label, at: Date.now() };
+  if (!alreadyClaimed && (fx.chaos || 0) >= 2)
+    j.storyDebts = [...(j.storyDebts || []),
+      { to: 'Kaifeng underworld', amount: fx.chaos * 25000, at: Date.now() }].slice(-10);
+  if (!alreadyClaimed && fx.rep) j.karma = (j.karma || 0) + Math.sign(fx.rep);
+  if (!alreadyClaimed && fx.chaos) j.karma = (j.karma || 0) - fx.chaos;
   if (fx.qi) { gainQi(ctx.u, fx.qi); gains.push(`+${fx.qi} qi`); }
   if (fx.stones) { j.stones = Math.max(0, j.stones + fx.stones); gains.push(`${fx.stones > 0 ? '+' : ''}${fx.stones} stones`); }
   if (fx.rep) { j.rep += fx.rep; gains.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep}`); }
   if (fx.chaos) { j.chaos += fx.chaos; j.bounty += fx.chaos * 50000; gains.push(`chaos +${fx.chaos}, bounty grows`); }
   if (fx.flag) j.flags[fx.flag] = true;
   // Story feeds the one economy (owner audit): loot/heat/gang/injury/item.
-  if (fx.loot) { ctx.u.wallet += fx.loot; gains.push(`+${fmt(fx.loot)} loot`); }
+  if (fx.loot) { const pay = treasuryPay(ctx.peace.db, fx.loot,
+      { kind:'loot', to:ctx.from, detail:`story loot ${node.id}` });
+    ctx.u.wallet += pay.paid;
+    gains.push(`+${fmt(pay.paid)} loot${pay.reduced ? ' (treasury reduced)' : ''}`); }
   if (fx.heat) { const g = Object.values(ctx.peace.db.gangs || {}).find(x => x.members?.includes(ctx.from));
     const box = g || ctx.u; box.heat = Math.min(100, (box.heat || 0) + fx.heat);
     gains.push(`🔥 ${g ? 'gang' : 'your'} heat ${box.heat}/100`); }
@@ -600,13 +659,32 @@ cmd('forge', 'jianghu', 'Forge weapons & armour; celestial grade is body-crafted
     `Weapon: ${j.weapon ? j.weapon.name + ' +' + j.weapon.power : 'none'} · Armour: ${j.armor ? j.armor.name + ' +' + j.armor.power : 'none'}\n` +
     `.forge weapon · .forge armor (ore ${3 + j.realm * 2} + ${fmt(50000 + j.realm * 60000)}) · .forge celestial weapon|armor (12 ore·30 cores·100 stones, body-crafted)\nGather ore: .travel desert → .explore`, ['.forge weapon', '.forge armor', '.explore']);
 }, ['smith', 'craft']);
-cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
-  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  if (sub && sub !== 'brew')
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .alchemy [brew]`);
+cmd('alchemy', 'jianghu', 'Alchemy: brew pills, craft elixirs (.alchemy brew|craft)', ctx => {
+  const j = ensureJ(ctx.u);
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub && !['brew','craft'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .alchemy [brew|craft]`);
   if (sub && ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .alchemy brew`);
-  if (sub === 'brew') {
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .alchemy ${sub}`);
+  if (sub === 'craft') {
+    if (j.mats.herbs < 6 || j.mats.ore < 2)
+      return R(`🧪 Crafting an elixir needs 6 herbs + 2 ore (have ${j.mats.herbs}/${j.mats.ore}). Gather: .travel bamboo/desert → .explore · plain pill: .alchemy brew`,
+        ['.alchemy brew', '.explore']);
+    j.mats.herbs -= 6; j.mats.ore -= 2;
+    const ok = ctx.peace.rng() < (j.profession === 'alchemist' ? 0.9 : 0.65);
+    if (!ok) {
+      j.injury = (j.injury || 0) + 1;
+      j.karma = (j.karma || 0) - 1;
+      return R('💥 *Furnace backlash* — elixir ruined, injury +1, karma −1 (wasted heaven-grade herbs). Alchemists craft safer (.profession alchemist). Heal: .hospital treat',
+        ['.alchemy craft', '.hospital']);
+    }
+    j.pills += 2; j.karma = (j.karma || 0) + 1;
+    gainQi(ctx.u, 25);
+    quest(ctx.u, 'alchemy');
+    return R(`🧪 *Elixir crafted* — +2 breakthrough pills (have ${j.pills}), +25 qi fumes absorbed, karma +1 (${j.karma}). Crafting feeds the bottleneck; it never skips the tribulation.`,
+      ['.breakthrough', '.alchemy craft', '.cultivator laws']);
+  }
+  if ((ctx.args[0] || '').toLowerCase() === 'brew') {
     if (j.mats.herbs < 4) return R(`Need 4 herbs (have ${j.mats.herbs}). .travel bamboo → .explore.`);
     j.mats.herbs -= 4;
     const ok = ctx.peace.rng() < (j.profession === 'alchemist' ? 0.9 : 0.7);

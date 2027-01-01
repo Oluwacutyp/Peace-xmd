@@ -48,6 +48,19 @@ export function escrowMove(db, source, targetScope, id, snapshot) {
 export function portableSnapshot(u) {
   const copy = structuredClone(u);
   copy.land = {}; copy.units = {};
+  // Cultivation bottleneck law (item 36): imported qi/banked qi cap
+  // at the current gate — import never bypasses tribulation, and
+  // banked tempering arrives bounded, not as a foreign whale.
+  const j = copy.jianghu;
+  if (j && typeof j === 'object') {
+    const realm = Math.max(0, Math.floor(j.realm) || 0);
+    const stage = Math.max(1, Math.floor(j.stage) || 1);
+    const need = Math.round(100 * Math.pow(2.2, realm) *
+      Math.pow(1.35, stage - 1));
+    if (typeof j.qi === 'number') j.qi = Math.max(0, Math.min(need, Math.floor(j.qi)));
+    if (typeof j.bankedQi === 'number')
+      j.bankedQi = Math.max(0, Math.min(need, Math.floor(j.bankedQi)));
+  }
   return copy;
 }
 export const REALM_COMMANDS = [];

@@ -73,8 +73,23 @@ export function ensureCareer(u) {
   c.lastShiftAt = Number.isFinite(c.lastShiftAt) && c.lastShiftAt > 0 ? c.lastShiftAt : 0;
   if (!c.pendingPay) c.pendingShifts = 0;
   c.capUnlocked = !!c.capUnlocked; c.pass = !!c.pass;
+  c.fatigue = intOf(c.fatigue, 0, 100);
+  if (!c.skills || typeof c.skills !== 'object' || Array.isArray(c.skills)) c.skills = {};
+  for (const k of Object.keys(c.skills)) c.skills[k] = intOf(c.skills[k], 0, 50);
   if (c.id !== null && !byId(c.id)) c.id = null;
   return c;
+}
+// City demand (item 33): deterministic per WAT day + node + career,
+// season-linked. Shown = applied in clockin pay. Bounded 0.8–1.3.
+export function demandOf(db, jobId, nodeId = 'yaba', now = Date.now()) {
+  const day = Math.floor((now + 3600e3) / 864e5);
+  let h = day * 31;
+  for (const ch of `${jobId}:${nodeId}`) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  const base = 0.8 + (h % 51) / 100; // 0.80–1.30
+  const season = econSeasonOf(db, now);
+  return { mult: Math.round(base * 100) / 100, season: season.name,
+    wage: season.work, node: nodeId,
+    label: base >= 1.15 ? '🔥 high demand' : base <= 0.9 ? '🧊 low demand' : 'steady demand' };
 }
 const dayKey = (t = Date.now()) => new Date(t + 3600e3).toISOString().slice(0, 10); // WAT
 const effLevel = (u, c) => Math.max(u.level || 1, c.level || 1);
@@ -154,9 +169,52 @@ cmd('apply', 'Apply for a career (license = economy sink, owned forever)', ctx =
     [B('▶ Clock in', '.clockin'), B('💼 My career', '.career'), B('🏦 Deposit all', '.depositall')]);
 });
 
-cmd('career', 'Your career: level, streak, pending paycheck, next actions', ctx => {
+cmd('career', 'Your career: level, streak, fatigue, demand, strike, rival, skills (.career demand|strike|rival|skills)', ctx => {
   const u = ctx.u, c = ensureCareer(u);
   const job = byId(c.id);
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub && !['demand','strike','rival','skills'].includes(sub))
+    return R(`💼 Unknown career door “${String(ctx.args[0]).slice(0,40)}” — nothing changed. Doors: demand · strike · rival · skills · bare .career`,
+      [B('💼 My career', '.career'), B('▶ Clock in', '.clockin')]);
+  if (sub) {
+    if (!job) return refusal('💼 No career yet in this realm.',
+      'Tier 1 hires free today — okada, POS, tailor, dispatch and more.');
+    const node = locationOf(u).node;
+    const dem = demandOf(ctx.peace.db, job.id, node.id);
+    if (sub === 'demand')
+      return R(`📈 *CITY DEMAND — ${job.icon} ${job.name} in ${node.name}*\n${dem.label} ×${dem.mult} · 🍂 ${dem.season} wages ×${dem.wage} · fatigue ${c.fatigue}/100${c.fatigue>=60?' (pay −'+Math.round((c.fatigue-50)/2)+'% until rested)':''}\nDemand rotates daily by city — travel where your trade is hot: .whereami map · shift: .clockin`,
+        [B('▶ Clock in', '.clockin'), B('🗺️ Map', '.whereami map'), B('💼 Career', '.career')]);
+    if (sub === 'skills') {
+      const rows = Object.entries(c.skills);
+      return R(`🛠️ *${job.name} skills* — ${rows.length ? rows.map(([k,v])=>`${k} Lv${v}`).join(' · ') : 'none yet — S/A grades train skills on shift'}\nSkill levels raise grade odds and promotion merit. Fatigue ${c.fatigue}/100 · merit ${c.merit} · level ${c.level}`,
+        [B('▶ Clock in', '.clockin'), B('🎓 Exam', '.careerexam')]);
+    }
+    if (sub === 'rival') {
+      c.rival ??= { name: ['Tunde','Adaeze','Musa','Funmi','Segun'][job.id.length % 5],
+        merit: 0, level: 1 };
+      const ahead = c.merit >= c.rival.merit;
+      return R(`🥊 *WORKPLACE RIVAL — ${c.rival.name}* (${job.name})\nYou: merit ${c.merit} · level ${c.level} · skills ${Object.values(c.skills).reduce((a,n)=>a+n,0)} levels\n${c.rival.name}: merit ${c.rival.merit} · level ${c.rival.level} — ${ahead ? 'you lead the promotion race 🏆' : 'they lead — S/A shifts and skills close the gap'}\nPromotion: .careerexam · demand here ×${dem.mult}`,
+        [B('▶ Clock in', '.clockin'), B('🎓 Exam', '.careerexam'), B('📈 Demand', '.career demand')]);
+    }
+    // strike: collective action with real cost — you sit out, the
+    // trade's city demand wage rises when enough workers join.
+    const db = ctx.peace.db;
+    db.strikes ??= {};
+    const key = `${job.id}:${node.id}`;
+    const st = db.strikes[key] ??= { count: 0, until: 0, strikers: [] };
+    if (st.until < Date.now()) { st.count = 0; st.strikers = []; }
+    if (st.strikers.includes(ctx.from))
+      return R(`✊ Already on strike for ${job.name} in ${node.name} — ${st.count} worker(s) out, demand wage ${st.count>=3?'+15% won':'needs 3+ for +15%'}. Next shift after the strike settles.`,
+        [B('📈 Demand', '.career demand'), B('💼 Career', '.career')]);
+    st.strikers = [...st.strikers, ctx.from].slice(-50);
+    st.count = st.strikers.length;
+    st.until = Date.now() + 24*3600e3;
+    c.lastShiftAt = Date.now(); // sitting out costs the shift slot
+    c.fatigue = Math.max(0, c.fatigue - 20);
+    const won = st.count >= 3;
+    return R(`✊ *STRIKE — ${job.icon} ${job.name} workers in ${node.name}* (${st.count} out)\nYou sat out this shift (fatigue −20, now ${c.fatigue}/100). ${won ? '🎉 3+ workers: city demand wage +15% for this trade for 24h — shown in .career demand, applied on shift.' : 'Reach 3 strikers in this city+trade to win +15% demand wage for 24h.'} Union dues: none. Freedom with consequences, never a lock.`,
+      [B('📈 Demand', '.career demand'), B('💼 Career', '.career')]);
+  }
   if (!job) return refusal('💼 No career yet in this realm.',
     'Tier 1 hires free today — okada, POS, tailor, dispatch and more.');
   const t = TIERS[job.tier - 1];
@@ -183,13 +241,27 @@ cmd('clockin', 'Work a career shift — graded pay accrues to paycheck', ctx => 
   const today = dayKey(), yesterday = dayKey(Date.now() - 86400e3);
   c.streak = c.lastDay === today ? Math.max(1, c.streak)
     : c.lastDay === yesterday ? c.streak + 1 : 1;
-  c.lastDay = today; c.lastShiftAt = Date.now(); c.shifts++;
+  c.lastDay = today; const prevShiftAt = c.lastShiftAt; c.lastShiftAt = Date.now(); c.shifts++;
   // performance grade: rng + streak + level; pay rolls inside the band
   const roll = rng() + Math.min(0.12, c.streak * 0.015) + Math.min(0.08, c.level * 0.004);
   const grade = roll >= 0.92 ? 'S' : roll >= 0.72 ? 'A' : roll >= 0.45 ? 'B' : 'C';
   const gMult = { S: 1.35, A: 1.15, B: 1, C: 0.82 }[grade];
   const season = econSeasonOf(ctx.peace.db);
-  let pay = Math.round((job.pay[0] + rng() * (job.pay[1] - job.pay[0])) * gMult * season.work);
+  // Fatigue (item 33): rests decay by hours since last shift; tired
+  // shifts pay less. Alt accounts inherit the same band+demand cap —
+  // farming alts never beats the wage band.
+  const restedHrs = prevShiftAt ? (Date.now() - prevShiftAt) / 3600e3 : 24;
+  c.fatigue = Math.max(0, c.fatigue - Math.floor(restedHrs * 4));
+  const node = locationOf(u).node;
+  const dem = demandOf(ctx.peace.db, job.id, node.id);
+  const strikeSt = ctx.peace.db.strikes?.[`${job.id}:${node.id}`];
+  const strikeBonus = strikeSt && strikeSt.until > Date.now() && strikeSt.count >= 3 ? 1.15 : 1;
+  const fatigueMult = c.fatigue >= 60 ? 1 - (c.fatigue - 50) / 200 : 1;
+  let pay = Math.round((job.pay[0] + rng() * (job.pay[1] - job.pay[0])) * gMult * season.work * dem.mult * strikeBonus * fatigueMult);
+  c.fatigue = Math.min(100, c.fatigue + 18 + job.tier * 2);
+  const skillId = ['craft','speed','people','grit'][c.shifts % 4];
+  if (grade === 'S' || grade === 'A') c.skills[skillId] = Math.min(50, (c.skills[skillId]||0) + 1);
+  if (c.rival) { c.rival.merit += Math.floor(rng() * 6); if (c.rival.merit > c.rival.level * 120) c.rival.level++; }
   if (c.pass && careerPassLive(ctx.peace)) pay = Math.round(pay * 1.15);
   const tip = grade === 'S' ? Math.round(pay * 0.2) : 0;
   pay += tip;
@@ -209,7 +281,7 @@ cmd('clockin', 'Work a career shift — graded pay accrues to paycheck', ctx => 
   }
   c.log.unshift({ job: job.id, grade, pay, at: Date.now() }); c.log = c.log.slice(0, 20);
   return R(`💼 *SHIFT DONE — ${job.icon} ${job.name}* · grade *${grade}*${tip ? ` · tip ${fmt(tip)}` : ''}\n` +
-    `Paycheck +${fmt(pay)} → pending ${fmt(c.pendingPay)} (${c.pendingShifts} shifts) · 🍂 ${season.name} wages ×${season.work}\n` +
+    `Paycheck +${fmt(pay)} → pending ${fmt(c.pendingPay)} (${c.pendingShifts} shifts) · 🍂 ${season.name} wages ×${season.work} · 📈 ${node.name} demand ×${dem.mult}${strikeBonus>1?' · ✊ strike +15%':''} · 🥵 fatigue ${c.fatigue}/100${fatigueMult<1?' (tired pay cut applied)':''}\n` +
     `🔥 Streak ${c.streak}d · merit ${c.merit} · level ${c.level}${levelNote}`,
     [B('💸 Paycheck', '.paycheck'), B('🏦 Deposit all', '.depositall'),
      B('🍾 Club', '.club'), B('🎲 Slots', '.slots 10000')]);

@@ -8,6 +8,9 @@ import { antilinkMode } from './groupguards.js';
 import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
 import { militaryHeader } from './brand.js';
 import { starterQuest, exportSettings, importSettings, syncTreasury } from './coherence.js';
+import { recordLedger, treasuryIn } from './groupfocus.js';
+import { travelPlan, recordRegroup, regroupRefusal } from './regroup.js';
+import { resolveForces } from './forces.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -497,7 +500,7 @@ cmd('gang', 'group', 'Gangs: create / join / leave / list / info — then .gangw
     { buttons: ['.gang list', '.hq', '.clash'], exactButtons: true });
 }, { usage: '.gang create|join|leave|list|info' });
 
-cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)', ctx => {
+cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/prisoners/territory (.gangwar <gang-id>|accept|intel|ambush|surrender <gang-id>)', ctx => {
   const mine = gangOf(ctx);
   if (!mine) return R('⚔️ Join or found a gang first: .gang list · .gang create <name>',
     { buttons: ['.gang list'], exactButtons: true });
@@ -542,6 +545,113 @@ cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)',
       `\n🏴 Territory ${winner.name} ${winner.territoryPts}pts · ${loser.name} ${loser.territoryPts}pts · rep ${winner.rep}/${loser.rep}` +
       `\n📊 ${winner.name} ${winner.wins}W/${winner.losses}L · ${loser.name} ${loser.wins}W/${loser.losses}L`,
       { buttons: ['.gang list', '.gang info'], exactButtons: true });
+  }
+  // ── Clan-war sim (item 31): intel/ambush/surrender/prisoners/
+  // reparations/territory over the same gangwar door. Loot only ever
+  // moves treasury->treasury (ledgered), troops die (never dupe),
+  // calm+regroup stop farming, surrender pays reparations once and
+  // buys a real peace window.
+  if (['intel','ambush','surrender','prisoners','ransom','territory'].includes(s)) {
+    const troopsOfG = g => g.members.reduce((n,j)=>n+Object.values(ctx.peace.db.users?.[j]?.units||{}).reduce((a,q)=>a+numOf(q),0),0);
+    const fmtG = n => '₦'+Math.max(0,Math.floor(n||0)).toLocaleString();
+    if (s==='territory') return R(`🏴 *${mine.name} territory ${mine.territoryPts||0}pts* · rep ${mine.rep||0} · heat ${mine.heat||0}/100 · prisoners held ${mine.prisoners||0}\nTerritory moves in war: ambush wins +10/−5, surrender cedes 5. Intel first: .gangwar intel <gang-id>`,
+      { buttons:['.gang list','.gang info'], exactButtons:true });
+    if (s==='prisoners'||s==='ransom') {
+      const held = mine.prisoners||0;
+      if (!held) return R('⛓️ No prisoners held. Ambush victories capture troops: .gangwar ambush <gang-id>',
+        { buttons:['.gang list','.gang info'], exactButtons:true });
+      if (s==='prisoners') return R(`⛓️ *${mine.name} holds ${held} prisoner(s)* from ${mine.prisonersFrom||'the last war'}. Ransom them back at ${fmtG(50000)} each (paid by their clan): .gangwar ransom — or surrender/peace releases them free.`,
+        { buttons:['.gangwar ransom','.gang info'], exactButtons:true });
+      const foe = gangs(ctx)[mine.prisonersFrom];
+      if (!foe) { mine.prisoners=0; return R('⛓️ Their clan disbanded — prisoners released free.', { buttons:['.gang info'], exactButtons:true }); }
+      ensureSyndicate(foe);
+      const due = Math.min(foe.treasury, held*50000);
+      foe.treasury-=due; mine.treasury+=due; syncTreasury(foe); syncTreasury(mine);
+      recordLedger(db,{kind:'loot',from:'treasury:clan:'+foe.id,to:'treasury:clan:'+mine.id,amount:due,detail:'prisoner ransom'});
+      mine.prisoners=0;
+      return R(`⛓️ *Prisoners ransomed* — ${foe.name} paid ${fmtG(due)} reparations, ${held} troop(s) released. Treasury ${fmtG(mine.treasury)}.`,
+        { buttons:['.gang info','.clan'], exactButtons:true });
+    }
+    const { g: target, extra } = resolveGang(ctx, ctx.args.slice(1));
+    if (extra||!target) return R(`⚔️ Usage: .gangwar ${s} <gang-id> — .gang list shows ids. Nothing changed.`,
+      { buttons:['.gang list'], exactButtons:true });
+    if (target.id===mine.id) return R('⚔️ Your own gang is not a war target.', { buttons:['.gang list'], exactButtons:true });
+    ensureSyndicate(mine); ensureSyndicate(target);
+    const plan = travelPlan(ctx.u, ctx.peace.db.users[target.leader]||{});
+    if (s==='intel') {
+      const cost=100000;
+      if (mine.treasury<cost) return R(`🕵️ Intel run costs ${fmtG(cost)} treasury (have ${fmtG(mine.treasury)}). Deposit: .clan deposit 100k`,
+        { buttons:['.clan deposit 100k','.gang info'], exactButtons:true });
+      mine.treasury-=cost; syncTreasury(mine);
+      treasuryIn(db,cost,{kind:'sink',from:'treasury:clan:'+mine.id,detail:'clan war intel'});
+      return R(`🕵️ *INTEL — ${target.name}*\n💪 Power ${gangPower(ctx,target)} · troops ${troopsOfG(target)} · members ${target.members.length} · treasury ${fmtG(target.treasury)} · heat ${target.heat||0}/100 · shield ${target.shieldUntil>Date.now()?'ACTIVE':'down'} · territory ${target.territoryPts||0}pts\n${plan.text} · your troops ${troopsOfG(mine)} · regroup ladder 4→5→16 after a strike. Ambush: .gangwar ambush ${target.id}`,
+        { buttons:[`.gangwar ambush ${target.id}`,'.gang list'], exactButtons:true });
+    }
+    if (mine.leader!==ctx.from) return R(`👑 Only your gang leader orders ${s}.`, { buttons:['.gang info'], exactButtons:true });
+    if (s==='surrender') {
+      const atWar = mine.warFoe===target.id || target.warFoe===mine.id || wars[mine.id]?.to===target.id || wars[target.id]?.to===mine.id;
+      if (!atWar || (mine.peaceUntil||0)>Date.now())
+        return R(`🕊️ No live war with ${target.name} — already at peace, nothing paid. Declare: .gangwar ${target.id}`,
+          { buttons:['.gang list','.gang info'], exactButtons:true });
+      const reparations = Math.min(mine.treasury, Math.max(50000, Math.floor(mine.treasury*0.05)));
+      mine.treasury-=reparations; target.treasury+=reparations;
+      const released = target.prisoners||0; target.prisoners=0; mine.prisoners=0;
+      mine.territoryPts=Math.max(0,(mine.territoryPts||0)-5);
+      target.territoryPts=(target.territoryPts||0)+5;
+      mine.peaceUntil=Date.now()+24*3600e3; target.peaceUntil=mine.peaceUntil;
+      mine.warFoe=null; target.warFoe=null;
+      delete wars[mine.id]; delete wars[target.id];
+      syncTreasury(mine); syncTreasury(target);
+      recordLedger(db,{kind:'loot',from:'treasury:clan:'+mine.id,to:'treasury:clan:'+target.id,amount:reparations,detail:'surrender reparations'});
+      return R(`🏳️ *${mine.name} surrenders to ${target.name}* — reparations ${fmtG(reparations)} paid once, ${released} prisoner(s) released, territory ceded 5pts.\n🕊️ Peace window 24h both ways — ambushes refused, heat cools.`,
+        { buttons:['.gang info','.clan'], exactButtons:true });
+    }
+    // ambush
+    if ((mine.peaceUntil||0)>Date.now() && mine.warFoe!==target.id && target.peaceUntil>Date.now())
+      return R(`🕊️ Peace window with ${target.name} holds (${Math.ceil((mine.peaceUntil-Date.now())/3600e3)}h) — surrender terms are honoured, no ambush.`,
+        { buttons:['.gang list','.gang info'], exactButtons:true });
+    const rr = regroupRefusal(ctx.u);
+    if (rr) return R(rr, { buttons:['.gang info','.hq'], exactButtons:true });
+    if (target.calmUntil>Date.now())
+      return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,
+        { buttons:['.gang list','.gang info'], exactButtons:true });
+    if (target.shieldUntil>Date.now()) { mine.heat=Math.min(100,(mine.heat||0)+3);
+      return R(`🛡️ *${target.name} shield ACTIVE* — ambush bounced, heat +3 (${mine.heat}/100).`,
+        { buttons:['.gang list','.clan heat'], exactButtons:true }); }
+    const pa = gangPower(ctx,mine)*(0.8+ctx.peace.rng()*0.4);
+    const pd = gangPower(ctx,target)*(0.8+ctx.peace.rng()*0.4);
+    mine.warFoe=target.id; target.warFoe=mine.id;
+    mine.heat=Math.min(100,(mine.heat||0)+6);
+    target.calmStreak=(target.calmUntil&&Date.now()>target.calmUntil+45*60e3)?1:(target.calmStreak||0)+1;
+    target.calmUntil=Date.now()+[4,5,16][Math.min(target.calmStreak-1,2)]*60e3;
+    const regroup = recordRegroup(ctx.u,{kind:'clash',travelMin:plan.travelMin});
+    // Troop casualties: real units removed from real rosters, bounded.
+    const casualties = (g,n)=>{ let left=n, dead=0;
+      for (const j of g.members) { const u=ctx.peace.db.users?.[j]; if(!u?.units) continue;
+        for (const [id,q] of Object.entries(u.units)) { if(!left) break;
+          const take=Math.min(numOf(q),left); u.units[id]=numOf(q)-take; left-=take; dead+=take; } }
+      return dead; };
+    const forces = resolveForces({u:ctx.u,heat:mine.heat,stakes:Math.min(target.treasury,5000000),rng:ctx.peace.rng,fmt:fmtG,success:pa>pd});
+    if (forces.fine+forces.seized>0) treasuryIn(db,forces.fine+forces.seized,{kind:'seizure',from:ctx.from,detail:'clan war forces'});
+    if (pa<=pd) {
+      const dead = casualties(mine, Math.min(5, Math.ceil(troopsOfG(mine)*0.1)));
+      mine.losses++; target.wins++;
+      return R(`⚔️ *Ambush on ${target.name} repelled* (power ${Math.round(pa)} vs ${Math.round(pd)}) — ${dead} troop(s) lost, heat ${mine.heat}/100.\n${forces.text}\n${plan.text} · ${regroup.text}`,
+        { buttons:['.gangwar intel '+target.id,'.hq'], exactButtons:true });
+    }
+    const loot = Math.min(target.treasury, Math.floor(target.treasury*0.10)+25000);
+    target.treasury-=loot; mine.treasury+=loot;
+    const dead = casualties(target, Math.min(8, Math.ceil(troopsOfG(target)*0.15)));
+    const captured = Math.min(dead, 3);
+    mine.prisoners=(mine.prisoners||0)+captured; mine.prisonersFrom=target.id;
+    mine.wins++; target.losses++;
+    mine.territoryPts=(mine.territoryPts||0)+10;
+    target.territoryPts=Math.max(0,(target.territoryPts||0)-5);
+    mine.rep=(mine.rep||0)+5;
+    syncTreasury(mine); syncTreasury(target);
+    recordLedger(db,{kind:'loot',from:'treasury:clan:'+target.id,to:'treasury:clan:'+mine.id,amount:loot,detail:'clan war ambush loot'});
+    return R(`🏴‍☠️ *${mine.name} ambushes ${target.name}!* (power ${Math.round(pa)} vs ${Math.round(pd)}, troops ${troopsOfG(mine)} vs ${troopsOfG(target)})\n💎 Loot ${fmtG(loot)} treasury→treasury · ${dead} enemy troop(s) down, ${captured} prisoner(s) held (.gangwar prisoners) · territory ${mine.territoryPts}pts · heat ${mine.heat}/100\n${forces.text}\n${plan.text} · ${regroup.text}\n🕊️ ${target.name} calm ${[4,5,16][Math.min(target.calmStreak-1,2)]}m — cannot be farmed. They may surrender: .gangwar surrender ${mine.id}`,
+      { buttons:['.gangwar prisoners','.clan share 100k'], exactButtons:true });
   }
   if (!ctx.args.length) return R('⚔️ Declare on whom? .gangwar <gang-id> — .gang list shows ids. Accept a challenge with .gangwar accept',
     { buttons: ['.gang list'], exactButtons: true });

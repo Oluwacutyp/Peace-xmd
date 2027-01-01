@@ -13,7 +13,8 @@
 import { ensureWorld, seasonOf, eventOf } from './worldstate.js';
 import { webhookEvent, rssMbSafe, scopeFor } from './corepack.js';
 import { nukePulse } from './nuke.js';
-import { econSeasonOf } from './groupfocus.js';
+import { econSeasonOf, treasuryIn, treasuryPay } from './groupfocus.js';
+import { roadClosure } from './geography.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 export const optedGroups = db =>
@@ -24,6 +25,64 @@ const watDay = (now = Date.now()) =>
 const watHour = (now = Date.now()) =>
   Number(new Date(now).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Lagos' }));
 
+// ── Pulse consequences (item 40): events APPLY, not just announce.
+// Deterministic per WAT day + realm scope: storm damage, festival
+// prices, police operation heat/closures. Deduped by event id in db,
+// queue bounded at 20, applied once per realm per day. Opted-in
+// groups only ever hear about it (announce path); quiet excluded.
+export const PULSE_EVENTS = [
+  { id:'storm', name:'⛈️ Storm front', desc:'storm damage: fortress turrets battered, road closures spread' },
+  { id:'festival', name:'🎉 Festival prices', desc:'festival demand: city funds swell, market mood lifts' },
+  { id:'policeop', name:'🚔 Police operation', desc:'police ops: checkpoint heat rises, hot syndicates raided' },
+  { id:'harvest', name:'🌾 Harvest glut', desc:'harvest: food prices fall, career demand steadies' },
+];
+export function pulseConsequences(db, scope = 'arena', now = Date.now()) {
+  db.pulseFx ??= { queue: [], applied: [] };
+  const fx = db.pulseFx;
+  if (!Array.isArray(fx.queue)) fx.queue = [];
+  if (!Array.isArray(fx.applied)) fx.applied = [];
+  fx.queue = fx.queue.slice(-20);
+  fx.applied = fx.applied.slice(-50);
+  const day = Math.floor((now + 3600e3) / 864e5);
+  let h = day * 31;
+  for (const ch of String(scope)) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  const ev = PULSE_EVENTS[h % PULSE_EVENTS.length];
+  const id = `${ev.id}:${scope}:${day}`;
+  if (db.settings?.pulsefx !== false && !fx.applied.some(e => e.id === id)) {
+    const record = { id, kind: ev.id, scope, day, at: now, note: ev.desc };
+    // Apply bounded real effects inside the realm scope db.
+    if (ev.id === 'storm') {
+      for (const g of Object.values(db.gangs || {}))
+        if (g && typeof g === 'object')
+          g.turrets = Math.max(0, (g.turrets || 0) - 10);
+      db.roadClosures ??= {};
+      db.roadClosures.yaba = { node:'yaba', reason:'storm flooding',
+        delayMin: 6, until: now + 12 * 3600e3 };
+      record.note += ' · turrets −10 per syndicate, Yaba road closed 12h';
+    } else if (ev.id === 'festival') {
+      treasuryIn(db, 250000, { to:'city:yaba', kind:'tax',
+        detail:'festival market levy' });
+      record.note += ' · ₦250,000 festival levy into Yaba city fund';
+    } else if (ev.id === 'policeop') {
+      for (const g of Object.values(db.gangs || {}))
+        if (g && typeof g === 'object' && (g.heat || 0) >= 75)
+          g.heat = Math.min(100, g.heat + 5);
+      db.roadClosures ??= {};
+      db.roadClosures.ikeja = { node:'ikeja', reason:'police operation',
+        delayMin: 5, until: now + 12 * 3600e3 };
+      record.note += ' · hot syndicates heat +5, Ikeja checkpoint cordon 12h';
+    } else {
+      treasuryPay(db, 100000, { kind:'reward', to:'city:yaba',
+        detail:'harvest relief' });
+      record.note += ' · ₦100,000 harvest relief from system reserve';
+    }
+    fx.applied.push(record);
+    fx.queue.push(record);
+    fx.queue = fx.queue.slice(-20);
+    fx.applied = fx.applied.slice(-50);
+  }
+  return { queue: fx.queue, applied: fx.applied, today: ev };
+}
 export async function pulseTick(peace, send, now = Date.now()) {
   const db = peace.db;
   db.pulse ??= { last: 0, ticks: 0 };
@@ -85,6 +144,15 @@ export async function pulseTick(peace, send, now = Date.now()) {
           `🍂 *ECONOMIC SEASON — ${es.name}*\n${es.note}\n` +
           `Prices ×${es.price} · wages ×${es.work} · market sell ×${es.marketSell}/buy ×${es.marketBuy} · rent ×${es.rent}\n.season econ · .market · .biz`,
           `econ:${scope}:${es.id}:${Math.floor(now / (7 * 864e5))}`);
+      }
+      // Consequences apply once per realm-day (deduped), announced
+      // only to opted-in groups through announce().
+      const fxBefore = (db.pulseFx?.applied || []).length;
+      const fx = pulseConsequences(db, scope, now);
+      if (fx.applied.length > fxBefore) {
+        const rec = fx.applied[fx.applied.length - 1];
+        await announce(`${fx.today.name} — *WORLD CONSEQUENCE APPLIED*\n${rec.note}\n.worldpulse events · .whereami · .world`,
+          `fx:${rec.id}`);
       }
       const day = watDay(now);
       if (rp.lastRecapDay !== day) {
@@ -152,6 +220,13 @@ cmd('worldpulse', 'Admin: world announcements on|off|quiet <a>-<b>|status (boss/
     if (ctx.args.length > 1)
       return exact(`💓 World pulse here: *${g.worldPulse ? 'ON' : 'OFF'}*${quietTxt} — nothing changed, status takes no extra words. Boss spawns, season turns and the daily chronicle recap post here only while it is ON${admin ? '; admins switch it with the buttons below.' : '; a group admin switches it.'}`, 'status');
     return exact(`💓 World pulse here: *${g.worldPulse ? 'ON' : 'OFF'}*${quietTxt}\nBoss spawns, season turns, daily chronicle recap.${admin ? '\nAdmin: tap below to switch, set quiet hours, or clear them.' : '\nA group admin can switch it; status is readable by everyone.'}`, 'status');
+  }
+  if (sub === 'events') {
+    const fx = pulseConsequences(ctx.peace.db, 'arena');
+    const rows = fx.applied.slice(-5).reverse()
+      .map(e => `│ ${e.kind}: ${e.note}`).join('\n');
+    return R(`🌍 *WORLD PULSE CONSEQUENCES* — today: ${fx.today.name} (${fx.today.desc})\n${rows || '│ No consequence applied yet today.'}\nStorm damage, festival prices and police ops apply once per realm-day, deduped, queue bounded (${fx.queue.length}/20). Announcements post only to opted-in groups; quiet groups excluded.`,
+      { buttons: ['.worldpulse status', '.whereami', '.world'], exactButtons: true });
   }
   if (!admin)
     return R('🔒 Admins only. World pulse status is readable by everyone with .worldpulse status; switching it or setting quiet hours needs a group admin here.',
