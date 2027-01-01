@@ -162,6 +162,42 @@
    "prompt": "photorealistic sleepy ancient river village at dawn, mist over water, cinematic",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-lotus.jpg": {
+   "sha256": "b96e82d77383f976f72ccee4f41bb1ea85d84b4248e6dbea2200b07a4914b753",
+   "bytes": 126962,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic white lotus pavilion healers in silk robes beside lotus pond, soft dawn light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-swordsman.jpg": {
+   "sha256": "017d52207d48b9d75bddf2b0ba10ad5d8f9c29cb0227170a5716136bb8cc232f",
+   "bytes": 131476,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic lone swordsman duelling at dawn in bamboo forest, cinematic motion",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-scholar.jpg": {
+   "sha256": "e98436664fa94be96f2796a0de39ede7a097e1aff2c58a8ec9fbb8599c857b2a",
+   "bytes": 110672,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic scholar in ancient library lecturing sect juniors, scrolls and candlelight",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/region-desert.jpg": {
+   "sha256": "5e0a2ba78515229a939f568077a7d926267a6b60263a400206d1ef94e24c8407",
+   "bytes": 108571,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic vast desert caravan at golden hour, ancient buried statues in sand",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
