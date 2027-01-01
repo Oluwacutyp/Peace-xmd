@@ -7,7 +7,7 @@
 // The previous sendMessage({interactive:{header:{image:buffer}}})
 // shape rendered as direct image / download prompt on phone —
 // "card still don't work" (owner live 2026-12-31).
-import { createReadStream } from 'node:fs';
+import { createReadStream, statSync } from 'node:fs';
 import { replyButtons, BUTTON_FOOTER } from './buttons.js';
 import { withTimeout } from './watchdog.js';
 import { boundPayload } from './lowmem.js';
@@ -35,9 +35,21 @@ export const bizNodesFor = chat => String(chat || '').endsWith('@g.us')
 
 export const isChannelJid = jid => String(jid || '').endsWith('@newsletter');
 
+const cleanTitle = s => String(s ?? '')
+  .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+  .replace(/\s+/g, ' ').trim().slice(0, 80);
+// Surrogate-safe truncation with an honest marker.
+const truncTo = (t, cap) => {
+  if (t.length <= cap) return t;
+  let cut = t.slice(0, Math.max(0, cap - 14));
+  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);
+  return cut + '… (truncated)';
+};
+const capOf = (v, dflt) => Number.isFinite(v) && v > 0 ? Math.floor(v) : dflt;
+
 export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
   const btns = replyButtons(reply);
-  const header = { title: reply.cardTitle || '🥷🏼 Peace-xmd',
+  const header = { title: cleanTitle(reply?.cardTitle) || '🥷🏼 Peace-xmd',
     hasMediaAttachment: !!(mediaMsg.imageMessage || mediaMsg.videoMessage),
     ...(mediaMsg.imageMessage ? { imageMessage: mediaMsg.imageMessage } : {}),
     ...(mediaMsg.videoMessage ? { videoMessage: mediaMsg.videoMessage } : {}) };
@@ -45,39 +57,61 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
   // WhatsApp Web/iOS and couldn't-load live (2026-12-31).
   return { interactiveMessage: {
     header,
-    body: { text: reply.text },
+    body: { text: truncTo(String(reply?.text ?? ''), 4096) },
     footer: { text: BUTTON_FOOTER },
     nativeFlowMessage: { messageVersion: 1, buttons: btns.map(b => ({
       name: 'quick_reply',
-      buttonParamsJson: JSON.stringify({ display_text: String(b.label).slice(0, 40), id: b.id }),
+      buttonParamsJson: JSON.stringify({ display_text: truncTo(String(b.label), 40), id: String(b.id).slice(0, 256) }),
     })) },
-    ...(mentions.length ? { contextInfo: { mentionedJid: mentions } } : {}),
+    ...(() => { const ms = [...new Set((Array.isArray(mentions) ? mentions : [])
+      .filter(j => typeof j === 'string'
+        && (j.endsWith('@s.whatsapp.net') || j.endsWith('@lid'))))].slice(0, 50);
+      return ms.length ? { contextInfo: { mentionedJid: ms } } : {}; })(),
   } };
 }
 
 // Channels (newsletters) accept plain posts only: no interactive
 // buttons, no quoted reply, no polls. Caption carries the body.
-export function channelPayload(reply, { maxMediaBytes = 16e6,
-  maxCaption = 1024, maxText = 4096 } = {}) {
-  const m = reply.media;
-  const raw = String(reply.text || '');
-  const trunc = (t, cap) => t.length > cap
-    ? t.slice(0, cap - 14) + '… (truncated)' : t;
-  if (m?.buffer && m.buffer.length > maxMediaBytes)
-    return { text: trunc(raw + '\n(media omitted — too large for a channel post)', maxText) };
-  const caption = trunc(raw, maxCaption);
-  const payload = m?.buffer && m.mimetype?.startsWith('image/')
-    ? { image: m.buffer, caption }
-    : m?.buffer && m.mimetype?.startsWith('video/')
-    ? { video: m.buffer, caption }
-    : m?.filePath && m.mimetype?.startsWith('video/')
-    ? { video: { stream: createReadStream(m.filePath) }, caption }
-    : m?.filePath && m.mimetype?.startsWith('audio/')
-    ? { audio: { stream: createReadStream(m.filePath) }, mimetype: m.mimetype }
-    : { text: trunc(raw, maxText) };
+export function channelPayload(reply, opts = {}) {
+  const maxMediaBytes = capOf(opts.maxMediaBytes, 16e6);
+  const maxCaption = capOf(opts.maxCaption, 1024);
+  const maxText = capOf(opts.maxText, 4096);
+  const m = reply?.media;
+  const raw = String(reply?.text ?? '');
+  const omitted = why => ({ text: truncTo(
+    raw + `\n(media omitted — ${why})`, maxText) });
+  if (!m) return { text: truncTo(raw, maxText) };
+  const mime = String(m.mimetype || '').toLowerCase().split(';')[0].trim();
+  const kind = mime.startsWith('image/') ? 'image'
+    : mime.startsWith('video/') ? 'video'
+    : mime.startsWith('audio/') ? 'audio' : null;
+  if (!kind || mime === 'image/svg+xml')
+    return omitted('unsupported type for a channel post');
+  const caption = truncTo(raw, maxCaption);
+  let payload;
+  if (m.buffer != null) {
+    if (!Buffer.isBuffer(m.buffer)) return omitted('unreadable media');
+    if (m.buffer.length > maxMediaBytes)
+      return omitted('too large for a channel post');
+    payload = kind === 'audio'
+      ? { audio: m.buffer, mimetype: mime }
+      : { [kind]: m.buffer, caption };
+  } else if (m.filePath) {
+    // Streamed files bypassed every bound (boundPayload cannot size
+    // a stream): stat first, missing/oversize is named, never sent.
+    let size; try { size = statSync(m.filePath).size; }
+    catch { return omitted('file unavailable'); }
+    if (size > maxMediaBytes) return omitted('too large for a channel post');
+    payload = kind === 'audio'
+      ? { audio: { stream: createReadStream(m.filePath) }, mimetype: mime }
+      : { [kind]: { stream: createReadStream(m.filePath) }, caption };
+  } else return omitted('unreadable media');
+  // Channel audio cannot carry a caption: keep the words, name the
+  // omission, never silently drop either half.
+  if (kind === 'audio' && raw.trim())
+    return omitted('channel audio cannot carry a caption');
   const bound = boundPayload(payload, { maxBytes: maxMediaBytes + maxText });
-  return bound.ok ? payload
-    : { text: trunc(raw + '\n(media omitted — payload too large)', maxText) };
+  return bound.ok ? payload : omitted('payload too large');
 }
 
 // deps injectable for tests: {prepare, generate, relay, userJid, timeoutMs}

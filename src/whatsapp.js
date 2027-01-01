@@ -713,6 +713,11 @@ async function runAction(action, msg, chat, replyText = '') {
       const card = buildBizCard({ number,
         name: action.name || process.env.PEACE_BIZ_NAME || 'Peace-xmd' });
       const target = cardTarget(msg.key);
+      if (!target) { // channel/broadcast: pills are DM-only, name it
+        await sock.sendMessage(chat,
+          { text: '🪪 Business card pills work in DM only — message me directly for the card.' })
+          .catch(() => {});
+        break; }
       if ('businessInteractionPills' in proto.ContextInfo.prototype) {
         const gen = generateWAMessageFromContent(target,
           { contactMessage: card }, { userJid: sock.user.id });
