@@ -16,6 +16,8 @@ const SC_SCRIPT_MAX = 4 * 1024 * 1024;
 const SC_SEARCH_MAX = 2 * 1024 * 1024;
 const DEEZER_JSON_MAX = 1024 * 1024;
 const MP3PM_HTML_MAX = 1024 * 1024;
+const AUDIUS_JSON_MAX = 1024 * 1024;
+const DM_JSON_MAX = 512 * 1024;
 // Bounded for the 256MB host: version probes, binary fetch and
 // extraction each capped; pip rung (180s + RSS spike) never runs
 // low-mem — .play ack-then-nothing for 3min was this ladder.
@@ -491,12 +493,14 @@ export async function withPlaySlot(userKey, fn) {
 // Deezer previews are 30s. Wrong-song audio is worse than an error,
 // so candidates are scored strict: query tokens must cover the
 // title, instrumental/cover/karaoke/remix rejected unless asked.
-const BAD_VARIANT = /\b(instrumental|karaoke|cover|tribute|remix|edit|sped|slowed|nightcore|8d|reverb|type beat|freestyle)\b/i;
+const BAD_VARIANT = /\b(speed\s*up|sped\s*up|instrumental|karaoke|cover|tribute|remix|edit|sped|slowed|nightcore|8d|reverb|type beat|freestyle|mashup|riddim|bootleg|blend|refix|snippet|preview)\b/i;
 const tokens = s => String(s || '').toLowerCase()
   .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1);
 export function scoreTrack(query, title, artist = '', secs = 0) {
   if (secs && (secs < 60 || secs > 900)) return -1;
   if (BAD_VARIANT.test(title) && !BAD_VARIANT.test(query)) return -1;
+  // Mashup marker: "Song A x Song B" is not the song.
+  if (/\sx\s/i.test(title) && !/\sx\s/i.test(query)) return -1;
   const q = new Set(tokens(query));
   const t = new Set([...tokens(title), ...tokens(artist)]);
   const hit = [...q].filter(w => t.has(w)).length;
@@ -574,7 +578,7 @@ const decodeEntities = s => String(s || '')
   .replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<')
   .replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
 const stripTags = s => decodeEntities(String(s || '').replace(/<[^>]+>/g, ' '));
-export function parseMp3pm(html, query) {
+export function parseMp3pmCandidates(html, query) {
   const items = [];
   // Host HTML variants: attribute order swaps, extra classes,
   // single quotes, nested spans inside author/title/time, http or
@@ -598,44 +602,284 @@ export function parseMp3pm(html, query) {
     items.push({ url, author, title, secs,
       score: scoreTrack(query, title, author, secs) });
   }
-  const hit = items.filter(x => x.score > 0)
-    .sort((a, b) => b.score - a.score)[0];
-  if (!hit) throw new Error('mp3.pm: no scored full-track match');
-  return { title: hit.author ? `${hit.author} - ${hit.title}` : hit.title,
-    url: hit.url, source: 'mp3.pm', durationSecs: hit.secs,
-    duration: fmtDuration(hit.secs) };
+  return items.filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map(hit => ({ title: hit.author
+        ? `${hit.author} - ${hit.title}` : hit.title,
+      url: hit.url, source: 'mp3.pm', durationSecs: hit.secs,
+      duration: fmtDuration(hit.secs) }));
+}
+export function parseMp3pm(html, query) {
+  const hit = parseMp3pmCandidates(html, query)[0];
+  if (!hit) throw noCooldownError('mp3.pm: no scored full-track match');
+  return hit;
+}
+// A 404/no-match is a catalog miss for THIS query, not a source
+// refusal: it must never cool the rung down for the next song
+// (live: "T.I. Blaze Lose My Mind" 404s on mp3.pm — catalog miss —
+// and the old ladder then skipped mp3.pm for 5min for everyone).
+export function noCooldownError(message) {
+  const e = new Error(message);
+  e.noCooldown = true;
+  return e;
+}
+export const isNoCooldown = e => !!e?.noCooldown ||
+  /no scored|no match|no results|HTTP 404/i.test(e?.message || '');
+// Search variants: punctuation ("T.I.") and feat. tails 404 on
+// several catalogs while the plain form hits. Bounded, deduped.
+export function searchVariants(query) {
+  const q = String(query || '').trim();
+  const plain = q.replace(/\([^)]*\)/g, ' ')
+    .replace(/\b(feat|ft|featuring)\b.*$/i, ' ')
+    .replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return [...new Set([q, plain].filter(Boolean))].slice(0, 2);
 }
 const BROWSER_HEADERS = {
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
   accept: 'text/html,application/xhtml+xml,audio/*,*/*;q=0.8',
   'accept-language': 'en-US,en;q=0.9' };
 export async function mp3pmAudio(query, { fetchImpl = fetch } = {}) {
-  const res = await fetchImpl('https://mp3.pm/search?q=' +
-    encodeURIComponent(query),
-    { signal: AbortSignal.timeout(10000), headers: BROWSER_HEADERS });
-  if (!res.ok) throw new Error('mp3.pm HTTP ' + res.status);
-  const got = parseMp3pm(await readBoundedText(res, MP3PM_HTML_MAX), query);
-  // Download liveness: a search hit whose file 403s from the host
-  // IP is a rung MISS, not a hit — accepted as a hit it killed the
-  // song at mediaguard with every later rung untried (live Asake).
-  // Explicit HTTP refusal throws named; a network-level HEAD
-  // failure stays tolerated (size unknown, GET may still work),
-  // and 405/501 mean HEAD itself is unsupported, not the file.
-  try {
-    const head = await fetchImpl(got.url, { method: 'HEAD',
-      signal: AbortSignal.timeout(6000), headers: BROWSER_HEADERS });
-    if (!head.ok && head.status !== 405 && head.status !== 501)
-      throw new Error('mp3.pm download HTTP ' + head.status);
-    const ct = (head.headers?.get?.('content-type') || '').toLowerCase();
-    if (head.ok && /text\/html/.test(ct))
-      throw new Error('mp3.pm download sent a web page, not audio');
-    const bytes = Number(head.headers?.get?.('content-length') || 0);
-    if (bytes > 0) got.sizeBytes = bytes;
-  } catch (e) {
-    if (/^mp3\.pm download/.test(e.message || '')) throw e;
-    /* size unknown, duration already verified */
+  // Verified from this box 2027-01-01: search 200 + direct file
+  // for catalog hits (Lucid Dreams 9.6MB), search 404 = catalog
+  // miss (Lose My Mind / Tore Up), download HEAD flaky (connection
+  // closes) while GET range answers 206 audio. Law: try query
+  // variants on both hosts, walk ranked candidates (a dead first
+  // file is not a dead rung), probe by GET range with referer,
+  // 404 anywhere is a miss variant — never a cooldown.
+  let lastErr = null;
+  let sawCandidates = 0;
+  for (const variant of searchVariants(query)) {
+    for (const host of ['mp3.pm', 'www.mp3.pm']) {
+      let res;
+      try {
+        res = await fetchImpl(`https://${host}/search?q=` +
+          encodeURIComponent(variant),
+          { signal: AbortSignal.timeout(10000),
+            headers: BROWSER_HEADERS });
+      } catch (e) { lastErr = e; continue; }
+      if (res.status === 404) {
+        lastErr = noCooldownError('mp3.pm: no results (404)');
+        continue;
+      }
+      if (!res.ok) {
+        lastErr = new Error('mp3.pm HTTP ' + res.status);
+        continue;
+      }
+      const candidates = parseMp3pmCandidates(
+        await readBoundedText(res, MP3PM_HTML_MAX), query);
+      if (!candidates.length) {
+        lastErr = noCooldownError('mp3.pm: no scored full-track match');
+        continue;
+      }
+      sawCandidates += candidates.length;
+      for (const got of candidates.slice(0, 4)) {
+        try {
+          const probe = await fetchImpl(got.url, {
+            signal: AbortSignal.timeout(8000),
+            headers: { ...BROWSER_HEADERS, range: 'bytes=0-1023',
+              referer: `https://${host}/search?q=` +
+                encodeURIComponent(variant) } });
+          const ct = (probe.headers?.get?.('content-type') || '')
+            .toLowerCase();
+          if ((probe.ok || probe.status === 206) &&
+              !/text\/html/.test(ct)) {
+            const range = probe.headers?.get?.('content-range') || '';
+            const total = Number(range.split('/')[1] || 0) ||
+              Number(probe.headers?.get?.('content-length') || 0);
+            if (total > 1024) got.sizeBytes = total;
+            try { await probe.body?.cancel?.(); } catch { /* done */ }
+            return got;
+          }
+          lastErr = probe.status === 404
+            ? noCooldownError('mp3.pm download HTTP 404')
+            : new Error('mp3.pm download HTTP ' + probe.status);
+          try { await probe.body?.cancel?.(); } catch { /* done */ }
+        } catch (e) { lastErr = e; }
+      }
+      // Candidates existed here but every file was dead; the
+      // other host re-issues fresh download tokens, so keep going.
+    }
   }
-  return got;
+  if (sawCandidates && lastErr && !isNoCooldown(lastErr))
+    throw lastErr;
+  throw lastErr || noCooldownError('mp3.pm: no scored full-track match');
+}
+
+// Nigerian blog CDN rung (LoadedHitz, WP REST). Verified live
+// 2027-01-01: "T.I. Blaze Lose My Mind" — WP search needs the
+// title words (full query returns 0), post content carries a
+// direct CDN MP3, file 206 range, 4.95MB. Duration is proven
+// from the file itself: ID3v2 size + first MPEG frame bitrate
+// gives 150s for Lose My Mind (exact), so the full-track gate
+// holds without trusting the blog. Other Naija blogs probed
+// same day (Naijaloaded/TooXclusive/9jaflaver/Mp3bullet/Fakaza/
+// Naijavibes/TrendyHipHop/VistaNaij/LoadedSongs) embed streams
+// or wall the server IP — no direct file, not wired.
+const MPEG1_L3_KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128,
+  160, 192, 224, 256, 320, 0];
+const MPEG2_L3_KBPS = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96,
+  112, 128, 144, 160, 0];
+export function mp3FrameBitrateKbps(buf) {
+  for (let i = 0; i + 4 <= buf.length; i++) {
+    if (buf[i] !== 0xff || (buf[i + 1] & 0xe0) !== 0xe0) continue;
+    const ver = (buf[i + 1] >> 3) & 3;
+    const layer = (buf[i + 1] >> 1) & 3;
+    const brIdx = (buf[i + 2] >> 4) & 15;
+    if (layer !== 1 || !brIdx || brIdx === 15) continue;
+    const table = ver === 3 ? MPEG1_L3_KBPS : MPEG2_L3_KBPS;
+    if (table[brIdx]) return table[brIdx];
+  }
+  return 0;
+}
+export function id3v2Size(buf) {
+  if (buf.length < 10 || buf.slice(0, 3).toString() !== 'ID3')
+    return 0;
+  return 10 + ((buf[6] & 0x7f) << 21 | (buf[7] & 0x7f) << 14 |
+    (buf[8] & 0x7f) << 7 | (buf[9] & 0x7f));
+}
+async function probeMp3Duration(url, fetchImpl) {
+  const head = await fetchImpl(url, {
+    signal: AbortSignal.timeout(8000),
+    headers: { ...BROWSER_HEADERS, range: 'bytes=0-4095' } });
+  if (!head.ok && head.status !== 206)
+    throw new Error('naija file HTTP ' + head.status);
+  const total = Number((head.headers?.get?.('content-range') || '')
+    .split('/')[1] || head.headers?.get?.('content-length') || 0);
+  const buf = Buffer.from(await head.arrayBuffer());
+  const tag = id3v2Size(buf);
+  let kbps = mp3FrameBitrateKbps(buf.subarray(tag));
+  if (!kbps && tag > buf.length && total > tag) {
+    const frame = await fetchImpl(url, {
+      signal: AbortSignal.timeout(8000),
+      headers: { ...BROWSER_HEADERS,
+        range: `bytes=${tag}-${tag + 4095}` } });
+    if (frame.ok || frame.status === 206)
+      kbps = mp3FrameBitrateKbps(
+        Buffer.from(await frame.arrayBuffer()));
+  }
+  if (!kbps || !total)
+    throw new Error('naija file: duration unverified');
+  const secs = Math.round((total - tag) * 8 / (kbps * 1000));
+  return { secs, sizeBytes: total };
+}
+export async function naijaBlogAudio(query,
+  { fetchImpl = fetch } = {}) {
+  const plain = searchVariants(query).at(-1);
+  const words = plain.split(' ');
+  const terms = [...new Set([plain,
+    words.slice(-3).join(' '), words.slice(-2).join(' ')])]
+    .filter(t => t.split(' ').length >= 2);
+  let lastErr = null;
+  for (const term of terms) {
+    let res;
+    try {
+      res = await fetchImpl('https://loadedhitz.com.ng' +
+        '/wp-json/wp/v2/posts?search=' +
+        encodeURIComponent(term) +
+        '&per_page=5&_fields=title,link,content',
+        { signal: AbortSignal.timeout(10000),
+          headers: BROWSER_HEADERS });
+    } catch (e) { lastErr = e; continue; }
+    if (!res.ok) {
+      lastErr = new Error('loadedhitz HTTP ' + res.status);
+      continue;
+    }
+    const posts = await readBoundedJson(res, AUDIUS_JSON_MAX)
+      .catch(() => []);
+    const ranked = (Array.isArray(posts) ? posts : [])
+      .map(post => {
+        const title = stripTags(post.title?.rendered || '');
+        const mp3 = [...String(post.content?.rendered || '')
+          .matchAll(/https?:\/\/[^\s"'<>]+\.mp3[^\s"'<>]*/g)]
+          .map(m => m[0].replace(/&amp;/g, '&'))[0];
+        return { title, mp3,
+          score: scoreTrack(query, title, '', 0) };
+      })
+      .filter(x => x.score > 0 && x.mp3)
+      .sort((a, b) => b.score - a.score);
+    for (const hit of ranked.slice(0, 3)) {
+      try {
+        const { secs, sizeBytes } =
+          await probeMp3Duration(hit.mp3, fetchImpl);
+        if (secs < MIN_FULL_TRACK_SECS || secs > 900)
+          throw noCooldownError(
+            'loadedhitz: file is ' + fmtDuration(secs) +
+            ', not a full track');
+        return { title: hit.title, url: hit.mp3,
+          source: 'loadedhitz', durationSecs: secs,
+          duration: fmtDuration(secs), sizeBytes };
+      } catch (e) { lastErr = e; }
+    }
+    if (ranked.length) break;
+  }
+  throw lastErr ||
+    noCooldownError('loadedhitz: no scored match');
+}
+
+// Audius — prominent open catalog, public API, no key, full
+// streams from server IPs. Verified live 2027-01-01: "Juice WRLD
+// Lucid Dreams" clean 239s hit, stream 206 audio/mpeg 9.6MB;
+// Lose My Mind / Tore Up correctly no scored hit (strict scoring
+// + variant rejection keeps mashups/riddims out).
+export async function audiusAudio(query, { fetchImpl = fetch } = {}) {
+  const res = await fetchImpl(
+    'https://api.audius.co/v1/tracks/search?query=' +
+    encodeURIComponent(query) + '&app_name=PEACE',
+    { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('audius HTTP ' + res.status);
+  const rows = (await readBoundedJson(res, AUDIUS_JSON_MAX)).data || [];
+  const ranked = rows
+    .filter(t => t.is_streamable !== false)
+    .map(t => ({ t, score: scoreTrack(query, t.title,
+      t.user?.name, Math.round(t.duration || 0)) }))
+    .filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+  if (!ranked.length)
+    throw noCooldownError('audius: no scored match');
+  let lastErr = null;
+  for (const { t } of ranked.slice(0, 3)) {
+    const url = `https://api.audius.co/v1/tracks/${t.id}` +
+      '/stream?app_name=PEACE';
+    const secs = Math.round(t.duration || 0);
+    const got = { title: t.title, url, source: 'audius',
+      durationSecs: secs, duration: fmtDuration(secs) };
+    try {
+      const probe = await fetchImpl(url, {
+        signal: AbortSignal.timeout(8000),
+        headers: { range: 'bytes=0-1023' } });
+      const ct = (probe.headers?.get?.('content-type') || '')
+        .toLowerCase();
+      try { await probe.body?.cancel?.(); } catch { /* done */ }
+      if ((probe.ok || probe.status === 206) &&
+          !/text\/html|application\/json/.test(ct)) return got;
+      lastErr = new Error('audius stream HTTP ' + probe.status);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || noCooldownError('audius: no scored match');
+}
+
+// Dailymotion — public search API, official videos, full length.
+// Verified live 2027-01-01: "Juice WRLD Lucid Dreams" exact
+// 231s, "Olamide Wo" exact 203s; Lose My Mind / Tore Up no exact
+// hit (strict scoring refuses the near-misses). Extraction rides
+// the existing yt-dlp rung on the video page.
+export async function dailymotionSearch(query,
+  { fetchImpl = fetch } = {}) {
+  const res = await fetchImpl(
+    'https://api.dailymotion.com/videos?search=' +
+    encodeURIComponent(query) +
+    '&fields=id,title,duration&limit=10',
+    { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('dailymotion HTTP ' + res.status);
+  const rows = (await readBoundedJson(res, DM_JSON_MAX)).list || [];
+  const hit = rows.map(v => ({ v,
+      score: scoreTrack(query, v.title, '', v.duration || 0) }))
+    .filter(x => x.score > 0 && /^x[\w]+$/.test(x.v.id || ''))
+    .sort((a, b) => b.score - a.score)[0];
+  if (!hit) throw noCooldownError('dailymotion: no scored match');
+  return { id: hit.v.id, title: hit.v.title,
+    durationSecs: hit.v.duration || 0,
+    url: 'https://www.dailymotion.com/video/' + hit.v.id };
 }
 
 export function makeDownloader(run = null, deps = {}) {
@@ -682,23 +926,46 @@ export function makeDownloader(run = null, deps = {}) {
         .replace(/https?:\/\/\S+/g, '[link]')
         .replace(/\b\d{12,}\b/g, '[id]')
         .replace(/\s+/g, ' ').trim().slice(0, 70);
-      if (rungMisses.length < 6) rungMisses.push(`${name}: ${why}`);
+      if (rungMisses.length < 8) rungMisses.push(`${name}: ${why}`);
     };
-    // Audio search ladder (full-track law): mp3.pm leads (owner
-    // order, direct MP3, no child), then InnerTube (low-mem), then
-    // yt-dlp zipapp, then SoundCloud. Deezer preview ONLY when the
-    // user explicitly asked for a preview.
-    if (kind === 'audio' && isSearch && !healthy('mp3.pm'))
-      rungMiss('mp3.pm', new Error('cooling down after a recent refusal'));
-    if (kind === 'audio' && isSearch && healthy('mp3.pm')) {
+    // Audio search ladder (full-track law, re-measured live
+    // 2027-01-01 with Lose My Mind / Lucid Dreams / Tore Up):
+    // mp3.pm leads (owner order, direct MP3, no child), Audius
+    // (public API full streams), InnerTube (low-mem), SoundCloud
+    // (pure JS, before any child spawn), yt-dlp YouTube,
+    // Dailymotion official video via yt-dlp. Deezer preview ONLY
+    // on explicit request. Cooldown law: 404/no-match catalog
+    // misses NEVER cool a rung down — only refusals (403/5xx/
+    // network) do, so one unknown song cannot block the next.
+    const apiRung = async (name, label, fn) => {
+      if (!healthy(name)) {
+        rungMiss(label, new Error('cooling down'));
+        return null;
+      }
       try {
-        const got = verify(await mp3pmAudio(q, { fetchImpl }));
-        console.log(`download ok kind=audio via=mp3.pm ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+        const got = verify(await fn());
+        console.log(`download ok kind=audio via=${name} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
         return remember(got);
       } catch (e) {
-        if (!/no scored/.test(e.message || '')) markDown('mp3.pm');
-        rungMiss('mp3.pm', e);
-        console.log(`download mp3.pm rung miss (${String(e.message || e).slice(0, 100)})`);
+        if (!isNoCooldown(e)) markDown(name);
+        rungMiss(label, e);
+        console.log(`download ${name} rung miss (${String(e.message || e).slice(0, 100)})`);
+        return null;
+      }
+    };
+    if (kind === 'audio' && isSearch) {
+      const got = await apiRung('mp3.pm', 'mp3.pm',
+        () => mp3pmAudio(q, { fetchImpl }));
+      if (got) return got;
+      if (Date.now() - t0 < PLAY_BUDGET_MS - 5000) {
+        const gotN = await apiRung('loadedhitz', 'LoadedHitz',
+          () => naijaBlogAudio(q, { fetchImpl }));
+        if (gotN) return gotN;
+      }
+      if (Date.now() - t0 < PLAY_BUDGET_MS - 5000) {
+        const got2 = await apiRung('audius', 'Audius',
+          () => audiusAudio(q, { fetchImpl }));
+        if (got2) return got2;
       }
     }
     if (low) {
@@ -711,6 +978,12 @@ export function makeDownloader(run = null, deps = {}) {
         rungMiss('YouTube', e);
         console.log(`download api rung miss (${String(e.message || e).slice(0, 100)}) — yt-dlp rung`);
       }
+    }
+    if (kind === 'audio' && isSearch &&
+        Date.now() - t0 < PLAY_BUDGET_MS - 5000) {
+      const got = await apiRung('soundcloud', 'SoundCloud',
+        () => soundcloudAudio(q, { fetchImpl }));
+      if (got) return got;
     }
     // yt-dlp clients: tv_embedded first low-mem (measured extracting
     // where default LOGIN_REQUIREDs), default as second client.
@@ -734,22 +1007,35 @@ export function makeDownloader(run = null, deps = {}) {
         rungMiss('yt-dlp' + (client ? ` ${client}` : ''), err);
         console.log(`download ytdlp client=${client || 'default'} miss (${String(err?.message || err).slice(0, 100)})`); }
     }
-    if (kind === 'audio' && isSearch) {
-      const rungs = [['soundcloud', soundcloudAudio],
-        ...(allowPreview ? [['deezer-preview', deezerPreview]] : [])];
-      for (const [name, rung] of rungs) {
-        if (Date.now() - t0 > PLAY_BUDGET_MS - 3000) break;
-        if (!healthy(name)) { rungMiss(name === 'soundcloud'
-          ? 'SoundCloud' : name, new Error('cooling down')); continue; }
-        try {
-          const got = verify(await rung(q, { fetchImpl }));
-          console.log(`download ok kind=audio via=${name} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
-          return remember(got);
-        } catch (e) {
-          if (!/no scored/.test(e.message || '')) markDown(name);
-          rungMiss(name === 'soundcloud' ? 'SoundCloud' : name, e);
-          console.log(`download ${name} rung miss (${String(e.message || e).slice(0, 100)})`); }
+    // Dailymotion: scored official video, extracted by the same
+    // yt-dlp child (no YouTube login wall on this host shape).
+    if (kind === 'audio' && isSearch && healthy('dailymotion') &&
+        PLAY_BUDGET_MS - (Date.now() - t0) > 15000) {
+      try {
+        const hit = await dailymotionSearch(q, { fetchImpl });
+        const remaining = PLAY_BUDGET_MS - (Date.now() - t0);
+        const raw = parseYtdlp(await exec(
+          ytdlpArgs(hit.url, kind, low, null),
+          { timeout: Math.max(5000,
+              Math.min(YTDLP_TIMEOUTS.execMs, remaining)),
+            deadline: t0 + PLAY_BUDGET_MS }));
+        const got = verify({ ...raw, source: 'dailymotion',
+          title: raw.title || hit.title,
+          durationSecs: parseDurationSecs(raw.duration) ||
+            hit.durationSecs });
+        console.log(`download ok kind=audio via=dailymotion ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+        return remember(got);
+      } catch (e) {
+        if (!isNoCooldown(e)) markDown('dailymotion');
+        rungMiss('Dailymotion', e);
+        console.log(`download dailymotion rung miss (${String(e.message || e).slice(0, 100)})`);
       }
+    }
+    if (kind === 'audio' && isSearch && allowPreview &&
+        Date.now() - t0 < PLAY_BUDGET_MS - 3000) {
+      const got = await apiRung('deezer-preview', 'deezer-preview',
+        () => deezerPreview(q, { fetchImpl }));
+      if (got) return got;
     }
     console.error(`download fail kind=${kind} ms=${Date.now() - t0}: ${String(lastErr?.message || lastErr).slice(0, 200)}`);
     if (kind === 'audio' && isSearch && !allowPreview)

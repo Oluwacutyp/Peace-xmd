@@ -55,15 +55,15 @@ test('parseMp3pm: scored full track wins, slowed + 29s snippet rejected', () => 
   assert.match(got.title, /Asake.*Lonely At The Top/);
 });
 
-test('mp3pmAudio: search page + HEAD size, bounded', async () => {
+test('mp3pmAudio: search page + range-probe size, bounded', async () => {
   const seen = [];
   const fetchImpl = async (url, opts = {}) => {
     seen.push([String(url), opts.method || 'GET']);
     if (String(url).includes('mp3.pm/search'))
       return new Response(MP3PM_HTML, { status: 200 });
-    if (opts.method === 'HEAD')
-      return new Response(null, { status: 200,
-        headers: { 'content-length': '6260000',
+    if (String(url).includes('cs1.mp3.pm'))
+      return new Response(Buffer.alloc(1024), { status: 206,
+        headers: { 'content-range': 'bytes 0-1023/6260000',
           'content-type': 'audio/mp4' } });
     throw new Error('unexpected ' + url);
   };
@@ -103,9 +103,10 @@ test('ladder: mp3.pm leads, yt-dlp never spawned on a hit', async () => {
   const fetchImpl = async (url, opts = {}) => {
     if (String(url).includes('mp3.pm/search'))
       return new Response(MP3PM_HTML, { status: 200 });
-    if (opts.method === 'HEAD')
-      return new Response(null, { status: 200,
-        headers: { 'content-length': '6260000' } });
+    if (String(url).includes('cs1.mp3.pm'))
+      return new Response(Buffer.alloc(1024), { status: 206,
+        headers: { 'content-range': 'bytes 0-1023/6260000',
+          'content-type': 'audio/mpeg' } });
     throw new Error('down ' + url);
   };
   const dl = makeDownloader(async () => { spawned++;

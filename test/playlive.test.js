@@ -1,4 +1,4 @@
-// .play live generic break (2027-01-01, Asake): hunting ack, then
+// .play live generic break (2027-01-01): hunting ack, then
 // "Something broke on my side" — the ladder's named final error was
 // >120 chars, so friendlyError dropped it to the generic line, and
 // a dead mp3.pm download (HEAD 403 on the host IP) was accepted as
@@ -13,12 +13,12 @@ import { friendlyError } from '../src/replyquality.js';
 import { classifyFailure, errorReply } from '../src/errors.js';
 import { ensureMedia, cleanupMediaFile } from '../src/mediaguard.js';
 
-const Q = 'Asake Lonely At The Top';
+const Q = 'T.I. Blaze Lose My Mind';
 const GENERIC = /Something broke on my side/;
 
 test('named ladder errors survive friendlyError (never generic)', () => {
   const finals = [
-    'no full track found on any source right now (mp3.pm, YouTube, SoundCloud all missed) — I will not send a 29s preview as the song. Try again, or `.play preview Asake` if a preview is really what you want.',
+    'no full track found on any source right now (mp3.pm, YouTube, SoundCloud all missed) — I will not send a 29s preview as the song. Try again, or `.play preview Lose My Mind` if a preview is really what you want.',
     'preview/short result rejected (0:29) — full track only',
     'already fetching a song for you — one at a time',
     'music queue is full — try again in a moment',
@@ -35,36 +35,34 @@ test('named ladder errors survive friendlyError (never generic)', () => {
 });
 
 test('errorReply names music failures, not internal', () => {
-  const e = new Error('no full track found for "Asake" — mp3.pm: HTTP 403 · YouTube: LOGIN_REQUIRED');
+  const e = new Error('no full track found for "Lose My Mind" — mp3.pm: HTTP 403 · YouTube: LOGIN_REQUIRED');
   assert.equal(classifyFailure(e).name, 'no-full-track');
-  const r = errorReply({ cmdText: '.play Asake', error: e, from: '1@s.whatsapp.net', chat: '2@g.us' });
+  const r = errorReply({ cmdText: '.play Lose My Mind', error: e, from: '1@s.whatsapp.net', chat: '2@g.us' });
   assert.doesNotMatch(r.text, /internal|something broke/i);
   assert.match(r.text, /no-full-track/);
 });
 
 test('parseMp3pm: host HTML variants (attr order, extra class, nested tags, http)', () => {
   const html = `<ul>
-  <li data-download-url='http://cs1.mp3.pm/download/9/tok/asake.mp3' class="item cplayer-sound-item featured">
-    <i class="x cplayer-data-sound-author"><span>Asake</span></i>
-    <b class="cplayer-data-sound-title y">Lonely <span>At The Top</span></b>
-    <em class="cplayer-data-sound-time">03:10</em></li></ul>`;
+  <li data-download-url='http://cs1.mp3.pm/download/9/tok/blaze.mp3' class="item cplayer-sound-item featured">
+    <i class="x cplayer-data-sound-author"><span>T.I. Blaze</span></i>
+    <b class="cplayer-data-sound-title y">Lose <span>My Mind</span></b>
+    <em class="cplayer-data-sound-time">02:30</em></li></ul>`;
   const got = parseMp3pm(html, Q);
-  assert.equal(got.durationSecs, 190);
+  assert.equal(got.durationSecs, 150);
   assert.match(got.url, /^https:\/\/cs1\.mp3\.pm\/download\/9\//);
-  assert.match(got.title, /Asake.*Lonely At The Top/);
+  assert.match(got.title, /Blaze.*Lose My Mind/);
 });
 
 const MP3_HTML = `<li class="cplayer-sound-item" data-download-url="https://cs1.mp3.pm/download/1/tok/a.mp3">
-<i class="cplayer-data-sound-author">Asake</i><b class="cplayer-data-sound-title">Lonely At The Top</b>
-<em class="cplayer-data-sound-time">03:10</em></li>`;
+<i class="cplayer-data-sound-author">T.I. Blaze</i><b class="cplayer-data-sound-title">Lose My Mind</b>
+<em class="cplayer-data-sound-time">02:30</em></li>`;
 
-test('mp3pmAudio: dead download (HEAD 403) is a named rung miss', async () => {
+test('mp3pmAudio: dead download (403) is a named rung miss', async () => {
   const fetchImpl = async (url, opts = {}) => {
     if (String(url).includes('mp3.pm/search'))
       return new Response(MP3_HTML, { status: 200 });
-    if (opts.method === 'HEAD')
-      return new Response('blocked', { status: 403 });
-    throw new Error('unexpected ' + url);
+    return new Response('blocked', { status: 403 });
   };
   await assert.rejects(() => mp3pmAudio(Q, { fetchImpl }),
     /mp3\.pm download HTTP 403/);
@@ -78,8 +76,8 @@ const hostFetch = async (url, opts = {}) => {
   if (u.includes('youtubei/v1/search'))
     return Response.json({ contents: [{ videoRenderer: {
       videoId: 'abc12345678',
-      title: { runs: [{ text: 'Asake - Lonely At The Top' }] },
-      lengthText: { simpleText: '3:10' } } }] });
+      title: { runs: [{ text: 'T.I. Blaze - Lose My Mind' }] },
+      lengthText: { simpleText: '2:30' } } }] });
   if (u.includes('youtubei/v1/player'))
     return Response.json({ playabilityStatus: { status: 'LOGIN_REQUIRED' } });
   if (u === 'https://soundcloud.com/')
@@ -110,12 +108,12 @@ test('ladder recovers past dead mp3.pm download to SoundCloud', async () => {
     const u = String(url);
     if (u.includes('mp3.pm/search'))
       return new Response(MP3_HTML, { status: 200 });
-    if (opts.method === 'HEAD')
+    if (u.includes('cs1.mp3.pm'))
       return new Response('blocked', { status: 403 });
     if (u.includes('youtubei/v1/search'))
       return Response.json({ contents: [{ videoRenderer: {
         videoId: 'abc12345678',
-        title: { runs: [{ text: 'Asake - Lonely At The Top' }] } } }] });
+        title: { runs: [{ text: 'T.I. Blaze - Lose My Mind' }] } } }] });
     if (u.includes('youtubei/v1/player'))
       return Response.json({ playabilityStatus: { status: 'LOGIN_REQUIRED' } });
     if (u === 'https://soundcloud.com/')
@@ -126,8 +124,8 @@ test('ladder recovers past dead mp3.pm download to SoundCloud', async () => {
       return new Response(`x={client_id:"${cid}"}`, { status: 200 });
     if (u.includes('api-v2.soundcloud.com/search'))
       return Response.json({ collection: [{
-        title: 'Lonely At The Top', user: { username: 'Asake' },
-        duration: 190000,
+        title: 'Lose My Mind', user: { username: 'T.I. Blaze' },
+        duration: 150000,
         media: { transcodings: [{ format: { protocol: 'progressive' },
           url: 'https://api-v2.soundcloud.com/stream/1' }] } }] });
     if (u.includes('api-v2.soundcloud.com/stream'))
@@ -137,7 +135,7 @@ test('ladder recovers past dead mp3.pm download to SoundCloud', async () => {
   const dl = makeDownloader(deadRun, { low: true, fetchImpl });
   const got = await dl(`ytsearch1:${Q}`, 'audio');
   assert.equal(got.source, 'soundcloud');
-  assert.equal(got.durationSecs, 190);
+  assert.equal(got.durationSecs, 150);
 });
 
 test('ensureMedia audio fetch uses browser-shaped headers (CDN 403 shape)', async () => {
