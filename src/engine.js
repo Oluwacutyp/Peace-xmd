@@ -52,7 +52,8 @@ const ECON_ALIAS = { dep: 'deposit', with: 'withdraw', pay: 'give',
   slot: 'slots', hireall: 'trainall', gold: 'buygold',
   goldtier: 'buygold', c4: 'connect4', potato: 'hotpotato',
   emojiquiz: 'emojiguess', quiz: 'trivia', tictactoe: 'ttt',
-  cf: 'coinflip', flip: 'coinflip' };
+  cf: 'coinflip', flip: 'coinflip', wordchain: 'wcg',
+  squid: 'squidgame', sg: 'squidgame' };
 const ECON_DEED = {
   deposit: /🏦 Deposited ₦/, withdraw: /💸 Withdrew ₦/,
   give: /🤝 .* → .*: ₦/, daily: /🎁 Daily ₦/, weekly: /🎁 Weekly ₦/,
@@ -85,7 +86,13 @@ const ECON_DEED = {
   connect4: /🏆 \*CONNECT FOUR!\*|🤝 Board full|Challenge declined\./,
   hotpotato: /💥🥔 \*BOOM!\*/,
   dice: /🎲 You rolled \*\d\*/,
-  coinflip: /🪙 \*(?:Heads|Tails)\*/ };
+  coinflip: /🪙 \*(?:Heads|Tails)\*/,
+  // Arcade settles were bare the same way: flag win, accepted
+  // word-chain word and the squid finale narrate; starts, hints,
+  // lobby/mid-game moves, eliminations and refusals stay clean.
+  flagans: /✅ .* correct — .* \+₦/,
+  wcg: /✅ \*.*\* \(\+₦1,000\) — next starts with/,
+  squidgame: /is the last one standing — ₦250,000 prize!|💀 Nobody survived\. The house wins\./ };
 const ECON_SUB = { armoury: ['upgrade'], sf: ['upgrade'],
   loan: ['borrow', 'repay', 'bailbond'],
   biz: ['open', 'stock', 'staff', 'collect', 'upgrade', 'close'],
