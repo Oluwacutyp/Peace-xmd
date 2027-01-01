@@ -133,6 +133,7 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
       { mentions: [m.from, ctx.from] });
   }
   if (!choice) return R('Usage: .rps rock|paper|scissors · PvP: .rps @user rock [bet]');
+  if (bet) return R(`✊ A bet needs a PvP target — solo .rps plays for free, nothing was wagered. PvP: .rps @user ${choice} ${bet}`);
   const bot = pick(ctx, ['rock', 'paper', 'scissors']);
   const win = { rock: 'scissors', paper: 'rock', scissors: 'paper' }[choice] === bot;
   return R(`✊ You: ${choice} · Devon: ${bot}\n${choice === bot ? '🤝 Draw' : win ? '🏆 You win!' : '💀 Devon wins'}`);
@@ -310,7 +311,7 @@ cmd('maths', 'games', 'Tiered math challenge: easy → impossible', ctx => {
       `• *${k}* — ₦${v.prize.toLocaleString()} (+ up to ₦${v.speedBonus.toLocaleString()} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
     return R(`🧮 *Math Tiers* (Easy → Impossible)\n${rows.join('\n')}\nStart: .maths <tier> · Answer: .ans <number>`);
   }
-  if (!MATH_TIERS[tierArg])
+  if (!Object.prototype.hasOwnProperty.call(MATH_TIERS, tierArg))
     return R(`Usage: .maths [${Object.keys(MATH_TIERS).join('|')}]`);
   const q = generateMathQuestion(tierArg, ctx.peace.rng, ctx.peace);
   ctx.peace.db.math[ctx.chat || ctx.from] = { ...q, by: ctx.from, at: Date.now() };
@@ -451,8 +452,12 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   if (!pack) return R(`⚠️ No pack "${sub}".\n\n${packsCard()}`);
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
 }, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|mine|add|remove <n>]' });
-cmd('fakecall', 'makers', 'Fake video call: reply to a video → bot rings you, video loops as its camera', ctx =>
-  R('', { action: { type: 'fakecall', arg: (ctx.arg || '').trim().toLowerCase() } }),
+cmd('fakecall', 'makers', 'Fake video call: reply to a video → bot rings you, video loops as its camera', ctx => {
+  const a = (ctx.arg || '').trim().toLowerCase();
+  if (a && a !== 'stop')
+    return R(`📞 Unknown option *${a}* — no call was started. Usage: .fakecall (reply to a video) · .fakecall stop`);
+  return R('', { action: { type: 'fakecall', arg: a } });
+},
   { aliases: ['fakevideocall', 'videocall'], usage: '.fakecall (reply to a video) · .fakecall stop' });
 cmd('livephoto', 'makers', 'Live/motion photo: reply to image (or galaxy art) → 3s zoom clip, long-press plays', ctx =>
   R('', { action: { type: 'livephoto', caption: ctx.arg } }),
@@ -461,8 +466,12 @@ cmd('toimg', 'makers', 'Sticker → image (reply to sticker)', ctx =>
   R('', { action: { type: 'toimg' } }));
 cmd('viewonce', 'makers', 'Reveal view-once (reply to it)', ctx =>
   R('', { action: { type: 'viewonce' } }), { aliases: ['vv', 'rvo'] });
-cmd('voalbum', 'makers', 'View-once album: reply to last image/video, collects last 2-10 from that sender', ctx =>
-  R('', { action: { type: 'voalbum', count: ctx.arg } }),
+cmd('voalbum', 'makers', 'View-once album: reply to last image/video, collects last 2-10 from that sender', ctx => {
+  const a = (ctx.arg || '').trim();
+  if (a && (!/^\d+$/.test(a) || +a < 2 || +a > 10))
+    return R(`🖼️ Unknown count *${a}* — nothing collected. Usage: .voalbum [2-10] (reply to last image/video)`);
+  return R('', { action: { type: 'voalbum', count: a || undefined } });
+},
   { aliases: ['viewoncealbum', 'voa'], usage: '.voalbum [2-10]' });
 const makerCmd = style => guarded(async ctx => {
   if (!ctx.arg) return R(`Usage: .${style} <text>`);
@@ -568,12 +577,17 @@ cmd('ai', 'search', 'Ask the AI brain', guarded(async ctx => {
 }), { usage: '.ai <question>', aliases: ['gpt', 'ask'] });
 cmd('calc', 'tools', 'Calculator', ctx => {
   if (!/^[\d+\-*/(). %]+$/.test(ctx.arg)) return R('Usage: .calc 2+3*4');
-  try { return R(`🧮 ${ctx.arg} = *${Function(`"use strict";return(${ctx.arg})`)()}*`); }
+  try { const v = Function(`"use strict";return(${ctx.arg})`)();
+    if (typeof v !== 'number' || !Number.isFinite(v))
+      return R(`🧮 ${ctx.arg} is undefined — no finite answer (division by zero or overflow). Nothing calculated.`);
+    return R(`🧮 ${ctx.arg} = *${v}*`); }
   catch { return R('Bad expression.'); }
 }, { usage: '.calc <expr>' });
 cmd('b64', 'tools', 'Base64 encode', ctx => R(Buffer.from(ctx.arg).toString('base64') || 'Usage: .b64 <text>'));
 cmd('unb64', 'tools', 'Base64 decode', ctx => R(Buffer.from(ctx.arg, 'base64').toString() || 'Usage: .unb64 <text>'));
-cmd('hash', 'tools', 'SHA-256 hash', ctx => R(createHash('sha256').update(ctx.arg).digest('hex')));
+cmd('hash', 'tools', 'SHA-256 hash', ctx => ctx.arg
+  ? R(createHash('sha256').update(ctx.arg).digest('hex'))
+  : R('Usage: .hash <text> — nothing hashed.'), { usage: '.hash <text>' });
 cmd('uuid', 'tools', 'Random UUID', () => R(randomUUID()));
 cmd('password', 'tools', 'Strong password', ctx => {
   if (ctx.args[0] && (!/^\d+$/.test(ctx.args[0]) || +ctx.args[0] < 8 || +ctx.args[0] > 64))
@@ -609,21 +623,28 @@ cmd('afk', 'tools', 'Set AFK status', ctx => {
 });
 cmd('remind', 'tools', 'Set a reminder', ctx => {
   const m = ctx.arg.match(/^(\d+)([smh])\s+(.+)$/);
-  if (!m) return R('Usage: .remind 10m <text>');
-  const ms = +m[1] * { s: 1e3, m: 60e3, h: 3600e3 }[m[2]];
+  const ms = m ? +m[1] * { s: 1e3, m: 60e3, h: 3600e3 }[m[2]] : 0;
+  if (!m || !(ms >= 1000) || ms > 30 * 24 * 3600e3)
+    return R('Usage: .remind 10m <text> — between 1s and 30 days (720h). No reminder set.');
   (ctx.peace.db.reminders ??= []).push({ at: Date.now() + ms, chat: ctx.chat, from: ctx.from, text: m[3] });
   return R(`⏰ Reminder in ${m[1]}${m[2]}: ${m[3]}`);
 }, { usage: '.remind 10m <text>' });
+const RESERVED_NOTE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 cmd('setnote', 'tools', 'Save a group note', ctx => {
   const [key, ...rest] = ctx.args;
   if (!key || !rest.length) return R('Usage: .setnote <key> <text>');
+  if (RESERVED_NOTE_KEYS.has(key.toLowerCase()))
+    return R(`📝 *${key}* is a reserved note name — nothing saved. Pick another key: .setnote <key> <text>`);
   (gset(ctx).notes ??= {})[key.toLowerCase()] = rest.join(' ');
   return R(`📝 Note *${key}* saved.`);
 }, { usage: '.setnote <key> <text>' });
 cmd('getnote', 'tools', 'Read a group note', ctx => {
-  const note = gset(ctx).notes?.[(ctx.args[0] || '').toLowerCase()];
-  return R(note ? `📝 ${note}` : 'No such note. .notes');
-});
+  if (!ctx.args[0]) return R('Usage: .getnote <key> — see keys with .notes');
+  const notes = gset(ctx).notes || {};
+  const key = ctx.args[0].toLowerCase();
+  const note = Object.prototype.hasOwnProperty.call(notes, key) ? notes[key] : undefined;
+  return R(typeof note === 'string' && note ? `📝 ${note}` : 'No such note. .notes');
+}, { usage: '.getnote <key>' });
 cmd('notes', 'tools', 'List notes', ctx => {
   const keys = Object.keys(gset(ctx).notes || {});
   return R(keys.length ? `📝 Notes: ${keys.join(', ')}` : 'No notes yet. .setnote <key> <text>');
@@ -631,10 +652,11 @@ cmd('notes', 'tools', 'List notes', ctx => {
 cmd('delnote', 'tools', 'Delete a note', ctx => {
   const notes = gset(ctx).notes || {};
   const key = (ctx.args[0] || '').toLowerCase();
-  if (!notes[key]) return R('No such note.');
+  if (!key) return R('Usage: .delnote <key> — see keys with .notes');
+  if (!Object.prototype.hasOwnProperty.call(notes, key)) return R('No such note.');
   delete notes[key];
   return R(`🗑️ Note *${key}* deleted.`);
-});
+}, { usage: '.delnote <key>' });
 
 // ── Group admin ──────────────────────────────────────────────────────────
 const act = (type, extra = {}) => ({ type, ...extra });
@@ -689,9 +711,13 @@ cmd('setdesc', 'group', 'Set group description', ctx => ctx.arg
   : R('Usage: .setdesc <text>'), { groupOnly: true, adminOnly: true, usage: '.setdesc <text>' });
 cmd('grouplink', 'group', 'Get invite link', () => R('', { action: act('groupLink') }),
   { groupOnly: true, adminOnly: true, aliases: ['link'] });
-cmd('revoke', 'group', 'Reset invite link', () => R('♻️ Invite link reset — old link is dead. New one: .grouplink', { action: act('groupRevoke') }),
+cmd('revoke', 'group', 'Reset invite link', ctx => ctx.arg
+  ? R(`♻️ .revoke takes no target — it resets this group's invite link. Nothing changed. Bare .revoke resets it.`)
+  : R('♻️ Invite link reset — old link is dead. New one: .grouplink', { action: act('groupRevoke') }),
   { groupOnly: true, adminOnly: true });
-cmd('delete', 'group', 'Delete replied message', () => R('', { action: act('deleteQuoted') }),
+cmd('delete', 'group', 'Delete replied message', ctx => ctx.arg
+  ? R(`🗑️ .delete takes no target — it deletes the message you reply to. Nothing changed. Reply to a message with bare .delete.`)
+  : R('', { action: act('deleteQuoted') }),
   { groupOnly: true, adminOnly: true, aliases: ['del'] });
 cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
   const t = resolveGroupTargets(ctx).targets[0];
@@ -705,6 +731,8 @@ cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
   return R(`⚠️ @${t.split('@')[0]} warning ${warns[t]}/${limit}`, { mentions: [t] });
 }, { groupOnly: true, adminOnly: true, usage: '.warn @user' });
 cmd('warnings', 'group', 'Check warnings', ctx => {
+  if (ctx.arg && !ctx.mentions[0])
+    return R(`⚠️ Unknown target *${ctx.arg}* — warnings are checked by mention. Usage: .warnings [@user] (bare = yours)`);
   const t = ctx.mentions[0] || ctx.from;
   return R(`⚠️ @${t.split('@')[0]}: ${gset(ctx).warns?.[t] || 0}/${gset(ctx).warnLimit || 3} warnings`, { mentions: [t] });
 }, { groupOnly: true });
