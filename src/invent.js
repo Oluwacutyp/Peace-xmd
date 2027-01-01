@@ -18,8 +18,117 @@ const cmd = (name, category, desc, run, opts = {}) =>
     groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
 const tag = jid => '@' + String(jid).split('@')[0];
 const id6 = () => randomBytes(3).toString('hex');
-export const store = db => (db.invent ??= { announces: [], ghosts: [],
-  rsvps: {}, rollcalls: {}, countdowns: {} });
+// Persisted invent state is attacker-sized without bounds: any DM
+// user could schedule unlimited 5k-char announces (1MB per 200),
+// any group member unlimited RSVPs/rollcalls that never prune,
+// votes grew forever, and a corrupt store internal-failed every
+// door + threw the adapter tick. Sanitize on touch (scan-capped),
+// cap pending/open per chat + global like ghostpoll already did.
+const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const sstr = (v, n) => typeof v === 'string' && v ? v.slice(0, n) : null;
+const fin = v => Number.isFinite(v) ? v : null;
+const SCAN = 2000, PER_CHAT = 10, GLOBAL = 100, VOTE_CAP = 1000;
+function cleanButtons(b) {
+  if (!Array.isArray(b)) return [];
+  return b.slice(0, 3).map(x => plain(x) && sstr(x.label, 40) &&
+      sstr(x.id, 80)?.startsWith('.')
+    ? { label: x.label.slice(0, 40), id: x.id.slice(0, 80) } : null)
+    .filter(Boolean);
+}
+function cleanTimed(list, kind) {
+  if (!Array.isArray(list)) return [];
+  const out = [], perChat = new Map(); let pending = 0, done = 0;
+  for (const x of list.slice(0, SCAN)) {
+    if (!plain(x) || !sstr(x.id, 32) || !sstr(x.chat, 128) ||
+        fin(x.at) === null) continue;
+    const isDone = x.done === true;
+    if (!isDone) {
+      if (pending >= GLOBAL || (perChat.get(x.chat) || 0) >= PER_CHAT)
+        continue;
+      pending++; perChat.set(x.chat, (perChat.get(x.chat) || 0) + 1);
+    } else if (++done > GLOBAL) continue;
+    if (kind === 'announce') {
+      if (!sstr(x.text, 500)) continue;
+      out.push({ id: x.id.slice(0, 32), chat: x.chat.slice(0, 128),
+        text: x.text.slice(0, 500), buttons: cleanButtons(x.buttons),
+        at: x.at, done: isDone, by: sstr(x.by, 128),
+        claimedAt: fin(x.claimedAt) || 0 });
+    } else {
+      if (!sstr(x.question, 255) || !Array.isArray(x.options)) continue;
+      out.push({ id: x.id.slice(0, 32), chat: x.chat.slice(0, 128),
+        question: x.question.slice(0, 255),
+        options: x.options.filter(o => typeof o === 'string')
+          .slice(0, 12).map(o => o.slice(0, 100)),
+        at: x.at, done: isDone, msgId: sstr(x.msgId, 128),
+        claimedAt: fin(x.claimedAt) || 0,
+        retries: fin(x.retries) || 0,
+        tallyUnavailable: x.tallyUnavailable === true,
+        ...(Array.isArray(x.votes)
+          ? { votes: x.votes.slice(-10000) } : {}) });
+    }
+  }
+  return out;
+}
+function cleanEvents(map, kind) {
+  if (!plain(map)) return {};
+  const out = {}, perChat = new Map(); let open = 0, closed = 0;
+  const now = Date.now();
+  for (const [key, ev] of Object.entries(map).slice(0, SCAN)) {
+    if (!plain(ev) || !sstr(ev.chat, 128) || !sstr(ev.title, 120) ||
+        !sstr(ev.host, 128)) continue;
+    const isClosed = ev.closed === true;
+    const created = fin(ev.created) || 0;
+    if (isClosed && created && now - created > 7 * 864e5) continue;
+    if (!isClosed) {
+      if (open >= GLOBAL || (perChat.get(ev.chat) || 0) >= PER_CHAT)
+        continue;
+      open++; perChat.set(ev.chat, (perChat.get(ev.chat) || 0) + 1);
+    } else if (++closed > GLOBAL) continue;
+    const raw = kind === 'rsvp' ? ev.votes : ev.here;
+    const people = {};
+    if (plain(raw)) for (const [j, v] of
+        Object.entries(raw).slice(0, VOTE_CAP)) {
+      if (kind === 'rsvp') {
+        if (['going', 'maybe', 'no'].includes(v)) people[j.slice(0, 128)] = v;
+      } else if (fin(v) !== null) people[j.slice(0, 128)] = v;
+    }
+    out[key.slice(0, 32)] = { id: key.slice(0, 32),
+      chat: ev.chat.slice(0, 128), title: ev.title.slice(0, 120),
+      host: ev.host.slice(0, 128), closed: isClosed, created,
+      ...(kind === 'rsvp' ? { votes: people } : { here: people }) };
+  }
+  return out;
+}
+function cleanCountdowns(map) {
+  if (!plain(map)) return {};
+  const out = {};
+  for (const [chat, list] of Object.entries(map).slice(0, 1000)) {
+    if (!Array.isArray(list)) continue;
+    const clean = list.filter(cd => plain(cd) && sstr(cd.title, 80) &&
+        fin(cd.at) !== null).slice(-10)
+      .map(cd => ({ title: cd.title.slice(0, 80), at: cd.at,
+        by: sstr(cd.by, 128) }));
+    if (clean.length) out[chat.slice(0, 128)] = clean;
+  }
+  return out;
+}
+export function store(db) {
+  if (!plain(db)) return { announces: [], ghosts: [], rsvps: {},
+    rollcalls: {}, countdowns: {} };
+  if (!plain(db.invent)) db.invent = {};
+  const st = db.invent;
+  st.announces = cleanTimed(st.announces, 'announce');
+  st.ghosts = cleanTimed(st.ghosts, 'ghost');
+  st.rsvps = cleanEvents(st.rsvps, 'rsvp');
+  st.rollcalls = cleanEvents(st.rollcalls, 'rollcall');
+  st.countdowns = cleanCountdowns(st.countdowns);
+  return st;
+}
+const openFull = (map, chat) => {
+  const open = Object.values(map).filter(e => !e.closed);
+  return open.length >= GLOBAL ||
+    open.filter(e => e.chat === chat).length >= PER_CHAT;
+};
 
 const DUR = { s: 1e3, m: 6e4, h: 36e5, d: 864e5 };
 export function parseDuration(s = '') {
@@ -103,10 +212,13 @@ export function parseAnnounceAt(arg = '') {
   if (!m) return { error: '📣 *Scheduled announcement* with buttons.\n' +
     '▶ .announceat 10m Game night starts! | Join game:.season | Menu:.menu\n' +
     '▶ .announceat list · .announceat cancel <id>' };
+  if (m[2].length > 500)
+    return { error: '📣 Announcement text too long: max 500 characters — nothing scheduled.' };
   const buttons = btnParts.slice(0, 3).map(part => {
     const i = part.lastIndexOf(':');
-    return i > 0 ? { label: part.slice(0, i).trim(), id: part.slice(i + 1).trim() }
-      : { label: part, id: '.menu' };
+    return i > 0 ? { label: part.slice(0, i).trim().slice(0, 40),
+        id: part.slice(i + 1).trim().slice(0, 80) }
+      : { label: part.slice(0, 40), id: '.menu' };
   }).filter(b => b.label && b.id.startsWith('.'));
   return { forMs: Math.min(Math.max(parseDuration(m[1]), 1e4), 30 * 864e5),
     text: m[2], buttons };
@@ -132,6 +244,11 @@ cmd('announceat', 'group', 'Schedule a group announcement with buttons (.announc
       return R('🛡️ Group admins schedule announcements here — ask an admin, or use it in my DM.');
     const p = parseAnnounceAt(ctx.arg);
     if (p.error) return R(p.error);
+    const pending = st.announces.filter(a => !a.done);
+    if (pending.length >= GLOBAL ||
+        pending.filter(a => a.chat === ctx.chat).length >= PER_CHAT)
+      return R('📣 Too many announcements still scheduled here — let one ' +
+        'fire or cancel one first. Nothing was scheduled.');
     const rec = { id: id6(), chat: ctx.chat, text: p.text, buttons: p.buttons,
       at: Date.now() + p.forMs, done: false, by: ctx.from };
     st.announces.push(rec);
@@ -142,11 +259,13 @@ cmd('announceat', 'group', 'Schedule a group announcement with buttons (.announc
   }, { usage: '.announceat <10m|2h> <text> [| Label:.command] · list · cancel <id>' });
 
 // ── .rsvp ────────────────────────────────────────────────────────────────
+const nameList = jids => jids.slice(0, 20).map(tag).join(' ') +
+  (jids.length > 20 ? ` …and ${jids.length - 20} more` : '');
 export function rsvpCard(ev) {
   const v = Object.values(ev.votes || {});
   const n = k => v.filter(x => x === k).length;
-  const names = k => Object.entries(ev.votes || {})
-    .filter(([, x]) => x === k).map(([j]) => tag(j)).join(' ');
+  const names = k => nameList(Object.entries(ev.votes || {})
+    .filter(([, x]) => x === k).map(([j]) => j));
   return `🎟️ *RSVP — ${ev.title}*${ev.closed ? ' (closed)' : ''}\n` +
     `✅ Going ${n('going')} · 🤔 Maybe ${n('maybe')} · ❌ No ${n('no')}` +
     (names('going') ? `\nGoing: ${names('going')}` : '') +
@@ -170,21 +289,26 @@ cmd('rsvp', 'group', 'Event RSVP with buttons: going/maybe/no, tally, close',
           return R('👑 Only the host or an admin closes this RSVP.');
         ev.closed = true;
         return R(rsvpCard(ev) + '\n🔒 RSVP closed — final list above.',
-          { mentions: Object.keys(ev.votes) });
+          { mentions: Object.keys(ev.votes).slice(0, 100) });
       }
       if (sub === 'vote') {
         if (ev.closed) return R(rsvpCard(ev) + '\n🔒 This RSVP is closed.');
         if (!['going', 'maybe', 'no'].includes(b))
           return R(`🎟️ Pick one: .rsvp vote ${ev.id} going|maybe|no`,
             { buttons: rsvpButtons(ev.id) });
+        if (!(ctx.from in ev.votes) &&
+            Object.keys(ev.votes).length >= VOTE_CAP)
+          return R(`🎟️ This RSVP is full (${VOTE_CAP} voters) — your vote was not recorded.`);
         ev.votes[ctx.from] = b;
       }
       return R(rsvpCard(ev), { buttons: ev.closed ? [] : rsvpButtons(ev.id),
-        mentions: Object.keys(ev.votes) });
+        mentions: Object.keys(ev.votes).slice(0, 100) });
     }
     if (!ctx.arg) return R('🎟️ *RSVP* — who is actually coming?\n' +
       '▶ .rsvp Game night Friday 8pm\nButtons land for Going / Maybe / No; ' +
       'tap again to change your mind.');
+    if (openFull(st.rsvps, ctx.chat))
+      return R('🎟️ Too many RSVPs still open here — close one first. Nothing was started.');
     const ev = { id: id6(), chat: ctx.chat, title: ctx.arg.slice(0, 120),
       host: ctx.from, votes: {}, closed: false, created: Date.now() };
     st.rsvps[ev.id] = ev;
@@ -196,7 +320,7 @@ export function rollcallCard(rc) {
   const here = Object.keys(rc.here || {});
   return `🙋 *Roll call — ${rc.title}*${rc.closed ? ' (closed)' : ''}\n` +
     `${here.length} checked in` +
-    (here.length ? `: ${here.map(tag).join(' ')}` : ' — be first') +
+    (here.length ? `: ${nameList(here)}` : ' — be first') +
     (rc.closed ? '' : `\nTap below or .rollcall here ${rc.id}` +
       `\nHost closes: .rollcall close ${rc.id}`);
 }
@@ -213,21 +337,25 @@ cmd('rollcall', 'group', 'Attendance check-in: tap I am here, list, close',
           return R('👑 Only the host or an admin closes this roll call.');
         rc.closed = true;
         return R(rollcallCard(rc) + '\n🔒 Roll call closed.',
-          { mentions: Object.keys(rc.here) });
+          { mentions: Object.keys(rc.here).slice(0, 100) });
       }
       if (sub === 'here') {
         if (rc.closed) return R(rollcallCard(rc) + '\n🔒 This roll call is closed.');
         if (rc.here[ctx.from])
           return R(`🙋 ${tag(ctx.from)} already checked in.\n` + rollcallCard(rc),
             { mentions: [ctx.from] });
+        if (Object.keys(rc.here).length >= VOTE_CAP)
+          return R(`🙋 This roll call is full (${VOTE_CAP} checked in) — you were not added.`);
         rc.here[ctx.from] = Date.now();
       }
-      return R(rollcallCard(rc), { mentions: Object.keys(rc.here),
+      return R(rollcallCard(rc), { mentions: Object.keys(rc.here).slice(0, 100),
         buttons: rc.closed ? [] :
           [{ id: `.rollcall here ${rc.id}`, label: '🙋 I am here' }] });
     }
     if (!ctx.arg) return R('🙋 *Roll call* — who is present, one tap.\n' +
       '▶ .rollcall Morning check\nMembers tap “I am here”; host closes for the final list.');
+    if (openFull(st.rollcalls, ctx.chat))
+      return R('🙋 Too many roll calls still open here — close one first. Nothing was started.');
     const rc = { id: id6(), chat: ctx.chat, title: ctx.arg.slice(0, 120),
       host: ctx.from, here: {}, closed: false, created: Date.now() };
     st.rollcalls[rc.id] = rc;
