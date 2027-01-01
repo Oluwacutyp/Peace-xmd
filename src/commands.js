@@ -144,6 +144,7 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
   return R(`✊ You: ${choice} · Devon: ${bot}\n${choice === bot ? '🤝 Draw' : win ? '🏆 You win!' : '💀 Devon wins'}`);
 });
 cmd('guess', 'games', 'Guess the number 1-100', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing played, no try used. Usage: .guess [number|quit]`);
   const g = games(ctx);
   if ((ctx.args[0] || '').toLowerCase() === 'quit') {
     const was = g.guess; delete g.guess; delete g.guessState;
@@ -161,6 +162,9 @@ cmd('guess', 'games', 'Guess the number 1-100', ctx => {
   return R(`${n < g.guess ? '⬆️ *Higher*' : '⬇️ *Lower*'} — range now *${st.lo}–${st.hi}* · tries: ${st.tries}\n• 🚪 To leave: \`.guess quit\``);
 });
 cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx => {
+  const extraT = ctx.mentions[0] ? ctx.args.slice(2) : ctx.args.slice(1);
+  const badBet = ctx.mentions[0] && ctx.args[1] && !/^\d+$/.test(ctx.args[1]) ? [ctx.args[1]] : [];
+  if (extraT.length || badBet.length) return R(`⚠️ Extra “${[...badBet, ...extraT].join(' ').slice(0, 40)}” — nothing played, no escrow moved. Usage: .ttt [1-9|new|accept|decline] · PvP: .ttt @user [bet]`);
   const g = games(ctx);
   const arg = (ctx.args[0] || '').toLowerCase();
   const target = ctx.mentions[0];
@@ -219,6 +223,7 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
   return R(`${board}\nYour move: .ttt <1-9>`);
 }, { aliases: ['tictactoe'] });
 cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing played, no guess used. Usage: .hangman [letter|new]`);
   const g = games(ctx);
   if (!g.hang && ctx.args[0] && ctx.args[0].toLowerCase() !== 'new')
     return R(`🪢 Unknown guess *${ctx.args[0]}* — no game was started. Start: \`.hangman\``);
@@ -252,6 +257,7 @@ cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
   return R(`🪢 *${g.hang.cat}*\n${renderGallows(g.hang.wrong)}\n${shown} · wrong ${g.hang.wrong}/6\nTried: ${tried}`);
 });
 cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing answered, question still live. Usage: .trivia [A-D]`);
   const g = games(ctx);
   if (!g.trivia || !ctx.args[0]) {
     g.trivia = { ...drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK), at: Date.now() };
