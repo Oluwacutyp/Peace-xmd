@@ -51,7 +51,8 @@ test('countdown card exact remaining + saved list; dueInvent fires once', () => 
   const now = Date.parse('2026-12-31T00:00:00Z');
   const card = countdownCard({ title: 'New Year', at: now + 90061000 }, now);
   assert.match(card, /1d 1h 1m/);
-  const c = ctx('2027-01-01 New Year');
+  const soon = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const c = ctx(`${soon} New Year`);
   assert.match(run('countdown', c).text, /New Year/);
   assert.match(run('countdown', ctx('list', { peace: c.peace })).text, /New Year/);
 

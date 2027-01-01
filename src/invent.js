@@ -371,19 +371,34 @@ export function countdownCard(cd, now = Date.now()) {
     : `⏳ *${cd.title}*\n${fmtDur(left)} to go · ` +
       `${new Date(cd.at).toLocaleString('en-GB', { timeZone: 'Africa/Lagos' })} WAT`;
 }
-cmd('countdown', 'tools', 'Named countdowns saved per chat (.countdown 2027-01-01 New Year)',
+// Example dates must stay in the future forever: hard-coded
+// 2027-01-01/2026-12-31 examples rotted into past dates the door
+// itself refuses, so every help/refusal reply suggested a dead
+// command. Derive both from WAT today: +7 days, next crossover.
+export function countdownExamples(now = Date.now()) {
+  const wat = new Date(now + 3600e3); // WAT = UTC+1, no DST
+  const iso = d => d.toISOString().slice(0, 10);
+  const soon = new Date(Date.UTC(wat.getUTCFullYear(),
+    wat.getUTCMonth(), wat.getUTCDate() + 7));
+  let cross = Date.UTC(wat.getUTCFullYear(), 11, 31, 22, 59);
+  if (cross <= now) cross = Date.UTC(wat.getUTCFullYear() + 1, 11, 31, 22, 59);
+  return { soon: `.countdown ${iso(soon)} Galaxy Party`,
+    cross: `.countdown ${iso(new Date(cross + 3600e3))} 23:59 Crossover` };
+}
+cmd('countdown', 'tools', 'Named countdowns saved per chat (.countdown YYYY-MM-DD Title)',
   ctx => {
     const st = store(ctx.peace.db);
     const mine = st.countdowns[ctx.chat] ??= [];
+    const ex = countdownExamples();
     if ((ctx.args[0] || '').toLowerCase() === 'list' || !ctx.arg)
       return R(mine.length ? '⏳ *Countdowns here*\n' +
           mine.map(cd => countdownCard(cd)).join('\n\n') +
-          '\nAdd: .countdown 2027-01-01 New Year'
+          `\nAdd: ${ex.soon}`
         : '⏳ *Countdown* — saved here, refresh any time.\n' +
-          '▶ .countdown 2027-01-01 New Year\n▶ .countdown 2026-12-31 23:59 Crossover');
+          `▶ ${ex.soon}\n▶ ${ex.cross}`);
     const m = ctx.arg.match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?\s+(.+)$/);
-    if (!m) return R('⏳ Give a date and a name:\n▶ .countdown 2027-01-01 New Year\n' +
-      '▶ .countdown 2026-12-31 23:59 Crossover · .countdown list');
+    if (!m) return R(`⏳ Give a date and a name:\n▶ ${ex.soon}\n` +
+      `▶ ${ex.cross} · .countdown list`);
     // Date.parse rolls impossible dates over (2027-02-31 became
     // 03/03, 24:00 became tomorrow) and saved them as real.
     // Validate the calendar itself; past/absurd dates are named
@@ -394,10 +409,14 @@ cmd('countdown', 'tools', 'Named countdowns saved per chat (.countdown 2027-01-0
       ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
     if (!daysIn || dd < 1 || dd > daysIn || hh > 23 || mi > 59)
       return R('⏳ That date does not exist on the calendar — use a real YYYY-MM-DD date. Nothing saved.');
-    const at = Date.parse(`${m[1]}T${m[2] || '00:00'}:00+01:00`); // WAT
+    // Date-only means end of that day WAT: midnight made
+    // ".countdown <tomorrow> Party" refuse as already passed
+    // for most of the day before it.
+    const at = Date.parse(m[2] ? `${m[1]}T${m[2]}:00+01:00`
+      : `${m[1]}T23:59:59+01:00`); // WAT
     if (!Number.isFinite(at)) return R('⏳ That date did not parse — use YYYY-MM-DD. Nothing saved.');
     if (at <= Date.now())
-      return R('⏳ That date has already passed — nothing saved. Give a future date: .countdown 2027-01-01 New Year');
+      return R(`⏳ That date has already passed — nothing saved. Give a future date: ${ex.soon}`);
     if (at - Date.now() > 10 * 366 * 864e5)
       return R('⏳ That date is too far away (over 10 years) — nothing saved. Countdowns cap at 10 years.');
     const title = m[3].replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ')
