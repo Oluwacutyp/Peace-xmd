@@ -615,6 +615,8 @@ cmd('hash', 'tools', 'SHA-256 hash', ctx => ctx.arg
   : R('Usage: .hash <text> — nothing hashed.'), { usage: '.hash <text>' });
 cmd('uuid', 'tools', 'Random UUID', () => R(randomUUID()));
 cmd('password', 'tools', 'Strong password', ctx => {
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing generated. Usage: .password [length 8-64]`);
   if (ctx.args[0] && (!/^\d+$/.test(ctx.args[0]) || +ctx.args[0] < 8 || +ctx.args[0] > 64))
     return R('Usage: .password [length 8-64] — nothing generated.');
   const n = ctx.args[0] ? +ctx.args[0] : 16;
@@ -991,7 +993,9 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
 cmd('house', 'tools', 'peacethefirst house — every product + links', ctx =>
-  ctx.args[0] && !['1', '2'].includes(ctx.args[0])
+  ctx.args.length > 1
+    ? R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .house [1|2]`)
+    : ctx.args[0] && !['1', '2'].includes(ctx.args[0])
     ? R(`🏠 Unknown page *${ctx.args[0]}* — pages are .house 1 (products) and .house 2 (links).`)
     : houseReply('house', ctx.args[0] ? +ctx.args[0] : 1),
   { aliases: ['peacethefirst'], usage: '.house [1|2]' });

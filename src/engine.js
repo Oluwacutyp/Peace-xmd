@@ -709,6 +709,11 @@ export class Peace {
       if (entry.groupOnly && !isGroup) return R('Group only command.');
       if (entry.adminOnly && !isAdmin && !isOwner) return R('Admins only.');
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
+      // Display/no-arg doors: an extra token used to be ignored and
+      // the door executed anyway (.restart banana restarted).
+      const NO_ARG = ['dice','coinflip','truth','dare','wyr','joke','fact','quote','advice','pickup','waifu','neko','husbando','uuid','time','runtime','owner','repo','notes','grouplink','groupinfo','admins','stats','restart','channel'];
+      if (NO_ARG.includes(entry.name) && args.length)
+        return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
       if (wmode === 'real' && entry.category === 'jianghu')
         return R('🌆 This group is Real World mode — Galaxy locked. Admin: .worldmode blend|galaxy');
@@ -738,6 +743,8 @@ export class Peace {
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
       return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
+    if (['ping','stop','start','register','wallet','balance','bal','bank'].includes(cmd) && args.length)
+      return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${cmd} takes no argument, nothing changed or shown. Usage: .${cmd}`);
     switch (cmd) {
       case 'ping': {
         const up = Math.floor((Date.now() - this.startedAt) / 60000);
