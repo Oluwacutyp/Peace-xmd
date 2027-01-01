@@ -1,932 +1,956 @@
 {
- "version": 1,
  "assets": {
-  "items/pistol.jpg": {
-   "sha256": "7cfc00b62660b88cac247ce2a76dc4c065e0581d147b47d967e63451808cce93",
-   "bytes": 64140,
-   "width": 1024,
+  "breakthrough-lotus.jpg": {
+   "bytes": 127991,
    "height": 640,
-   "prompt": "photorealistic matte black pistol on dark velvet, dramatic rim light, Lagos night bokeh",
    "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/bugatti.jpg": {
-   "sha256": "bf66fff2ed636834e6d1fd9f199c400bbb4d08973716a51805b947c12f875cfe",
-   "bytes": 53414,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic Bugatti Chiron hypercar, carbon fibre, studio spotlight",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/assassin.jpg": {
-   "sha256": "0e5ec97f93e9570db794c6602797ed1726444e032436ffa52ac1d355117c857f",
-   "bytes": 101938,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic ninja assassin on moonlit rooftop, blue scarf, city lights below",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/store-goldenpill.jpg": {
-   "sha256": "c60f642ebb2c261d970b08e250c813be928fa892cf26a7d8a74383472e6d4512",
-   "bytes": 83490,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic golden spirit pill glowing in jade box, sect store lantern light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/rifle.jpg": {
-   "sha256": "1ba564ae1f968c0e32a448de57811b1f8ba45cc5c31cdcd64ee7018a3fa482b8",
-   "bytes": 90475,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic assault rifle on concrete rooftop at dusk, Lagos skyline bokeh, cinematic haze",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/banana.jpg": {
-   "sha256": "a97df41ca0ea8aeb1bd8ec2298074fe2fbf3ddab9b4d10317be09839779b86e3",
-   "bytes": 133118,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic Banana Island luxury waterfront mansion, palm trees, sunset",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/mechpilot.jpg": {
-   "sha256": "ae5adcad75ade78a3b8b395212b1602d6f85e9098c5a1092d2899f2d2eef6c71",
-   "bytes": 113287,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic mech pilot in cockpit of towering combat robot, city skyline, cinematic",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-vampire.jpg": {
-   "sha256": "21c427d887f1d41d396f49adecfa2d1520a6cb99381597c139a408682da3924c",
-   "bytes": 88765,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic vampire noble on moonlit gothic balcony, crimson moon, mist over rooftops",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/region-bamboo.jpg": {
-   "sha256": "9e71f6ab90c15e156761ffb7d2cd3fdbfd56347abc416375a87d35a61c43847b",
-   "bytes": 167889,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic misty emerald bamboo forest valley at dawn, stone path and pavilion, golden light through fog",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-alchemist.jpg": {
-   "sha256": "bc1f7cd7d2a0b11f8484779677afc7e6e39a5704a759b0fe413ed630496082b8",
-   "bytes": 115757,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic alchemist workshop, bronze pill furnace with green-gold flames, luminous elixir vials, lantern light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-shadow.jpg": {
-   "sha256": "1c25ef038805a0a4eb665bc9b2998a1679bf3f6bf4fa634c7c2e82d546aaf3fc",
-   "bytes": 102762,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic shadow sect temple in misty black pine mountains at night, hooded figures, moonlight and lantern glow",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-dragon.jpg": {
-   "sha256": "fdaf642944083c69b829087aee3f3f116bac1980bdd0c7cb1b35c87d20dcbb3b",
-   "bytes": 101426,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic golden eastern dragon coiling through storm clouds above mountain sect palace at dusk, lightning",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-blacksmith.jpg": {
-   "sha256": "a06beabcba68193a656994124fa9b266a740cfce729ec26072276b5eab14d3d4",
-   "bytes": 112782,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic master blacksmith forging glowing spirit sword on anvil, sparks, furnace light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/region-kaifeng.jpg": {
-   "sha256": "71a2967b6664bcc5f70739cf6b2f9427328bf5e0207019b4dc4d13413223fc59",
-   "bytes": 149215,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic ancient imperial capital at golden hour, palace rooftops, lantern market streets, river bridge",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-azure.jpg": {
-   "sha256": "662f111c57ea5baf95b2be643a2ca3b1b60f34e83380d4f25f25ad0802588992",
-   "bytes": 153712,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic azure-robed sword sect disciples training at dawn on misty cliff, cinematic",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-cultivator.jpg": {
-   "sha256": "9a9847f351c8e0012323b65e45b539d2be1a99d5544c482f27184f74d0f3107f",
-   "bytes": 134009,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic cultivator meditating on mountain peak above sea of clouds, dawn light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-healer.jpg": {
-   "sha256": "139fff368178cbda0194412a97fc684ba8f1ae11bfc6ac0b56d8013b257f3e26",
-   "bytes": 119555,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic ancient healer with silver needles treating wounded caravan guard, warm lantern light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/region-qinghe.jpg": {
-   "sha256": "643fc31216a9debbf093e58e850df518a5b2791ed76ed699a78aa4dd2d8ed419",
-   "bytes": 108281,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic sleepy ancient river village at dawn, mist over water, cinematic",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-lotus.jpg": {
-   "sha256": "b96e82d77383f976f72ccee4f41bb1ea85d84b4248e6dbea2200b07a4914b753",
-   "bytes": 126962,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic white lotus pavilion healers in silk robes beside lotus pond, soft dawn light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-swordsman.jpg": {
-   "sha256": "017d52207d48b9d75bddf2b0ba10ad5d8f9c29cb0227170a5716136bb8cc232f",
-   "bytes": 131476,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic lone swordsman duelling at dawn in bamboo forest, cinematic motion",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-scholar.jpg": {
-   "sha256": "e98436664fa94be96f2796a0de39ede7a097e1aff2c58a8ec9fbb8599c857b2a",
-   "bytes": 110672,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic scholar in ancient library lecturing sect juniors, scrolls and candlelight",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/region-desert.jpg": {
-   "sha256": "5e0a2ba78515229a939f568077a7d926267a6b60263a400206d1ef94e24c8407",
-   "bytes": 108571,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic vast desert caravan at golden hour, ancient buried statues in sand",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-iron.jpg": {
-   "sha256": "aa2e5eae0b3c4f09b024dc761dbab69df028611d64373574f8be17126ec16312",
-   "bytes": 125143,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic iron body martial artists training before giant temple bell, dawn mist",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-werewolf.jpg": {
-   "sha256": "aa3673ea3cbd7212b2026eeee2ba4c5e4d86acc5d417ae3495c676dc7a806a72",
-   "bytes": 127698,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic werewolf pack running under full moon in pine forest, cinematic",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-merchant.jpg": {
-   "sha256": "b44876d5f5b4e76e4edd5be715060a3022cee1ff1ec94f73bed768b7b4d3cd33",
-   "bytes": 144550,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic merchant lord with caravan and gold scales at desert market dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/region-ghost.jpg": {
-   "sha256": "bd35977aa242ff086be53e52a2aa5cc13670b7303893ec1cc59423898aa77f56",
-   "bytes": 129047,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic midnight ghost market, masked vendors, lanterns and strange wares, noir",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-thunder.jpg": {
-   "sha256": "d2722422fa86e046c9e0dd747c61ef5c1aa3bf650614c8ad9e5c02b1a538d7ef",
-   "bytes": 123105,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic thunder forge clan smiths hammering glowing sword, lightning storm forge",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-warlock.jpg": {
-   "sha256": "9f04fa6aec33917e533229e125c8d23a1ac870044d5c064faf17b4e41a1c8c16",
-   "bytes": 103091,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic blood warlock in crimson robes, soul forge ritual, red mist",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-assassin.jpg": {
-   "sha256": "97414647f880d5c53ad7c25597d6903bd440416145170582f5a2fd7862b1bab7",
-   "bytes": 109954,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic hooded assassin on rain-slick ancient rooftop, lantern city night",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/region-abyss.jpg": {
-   "sha256": "516be0a74139f12574403565570575cc4b10d71c45016ca9f0933cb37330ea62",
-   "bytes": 102354,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic sunken abyss catacombs, lantern explorer, submerged giant statues",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-flying.jpg": {
-   "sha256": "64777c3d3d563378763cfb62bae0ecc8c2d965de25e0279d5e67a5d0c3167aec",
-   "bytes": 110230,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic cultivators riding flying swords above clouds at sunrise, epic scale",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-healer.jpg": {
-   "sha256": "e33ae961804222d6e72714ea4c8b817f2e9186be1d42d09bac67a83a65d9b1bf",
-   "bytes": 113930,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic healer cultivator with glowing green qi healing wounded warrior, lantern pavilion",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-arraymaster.jpg": {
-   "sha256": "08deac54cfc146bf34ed3173476df3b652a2f830a0a0caf56d669b0461bceba5",
-   "bytes": 113177,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic array master placing glowing formation stones on mountain peak, energy lines",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/store-spiritblade.jpg": {
-   "sha256": "9e04cd79a4acffe0d3753320ca743a0f945f8937e7810cc1098d673bd0bcf25a",
-   "bytes": 99989,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic spirit grade blade glowing on dark wood rack, lantern-lit sect store",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-blood.jpg": {
-   "sha256": "73644abb07059af71e529e837ccda97ddb732720ecb5fe7cecec494b5bb15cb6",
-   "bytes": 117412,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic blood sect cultivators in crimson robes around glowing red qi pool, cavern temple",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-merchant.jpg": {
-   "sha256": "31e03c14d16b0b9a1140349a3db2e3889670c6421c91994b56fa2b376955e6fd",
-   "bytes": 138921,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic merchant cultivator leading treasure caravan through lantern market at dusk",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-beastmaster.jpg": {
-   "sha256": "01649b5c072cd7bfba5c0d6e01970950a3479e47fb749c8c63dc2948d6446c0f",
-   "bytes": 127518,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic beastmaster with giant spirit tiger and white crane, misty mountain dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/store-jadeslip.jpg": {
-   "sha256": "79f03dd5c1331c492aa1ee6e88eaae3d9fdbd03758e1ec93f86e86f0c3fd3f12",
-   "bytes": 81223,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic glowing green jade slip on dark silk, lantern-lit sect store",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/sect-wanderer.jpg": {
-   "sha256": "7c0f8f1d90d36d35c12b9eec5cdf9ccccb63c9ea15f328fbf52e4e2c45ff0967",
-   "bytes": 145705,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic lone wanderer cultivator with staff and gourd on mountain road, golden hour",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-assassin.jpg": {
-   "sha256": "80215fb3320fef5791cc55febeb4744f5d09f6fb3469c53e7ce1ad3d88e853a5",
-   "bytes": 93494,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic assassin in black silk on moonlit rooftop overlooking ancient lantern-lit capital",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-talisman.jpg": {
-   "sha256": "3154fbf521cad8e500c8b500c52447e0bf25ffefd9a5eecc742831bd9c45ce7e",
-   "bytes": 103550,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic talisman master painting yellow talismans with cinnabar ink, lantern-lit temple",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/odm.jpg": {
-   "sha256": "f0ad1475467c95718c8f01719c8088da77ba898f1b2c78894124d6ba3c0237bd",
-   "bytes": 108184,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic omni-directional mobility gear twin blades steam jets swinging between rooftops dusk",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/path-beastmaster.jpg": {
-   "sha256": "41a23cc1a2b884cadb3ae669d2c6425755f6e747c350e9693a4c3d971011fbe2",
-   "bytes": 139699,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic beastmaster cultivator with white spirit tiger and giant eagle, misty bamboo forest dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-chef.jpg": {
-   "sha256": "88d86eef0eeaf9c6c3009f7211554119d10461c0191de03bf012135bd2dbf970",
-   "bytes": 127808,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic master chef tossing flaming wok, lantern-lit ancient palace kitchen",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/nichirin.jpg": {
-   "sha256": "eccb868309c5d8ca04c9b3842f21aae3b98dc0aa2038cd676d5de8f83d175114",
-   "bytes": 63217,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic katana with glowing crimson patterned blade on stand, embers, dark dojo",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/bodyguard.jpg": {
-   "sha256": "a8c486f0bc3dbff04fe2ffe1fd7b98c6cebe6cf30043fe0fdf6450e8d49cb9f0",
-   "bytes": 117691,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic professional bodyguard in black suit earpiece, luxury Lagos hotel entrance dusk",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-miner.jpg": {
-   "sha256": "31cf632de5fcc59f5fafa8b99e9a6390b0ca1af4beeab2f91a715e503512e58c",
-   "bytes": 126051,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic miner with headlamp discovering glowing blue spirit crystals, deep ancient mine",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/prof-herbalist.jpg": {
-   "sha256": "d0dd5b062b511ac6c82bd9b724fe28c30519008fe7ce2bf99cb9e6fc92d190da",
-   "bytes": 141165,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic herbalist gathering glowing spirit herbs, misty mountain herb garden dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/shadow.jpg": {
-   "sha256": "0dfd109ba74f10b2ef51ebdb6b2d40a71ced49f08550a6fb9f9500ff3c6355f1",
-   "bytes": 100495,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic black shadow blade wreathed in violet smoke, moonlit mountain ridge",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/militant.jpg": {
-   "sha256": "0b65bfde8d060c649e5d42aac399c2cadce75ac84b8fb687c17b3d5a7f0e36ca",
-   "bytes": 129022,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic militant fighter in tactical gear holding position behind sandbags, dusty street golden hour",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/vibranium.jpg": {
-   "sha256": "4e154d5d6d267521cc1190ac4ec8ceb32d5404576f2251e5bceb8f2bb8a7a18c",
-   "bytes": 133610,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic vibranium round shield with tribal engraving deflecting sparks, battlefield dusk",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/plasma.jpg": {
-   "sha256": "a36eaeb61e41d8432c07e62a4bf35a2f1e72a080dfca5e78c4defe84c0897175",
-   "bytes": 99751,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic plasma cannon glowing cyan coils, sci-fi armoury",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/pmc.jpg": {
-   "sha256": "a5624deccfda32bf6fc249c205180148c81a05f79c825a4a66358dd8502f2d41",
-   "bytes": 115141,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic private military contractor operator, modern kit, desert compound at dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/safecracker.jpg": {
-   "sha256": "b92ff1be06dd71f8f3cbcfb43b2950b5e6e0dd819555b79a265292bb94efef5e",
-   "bytes": 91321,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic safecracker opening massive bank vault, stethoscope, moody light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/sarmat.jpg": {
-   "sha256": "52f883400512520b5bba9546d0d2b1d73e2989c59b383cf0d96fae2b2c8f00ec",
-   "bytes": 117829,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic intercontinental missile in open silo, floodlights, dawn mist",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/tsar.jpg": {
-   "sha256": "6dfbbf0f6be076e16042329c1d27c62044249f41a12665d793f5862daa3e3ab5",
-   "bytes": 120909,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic colossal hydrogen bomb casing in hangar, warning stripes, scale figures",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/vest.jpg": {
-   "sha256": "58070a20c047e9721fd2f83803cc12f0eec003cacae116caca392b1421ca1db5",
-   "bytes": 44510,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic kevlar tactical vest on mannequin, studio rim light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/bunker.jpg": {
-   "sha256": "526853bd553663db47120fc4de94b7684839354a5b0225f642f361262d47a4c5",
-   "bytes": 123539,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic luxury underground bunker interior, circular steel blast door, warm lights",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/insurance.jpg": {
-   "sha256": "fdd43d9a820a1e43179e36ee748b48812910514cce962604d34f90082688bc4a",
-   "bytes": 127390,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic protective insurance shield dome over Lagos luxury compound at dusk, storm held back",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/nukeshield.jpg": {
-   "sha256": "eb68f0741967722ee92ee3d37dfbfa37e59a6b28aff610e8f6305466dbcac17e",
-   "bytes": 126858,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic translucent blue anti-nuke energy dome shielding futuristic city, mushroom cloud breaking against dome",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/drill.jpg": {
-   "sha256": "96ac206e4d6907f5e763c2cfe14e99f520ad8f0e0a7a1d8a773a6952f777bd33",
-   "bytes": 138490,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic massive industrial mining drill rig boring into glowing crystal rock underground",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/pickaxe.jpg": {
-   "sha256": "fc6b9fac91ac2df4dfd007e1f1ee1464306e790fd5fadaa10d03a97ce4a4c608",
-   "bytes": 153473,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic golden pickaxe embedded in glowing spirit-crystal rock face, misty mountain mine dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/rod.jpg": {
-   "sha256": "1d46da7ad1999d907936480aad02f00ea85cab4c271f2869003097d39ce237f3",
-   "bytes": 104847,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic premium fishing rod on wooden pier over golden Lagos lagoon at sunrise, mist",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/ammo.jpg": {
-   "sha256": "c44b2e00d6dc43ff19325efaecc9c9de66bf21f0e69e21fccf12746c28d5c0fb",
-   "bytes": 77559,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic brass ammunition pack with gleaming cartridges on worn dark leather, moody light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/yaba.jpg": {
-   "sha256": "41949253a12c91ba82dec2bfa29cf4267b02cdf78bfd5a8099728d02e1d4cd92",
-   "bytes": 140428,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic Yaba Lagos street at golden hour, tech hub glass building, yellow danfo bus",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/ikeja.jpg": {
-   "sha256": "b7a139382555851f6a34e4672c1957ff9fbf4d75c853030e5f3e50fc536d1334",
-   "bytes": 148637,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic aerial Ikeja Lagos commercial district at evening, office towers, golden avenue lights",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/vi.jpg": {
-   "sha256": "f045008c47b6f6573b0b017f3b57f5e872d86b4a685572341d857ebd7452beec",
-   "bytes": 123577,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic Victoria Island Lagos waterfront luxury towers at dusk, golden lagoon reflections, palms",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/camry.jpg": {
-   "sha256": "23274f500daf05d8141c342fa6128ad45f8ead998d7fa6f50e3a92d5f796bf80",
-   "bytes": 136843,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic silver Toyota Camry sedan on Lagos street at golden hour, palms",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/benz.jpg": {
-   "sha256": "6566213b17076aac5a32cf7d8deca9392b19a4d927632d9ea00feffd5e8c3552",
-   "bytes": 55522,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic black Mercedes-Benz C300 luxury sedan in dark studio, rim light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/range.jpg": {
-   "sha256": "26b5ab6f187e3a26483634a57491f9cd635ee836deac148f7be30f2af4ac6afc",
-   "bytes": 110443,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic dark green Range Rover Autobiography on coastal road at sunset, ocean spray",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/g63.jpg": {
-   "sha256": "5c82930ef910f8369c4925bebe20d599c308ebae805d6d25e57caf710cb9d67f",
-   "bytes": 109703,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic matte black G63 luxury SUV on Lagos coastal road at dusk, palms",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "items/rolls.jpg": {
-   "sha256": "2da93d52280da2ab2800debd41735aff47bf6913b135b2eaab9ecb4347ee9e64",
-   "bytes": 142004,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic deep blue Rolls-Royce Ghost before Lagos luxury hotel at golden hour",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-secttourney.jpg": {
-   "sha256": "08e375010e184bc169490bb1acb1718e408c13ba4b9ac38f9a27280bfeb6623e",
-   "bytes": 148426,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic vast sect tournament arena, thousands of cultivators, stone rule tablet",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-doppelganger.jpg": {
-   "sha256": "0d89c5ded75df1e2a368575ffc28a397016bc85197fc99d776829f5f385fdca3",
-   "bytes": 97648,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic doppelganger beast mirroring warrior in misty swamp duel",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-manaki.jpg": {
-   "sha256": "c366062e7e61f65c913839bd92df45cccf09f1ef5e686ad1c6e394b19a816fe4",
-   "bytes": 123075,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic cultivator holding blue mana orb and golden ki flame in balance",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-pointstore.jpg": {
-   "sha256": "e304628da4475f44aa4953406e4aa62d3badecab1278815dd185be04a8e13672",
-   "bytes": 140029,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic secret sect point store with golden pills and spirit blades behind glass, lantern light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-alphavow.jpg": {
-   "sha256": "aa50264e8bc2bd489411c67da702f2edf4c960e48f7ee6b9915c4946cb721260",
-   "bytes": 117399,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic alpha werewolf pack vowing under full moon in pine forest",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-apocalypsestage.jpg": {
-   "sha256": "b9fc73e24a075e55ff3e16f044e389c47b6b0192027d5aa30821e4fd9a3b4c56",
-   "bytes": 122850,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic evolving apocalypse world with stronger beasts approaching walled settlement at dawn",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-technique9.jpg": {
-   "sha256": "ac01a9f308e9a402679f1d7aa41b546dcb9278cf06c1ed01cf85e74b7ae6f3eb",
-   "bytes": 123120,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic ancient technique manual glowing with nine levels of light in sect library",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-forcedbond.jpg": {
-   "sha256": "84d6cf4bdde81817faf64bb976ec9045b2d48cc326277b395e977e4980733deb",
-   "bytes": 94311,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic werewolf marking hunting target under blood moon in dark forest",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-scenttrack.jpg": {
-   "sha256": "6c5ff6fecf17336af4d0e2a039b2a05c14663054fa32ed2b8b7f5ed34d15afeb",
-   "bytes": 132376,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic tracker following glowing red scent trail through night market streets",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-poolalloc.jpg": {
-   "sha256": "df8ba5aedd3793ee0adb8e3cee6c1749134356e1b02fd3f5327b3a6cf51b4deb",
-   "bytes": 127654,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic cultivator meditating with blue mana pool and golden ki streams balanced",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-manasteel.jpg": {
-   "sha256": "a99a2d695c6a8a1cade58fb1669d5a0286ff8bedc6b8c259e5b5a73f279cd651",
-   "bytes": 97456,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic hand gripping mana steel blade absorbing glowing ki energy",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-resist20.jpg": {
-   "sha256": "3b13386a78f1cea9a3b6feba675fabc0cf0a528fafc666c2a8917e75676b5bb4",
-   "bytes": 142018,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic warrior with translucent resistance shield deflecting fire and lightning",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-soulpurity.jpg": {
-   "sha256": "2502fe718b856d0647b341d7d3d58208d16621b65dad65d5b4c633f62bb586d0",
-   "bytes": 99146,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic pure soul flame rising above cultivator in dark training hall",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-loyalfollower.jpg": {
-   "sha256": "d17b36a4485c0aab0f4270b334c76a1c09cbba2b9b195604969092e682f11011",
-   "bytes": 144294,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic loyal ant queen follower beside warrior in cavern kingdom",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-blueprintpact.jpg": {
-   "sha256": "62c904c7ad98525b2fe541a907e48b9c3af896f59a1423e0bf30907870ea7529",
-   "bytes": 122185,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic blueprint pact scroll with beast taming formulas and royal seal",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-evoltier.jpg": {
-   "sha256": "1b4ccac1eed4abc41ec2ab29bd267af14578c1fc76bf873fb695d98aa1042017",
-   "bytes": 106234,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic dragon evolution tier transformation with wings emerging in storm",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-energyshare.jpg": {
-   "sha256": "9cc3d0cd285e3307cbd0e91106f58628fcdf0a2f3a6a9ace468b7595166abfd3",
-   "bytes": 94633,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic vampire sharing glowing energy with ally under moonlight",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-nestcrystal.jpg": {
-   "sha256": "7067ea5b4483eaad6f3896aa036fe2494eb2c4a8a4584e4ff76fd236e666c82b",
-   "bytes": 130805,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic nest crystal glowing in celestial cavern with energy streams",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-celestialmark.jpg": {
-   "sha256": "bc0f9f0349ea45e5933a3e874bc4d25884532dff043378cd3715ac297c90b62e",
-   "bytes": 102202,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic celestial marking black sparks on warrior arm, cosmic light",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-sectbuyback.jpg": {
-   "sha256": "dd6988ee520b8bc285f0180ccadef270f8978132aa580dac1acda7f1288959c0",
-   "bytes": 117159,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic sect buyback clerk weighing monster materials and cores, ledger open",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-contributionexchange.jpg": {
-   "sha256": "f2f78275190240d2b567c6aff4015b681c2e7aa3f486eea7991721a2f2e39440",
-   "bytes": 145701,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic sect contribution exchange hall with points ledger and leader throne",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-crystaloverfill.jpg": {
-   "sha256": "098cae55d58edb24f11d3a954c9625a5852bb1805dc0b98005fe28107fdf010a",
-   "bytes": 102355,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic beast crystal cracking with overfilled mana energy in hand",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "lore/novel-gluttonraise.jpg": {
-   "sha256": "4bb3d373fad34e1b56e2dd352d2c49840d417d9a1de516e9fe9c1b50aba825a0",
-   "bytes": 115670,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic great wolf at feast table in candlelit hall, red-amber eyes",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "prompt": "photorealistic hooded purple-robed cultivator meditating on glowing green lotus, yin-yang energy ring, galaxy night",
+   "sha256": "b5df9bd9f271e5e8e110e4798591e30fa1ae195f5fea475284292c14e39dd0d0",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
   "cars-dealership.jpg": {
-   "sha256": "087f833977d9cafbf5ca674f7c6cf443ec670dd3b0a29cfddc808d97b4bda232",
    "bytes": 128624,
-   "width": 1024,
    "height": 640,
-   "prompt": "photorealistic luxury car dealership showroom Lagos night, supercars marble floor",
    "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "prompt": "photorealistic luxury car dealership showroom Lagos night, supercars marble floor",
+   "sha256": "087f833977d9cafbf5ca674f7c6cf443ec670dd3b0a29cfddc808d97b4bda232",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/ammo.jpg": {
+   "bytes": 77559,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic brass ammunition pack with gleaming cartridges on worn dark leather, moody light",
+   "sha256": "c44b2e00d6dc43ff19325efaecc9c9de66bf21f0e69e21fccf12746c28d5c0fb",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/assassin.jpg": {
+   "bytes": 101938,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic ninja assassin on moonlit rooftop, blue scarf, city lights below",
+   "sha256": "0e5ec97f93e9570db794c6602797ed1726444e032436ffa52ac1d355117c857f",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/banana.jpg": {
+   "bytes": 133118,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic Banana Island luxury waterfront mansion, palm trees, sunset",
+   "sha256": "a97df41ca0ea8aeb1bd8ec2298074fe2fbf3ddab9b4d10317be09839779b86e3",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/benz.jpg": {
+   "bytes": 55522,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic black Mercedes-Benz C300 luxury sedan in dark studio, rim light",
+   "sha256": "6566213b17076aac5a32cf7d8deca9392b19a4d927632d9ea00feffd5e8c3552",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/bodyguard.jpg": {
+   "bytes": 117691,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic professional bodyguard in black suit earpiece, luxury Lagos hotel entrance dusk",
+   "sha256": "a8c486f0bc3dbff04fe2ffe1fd7b98c6cebe6cf30043fe0fdf6450e8d49cb9f0",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/bugatti.jpg": {
+   "bytes": 53414,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic Bugatti Chiron hypercar, carbon fibre, studio spotlight",
+   "sha256": "bf66fff2ed636834e6d1fd9f199c400bbb4d08973716a51805b947c12f875cfe",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/bunker.jpg": {
+   "bytes": 123539,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic luxury underground bunker interior, circular steel blast door, warm lights",
+   "sha256": "526853bd553663db47120fc4de94b7684839354a5b0225f642f361262d47a4c5",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/camry.jpg": {
+   "bytes": 136843,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic silver Toyota Camry sedan on Lagos street at golden hour, palms",
+   "sha256": "23274f500daf05d8141c342fa6128ad45f8ead998d7fa6f50e3a92d5f796bf80",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/drill.jpg": {
+   "bytes": 138490,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic massive industrial mining drill rig boring into glowing crystal rock underground",
+   "sha256": "96ac206e4d6907f5e763c2cfe14e99f520ad8f0e0a7a1d8a773a6952f777bd33",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/g63.jpg": {
+   "bytes": 109703,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic matte black G63 luxury SUV on Lagos coastal road at dusk, palms",
+   "sha256": "5c82930ef910f8369c4925bebe20d599c308ebae805d6d25e57caf710cb9d67f",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/ikeja.jpg": {
+   "bytes": 148637,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic aerial Ikeja Lagos commercial district at evening, office towers, golden avenue lights",
+   "sha256": "b7a139382555851f6a34e4672c1957ff9fbf4d75c853030e5f3e50fc536d1334",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/insurance.jpg": {
+   "bytes": 127390,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic protective insurance shield dome over Lagos luxury compound at dusk, storm held back",
+   "sha256": "fdd43d9a820a1e43179e36ee748b48812910514cce962604d34f90082688bc4a",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/mechpilot.jpg": {
+   "bytes": 113287,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic mech pilot in cockpit of towering combat robot, city skyline, cinematic",
+   "sha256": "ae5adcad75ade78a3b8b395212b1602d6f85e9098c5a1092d2899f2d2eef6c71",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/militant.jpg": {
+   "bytes": 129022,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic militant fighter in tactical gear holding position behind sandbags, dusty street golden hour",
+   "sha256": "0b65bfde8d060c649e5d42aac399c2cadce75ac84b8fb687c17b3d5a7f0e36ca",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/nichirin.jpg": {
+   "bytes": 63217,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic katana with glowing crimson patterned blade on stand, embers, dark dojo",
+   "sha256": "eccb868309c5d8ca04c9b3842f21aae3b98dc0aa2038cd676d5de8f83d175114",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/nukeshield.jpg": {
+   "bytes": 126858,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic translucent blue anti-nuke energy dome shielding futuristic city, mushroom cloud breaking against dome",
+   "sha256": "eb68f0741967722ee92ee3d37dfbfa37e59a6b28aff610e8f6305466dbcac17e",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/odm.jpg": {
+   "bytes": 108184,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic omni-directional mobility gear twin blades steam jets swinging between rooftops dusk",
+   "sha256": "f0ad1475467c95718c8f01719c8088da77ba898f1b2c78894124d6ba3c0237bd",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/pickaxe.jpg": {
+   "bytes": 153473,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic golden pickaxe embedded in glowing spirit-crystal rock face, misty mountain mine dawn",
+   "sha256": "fc6b9fac91ac2df4dfd007e1f1ee1464306e790fd5fadaa10d03a97ce4a4c608",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/pistol.jpg": {
+   "bytes": 64140,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic matte black pistol on dark velvet, dramatic rim light, Lagos night bokeh",
+   "sha256": "7cfc00b62660b88cac247ce2a76dc4c065e0581d147b47d967e63451808cce93",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/plasma.jpg": {
+   "bytes": 99751,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic plasma cannon glowing cyan coils, sci-fi armoury",
+   "sha256": "a36eaeb61e41d8432c07e62a4bf35a2f1e72a080dfca5e78c4defe84c0897175",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/pmc.jpg": {
+   "bytes": 115141,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic private military contractor operator, modern kit, desert compound at dawn",
+   "sha256": "a5624deccfda32bf6fc249c205180148c81a05f79c825a4a66358dd8502f2d41",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/range.jpg": {
+   "bytes": 110443,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic dark green Range Rover Autobiography on coastal road at sunset, ocean spray",
+   "sha256": "26b5ab6f187e3a26483634a57491f9cd635ee836deac148f7be30f2af4ac6afc",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/rifle.jpg": {
+   "bytes": 90475,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic assault rifle on concrete rooftop at dusk, Lagos skyline bokeh, cinematic haze",
+   "sha256": "1ba564ae1f968c0e32a448de57811b1f8ba45cc5c31cdcd64ee7018a3fa482b8",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/rod.jpg": {
+   "bytes": 104847,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic premium fishing rod on wooden pier over golden Lagos lagoon at sunrise, mist",
+   "sha256": "1d46da7ad1999d907936480aad02f00ea85cab4c271f2869003097d39ce237f3",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/rolls.jpg": {
+   "bytes": 142004,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic deep blue Rolls-Royce Ghost before Lagos luxury hotel at golden hour",
+   "sha256": "2da93d52280da2ab2800debd41735aff47bf6913b135b2eaab9ecb4347ee9e64",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/safecracker.jpg": {
+   "bytes": 91321,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic safecracker opening massive bank vault, stethoscope, moody light",
+   "sha256": "b92ff1be06dd71f8f3cbcfb43b2950b5e6e0dd819555b79a265292bb94efef5e",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/sarmat.jpg": {
+   "bytes": 117829,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic intercontinental missile in open silo, floodlights, dawn mist",
+   "sha256": "52f883400512520b5bba9546d0d2b1d73e2989c59b383cf0d96fae2b2c8f00ec",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/shadow.jpg": {
+   "bytes": 100495,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic black shadow blade wreathed in violet smoke, moonlit mountain ridge",
+   "sha256": "0dfd109ba74f10b2ef51ebdb6b2d40a71ced49f08550a6fb9f9500ff3c6355f1",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/tsar.jpg": {
+   "bytes": 120909,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic colossal hydrogen bomb casing in hangar, warning stripes, scale figures",
+   "sha256": "6dfbbf0f6be076e16042329c1d27c62044249f41a12665d793f5862daa3e3ab5",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/vest.jpg": {
+   "bytes": 44510,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic kevlar tactical vest on mannequin, studio rim light",
+   "sha256": "58070a20c047e9721fd2f83803cc12f0eec003cacae116caca392b1421ca1db5",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/vi.jpg": {
+   "bytes": 123577,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic Victoria Island Lagos waterfront luxury towers at dusk, golden lagoon reflections, palms",
+   "sha256": "f045008c47b6f6573b0b017f3b57f5e872d86b4a685572341d857ebd7452beec",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/vibranium.jpg": {
+   "bytes": 133610,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic vibranium round shield with tribal engraving deflecting sparks, battlefield dusk",
+   "sha256": "4e154d5d6d267521cc1190ac4ec8ceb32d5404576f2251e5bceb8f2bb8a7a18c",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "items/yaba.jpg": {
+   "bytes": 140428,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic Yaba Lagos street at golden hour, tech hub glass building, yellow danfo bus",
+   "sha256": "41949253a12c91ba82dec2bfa29cf4267b02cdf78bfd5a8099728d02e1d4cd92",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
   "land-market.jpg": {
-   "sha256": "e1e4bb55e4b68505a721cd3bbdc49fbb50051f90f35d13e584852439ba5fe70d",
    "bytes": 135192,
-   "width": 1024,
    "height": 640,
+   "inspected": true,
    "prompt": "photorealistic Lagos waterfront land plots and villas golden hour aerial",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "sha256": "e1e4bb55e4b68505a721cd3bbdc49fbb50051f90f35d13e584852439ba5fe70d",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
-  "breakthrough-lotus.jpg": {
-   "sha256": "b5df9bd9f271e5e8e110e4798591e30fa1ae195f5fea475284292c14e39dd0d0",
-   "bytes": 127991,
-   "width": 1024,
+  "lore/novel-alphavow.jpg": {
+   "bytes": 117399,
    "height": 640,
-   "prompt": "photorealistic hooded purple-robed cultivator meditating on glowing green lotus, yin-yang energy ring, galaxy night",
    "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "prompt": "photorealistic alpha werewolf pack vowing under full moon in pine forest",
+   "sha256": "aa50264e8bc2bd489411c67da702f2edf4c960e48f7ee6b9915c4946cb721260",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
-  "weapon.jpg": {
-   "sha256": "0181fd9adae9eac89d94f07937062871b3af7d154353629c7e0772639928ed12",
-   "bytes": 125817,
-   "width": 1024,
+  "lore/novel-apocalypsestage.jpg": {
+   "bytes": 122850,
    "height": 640,
-   "prompt": "photorealistic glowing spirit blade and ornate shield on stone altar in torch-lit armoury",
    "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "prompt": "photorealistic evolving apocalypse world with stronger beasts approaching walled settlement at dawn",
+   "sha256": "b9fc73e24a075e55ff3e16f044e389c47b6b0192027d5aa30821e4fd9a3b4c56",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
-  "novelsystems/forgery.jpg": {
-   "sha256": "961fdcbeb8618aa77043eef587f006ca789be3011afba76b7c3892ad1a0a4dd7",
-   "bytes": 120462,
-   "width": 1024,
+  "lore/novel-blueprintpact.jpg": {
+   "bytes": 122185,
    "height": 640,
-   "prompt": "photorealistic ancient Chinese sect forgery hall, master craftsman carving glowing jade seal stamp, talismans and bronze dies, lantern light",
    "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "prompt": "photorealistic blueprint pact scroll with beast taming formulas and royal seal",
+   "sha256": "62c904c7ad98525b2fe541a907e48b9c3af896f59a1423e0bf30907870ea7529",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-celestialmark.jpg": {
+   "bytes": 102202,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic celestial marking black sparks on warrior arm, cosmic light",
+   "sha256": "bc0f9f0349ea45e5933a3e874bc4d25884532dff043378cd3715ac297c90b62e",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-contributionexchange.jpg": {
+   "bytes": 145701,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic sect contribution exchange hall with points ledger and leader throne",
+   "sha256": "f2f78275190240d2b567c6aff4015b681c2e7aa3f486eea7991721a2f2e39440",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-crystaloverfill.jpg": {
+   "bytes": 102355,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic beast crystal cracking with overfilled mana energy in hand",
+   "sha256": "098cae55d58edb24f11d3a954c9625a5852bb1805dc0b98005fe28107fdf010a",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-doppelganger.jpg": {
+   "bytes": 97648,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic doppelganger beast mirroring warrior in misty swamp duel",
+   "sha256": "0d89c5ded75df1e2a368575ffc28a397016bc85197fc99d776829f5f385fdca3",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-energyshare.jpg": {
+   "bytes": 94633,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic vampire sharing glowing energy with ally under moonlight",
+   "sha256": "9cc3d0cd285e3307cbd0e91106f58628fcdf0a2f3a6a9ace468b7595166abfd3",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-evoltier.jpg": {
+   "bytes": 106234,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic dragon evolution tier transformation with wings emerging in storm",
+   "sha256": "1b4ccac1eed4abc41ec2ab29bd267af14578c1fc76bf873fb695d98aa1042017",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-forcedbond.jpg": {
+   "bytes": 94311,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic werewolf marking hunting target under blood moon in dark forest",
+   "sha256": "84d6cf4bdde81817faf64bb976ec9045b2d48cc326277b395e977e4980733deb",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-gluttonraise.jpg": {
+   "bytes": 115670,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic great wolf at feast table in candlelit hall, red-amber eyes",
+   "sha256": "4bb3d373fad34e1b56e2dd352d2c49840d417d9a1de516e9fe9c1b50aba825a0",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-loyalfollower.jpg": {
+   "bytes": 144294,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic loyal ant queen follower beside warrior in cavern kingdom",
+   "sha256": "d17b36a4485c0aab0f4270b334c76a1c09cbba2b9b195604969092e682f11011",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-manaki.jpg": {
+   "bytes": 123075,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic cultivator holding blue mana orb and golden ki flame in balance",
+   "sha256": "c366062e7e61f65c913839bd92df45cccf09f1ef5e686ad1c6e394b19a816fe4",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-manasteel.jpg": {
+   "bytes": 97456,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic hand gripping mana steel blade absorbing glowing ki energy",
+   "sha256": "a99a2d695c6a8a1cade58fb1669d5a0286ff8bedc6b8c259e5b5a73f279cd651",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-nestcrystal.jpg": {
+   "bytes": 130805,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic nest crystal glowing in celestial cavern with energy streams",
+   "sha256": "7067ea5b4483eaad6f3896aa036fe2494eb2c4a8a4584e4ff76fd236e666c82b",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-pointstore.jpg": {
+   "bytes": 140029,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic secret sect point store with golden pills and spirit blades behind glass, lantern light",
+   "sha256": "e304628da4475f44aa4953406e4aa62d3badecab1278815dd185be04a8e13672",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-poolalloc.jpg": {
+   "bytes": 127654,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic cultivator meditating with blue mana pool and golden ki streams balanced",
+   "sha256": "df8ba5aedd3793ee0adb8e3cee6c1749134356e1b02fd3f5327b3a6cf51b4deb",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-resist20.jpg": {
+   "bytes": 142018,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic warrior with translucent resistance shield deflecting fire and lightning",
+   "sha256": "3b13386a78f1cea9a3b6feba675fabc0cf0a528fafc666c2a8917e75676b5bb4",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-scenttrack.jpg": {
+   "bytes": 132376,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic tracker following glowing red scent trail through night market streets",
+   "sha256": "6c5ff6fecf17336af4d0e2a039b2a05c14663054fa32ed2b8b7f5ed34d15afeb",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-sectbuyback.jpg": {
+   "bytes": 117159,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic sect buyback clerk weighing monster materials and cores, ledger open",
+   "sha256": "dd6988ee520b8bc285f0180ccadef270f8978132aa580dac1acda7f1288959c0",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-secttourney.jpg": {
+   "bytes": 148426,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic vast sect tournament arena, thousands of cultivators, stone rule tablet",
+   "sha256": "08e375010e184bc169490bb1acb1718e408c13ba4b9ac38f9a27280bfeb6623e",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-soulpurity.jpg": {
+   "bytes": 99146,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic pure soul flame rising above cultivator in dark training hall",
+   "sha256": "2502fe718b856d0647b341d7d3d58208d16621b65dad65d5b4c633f62bb586d0",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/novel-technique9.jpg": {
+   "bytes": 123120,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic ancient technique manual glowing with nine levels of light in sect library",
+   "sha256": "ac01a9f308e9a402679f1d7aa41b546dcb9278cf06c1ed01cf85e74b7ae6f3eb",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-assassin.jpg": {
+   "bytes": 93494,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic assassin in black silk on moonlit rooftop overlooking ancient lantern-lit capital",
+   "sha256": "80215fb3320fef5791cc55febeb4744f5d09f6fb3469c53e7ce1ad3d88e853a5",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-beastmaster.jpg": {
+   "bytes": 139699,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic beastmaster cultivator with white spirit tiger and giant eagle, misty bamboo forest dawn",
+   "sha256": "41a23cc1a2b884cadb3ae669d2c6425755f6e747c350e9693a4c3d971011fbe2",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-cultivator.jpg": {
+   "bytes": 134009,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic cultivator meditating on mountain peak above sea of clouds, dawn light",
+   "sha256": "9a9847f351c8e0012323b65e45b539d2be1a99d5544c482f27184f74d0f3107f",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-dragon.jpg": {
+   "bytes": 101426,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic golden eastern dragon coiling through storm clouds above mountain sect palace at dusk, lightning",
+   "sha256": "fdaf642944083c69b829087aee3f3f116bac1980bdd0c7cb1b35c87d20dcbb3b",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-healer.jpg": {
+   "bytes": 113930,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic healer cultivator with glowing green qi healing wounded warrior, lantern pavilion",
+   "sha256": "e33ae961804222d6e72714ea4c8b817f2e9186be1d42d09bac67a83a65d9b1bf",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-merchant.jpg": {
+   "bytes": 138921,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic merchant cultivator leading treasure caravan through lantern market at dusk",
+   "sha256": "31e03c14d16b0b9a1140349a3db2e3889670c6421c91994b56fa2b376955e6fd",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-swordsman.jpg": {
+   "bytes": 131476,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic lone swordsman duelling at dawn in bamboo forest, cinematic motion",
+   "sha256": "017d52207d48b9d75bddf2b0ba10ad5d8f9c29cb0227170a5716136bb8cc232f",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-vampire.jpg": {
+   "bytes": 88765,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic vampire noble on moonlit gothic balcony, crimson moon, mist over rooftops",
+   "sha256": "21c427d887f1d41d396f49adecfa2d1520a6cb99381597c139a408682da3924c",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-warlock.jpg": {
+   "bytes": 103091,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic blood warlock in crimson robes, soul forge ritual, red mist",
+   "sha256": "9f04fa6aec33917e533229e125c8d23a1ac870044d5c064faf17b4e41a1c8c16",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/path-werewolf.jpg": {
+   "bytes": 127698,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic werewolf pack running under full moon in pine forest, cinematic",
+   "sha256": "aa3673ea3cbd7212b2026eeee2ba4c5e4d86acc5d417ae3495c676dc7a806a72",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-alchemist.jpg": {
+   "bytes": 115757,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic alchemist workshop, bronze pill furnace with green-gold flames, luminous elixir vials, lantern light",
+   "sha256": "bc1f7cd7d2a0b11f8484779677afc7e6e39a5704a759b0fe413ed630496082b8",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-arraymaster.jpg": {
+   "bytes": 113177,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic array master placing glowing formation stones on mountain peak, energy lines",
+   "sha256": "08deac54cfc146bf34ed3173476df3b652a2f830a0a0caf56d669b0461bceba5",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-assassin.jpg": {
+   "bytes": 109954,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic hooded assassin on rain-slick ancient rooftop, lantern city night",
+   "sha256": "97414647f880d5c53ad7c25597d6903bd440416145170582f5a2fd7862b1bab7",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-beastmaster.jpg": {
+   "bytes": 127518,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic beastmaster with giant spirit tiger and white crane, misty mountain dawn",
+   "sha256": "01649b5c072cd7bfba5c0d6e01970950a3479e47fb749c8c63dc2948d6446c0f",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-blacksmith.jpg": {
+   "bytes": 112782,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic master blacksmith forging glowing spirit sword on anvil, sparks, furnace light",
+   "sha256": "a06beabcba68193a656994124fa9b266a740cfce729ec26072276b5eab14d3d4",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-chef.jpg": {
+   "bytes": 127808,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic master chef tossing flaming wok, lantern-lit ancient palace kitchen",
+   "sha256": "88d86eef0eeaf9c6c3009f7211554119d10461c0191de03bf012135bd2dbf970",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-healer.jpg": {
+   "bytes": 119555,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic ancient healer with silver needles treating wounded caravan guard, warm lantern light",
+   "sha256": "139fff368178cbda0194412a97fc684ba8f1ae11bfc6ac0b56d8013b257f3e26",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-herbalist.jpg": {
+   "bytes": 141165,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic herbalist gathering glowing spirit herbs, misty mountain herb garden dawn",
+   "sha256": "d0dd5b062b511ac6c82bd9b724fe28c30519008fe7ce2bf99cb9e6fc92d190da",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-merchant.jpg": {
+   "bytes": 144550,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic merchant lord with caravan and gold scales at desert market dawn",
+   "sha256": "b44876d5f5b4e76e4edd5be715060a3022cee1ff1ec94f73bed768b7b4d3cd33",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-miner.jpg": {
+   "bytes": 126051,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic miner with headlamp discovering glowing blue spirit crystals, deep ancient mine",
+   "sha256": "31cf632de5fcc59f5fafa8b99e9a6390b0ca1af4beeab2f91a715e503512e58c",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-scholar.jpg": {
+   "bytes": 110672,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic scholar in ancient library lecturing sect juniors, scrolls and candlelight",
+   "sha256": "e98436664fa94be96f2796a0de39ede7a097e1aff2c58a8ec9fbb8599c857b2a",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/prof-talisman.jpg": {
+   "bytes": 103550,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic talisman master painting yellow talismans with cinnabar ink, lantern-lit temple",
+   "sha256": "3154fbf521cad8e500c8b500c52447e0bf25ffefd9a5eecc742831bd9c45ce7e",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/region-abyss.jpg": {
+   "bytes": 102354,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic sunken abyss catacombs, lantern explorer, submerged giant statues",
+   "sha256": "516be0a74139f12574403565570575cc4b10d71c45016ca9f0933cb37330ea62",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/region-bamboo.jpg": {
+   "bytes": 167889,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic misty emerald bamboo forest valley at dawn, stone path and pavilion, golden light through fog",
+   "sha256": "9e71f6ab90c15e156761ffb7d2cd3fdbfd56347abc416375a87d35a61c43847b",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/region-desert.jpg": {
+   "bytes": 108571,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic vast desert caravan at golden hour, ancient buried statues in sand",
+   "sha256": "5e0a2ba78515229a939f568077a7d926267a6b60263a400206d1ef94e24c8407",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/region-ghost.jpg": {
+   "bytes": 129047,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic midnight ghost market, masked vendors, lanterns and strange wares, noir",
+   "sha256": "bd35977aa242ff086be53e52a2aa5cc13670b7303893ec1cc59423898aa77f56",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/region-kaifeng.jpg": {
+   "bytes": 149215,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic ancient imperial capital at golden hour, palace rooftops, lantern market streets, river bridge",
+   "sha256": "71a2967b6664bcc5f70739cf6b2f9427328bf5e0207019b4dc4d13413223fc59",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/region-qinghe.jpg": {
+   "bytes": 108281,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic sleepy ancient river village at dawn, mist over water, cinematic",
+   "sha256": "643fc31216a9debbf093e58e850df518a5b2791ed76ed699a78aa4dd2d8ed419",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-azure.jpg": {
+   "bytes": 153712,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic azure-robed sword sect disciples training at dawn on misty cliff, cinematic",
+   "sha256": "662f111c57ea5baf95b2be643a2ca3b1b60f34e83380d4f25f25ad0802588992",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-blood.jpg": {
+   "bytes": 117412,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic blood sect cultivators in crimson robes around glowing red qi pool, cavern temple",
+   "sha256": "73644abb07059af71e529e837ccda97ddb732720ecb5fe7cecec494b5bb15cb6",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-flying.jpg": {
+   "bytes": 110230,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic cultivators riding flying swords above clouds at sunrise, epic scale",
+   "sha256": "64777c3d3d563378763cfb62bae0ecc8c2d965de25e0279d5e67a5d0c3167aec",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-iron.jpg": {
+   "bytes": 125143,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic iron body martial artists training before giant temple bell, dawn mist",
+   "sha256": "aa2e5eae0b3c4f09b024dc761dbab69df028611d64373574f8be17126ec16312",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-lotus.jpg": {
+   "bytes": 126962,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic white lotus pavilion healers in silk robes beside lotus pond, soft dawn light",
+   "sha256": "b96e82d77383f976f72ccee4f41bb1ea85d84b4248e6dbea2200b07a4914b753",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-shadow.jpg": {
+   "bytes": 102762,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic shadow sect temple in misty black pine mountains at night, hooded figures, moonlight and lantern glow",
+   "sha256": "1c25ef038805a0a4eb665bc9b2998a1679bf3f6bf4fa634c7c2e82d546aaf3fc",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-thunder.jpg": {
+   "bytes": 123105,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic thunder forge clan smiths hammering glowing sword, lightning storm forge",
+   "sha256": "d2722422fa86e046c9e0dd747c61ef5c1aa3bf650614c8ad9e5c02b1a538d7ef",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/sect-wanderer.jpg": {
+   "bytes": 145705,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic lone wanderer cultivator with staff and gourd on mountain road, golden hour",
+   "sha256": "7c0f8f1d90d36d35c12b9eec5cdf9ccccb63c9ea15f328fbf52e4e2c45ff0967",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/store-goldenpill.jpg": {
+   "bytes": 83490,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic golden spirit pill glowing in jade box, sect store lantern light",
+   "sha256": "c60f642ebb2c261d970b08e250c813be928fa892cf26a7d8a74383472e6d4512",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/store-jadeslip.jpg": {
+   "bytes": 81223,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic glowing green jade slip on dark silk, lantern-lit sect store",
+   "sha256": "79f03dd5c1331c492aa1ee6e88eaae3d9fdbd03758e1ec93f86e86f0c3fd3f12",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "lore/store-spiritblade.jpg": {
+   "bytes": 99989,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic spirit grade blade glowing on dark wood rack, lantern-lit sect store",
+   "sha256": "9e04cd79a4acffe0d3753320ca743a0f945f8937e7810cc1098d673bd0bcf25a",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
   "novelsystems/dissent.jpg": {
-   "sha256": "e4d4dfa69b6864a5739b715b2de624262a247ef8f031abb49410a6cfada9b874",
    "bytes": 124173,
-   "width": 1024,
    "height": 640,
+   "inspected": true,
    "prompt": "photorealistic ancient Chinese sect dissent council hall, elders arguing across stone table with glowing precedent tablets, window light shafts",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
-  },
-  "novelsystems/lock.jpg": {
-   "sha256": "90d2a7f006312b98ae77098d5606aa2a7a543f19e11110b772daed01483dc7a6",
-   "bytes": 135557,
-   "width": 1024,
-   "height": 640,
-   "prompt": "photorealistic massive bronze spirit lock sealing glowing vault door in Chinese sect treasury, golden qi chains, torchlight",
-   "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "sha256": "e4d4dfa69b6864a5739b715b2de624262a247ef8f031abb49410a6cfada9b874",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   },
   "novelsystems/forfeit.jpg": {
-   "sha256": "9dfd8d5efa1db6b6338b3dac2d3e4538ee31127a290c92608a447a5d5ea6a357",
    "bytes": 102624,
-   "width": 1024,
    "height": 640,
-   "prompt": "photorealistic ancient Chinese sect forfeit hall, kneeling disciple surrendering glowing spirit sword before stern elder, red lanterns",
    "inspected": true,
-   "source": "model-generated, visually inspected 2027-01-01"
+   "prompt": "photorealistic ancient Chinese sect forfeit hall, kneeling disciple surrendering glowing spirit sword before stern elder, red lanterns",
+   "sha256": "9dfd8d5efa1db6b6338b3dac2d3e4538ee31127a290c92608a447a5d5ea6a357",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "novelsystems/forgery.jpg": {
+   "bytes": 120462,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic ancient Chinese sect forgery hall, master craftsman carving glowing jade seal stamp, talismans and bronze dies, lantern light",
+   "sha256": "961fdcbeb8618aa77043eef587f006ca789be3011afba76b7c3892ad1a0a4dd7",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "novelsystems/lock.jpg": {
+   "bytes": 135557,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic massive bronze spirit lock sealing glowing vault door in Chinese sect treasury, golden qi chains, torchlight",
+   "sha256": "90d2a7f006312b98ae77098d5606aa2a7a543f19e11110b772daed01483dc7a6",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
+  },
+  "novelsystems/reprieve.jpg": {
+   "bytes": 114692,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect reprieve hall, a stern elder lifting glowing golden chains from a kneeling disciple as dawn light breaks through tall windows, broken shackles and a jade pardon tablet on stone floor, incense smoke, banners without text, no readable text, no watermark, no logo",
+   "sha256": "912aa560ca5dcd19da805d9895fbe4700445cf626b53975f8ac1a6fe800685f7"
+  },
+  "novelsystems/resonance.jpg": {
+   "bytes": 128411,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect resonance chamber, a cultivator meditating before a huge bronze bell radiating concentric golden sound rings through mist, glowing qi ripples across a still pond, stone pillars, dramatic shafts of light, no readable text, no watermark, no logo",
+   "sha256": "ae9636627ad291e6337efa16c22c7f963b06c9a080ef8ef7fa3b8a01418ca783"
+  },
+  "novelsystems/reunion.jpg": {
+   "bytes": 156566,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect reunion courtyard at dusk, long-lost robed disciples embracing beside a glowing spirit tree hung with red lanterns, banquet tables with steaming dishes, fireflies and falling petals, warm cinematic light, no readable text, no watermark, no logo",
+   "sha256": "c33c52b3390a598531471b88cb35a6dd33cfc932c250d8ad7c2cdbc74af10639"
+  },
+  "novelsystems/royalty.jpg": {
+   "bytes": 160396,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect royalty treasury hall, streams of glowing golden spirit stones flowing along carved channels into ornate bronze coffers, robed clerks with abacuses, jade scales, lantern light, shelves of blank scrolls, no readable text, no watermark, no logo",
+   "sha256": "7d8e3ad163e4d90c1841e71c58c844e136606ba81c166b52d0c5f4a548b8535a"
+  },
+  "weapon.jpg": {
+   "bytes": 125817,
+   "height": 640,
+   "inspected": true,
+   "prompt": "photorealistic glowing spirit blade and ornate shield on stone altar in torch-lit armoury",
+   "sha256": "0181fd9adae9eac89d94f07937062871b3af7d154353629c7e0772639928ed12",
+   "source": "model-generated, visually inspected 2027-01-01",
+   "width": 1024
   }
- }
+ },
+ "version": 1
 }
