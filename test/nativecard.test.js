@@ -1,6 +1,6 @@
-// Native interactive cards (Septorch flow): interactive message with
-// media header + dense body + footer, then a separate Quick Actions
-// button message. Direct image stays the adapter fallback.
+// Native interactive cards: ONE interactive message with media
+// header + dense body + footer + all buttons (duplicate Quick
+// Actions removed live 2026-12-31). Direct image stays fallback.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { interactivePayload, nativeCardPayloads } from '../src/buttons.js';
@@ -14,7 +14,7 @@ test('interactive header declares media attachment + title', () => {
   assert.equal(p.interactive.header.image.toString(), 'png');
 });
 
-test('native card payloads: card message + separate quick actions', () => {
+test('native card payloads: one card, all buttons, no quick actions', () => {
   const reply = { text: 'dense body', nativeCard: true, cardTitle: '🌌 Galaxy Wallet',
     media: { buffer: Buffer.from('png'), mimetype: 'image/png' },
     buttons: [{ label: '🏦 Deposit All', id: '.deposit all' },
@@ -24,12 +24,12 @@ test('native card payloads: card message + separate quick actions', () => {
   assert.equal(card.interactive.header.title, '🌌 Galaxy Wallet');
   assert.equal(card.interactive.body, 'dense body');
   assert.match(card.interactive.footer, /Think Creativity/);
-  assert.match(actions.interactive.body, /Quick Actions/);
-  assert.deepEqual(actions.interactive.nativeFlow.buttons.map(b => b.id),
+  assert.equal(actions, null);
+  assert.deepEqual(card.interactive.nativeFlow.buttons.map(b => b.id),
     ['.deposit all', '.galaxy']);
-  assert.deepEqual(actions.interactive.nativeFlow.buttons.map(b => b.text),
+  assert.deepEqual(card.interactive.nativeFlow.buttons.map(b => b.text),
     ['🏦 Deposit All', '🌌 Galaxy']);
-  assert.deepEqual(actions.mentions, ['b@s.whatsapp.net']);
+  assert.deepEqual(card.mentions, ['b@s.whatsapp.net']);
   // Non-native replies do not split.
   assert.equal(nativeCardPayloads({ text: 'x', buttons: ['.ping'] }), null);
 });

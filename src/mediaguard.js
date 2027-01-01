@@ -14,6 +14,7 @@
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\]|169\.254\.)/i;
 const MAX = { image: 16, video: 64, audio: 32, document: 64, sticker: 4 };
 const MIN_BYTES = 100;
+export const MEDIA_FETCH_MS = 45000;
 
 export function sniffMime(buf) {
   if (!buf || buf.length < 4) return null;
@@ -68,7 +69,7 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
     return fail(reply, 'that media link was refused (private/invalid host)');
   let res;
   try {
-    res = await fetchImpl(m.url, { signal: AbortSignal.timeout(90000),
+    res = await fetchImpl(m.url, { signal: AbortSignal.timeout(MEDIA_FETCH_MS),
       headers: { 'user-agent': 'Peace-xmd' } });
   } catch (e) {
     return fail(reply, `the provider didn't answer (${String(e.message || e).slice(0, 80)})`);

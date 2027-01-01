@@ -34,7 +34,7 @@ import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
-import { SendQueue, metricsSnapshot, webhookEvent } from './corepack.js';
+import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
 import { aiDownText } from './replyquality.js';
@@ -1003,7 +1003,7 @@ async function sendReply(reply, msg, chat) {
     const out = await sendReplyNow(reply, msg, chat);
     gate.afterSend(chat, reply.text || '');
     return out;
-  }), chat);
+  }), chat, { timeoutMs: sendTimeoutForReply(reply) });
 }
 // Every send await bounded (live 2026-12-31: unbounded card relay /
 // direct sends hung = .wallet/.menu/.play silence, queue poisoned,
@@ -1016,7 +1016,7 @@ async function sendReplyNow(reply, msg, chat) {
   // Media guard first: url media downloaded+validated, buffer mimetype
   // sniffed, provider failure -> honest reply. Without this, buttons
   // claimed url-media replies and dropped the media (.imagine live).
-  if (reply.media) await withTimeout(ensureMedia(reply), 60000,
+  if (reply.media) await withTimeout(ensureMedia(reply), 50000,
     { label: 'mediaguard' }).catch(e => {
     console.error('mediaguard', e.message);
     reply.media = null; reply.nativeCard = false;
@@ -1039,7 +1039,7 @@ async function sendReplyNow(reply, msg, chat) {
       reply.text = (reply.text || '') + '\n\n⚠️ Card image failed to render — text above is complete.'; }
   }
   // Native card flow (wallet/HQ/Forbes): interactive media-header card
-  // message, then separate Quick Actions button message (Septorch
+  // message carrying all its buttons (duplicate Quick Actions removed).
   // shape). Any failure falls through to direct image + caption.
   // Channel/newsletter: plain post only (no interactive/quoted/poll
   // — those silently fail in channels, owner live 2026-12-31).
@@ -1076,14 +1076,11 @@ async function sendReplyNow(reply, msg, chat) {
     const pair = nativeCardPayloads(reply, reply.mentions || []);
     if (pair) {
       try {
-        await sendCard(reply);
-        if (pair[1]) {
-          const sent = await sendCard(
-            { text: '⚡ *Quick Actions:* Tap below to interact',
-              buttons: replyButtons(reply), mentions: reply.mentions || [] });
-          registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
-            owner: reply.choiceOwner || null });
-        }
+        // Card carries ALL buttons itself (live duplicate Quick
+        // Actions removed); choices register on the card message.
+        const sent = await sendCard(reply);
+        registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
+          owner: reply.choiceOwner || null });
         for (const a of [reply.action, ...(reply.actions || [])].filter(Boolean))
           await withTimeout(runAction(a, msg, chat, reply.text), 90000, { label: 'action:' + a.type }).catch(async e => { console.error('action', a.type, e.message);
             if (!['deleteCurrent','restart','presence','autobio','deleteQuoted'].includes(a.type))

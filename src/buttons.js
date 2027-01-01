@@ -107,10 +107,10 @@ export function buttonTapId(message) {
     || message?.listResponseMessage?.singleSelectReply?.selectedRowId || '';
 }
 
-// Native card flow (Septorch shape, owner 2026-12-31): ONE interactive
-// message carrying media header + dense body + footer, then a SEPARATE
-// "⚡ Quick Actions" interactive button message. Returns
-// [cardPayload, actionsPayload] or null for non-native replies.
+// Native card flow (owner live 2026-12-31 19:13): ONE interactive
+// message carrying media header + dense body + footer + ALL buttons.
+// The separate "⚡ Quick Actions" message duplicated the card's own
+// buttons — removed. Returns [cardPayload, null] or null.
 // Adapter falls back to direct image + caption if either send throws.
 export function nativeCardPayloads(reply, mentions = []) {
   if (!reply?.nativeCard || !reply.text) return null;
@@ -123,13 +123,8 @@ export function nativeCardPayloads(reply, mentions = []) {
       ? { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: true, video: m.buffer }
       : { title: reply.cardTitle || '🥷🏼 Peace-xmd', hasMediaAttachment: false };
   const card = { interactive: { header, body: reply.text, footer: BUTTON_FOOTER,
-      nativeFlow: { buttons: btns.slice(0, 1).map(b => ({
-        type: 'quick_reply', id: b.id, text: String(b.label).slice(0, 40) })) } },
-    ...(mentions.length ? { mentions } : {}) };
-  const actions = btns.length ? { interactive: {
-      body: '⚡ *Quick Actions:* Tap below to interact', footer: BUTTON_FOOTER,
       nativeFlow: { buttons: btns.map(b => ({
         type: 'quick_reply', id: b.id, text: String(b.label).slice(0, 40) })) } },
-    ...(mentions.length ? { mentions } : {}) } : null;
-  return [card, actions];
+    ...(mentions.length ? { mentions } : {}) };
+  return [card, null];
 }

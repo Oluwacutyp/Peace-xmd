@@ -9,14 +9,15 @@ import { lowMem } from './lowmem.js';
 // Bounded for the 256MB host: version probes, binary fetch and
 // extraction each capped; pip rung (180s + RSS spike) never runs
 // low-mem — .play ack-then-nothing for 3min was this ladder.
-export const YTDLP_TIMEOUTS = { versionMs: 10000, fetchMs: 45000,
-  execMs: 60000, pipLowMem: false };
+export const YTDLP_TIMEOUTS = { versionMs: 5000, fetchMs: 30000,
+  execMs: 45000, pipLowMem: false };
 
 export function ytdlpArgs(target, kind) {
   const format = kind === 'audio'
     ? 'bestaudio[ext=m4a]/bestaudio/best'
     : 'best[ext=mp4][height<=720]/best[height<=720]/best';
-  return ['--no-playlist', '--no-warnings', '-f', format,
+  return ['--no-playlist', '--no-warnings', '--socket-timeout', '15',
+    '--retries', '1', '--extractor-retries', '1', '-f', format,
     '--print', '%(title)s\t%(url)s\t%(duration_string)s',
     '--', target]; // '--' stops user text being read as yt-dlp options
 }
@@ -123,7 +124,8 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
     let bytes = 0;
     const out = fs.createWriteStream(tmp);
     try {
-      if (res.body) for await (const chunk of res.body) { bytes += chunk.length; out.write(chunk); }
+      if (res.body) for await (const chunk of res.body) { bytes += chunk.length;
+        if (!out.write(chunk)) await new Promise(r => out.once('drain', r)); }
       else { const buf = Buffer.from(await res.arrayBuffer()); bytes = buf.length; out.write(buf); }
       await new Promise((resolve, reject) => out.end(err => err ? reject(err) : resolve()));
     } catch (e) { out.destroy(); fs.rmSync(tmp, { force: true }); throw e; }
@@ -133,8 +135,9 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
     fs.renameSync(tmp, cached);
     return await trySpec({ file: cached, prefix: [], source: 'download' });
   } catch (e) { errors.push('download: ' + e.message); }
-  // Python module already present?
-  for (const py of ['python3', 'python']) {
+  // Python module already present? Low-mem skip: two 5s probes on a
+  // host with no yt_dlp module is pure .play latency.
+  for (const py of lowMem() ? [] : ['python3', 'python']) {
     try { return await trySpec({ file: py, prefix: ['-m', 'yt_dlp'], source: 'python' }); }
     catch (e) { errors.push(py + ': ' + e.message); }
   }
