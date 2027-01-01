@@ -26,7 +26,7 @@ const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
 };
 const worldOf = async p => { await say(p, '.forgerylaw'); return p.db.novelWorld; };
 
-test('registry carries wave 19, 3293 commands, no alias collisions', () => {
+test('registry carries wave 19, 3302 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerylaw', 'dissentbid', 'lockcompound',
     'forfeitclaim', 'reprieveclaim', 'royaltyclaimlaw',
