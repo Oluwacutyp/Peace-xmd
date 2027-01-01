@@ -304,6 +304,8 @@ cmd('selfreply', 'owner', 'Bot replies to its own commands in groups/DMs on/off/
   const s = settings(ctx);
   const a = (ctx.args[0] || '').toLowerCase();
   const now = s.selfreply ? 'on' : 'off';
+  if (ctx.args.length > 1)
+    return R(`Usage: .selfreply on|off|status (now: ${now}) — nothing changed.`);
   if (!a || a === 'status') return R(
     `🪞 *Self-reply: ${now}*\n` +
     (s.selfreply

@@ -38,8 +38,8 @@ const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0]
   : (ctx.arg || ctx.name || 'you');
 const toggle = (ctx, store, key, label, emoji = '🛡️') => {
   const on = (ctx.args[0] || '').toLowerCase();
-  if (!['on', 'off'].includes(on))
-    return R(`Usage: .${key} on|off (now: ${store[key] ? 'on' : 'off'})`);
+  if (ctx.args.length > 1 || !['on', 'off'].includes(on))
+    return R(`Usage: .${key} on|off (now: ${store[key] ? 'on' : 'off'}) — nothing changed.`);
   store[key] = on === 'on';
   return R(`${on === 'on' ? emoji : '⚪'} ${label} ${on}.`);
 };
@@ -89,8 +89,8 @@ cmd('clearsession', 'owner', 'Clear session junk (pre-keys etc, keeps login)', c
 cmd('chatbot', 'owner', 'AI chatbot on/off (DM replies + group mentions)', ctx => {
   const on = (ctx.args[0] || '').toLowerCase();
   const s = settings(ctx);
-  if (!['on', 'off'].includes(on))
-    return R(`Usage: .chatbot on|off (DM: ${s.chatbotpm ? 'on' : 'off'} · group mentions: ${s.autoai ? 'on' : 'off'})`);
+  if (ctx.args.length > 1 || !['on', 'off'].includes(on))
+    return R(`Usage: .chatbot on|off (DM: ${s.chatbotpm ? 'on' : 'off'} · group mentions: ${s.autoai ? 'on' : 'off'}) — nothing changed.`);
   s.chatbotpm = s.autoai = on === 'on';
   return R(`${on === 'on' ? '🤖' : '⚪'} Chatbot ${on} — DMs and group @mentions. Fine-tune: .chatbotpm / .autoai`);
 }, { ownerOnly: true, usage: '.chatbot on|off' });

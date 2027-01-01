@@ -161,6 +161,7 @@ export function vaultCommand(ctx) {
   const sub = (args[0] || '').toLowerCase();
   const g = ((db.groups ??= {})[chat] ??= {});
   if (sub === 'off' || sub === 'on') {
+    if (args.length > 1) return R(`Usage: .mediavault ${sub} — nothing changed.`);
     if (!ctx.isAdmin) return R('🛡️ Only a group admin can switch the media vault. Your own media: `.mediavault purge mine` works for anyone.');
     g.mediavault = sub === 'off' ? 'off' : 'on';
     return R(sub === 'off'
@@ -168,6 +169,7 @@ export function vaultCommand(ctx) {
       : '🗄️ Media vault *ON* — voice notes and media from now on are indexed for timeline search.');
   }
   if (sub === 'purge') {
+    if (args.length > 2) return R('Usage: .mediavault purge mine|all|<id> — nothing changed.');
     const what = (args[1] || '').toLowerCase();
     const list = store(db)[chat] || [];
     if (what === 'mine') {
@@ -188,6 +190,7 @@ export function vaultCommand(ctx) {
     return R('🗄️ Media vault is *OFF* in this group (admin choice) — nothing is being indexed. Admin: `.mediavault on` to resume.',
       { buttons: [{ id: '.mediavault on', label: '🗄️ Turn vault on' }] });
   if (sub === 'resend') {
+    if (args.length > 2) return R('Usage: .mediavault resend <id> — nothing changed.');
     const id = args[1] || '';
     const found = findEntry(store(db)[chat] || [], id);
     const e = found && !found.deleted ? found : null;

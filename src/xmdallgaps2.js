@@ -244,11 +244,13 @@ cmd('autoreply', 'tools',
     const sub = (ctx.args[0] || '').toLowerCase();
     const canEdit = !ctx.isGroup || ctx.isAdmin || ctx.isOwner;
     if (sub === 'on' || sub === 'off') {
+      if (ctx.args.length > 1) return R('Usage: .autoreply on|off — nothing changed.');
       if (!ctx.isOwner) return R('Owner only — .autoreply <keyword> => <reply> sets a trigger here.');
       s.autoreply = sub === 'on';
       return R(`${sub === 'on' ? '💬' : '⚪'} Auto-reply ${sub}` +
         `${sub === 'off' ? ' — keyword triggers (.cfilter/.autoreply) paused everywhere' : ''}.`);
     }
+    if (sub === 'list' && ctx.args.length > 1) return R('Usage: .autoreply list — nothing changed.');
     if (sub === 'list' || !ctx.arg) {
       const rows = [...Object.entries(chatMap).map(([k, v]) => `here: "${k}" → ${v.slice(0, 60)}`),
         ...Object.keys(filters.group).map(k => `all groups: "${k}"`),
@@ -275,6 +277,7 @@ cmd('autoreply', 'tools',
   }, { usage: '.autoreply <kw> => <reply>|list|del <kw>|on|off' });
 cmd('autosticker', 'tools', 'Auto-sticker incoming images on/off', ctx => {
   const on = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1) return R('Usage: .autosticker on|off — nothing changed.');
   if (ctx.isGroup) {
     if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only in groups.');
     const g = gset(ctx);
@@ -292,6 +295,7 @@ cmd('autosticker', 'tools', 'Auto-sticker incoming images on/off', ctx => {
 }, { usage: '.autosticker on|off' });
 cmd('statussaver', 'owner', 'Save incoming status media to owner DM on/off', ctx => {
   const on = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1) return R('Usage: .statussaver on|off — nothing changed.');
   const s = settings(ctx);
   if (!['on', 'off'].includes(on))
     return R(`Usage: .statussaver on|off (now: ${s.statussaver ? 'on' : 'off'})\n` +

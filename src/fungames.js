@@ -50,6 +50,8 @@ function wordleFeedback(guess, word) {
 
 cmd('wordle', 'Wordle: guess the 5-letter word in 6 tries', ctx => {
   const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1)
+    return R(`Extra word "${ctx.args[1]}" — nothing changed. Usage: .wordle [new|<5-letter word>]`);
   if (!g.wordle || arg === 'new') {
     g.wordle = { word: drawFromPool(ctx.peace, `wordle:${ctx.chat}`, WORDLE_WORDS), tries: [] };
     return R(`🟩 *WORDLE* — 5 letters, 6 tries. 🟩 right spot · 🟨 wrong spot · ⬛ absent\nGuess: .wordle <word>`);
@@ -79,7 +81,19 @@ const timedQuiz = (key, bank, label, icon, prize) => ctx => {
     if (!arg || arg === 'new') { /* fall through to new round below */ }
     else return R(`⌛ Time's up! Answer was *${old.a[0]}*. New round: .${label}`);
   }
-  if (!g[key] || !arg || arg === 'new') {
+  // Bare while live re-shows the round — it used to silently reroll
+  // it (new question, timer reset). hint/new take no extra words;
+  // a multi-word correct answer still wins below.
+  if (g[key] && !arg) {
+    const item = g[key];
+    const prompt = item.e ? `${item.e}\nGuess the title/phrase!` : item.q;
+    return R(`${icon} *${label.toUpperCase()}* already live (${Math.max(0, Math.ceil((90000 - (now - item.at)) / 1000))}s left)\n${prompt}\nAnswer: .${label} <answer> · hint: .${label} hint · reroll: .${label} new`);
+  }
+  if (/^(hint|new) /.test(arg) && !(g[key] && g[key].a.some(a => norm(a) === arg)))
+    return R(`Extra words after "${arg.split(' ')[0]}" — nothing changed. Usage: .${label} [answer|hint|new]`);
+  if (!g[key] && arg && arg !== 'new')
+    return R(`No live ${label} round — nothing changed. Start one: .${label}`);
+  if (!g[key] || arg === 'new') {
     const item = drawFromPool(ctx.peace, `${key}:${ctx.chat}`, bank);
     g[key] = { ...item, at: now };
     const prompt = item.e ? `${item.e}\nGuess the title/phrase!` : item.q;
@@ -116,7 +130,10 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
   const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
   const target = ctx.mentions[0];
   if (target && target !== ctx.from) {
-    const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
+    const rest = ctx.args.filter(a => !a.startsWith('@'));
+    if (rest.length > 1 || (rest[0] && !/^\d+$/.test(rest[0])))
+      return R(`Extra word "${rest.find(a => !/^\d+$/.test(a)) || rest[1]}" — nothing changed. Usage: .connect4 @user [bet]`);
+    const bet = Math.max(0, parseInt(rest[0]) || 0);
     if (bet > ctx.u.wallet) return R(`Bet ${fmt(bet)} exceeds wallet ${fmt(ctx.u.wallet)}.`);
     g.c4 = { red: ctx.from, yellow: target, bet, state: 'pending',
       board: Array.from({ length: 6 }, () => Array(7).fill('')), turn: ctx.from };
@@ -125,6 +142,8 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
   }
   const m = g.c4;
   if (!m) return R('Usage: .connect4 @user [bet]');
+  if (ctx.args.length > 1)
+    return R(`Extra word "${ctx.args[1]}" — nothing changed. Usage: .connect4 accept|decline|<1-7>`);
   if (arg === 'decline' && ctx.from === m.yellow) { delete g.c4; return R('🟡 Challenge declined.'); }
   if (arg === 'accept' && ctx.from === m.yellow && m.state === 'pending') {
     const red = ctx.peace.user(m.red);
@@ -173,6 +192,11 @@ cmd('hotpotato', 'Hot potato: join, start, pass before it blows', ctx => {
     return R(`💥🥔 *BOOM!* The potato exploded on @${hp.holder.split('@')[0]}!\nSurvivors +${fmt(prize)} each: ${survivors.map(p => '@' + p.split('@')[0]).join(' ') || 'none'}`,
       { mentions: hp.players });
   };
+  if (arg && !['join', 'start', 'pass', 'status'].includes(arg))
+    return R(`Extra word "${ctx.args[0]}" — nothing changed. Usage: .hotpotato join|start|pass @user|status`);
+  if ((['join', 'start', 'status'].includes(arg) && ctx.args.length > 1) ||
+      (arg === 'pass' && ctx.args.filter(a => !a.startsWith('@')).length > 1))
+    return R(`Extra word "${ctx.args[1]}" — nothing changed. Usage: .hotpotato join|start|pass @user|status`);
   if (g.hotpotato?.state === 'live' && Date.now() >= g.hotpotato.expiresAt && arg !== 'join') return settle(g.hotpotato);
   if (arg === 'join') {
     g.hotpotato ??= { players: [], state: 'lobby' };

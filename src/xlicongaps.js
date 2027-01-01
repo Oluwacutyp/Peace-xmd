@@ -499,6 +499,8 @@ cmd('flagans', 'games', 'Answer the flag game', ctx => {
 cmd('logger', 'owner', 'Message metadata logger on/off (no bodies logged)', ctx => {
   const s = (ctx.peace.db.settings ??= {});
   const on = (ctx.args[0] || '').toLowerCase();
+  if (ctx.args.length > 1 || (on && !['on', 'off'].includes(on)))
+    return R(`📝 Logger is ${s.logger ? 'on' : 'off'} — nothing changed. Usage: .logger [on|off]`);
   s.logger = on === 'on' ? true : on === 'off' ? false : !s.logger;
   return R(`📝 Logger ${s.logger ? 'on — chat/from/kind/length to console' : 'off'}.`);
 }, { ownerOnly: true, aliases: ['log'], usage: '.logger [on|off]' });
@@ -530,8 +532,8 @@ cmd('addowner', 'owner', 'Owner list: .addowner @user | del @user | list', ctx =
 cmd('self', 'owner', 'Self mode on/off (only owner/sudo can use bot)', ctx => {
   const s = (ctx.peace.db.settings ??= {});
   const on = (ctx.args[0] || '').toLowerCase();
-  if (!['on', 'off'].includes(on))
-    return R(`⚙️ Self mode: ${s.mode === 'self' ? 'on' : 'off'} · .self on|off`);
+  if (ctx.args.length > 1 || !['on', 'off'].includes(on))
+    return R(`⚙️ Self mode: ${s.mode === 'self' ? 'on' : 'off'} — nothing changed · .self on|off`);
   s.mode = on === 'on' ? 'self' : 'public';
   return R(`⚙️ Self mode ${on}${on === 'on' ? ' — owner/sudo only' : ' — everyone'}.`);
 }, { ownerOnly: true, aliases: ['selfmode'], usage: '.self on|off' });
