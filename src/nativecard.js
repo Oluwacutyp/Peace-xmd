@@ -6,6 +6,7 @@
 // The previous sendMessage({interactive:{header:{image:buffer}}})
 // shape rendered as direct image / download prompt on phone —
 // "card still don't work" (owner live 2026-12-31).
+import { createReadStream } from 'node:fs';
 import { replyButtons, BUTTON_FOOTER } from './buttons.js';
 import { withTimeout } from './watchdog.js';
 
@@ -47,6 +48,12 @@ export function channelPayload(reply) {
     return { image: m.buffer, caption: reply.text || '' };
   if (m?.buffer && m.mimetype?.startsWith('video/'))
     return { video: m.buffer, caption: reply.text || '' };
+  if (m?.filePath && m.mimetype?.startsWith('video/'))
+    return { video: { stream: createReadStream(m.filePath) },
+      caption: reply.text || '' };
+  if (m?.filePath && m.mimetype?.startsWith('audio/'))
+    return { audio: { stream: createReadStream(m.filePath) },
+      mimetype: m.mimetype };
   return { text: reply.text || '' };
 }
 

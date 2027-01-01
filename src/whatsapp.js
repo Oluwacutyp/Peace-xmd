@@ -26,7 +26,7 @@ import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
-import { ensureMedia, sniffMime } from './mediaguard.js';
+import { ensureMedia, sniffMime, cleanupMediaFile } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
   PairingController, sanitizeUnpairedCreds } from './pairing.js';
@@ -1000,9 +1000,11 @@ async function sendReply(reply, msg, chat) {
     const decision = await gate.beforeSend(chat, reply.text || '');
     if (decision.delayMs) await new Promise(r => setTimeout(r, decision.delayMs));
     if (!decision.allowed) console.log(`antiban gate would-drop chat=${chat} reason=${decision.reason || ''} — sending anyway (never silence)`);
-    const out = await sendReplyNow(reply, msg, chat);
-    gate.afterSend(chat, reply.text || '');
-    return out;
+    try {
+      const out = await sendReplyNow(reply, msg, chat);
+      gate.afterSend(chat, reply.text || '');
+      return out;
+    } finally { cleanupMediaFile(reply); }
   }), chat, { timeoutMs: sendTimeoutForReply(reply) });
 }
 // Every send await bounded (live 2026-12-31: unbounded card relay /

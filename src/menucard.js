@@ -4,7 +4,7 @@
 // count, prefix, uptime, mode). Static art ships in assets/menu/;
 // PEACE_MENU_IMAGE=off forces text, PEACE_MENU_VIDEO=on swaps in the
 // looping zoom video, PEACE_MENU_VARIANT=portrait|ridge|planet pins the art.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, createReadStream } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_COMMANDS, CATEGORIES, menu as registryMenu } from './registry.js';
@@ -92,10 +92,14 @@ export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 
 export function mediaPayload(reply, footer = '') {
   const m = reply.media;
   if (!m) return null;
-  if (m.type === 'audio') return { audio: m.buffer || { url: m.url },
-    mimetype: 'audio/mpeg', ptt: !!m.ptt,
+  // Streamed-to-file media (mediaguard): Baileys reads the file
+  // stream — no whole-file buffer on the 256MB host (.play OOM).
+  const body = m.buffer || (m.filePath
+    ? { stream: createReadStream(m.filePath) } : { url: m.url });
+  if (m.type === 'audio') return { audio: body,
+    mimetype: m.mimetype || 'audio/mpeg', ptt: !!m.ptt,
     ...(m.contextInfo ? { contextInfo: m.contextInfo } : {}) };
-  return { [m.type]: m.buffer || { url: m.url },
+  return { [m.type]: body,
     caption: (m.caption || '') + footer,
     mentions: reply.mentions || [],
     ...(m.gifPlayback ? { gifPlayback: true } : {}),

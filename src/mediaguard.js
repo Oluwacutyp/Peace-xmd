@@ -11,7 +11,20 @@
 // gets its real mimetype sniffed, and any failure becomes an honest
 // "didn't arrive" reply — never the caption posing as the deliverable.
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\]|169\.254\.)/i;
+// Audio/video/document stream to a temp file, never a whole-file
+// buffer: arrayBuffer() held the song twice (fetch + Buffer.from)
+// on the 256MB host — half the .play OOM. Adapter sends a file
+// stream and unlinks after. Images/stickers stay buffered (cards).
+const STREAM_TYPES = new Set(['audio', 'video', 'document']);
+export const cleanupMediaFile = reply => {
+  if (reply?.media?.filePath)
+    fs.rmSync(reply.media.filePath, { force: true });
+};
 const MAX = { image: 16, video: 64, audio: 32, document: 64, sticker: 4 };
 const MIN_BYTES = 100;
 export const MEDIA_FETCH_MS = 45000;
@@ -83,11 +96,40 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
   const max = (MAX[m.type] || 32) * 1024 * 1024;
   const declared = Number(res.headers?.get?.('content-length') || 0);
   if (declared > max) return fail(reply, `the file is too large for WhatsApp (${Math.round(declared / 1048576)}MB)`);
-  let buf;
-  try { buf = Buffer.from(await res.arrayBuffer()); }
-  catch { return fail(reply, 'the download broke mid-way'); }
-  if (buf.length < MIN_BYTES) return fail(reply, 'the provider sent an empty file');
-  if (buf.length > max) return fail(reply, `the file is too large for WhatsApp (${Math.round(buf.length / 1048576)}MB)`);
+  let buf, filePath = null, total = 0;
+  if (STREAM_TYPES.has(m.type) && res.body) {
+    // Stream to disk with backpressure; cap enforced mid-stream;
+    // only the first chunk is kept for magic-byte sniffing.
+    filePath = path.join(os.tmpdir(),
+      `peace-media-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const out = fs.createWriteStream(filePath);
+    let head = Buffer.alloc(0);
+    try {
+      for await (const chunk of res.body) {
+        const c = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += c.length;
+        if (total > max) throw new Error('too-large');
+        if (head.length < 64) head = Buffer.concat([head, c]).subarray(0, 64);
+        if (!out.write(c)) await new Promise(r => out.once('drain', r));
+      }
+      await new Promise((resolve, reject) =>
+        out.end(err => err ? reject(err) : resolve()));
+    } catch (e) {
+      out.destroy(); fs.rmSync(filePath, { force: true });
+      return fail(reply, e.message === 'too-large'
+        ? `the file is too large for WhatsApp (over ${MAX[m.type] || 32}MB)`
+        : 'the download broke mid-way');
+    }
+    if (total < MIN_BYTES) { fs.rmSync(filePath, { force: true });
+      return fail(reply, 'the provider sent an empty file'); }
+    buf = head;
+  } else {
+    try { buf = Buffer.from(await res.arrayBuffer()); }
+    catch { return fail(reply, 'the download broke mid-way'); }
+    total = buf.length;
+    if (buf.length < MIN_BYTES) return fail(reply, 'the provider sent an empty file');
+    if (buf.length > max) return fail(reply, `the file is too large for WhatsApp (${Math.round(buf.length / 1048576)}MB)`);
+  }
   const sniffed = sniffMime(buf);
   // HTML/JSON/text where media was promised = provider queue/error page.
   if (['image', 'video', 'audio', 'sticker'].includes(m.type)) {
@@ -95,18 +137,20 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
     // EBML sniff reads video/webm, accept it as audio/webm.
     const okSniff = sniffed && (sniffed.startsWith(m.type === 'sticker' ? 'image/' : m.type + '/')
       || (m.type === 'audio' && sniffed === 'video/webm'));
-    if (!okSniff)
-      return fail(reply, `the provider sent ${ct || 'non-media'} instead of ${m.type} (busy or refused)`);
+    if (!okSniff) { if (filePath) fs.rmSync(filePath, { force: true });
+      return fail(reply, `the provider sent ${ct || 'non-media'} instead of ${m.type} (busy or refused)`); }
     m.mimetype = m.type === 'audio' && sniffed === 'video/webm' ? 'audio/webm' : sniffed;
   } else { // document: real file, not an error page
-    if (/text\/html|application\/json/.test(ct) && !sniffed)
-      return fail(reply, `the provider sent ${ct} instead of a file`);
+    if (/text\/html|application\/json/.test(ct) && !sniffed) {
+      if (filePath) fs.rmSync(filePath, { force: true });
+      return fail(reply, `the provider sent ${ct} instead of a file`); }
     m.mimetype = m.mimetype || sniffed || ct || 'application/octet-stream';
     if (!m.fileName) {
       const ext = { 'application/zip': 'zip', 'application/pdf': 'pdf' }[m.mimetype] || 'bin';
       m.fileName = `peace-file.${ext}`;
     }
   }
-  m.buffer = buf;
+  if (filePath) { m.filePath = filePath; m.fileSize = total; m.buffer = null; }
+  else m.buffer = buf;
   return reply;
 }

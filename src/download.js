@@ -1,7 +1,7 @@
 // Downloader service — yt-dlp does the real extraction (YouTube, TikTok,
 // Instagram, Facebook, X, and ~1000 other sites). Returns a direct media
 // URL the WhatsApp adapter streams; nothing is stored on disk.
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,14 +12,108 @@ import { lowMem } from './lowmem.js';
 export const YTDLP_TIMEOUTS = { versionMs: 5000, fetchMs: 30000,
   execMs: 45000, pipLowMem: false };
 
-export function ytdlpArgs(target, kind) {
+// Child RSS cap (low-mem): node already sits ~158MB on the 256MB
+// host; an uncapped PyInstaller yt-dlp child took the cgroup over
+// and the kernel Killed the WHOLE bot (live 2026-12-31 19:22).
+// Poll /proc VmRSS and kill the CHILD past the cap — honest error
+// reply, bot stays alive.
+export const CHILD_RSS_LIMIT_MB = 88;
+
+export function ytdlpArgs(target, kind, low = lowMem()) {
+  // Low-mem: smallest adequate stream — a 48-64kbps m4a song is
+  // ~1.5MB, not a 130kbps ~4MB buffer riding Baileys encryption.
   const format = kind === 'audio'
-    ? 'bestaudio[ext=m4a]/bestaudio/best'
-    : 'best[ext=mp4][height<=720]/best[height<=720]/best';
-  return ['--no-playlist', '--no-warnings', '--socket-timeout', '15',
+    ? (low ? 'bestaudio[ext=m4a][abr<=64]/bestaudio[abr<=96]/bestaudio[ext=m4a]/bestaudio'
+      : 'bestaudio[ext=m4a]/bestaudio/best')
+    : (low ? 'best[ext=mp4][height<=360]/best[height<=360]/best'
+      : 'best[ext=mp4][height<=720]/best[height<=720]/best');
+  return ['--no-playlist', '--no-warnings', '--no-cache-dir',
+    '--socket-timeout', '15',
     '--retries', '1', '--extractor-retries', '1', '-f', format,
     '--print', '%(title)s\t%(url)s\t%(duration_string)s',
     '--', target]; // '--' stops user text being read as yt-dlp options
+}
+
+// ── Alternative API rung (low-mem .play, no child process) ────────
+// YouTube InnerTube search + ANDROID player, plain fetch in-node:
+// zero child RSS. Datacenter IPs sometimes get LOGIN_REQUIRED —
+// then this throws and the capped yt-dlp rung below takes over.
+const INNERTUBE_KEY = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8';
+export function youtubeVideoId(target) {
+  const t = String(target || '');
+  const m = t.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+  return m ? m[1] : null;
+}
+export function pickAudioFormat(formats = [], low = lowMem()) {
+  const audio = formats.filter(f => f?.url && /^audio\//.test(f.mimeType || ''));
+  if (!audio.length) return null;
+  const byRate = [...audio].sort((a, b) => (a.bitrate || 0) - (b.bitrate || 0));
+  if (low) return byRate.find(f => (f.bitrate || 0) >= 40000) || byRate[0];
+  return [...byRate].reverse().find(f => (f.bitrate || 0) <= 160000) || byRate[0];
+}
+function findVideoRenderers(node, out = [], depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 12 || out.length >= 5)
+    return out;
+  if (node.videoRenderer?.videoId &&
+      !out.some(v => v.videoId === node.videoRenderer.videoId))
+    out.push(node.videoRenderer);
+  for (const v of Object.values(node)) {
+    if (Array.isArray(v)) v.forEach(x => findVideoRenderers(x, out, depth + 1));
+    else findVideoRenderers(v, out, depth + 1);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem() } = {}) {
+  if (process.env.PEACE_PLAY_API === 'off') throw new Error('api rung off');
+  let candidates = [];
+  const direct = youtubeVideoId(target);
+  if (direct) candidates = [{ videoId: direct, title: '' }];
+  else {
+    const q = String(target).replace(/^ytsearch\d*:/, '');
+    if (/^https?:\/\//.test(q)) throw new Error('not a YouTube target');
+    const res = await fetchImpl(
+      `https://www.youtube.com/youtubei/v1/search?key=${INNERTUBE_KEY}`,
+      { method: 'POST', signal: AbortSignal.timeout(15000),
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ query: q, context: { client:
+          { clientName: 'WEB', clientVersion: '2.20241201.00.00' } } }) });
+    if (!res.ok) throw new Error('innertube search HTTP ' + res.status);
+    candidates = findVideoRenderers(await res.json()).map(h => ({
+      videoId: h.videoId,
+      title: h.title?.runs?.map(r => r.text).join('') || '' }));
+    if (!candidates.length) throw new Error('innertube search: no result');
+  }
+  // Top hit can be login-walled while the next plays (Asake live
+  // probe) — walk candidates before surrendering to yt-dlp.
+  let lastErr = null;
+  for (const { videoId, title } of candidates) {
+    try {
+      const res = await fetchImpl(
+        `https://www.youtube.com/youtubei/v1/player?key=${INNERTUBE_KEY}`,
+        { method: 'POST', signal: AbortSignal.timeout(15000),
+          headers: { 'content-type': 'application/json' },
+          // ANDROID_VR verified live 2026-12-31: direct audio URLs,
+          // no LOGIN_REQUIRED (ANDROID 400, ANDROID_MUSIC walled).
+          body: JSON.stringify({ videoId, contentCheckOk: true,
+            racyCheckOk: true, context: { client:
+            { clientName: 'ANDROID_VR', clientVersion: '1.60.19',
+              deviceMake: 'Oculus', deviceModel: 'Quest 3',
+              androidSdkVersion: 32, hl: 'en', gl: 'US' } } }) });
+      if (!res.ok) throw new Error('innertube player HTTP ' + res.status);
+      const j = await res.json();
+      const status = j.playabilityStatus?.status;
+      if (status && status !== 'OK')
+        throw new Error('innertube player ' + status);
+      const fmt = pickAudioFormat(j.streamingData?.adaptiveFormats, low);
+      if (!fmt) throw new Error('innertube player: no direct audio stream');
+      const secs = Number(j.videoDetails?.lengthSeconds || 0);
+      return { title: j.videoDetails?.title || title || 'media',
+        url: fmt.url,
+        duration: secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '' };
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('innertube: no playable candidate');
 }
 
 export function parseYtdlp(stdout) {
@@ -51,6 +145,8 @@ export function friendlyYtdlpError(raw, target = '') {
     return `this media${where} is region-restricted`;
   if (/enoent|not found/.test(low) && /yt-dlp/.test(low))
     return 'downloader engine could not be provisioned on this host (binary download and pip fallback both failed)';
+  if (/exceeded memory limit/.test(low))
+    return 'the downloader hit this host\'s memory limit and was stopped to keep the bot alive — try again, or a shorter song';
   if (/etimedout|timed out|timeout/.test(low))
     return 'download timed out — the source took too long to respond';
   const last = text.split('\n').filter(Boolean).pop() || '';
@@ -70,12 +166,46 @@ export function ytdlpAsset(platform = process.platform, arch = process.arch) {
   if (platform === 'darwin') return 'yt-dlp_macos';
   return arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
 }
+// Spawn with timeout + stdout cap + child RSS cap (low-mem).
+// RSS polled from /proc; past CHILD_RSS_LIMIT_MB the child is
+// SIGKILLed and the caller gets an honest error — the alternative
+// was the cgroup killing node+child together (bot offline).
+export const childRssMb = pid => {
+  try {
+    const m = fs.readFileSync(`/proc/${pid}/status`, 'utf8')
+      .match(/VmRSS:\s*(\d+)\s*kB/);
+    return m ? Number(m[1]) / 1024 : null;
+  } catch { return null; }
+};
 const defaultExec = (file, args, opts = {}) => new Promise((resolve, reject) => {
-  execFile(file, args, { timeout: opts.timeout || YTDLP_TIMEOUTS.execMs,
-    maxBuffer: 4 * 1024 * 1024, env: opts.env || process.env },
-    (err, stdout, stderr) => err
-      ? reject(new Error(String(stderr || err.message || err).slice(0, 500)))
-      : resolve(stdout));
+  const env = { ...(opts.env || process.env),
+    PYTHONDONTWRITEBYTECODE: '1', MALLOC_ARENA_MAX: '2',
+    MALLOC_TRIM_THRESHOLD_: '65536', OMP_NUM_THREADS: '1' };
+  let child;
+  try { child = spawn(file, args, { env }); }
+  catch (e) { return reject(e); }
+  let stdout = '', stderr = '', settled = false;
+  const cap = 4 * 1024 * 1024;
+  const done = (fn, v) => { if (!settled) { settled = true;
+    clearTimeout(timer); clearInterval(poller); fn(v); } };
+  const timer = setTimeout(() => { child.kill('SIGKILL');
+    done(reject, new Error('yt-dlp timed out')); },
+    opts.timeout || YTDLP_TIMEOUTS.execMs);
+  const rssCap = opts.rssLimitMb ?? (lowMem() ? CHILD_RSS_LIMIT_MB : 0);
+  const poller = rssCap ? setInterval(() => {
+    const rss = childRssMb(child.pid);
+    if (rss && rss > rssCap) { child.kill('SIGKILL');
+      done(reject, new Error(
+        `yt-dlp exceeded memory limit (${Math.round(rss)}MB > ${rssCap}MB) — stopped to keep the bot alive`)); }
+  }, 200) : null;
+  poller?.unref?.();
+  child.stdout.on('data', d => { stdout += d;
+    if (stdout.length > cap) { child.kill('SIGKILL');
+      done(reject, new Error('yt-dlp output too large')); } });
+  child.stderr.on('data', d => { if (stderr.length < 8192) stderr += d; });
+  child.on('error', e => done(reject, e));
+  child.on('close', code => code === 0 ? done(resolve, stdout)
+    : done(reject, new Error(String(stderr || `yt-dlp exited ${code}`).slice(0, 500))));
 });
 let provisioned = null; // Promise<spec> single-flight cache
 let provisionFailedAt = 0;
@@ -183,11 +313,24 @@ function specRunner(exec, ensure) {
 
 export function makeDownloader(run = null, deps = {}) {
   const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
+  const low = deps.low ?? lowMem();
   return async (target, kind = 'video') => {
     const t0 = Date.now();
     console.log(`download start kind=${kind} target=${String(target).slice(0, 60)}`);
+    // Low-mem audio: API rung first — no child process at all.
+    // Failure (bot-check, non-YouTube) falls through to capped yt-dlp.
+    if (low && kind === 'audio') {
+      try {
+        const got = await innertubeAudio(target,
+          { fetchImpl: deps.fetchImpl || fetch, low });
+        console.log(`download ok kind=${kind} via=api ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+        return got;
+      } catch (e) {
+        console.log(`download api rung miss (${String(e.message || e).slice(0, 100)}) — yt-dlp rung`);
+      }
+    }
     try {
-      const got = parseYtdlp(await exec(ytdlpArgs(target, kind)));
+      const got = parseYtdlp(await exec(ytdlpArgs(target, kind, low)));
       console.log(`download ok kind=${kind} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
       return got;
     } catch (err) {
