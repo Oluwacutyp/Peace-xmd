@@ -6,6 +6,7 @@ import { compactReplacer, rehydrate, preloadSavecodec } from './savecodec.js';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { fedBanHit } from './useful.js';
+import { ensureOwnerSyndicate } from './syndicate.js';
 import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
@@ -189,6 +190,7 @@ export class Peace {
     Object.defineProperty(this.db, 'users', { enumerable: false, configurable: true,
       get: () => scopeUsers(this.db, this.currentScope()),
       set: v => { this.db.scopes[this.currentScope()].users = v; } });
+    ensureOwnerSyndicate(this.db, this.owner);
     const legacyWorld = this.db.world; delete this.db.world;
     if (legacyWorld) (this.db.scopes[ARENA] ??= { users: {} }).world ??= legacyWorld;
     Object.defineProperty(this.db, 'world', { enumerable: false, configurable: true,
@@ -357,6 +359,7 @@ export class Peace {
     const me = this.db.users[from];
     if (me?.afk && !/^[.!/#]afk\b/.test(raw)) delete me.afk;
     if (isGroup && chat) {
+      ensureOwnerSyndicate(this.db, this.owner, chat);
       const g = (this.db.groups[chat] ??= {});
       const act = (g.activity ??= {});
       const a = (act[from] ??= { count: 0, last: 0, name: '' });

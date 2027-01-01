@@ -30,6 +30,30 @@ export function ensureSyndicate(g){
  return g;
 }
 const gangs=ctx=>(ctx.peace.db.gangs??={});
+// Automatic owner syndicate (Devon shape): the flagship gang exists by
+// itself — never manually created. Owner is Boss; auto-present in every
+// claimed group the bot serves. A manually-created same-name gang (e.g.
+// founded by the bot account via selfreply) is adopted: vault, members
+// and war record survive, Boss transfers to the owner, founder steps
+// down to Co-Boss. Idempotent; safe on every boot/message.
+export function ensureOwnerSyndicate(db, owner, chat=''){
+ if(!db||!owner) return null;
+ db.gangs??={};
+ const name=db.settings?.syndicateName||'Peacethefirst';
+ const id=slug(name);
+ let g=db.gangs[id]||Object.values(db.gangs).find(x=>x.autoOwner)||
+   Object.values(db.gangs).find(x=>slug(x.name||'')===id);
+ if(!g){ g=db.gangs[id]={id,name,leader:owner,members:[owner],treasury:0,
+   wins:0,losses:0,rep:0,territoryPts:0,closed:true,autoOwner:true,groups:[]}; }
+ g.autoOwner=true; g.groups??=[];
+ if(g.leader!==owner){ const prev=g.leader;
+   g.leader=owner; g.ranks??={};
+   if(prev&&prev!==owner) g.ranks[prev]='coboss'; }
+ if(!g.members.includes(owner)) g.members.unshift(owner);
+ g.ranks??={}; g.ranks[owner]='boss';
+ if(chat&&chat.endsWith('@g.us')&&!g.groups.includes(chat)) g.groups.push(chat);
+ return ensureSyndicate(g);
+}
 const mineOf=ctx=>{const g=Object.values(gangs(ctx)).find(x=>x.members?.includes(ctx.from));return g?ensureSyndicate(g):null;};
 const rankOf=(g,jid)=>RANKS[rankIdx(g.ranks?.[jid]||'operative')]||RANKS[4];
 const officerPower=g=>Object.entries(g.ranks||{}).filter(([j])=>g.members.includes(j)).reduce((s,[,r])=>s+(RANKS[rankIdx(r)]?.power||0),0);
@@ -53,6 +77,7 @@ function dossier(ctx,g){
  `┆ 🎖️ *Officer Command Power:* *+${officerPower(g)} Power*`,
  `┆ 🛡️ *Turret Defense:* *+${g.turrets} Power*`,
  `┆ 🔫 *Heavy Armory:* *+${g.armory} Power*`,
+ `┆ 📍 *Present in ${g.groups?.length||0} claimed group${(g.groups?.length||0)===1?'':'s'}*${g.autoOwner?' · automatic owner syndicate':''}`,
  `┆ 💪 *Total Syndicate Power:* *${syndicatePower(ctx,g).toLocaleString()}* (crew Galaxy realm/level/units + officers + fortress)`,
  `╰━━━━━━━━━━━━━━━━━━━⊷`,'',
  `⚡ *Syndicate Actions:*`,
@@ -74,8 +99,18 @@ const amt=(s,fallback)=>{ if(!s) return fallback; if(/^all$/i.test(s)) return In
  return Math.floor(parseFloat(m[1])*(m[2]?.toLowerCase()==='m'?1e6:m[2]?1e3:1)); };
 
 cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, raid (.clan deposit|withdraw|share|promote|upgrade|raid|shield|heat)',ctx=>{
- const g=needMine(ctx); const [sub,...rest]=ctx.args; const s=(sub||'').toLowerCase();
+ let g=needMine(ctx); const [sub,...rest]=ctx.args; const s=(sub||'').toLowerCase();
+ const ownerSyn=ensureOwnerSyndicate(ctx.peace.db,ctx.peace.owner,ctx.isGroup?ctx.chat:'');
+ if(!g) g=ownerSyn;
  if(!g) return noClan();
+ const member=g.members.includes(ctx.from);
+ if(s==='join'){ if(member) return R(`🏴‍☠️ Already an operative of *${g.name}*.`,{buttons:['.clan','.clan roster']});
+   if(g.closed) return R(`🔒 *${g.name} roster is CLOSED* (${g.members.length}/${MAX_OPERATIVES}) — Boss/Co-Boss invites: \`.clan invite @member\``,{buttons:['.clan','.clan ranks']});
+   if(g.members.length>=MAX_OPERATIVES) return R(`👥 *${g.name} is full* (${MAX_OPERATIVES}/${MAX_OPERATIVES}).`,{buttons:['.clan']});
+   g.members.push(ctx.from); g.ranks[ctx.from]='operative'; log(g,'join',ctx.from,ctx.u.name);
+   return R(`🕶️ *${ctx.u.name} joined ${g.name}* — operative ${g.members.length}/${MAX_OPERATIVES}. Deposit, earn shares, climb: .clan ranks`,{buttons:['.clan','.clan ranks']}); }
+ if(!member&&!['','info','dossier','ranks','roster','members'].includes(s))
+   return R(`🏴‍☠️ *${g.name}* is the automatic owner syndicate — you're not on the roster yet. ${g.closed?'Roster CLOSED: Boss/Co-Boss invites with `.clan invite @member`.':'Join: `.clan join`'}`,{buttons:['.clan','.clan join','.clan ranks']});
  const myRank=rankOf(g,ctx.from); const bossTier=rankIdx(myRank.id)<=1;
  if(!s||s==='info'||s==='dossier') return dossier(ctx,g);
  if(s==='ranks') return R('🎖️ *SYNDICATE RANKS* — promotion steps ONE rank at a time\n'+
