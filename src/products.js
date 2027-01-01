@@ -29,8 +29,11 @@ export function normalizeProducts(list) {
     if (!raw || raw.length > 128 || seen.has(raw)) continue;
     seen.add(raw);
     out.push({ id: raw,
-      name: typeof p.name === 'string' ? p.name.slice(0, 80) : undefined,
-      note: typeof p.note === 'string' ? p.note.slice(0, 120) : undefined });
+      name: sanitizeRouteText(p.name, 80) || undefined,
+      note: sanitizeRouteText(p.note, 120) || undefined,
+      price: Number.isFinite(p.price) && p.price >= 0 ? p.price : undefined,
+      currency: typeof p.currency === 'string' && /^[A-Za-z]{3}$/.test(p.currency.trim())
+        ? p.currency.trim().toUpperCase() : undefined });
     if (out.length >= 30) break;
   }
   return out;
@@ -67,7 +70,7 @@ export const productsCard = (products, source) => {
   return [
   '🌌 *Peace-xmd Products* 🥷🏼',
   honestSource === 'bot catalog' ? 'From the bot catalog:' : 'Showcase (business catalog not set up yet — order in chat):',
-  ...shown.map(p => `◆ *${p.name || p.id}*${p.note ? ` — ${p.note}` : ''}`),
+  ...shown.map(p => `◆ *${p.name || p.id}*${p.price > 0 ? ` — ${p.currency ? p.currency + ' ' : ''}${p.price}` : ''}${p.note ? ` — ${p.note}` : ''}`),
   '', '▶ .pass Galaxy Pass · .shop credits · .house every product',
   ].join('\n');
 };
@@ -87,10 +90,16 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     // business catalog server-side and render as broken
     // placeholder tiles (owner live group). Honest text card
     // instead — never fake a catalog.
-    const sent = await sock.sendMessage(chat,
-      { text: productsCard(PEACE_PRODUCTS, source) });
-    return { ok: false, fallback: true, source,
-      count: PEACE_PRODUCTS.length, msgId: sent?.key?.id || null };
+    try {
+      const sent = await sock.sendMessage(chat,
+        { text: productsCard(PEACE_PRODUCTS, source) });
+      return { ok: false, fallback: true, source,
+        count: PEACE_PRODUCTS.length, msgId: sent?.key?.id || null };
+    } catch (e2) {
+      console.error('products showcase fallback failed:', e2.message);
+      return { ok: false, fallback: true, source,
+        count: PEACE_PRODUCTS.length, fallbackError: e2.message, msgId: null };
+    }
   }
   try {
     if (typeof sock?.relayMessage !== 'function') throw new Error('relayMessage missing');
@@ -119,4 +128,85 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
         error: e.message, fallbackError: e2.message, msgId: null };
     }
   }
+}
+
+// Server-route hardening: catalog reply is untrusted beyond ids —
+// price/currency/image/mention/bidi/foreign-business/total honesty,
+// error taxonomy with labelled showcase fallback, never silence.
+export function sanitizeRouteText(v, cap) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g, ' ')
+    .replace(/@(\d{5,})/g, '@ $1').replace(/\s+/g, ' ').trim().slice(0, cap);
+}
+export function safeImageUrl(v) {
+  if (typeof v !== 'string' || v.length > 512) return null;
+  let u; try { u = new URL(v); } catch { return null; }
+  return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : null;
+}
+export const ROUTE_ERRORS = {
+  catalog_unset: { retryable: false, card: 'No catalog is set up for this business yet.' },
+  catalog_empty: { retryable: false, card: 'This business catalog is empty right now.' },
+  catalog_malformed: { retryable: false, card: 'The catalog reply could not be read.' },
+  catalog_auth: { retryable: false, card: 'The catalog could not be accessed.' },
+  catalog_rate: { retryable: true, card: 'The catalog is busy; try again shortly.' },
+  catalog_timeout: { retryable: true, card: 'The catalog took too long to reply.' },
+  catalog_network: { retryable: true, card: 'The catalog could not be reached.' },
+  catalog_all_dropped: { retryable: false, card: 'No usable products came back from the catalog.' },
+};
+export function classifyRouteError(err) {
+  if (err && typeof err.code === 'string' && err.code in ROUTE_ERRORS) return err.code;
+  const msg = String(err?.message || err || '').toLowerCase();
+  if (/timeout|timed out|abort/.test(msg)) return 'catalog_timeout';
+  if (/429|rate/.test(msg)) return 'catalog_rate';
+  if (/401|403|auth|permission/.test(msg)) return 'catalog_auth';
+  if (/enotfound|econn|network|fetch failed|socket/.test(msg)) return 'catalog_network';
+  return 'catalog_malformed';
+}
+export function normalizeCatalogRoute(payload, ctx = {}) {
+  const dropped = {}, drop = r => { dropped[r] = (dropped[r] || 0) + 1; };
+  const fail = code => {
+    const showcase = Array.isArray(ctx.showcase) ? ctx.showcase.slice(0, 30) : [], e = ROUTE_ERRORS[code];
+    return { ok: false, source: showcase.length ? 'showcase_fallback' : 'unavailable',
+      products: showcase, dropped, error: { code, retryable: e.retryable },
+      cardText: showcase.length
+        ? `${e.card} Showing a general showcase instead — these are not this business's live products.` : e.card };
+  };
+  if (payload == null) return fail('catalog_unset');
+  const list = Array.isArray(payload) ? payload : Array.isArray(payload.products) ? payload.products : null;
+  if (!list) return fail('catalog_malformed');
+  if (!list.length) return fail('catalog_empty');
+  const seen = new Set(), products = [];
+  for (const entry of list) {
+    if (products.length >= 30) { drop('over_cap'); continue; }
+    if (!entry || typeof entry !== 'object') { drop('not_object'); continue; }
+    const rawId = entry.id ?? entry.productId;
+    if (typeof rawId !== 'string' && !(typeof rawId === 'number' && Number.isFinite(rawId))) { drop('bad_id'); continue; }
+    const id = String(rawId).trim().slice(0, 64);
+    if (!id) { drop('bad_id'); continue; }
+    if (seen.has(id)) { drop('duplicate_id'); continue; }
+    if (ctx.businessId && entry.businessId != null && String(entry.businessId) !== String(ctx.businessId)) { drop('foreign_business'); continue; }
+    const name = sanitizeRouteText(entry.name ?? entry.title, 80);
+    if (!name) { drop('no_name'); continue; }
+    let price = null;
+    if (entry.price != null) {
+      const n = typeof entry.price === 'number' ? entry.price
+        : typeof entry.price === 'string' && entry.price.trim() !== '' ? Number(entry.price) : NaN;
+      if (!Number.isFinite(n) || n < 0 || n > 1e12) { drop('bad_price'); continue; }
+      price = n;
+    }
+    seen.add(id);
+    products.push({ id, name, note: sanitizeRouteText(entry.note ?? entry.description, 200),
+      price, currency: price == null ? null
+        : typeof entry.currency === 'string' && /^[A-Za-z]{3}$/.test(entry.currency.trim())
+          ? entry.currency.trim().toUpperCase() : null,
+      imageUrl: safeImageUrl(entry.imageUrl ?? entry.image), priceIsZero: price === 0 });
+  }
+  if (!products.length) return fail('catalog_all_dropped');
+  const claimed = Number.isFinite(payload.total) ? payload.total : null;
+  const totalHonest = claimed != null && claimed >= products.length;
+  return { ok: true, source: 'catalog', products, dropped, error: null,
+    total: totalHonest ? claimed : null,
+    cardText: totalHonest && claimed > products.length
+      ? `Showing ${products.length} of ${claimed} products.`
+      : `Showing ${products.length} product${products.length === 1 ? '' : 's'}.` };
 }

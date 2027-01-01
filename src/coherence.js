@@ -140,3 +140,49 @@ export function importSettings(db, chat, code) {
     if (bundle.settings[k] !== undefined) { g[k] = bundle.settings[k]; applied.push(k); }
   return { ok: true, applied, federation: bundle.federation?.name || null };
 }
+
+// Output-coherence lint: rendered text must never leak object/NaN/
+// jid shapes or claim deletion/tally/fallback it cannot prove.
+// ctx.userContent exempts legit user words (null/free) only.
+export function checkOutputCoherence(text, ctx = {}) {
+  const issues = [], s = String(text ?? ''), kind = ctx.kind ?? 'generic';
+  if (!s.trim()) issues.push('empty_output');
+  if (s.includes('[object Object]')) issues.push('object_object_leak');
+  if (!ctx.userContent && /\b(NaN|Infinity|-Infinity|undefined|null)\b/.test(s)) issues.push('nonfinite_or_null_rendered');
+  if (s.length > (ctx.maxLen ?? 4000)) issues.push('unbounded_length');
+  if (/\d{7,}@(s\.whatsapp\.net|g\.us|lid)\b/.test(s)) issues.push('jid_leak');
+  if ((kind === 'wallet' || kind === 'shop') && s.trim() && !/realm|Arena|Group|DM/i.test(s))
+    issues.push(kind + '_realm_unlabelled');
+  if (kind === 'wallet' && /-\s?\d[\d,]*\s*(coins?|🪙)/i.test(s)) issues.push('wallet_negative_balance_rendered');
+  if (kind === 'shop') {
+    const items = s.split('\n').filter(l => /^\s*[•\-*]/.test(l));
+    if (items.length && items.some(l => !/\d/.test(l))) issues.push('shop_item_without_price');
+    if (!ctx.userContent && /\bfree\b/i.test(s) && ctx.freeAllowed !== true) issues.push('shop_free_claim_unproven');
+  }
+  if (kind === 'menu_all') {
+    const m = s.match(/\((\d+) commands\)/);
+    if (!m) issues.push('menu_header_missing_commands');
+    else if (ctx.expectedCommands != null && Number(m[1]) !== ctx.expectedCommands) issues.push('menu_command_count_mismatch');
+  }
+  if (kind === 'bizcard') {
+    const pills = [...s.matchAll(/\[([^\]]+)\]/g)].map(m => m[1].trim().toLowerCase());
+    if (new Set(pills).size !== pills.length) issues.push('bizcard_duplicate_pills');
+    if (s.split('\n').some(l => l.length > (ctx.maxLine ?? 300))) issues.push('bizcard_description_unbounded');
+    if (s.trim() && !/contact|wa\.me|@|\+?\d[\d ]{6,}/i.test(s)) issues.push('bizcard_no_contact_route');
+  }
+  if (kind === 'catalog') {
+    const ids = [...s.matchAll(/\bid[:=]\s*([^\s,)\]]+)/gi)].map(m => m[1]);
+    if (new Set(ids).size !== ids.length) issues.push('catalog_duplicate_product_ids');
+    if (ctx.fallback === true && !/showcase|fallback|sample/i.test(s)) issues.push('catalog_fallback_unnamed');
+    if (/no products|empty/i.test(s) && !/error|unavailable|try again/i.test(s)) issues.push('catalog_empty_unnamed');
+  }
+  if (kind === 'ghost_close') {
+    if (/deleted itself/.test(s) && ctx.deleted !== true) issues.push('deletion_claimed_not_deleted');
+    if (ctx.tally == null && /Winner:|Tie:|\d+%/.test(s)) issues.push('tally_claimed_unavailable');
+    const pcts = [...s.matchAll(/\((\d+)%\)/g)].map(m => Number(m[1]));
+    if (pcts.length > 1 && Math.abs(pcts.reduce((a, b) => a + b, 0) - 100) > pcts.length)
+      issues.push('tally_pct_sum_incoherent');
+  }
+  return issues;
+}
+export const isCoherent = (t, c) => checkOutputCoherence(t, c).length === 0;
