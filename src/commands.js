@@ -48,7 +48,7 @@ const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0] : (ctx.
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
 
-const apiCache = new TtlCache(60000); // TTL + in-flight dedupe, free-deploy friendly
+const apiCache = new TtlCache(60000, 60); // bounded for 256MB hosts // TTL + in-flight dedupe, free-deploy friendly
 async function getJSON(ctx, url, opts) {
   if (opts?.method && opts.method !== 'GET') {
     const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });

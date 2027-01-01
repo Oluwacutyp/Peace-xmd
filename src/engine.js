@@ -21,7 +21,7 @@ import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, S
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
-const KNOWN=new Set([...COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]),...CORE_CMDS]);
+const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second 8k-entry set
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
 // ". list online") normalizes to ".cmd rest". ". some sentence" where
@@ -40,7 +40,6 @@ export function normalizeCommandText(text) {
     return '.' + joined + (m[3] || '');
   return raw;
 }
-const META=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c])));
 import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
@@ -321,7 +320,7 @@ export class Peace {
           caption: r.text, buttons: r.buttons || [] });
       }
       return decorateReply(r, { cmd,
-        arg, known: KNOWN, meta: META,
+        arg, known: KNOWN, meta: META_ALL,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
         isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
         category: meta?.category || 'economy' });

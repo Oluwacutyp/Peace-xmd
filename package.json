@@ -5,7 +5,7 @@
   "description": "Peace-xmd \u2014 full XMD WhatsApp bot: economy, Galaxy living-world story game (cultivation/sects/contracts/forging), arcade, downloaders, anime, reactions, makers, group admin, owner tools (3121 commands)",
   "main": "src/whatsapp.js",
   "scripts": {
-    "start": "node src/whatsapp.js",
+    "start": "node --max-old-space-size=128 --max-semi-space-size=4 src/whatsapp.js",
     "test": "node --test",
     "pair": "node scripts/pair.mjs"
   },

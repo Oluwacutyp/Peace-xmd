@@ -40,6 +40,7 @@ import { decorateReply } from './nextactions.js';
 import { aiDownText } from './replyquality.js';
 import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
+const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
 import { interactivePayload, nativeCardPayloads, replyButtons, buttonTapId } from './buttons.js';
 import { isSelfChatKey, SelfCommandGuard, normalizeJid, ownJids } from './selfchat.js';
 import { participantAdmin, participantIds, participantCanonical, jidOf, tagOf,
@@ -101,13 +102,13 @@ const rememberWaMsg = msg => {
   if (!msg?.key?.id || !msg.message) return;
   waMsgStore.delete(msg.key.id);
   waMsgStore.set(msg.key.id, msg.message);
-  while (waMsgStore.size > 1500) waMsgStore.delete(waMsgStore.keys().next().value);
+  while (waMsgStore.size > 400) waMsgStore.delete(waMsgStore.keys().next().value);
 };
-const albumStore = new AlbumStore(300); // recent media for .voalbum
+const albumStore = new AlbumStore(120); // recent media for .voalbum
 const cacheMsg = (chat, id, from, text) => {
   if (!text) return;
-  msgCache.set(`${chat}:${id}`, { from, text });
-  if (msgCache.size > 500) msgCache.delete(msgCache.keys().next().value);
+  msgCache.set(`${chat}:${id}`, { from, text: text.slice(0, 500) });
+  while (msgCache.size > 300) msgCache.delete(msgCache.keys().next().value);
 };
 
 http.createServer(async (req, res) => {
@@ -193,7 +194,7 @@ setInterval(async () => {
     // Pulse announces carry next-action buttons too (raid/world/nextmove).
     if (sock && connected) await sendReply(
       decorateReply({ text, buttons: [] }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS, isGroup: true,
-        meta: new Map(COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])].map(n => [n, c]))) }),
+        meta: META_CMDS }),
       null, chat);
   }).then(() => peace.save()).catch(() => {});
   if (sock && connected) {
@@ -238,7 +239,7 @@ setInterval(async () => {
 
 const ffmpegPipe = (args, input) => new Promise((resolve, reject) => {
   const p = execFile(process.env.FFMPEG_BIN || 'ffmpeg', args,
-    { timeout: 60000, maxBuffer: 32 * 1024 * 1024, encoding: 'buffer' },
+    { timeout: 60000, maxBuffer: 16 * 1024 * 1024, encoding: 'buffer' },
     (err, stdout) => err ? reject(err) : resolve(stdout));
   p.stdin.end(input);
 });
@@ -1089,8 +1090,8 @@ async function sendReplyNow(reply, msg, chat) {
               await sock.sendMessage(chat, { text: `⚠️ That didn't complete (${a.type}): ${String(e.message || e).slice(0, 140)}. Reply to the media/message and try again.` }, { quoted: msg }).catch(() => {}); });
 }
 
+let prewarmScheduled = false;
 async function start() {
-  prewarmYtdlp().then(src => src && console.log('yt-dlp engine ready via', src));
   const { state, saveCreds } = await useMultiFileAuthState(process.env.PEACE_CREDS || '.creds');
   if (sanitizeUnpairedCreds(state.creds, resolvePairConfig(process.env).number)) {
     console.log('Cleared stale half-registration creds (me without pairing) — fresh pairing session.');
@@ -1104,6 +1105,14 @@ async function start() {
     // not a pino flood; Baileys retry receipts re-key the sender.
     logger: createWaLogger(),
     enableAutoSessionRecreation: true,
+    // 256MB host: full-history sync is the initial-sync OOM spike.
+    // The bot never reads history; offline queue still delivers.
+    syncFullHistory: false,
+    enableRecentMessageCache: false, // waMsgStore (bounded) is ours
+    // Keep INITIAL_BOOTSTRAP (LID mappings — Baileys warns disabling
+    // it destabilises sessions); reject RECENT/FULL history payloads.
+    shouldSyncHistoryMessage: ({ syncType }) =>
+      syncType === proto.HistorySync.HistorySyncType.INITIAL_BOOTSTRAP,
     getMessage: async key => waMsgStore.get(key?.id) });
   // Track bot-sent ids in self-chat (every send path: replies, actions,
   // pulse) so our own messages never re-enter as commands.
@@ -1150,6 +1159,11 @@ async function start() {
     }
     if (connection === 'open') { backoff = 2000; connected = true; antiBanGateP.then(g => g.onReconnect()).catch(() => {});
       console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);
+      // yt-dlp warm-up waits out the connect/initial-sync window —
+      // provisioning at boot spiked RSS into the 256MB OOM kill.
+      if (!prewarmScheduled) { prewarmScheduled = true;
+        setTimeout(() => prewarmYtdlp().then(src => src &&
+          console.log('yt-dlp engine ready via', src)), 180000).unref?.(); }
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
         await sock.sendMessage(peace.owner, { text: `🥷 Peace-xmd connected · ${ALL_COMMANDS.length} commands` }).catch(() => {});
@@ -1180,8 +1194,12 @@ async function start() {
   });
 
   sock.ev.on('presence.update', ({ id, presences }) => {
-    for (const [jid, p] of Object.entries(presences || {}))
+    for (const [jid, p] of Object.entries(presences || {})) {
+      presenceCache.delete(jid);
       presenceCache.set(jid, p.lastKnownPresence);
+    }
+    while (presenceCache.size > 1000)
+      presenceCache.delete(presenceCache.keys().next().value);
   });
 
   sock.ev.on('call', async calls => {
@@ -1240,10 +1258,10 @@ async function start() {
     // messages in append batches stay ignored below.
     if (type !== 'notify' && type !== 'append') return;
     for (const msg of messages) {
-      rememberWaMsg(msg);
+      if (type !== 'append') rememberWaMsg(msg);
       try {
         const chat = msg.key.remoteJid;
-        if (chat && chat !== 'status@broadcast')
+        if (type !== 'append' && chat && chat !== 'status@broadcast')
           albumStore.record({ id: msg.key.id, chat,
             participant: msg.key.participant, fromMe: !!msg.key.fromMe,
             message: msg.message });

@@ -110,11 +110,19 @@ async function provisionYtdlp({ exec = defaultExec, fetchImpl = fetch,
       'https://github.com/yt-dlp/yt-dlp/releases/latest/download/' + asset,
       { redirect: 'follow', signal: AbortSignal.timeout(120000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 1_000_000) throw new Error('binary too small: ' + buf.length);
+    // Stream to disk — buffering the ~30MB binary (twice, via
+    // arrayBuffer+Buffer.from) spiked RSS into the 256MB OOM kill.
     fs.mkdirSync(dir, { recursive: true });
     const tmp = cached + '.part';
-    fs.writeFileSync(tmp, buf);
+    let bytes = 0;
+    const out = fs.createWriteStream(tmp);
+    try {
+      if (res.body) for await (const chunk of res.body) { bytes += chunk.length; out.write(chunk); }
+      else { const buf = Buffer.from(await res.arrayBuffer()); bytes = buf.length; out.write(buf); }
+      await new Promise((resolve, reject) => out.end(err => err ? reject(err) : resolve()));
+    } catch (e) { out.destroy(); fs.rmSync(tmp, { force: true }); throw e; }
+    if (bytes < 1_000_000) { fs.rmSync(tmp, { force: true });
+      throw new Error('binary too small: ' + bytes); }
     fs.chmodSync(tmp, 0o755);
     fs.renameSync(tmp, cached);
     return await trySpec({ file: cached, prefix: [], source: 'download' });
