@@ -708,6 +708,10 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
       const win = Math.round(game.bet * game.mult); ctx.u.wallet += win; delete g[key];
       return R(`💰 Cashed out ${fmt(win)} (${game.mult.toFixed(2)}×). Wallet ${fmt(ctx.u.wallet)}`, ['.mines 10000', '.arcade']);
     }
+    // Arcade-door coherence: partial tiles (1abc/1.9/01/+1) acted
+    // as tile 1 and could boom a live game.
+    if (!/^[1-9]\d*$/.test(ctx.args[1] || ''))
+      return R(`⚠️ Unknown “${String(ctx.args[1] ?? '').slice(0, 40)}” — nothing picked. Usage: .mines pick <1-25>`);
     const tile = parseInt(ctx.args[1]);
     if (!(tile >= 1 && tile <= 25) || game.picked.includes(tile)) return R('Pick a fresh tile 1-25: .mines pick <n>');
     if (game.bombs.includes(tile)) { delete g[key];
@@ -721,6 +725,8 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
       ['.mines cashout']);
   }
   const tr = trailing(ctx, 2, 'bet', '.mines <bet> [mines 1-20]'); if (tr) return tr;
+  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0]))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Usage: .mines <bet> [mines 1-20] · .mines pick <1-25> · .mines cashout`);
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (ctx.args[1] !== undefined && !/^\d+$/.test(ctx.args[1])) return R(`Usage: .mines <bet> [mines 1-20] — '${String(ctx.args[1]).slice(0, 40)}' is not a mine count. Nothing bet.`);
   const mines = ctx.args[1] === undefined ? 3 : parseInt(ctx.args[1]);
@@ -735,6 +741,8 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
 });
 cmd('wheel', 'arcade', 'Fortune wheel', ctx => {
   const tr = trailing(ctx, 1, 'played', '.wheel <bet>'); if (tr) return tr;
+  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0]))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Usage: .wheel <bet>`);
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
@@ -749,6 +757,8 @@ const handVal = h => { let v = h.reduce((s, c) => s + cardVal(c), 0), aces = h.f
 function drawCard(ctx) { return ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][Math.floor(ctx.peace.rng() * 13)]; }
 cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
   const tr = trailing(ctx, 1, 'bet', '.blackjack <bet>'); if (tr) return tr;
+  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0]))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Usage: .blackjack <bet>`);
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from;
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
@@ -783,6 +793,12 @@ cmd('stand', 'arcade', 'Blackjack: stand', ctx => {
 // ── Cultivation Online pack: dual world, auction, cores, servants ───────
 cmd('vrmmo', 'jianghu', 'Dual world: login/logout VR cultivation world', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  // Arcade-door coherence: bogus words fell through to status
+  // unnamed and extra words were ignored while logging in/out.
+  if (sub && !['login', 'logout'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .vrmmo [login|logout]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .vrmmo ${sub}`);
   if (sub === 'login') { j.world = 'vr'; j.energy = Math.min(100, j.energy + 30);
     return R('🕶️ *LOGIN — Galaxy.* Body sleeps, soul cultivates. +30 energy. Real-world wealth and VR power feed each other: .auction .contracts .story', ['.galaxy', '.auction']); }
   if (sub === 'logout') { j.world = 'real';
@@ -800,6 +816,8 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
   if (sub === 'bid') {
     const tr = trailing(ctx, 3, 'bid', '.auction bid <id> <amount>'); if (tr) return tr;
     const item = AUCTION.find(a => a.id === (ctx.args[1] || '').toLowerCase());
+    if (!item && ctx.args[1])
+      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing bid. Usage: .auction bid <${AUCTION.map(a=>a.id).join('|')}> <amount>`);
     if (!item || !/^[1-9]\d{0,14}$/.test(ctx.args[2] || ''))
       return R(`Usage: .auction bid <${AUCTION.map(a=>a.id).join('|')}> <amount> — “${String(ctx.args[2] ?? '').slice(0, 40)}” is not an amount. Nothing bid.`);
     const bid = parseInt(ctx.args[2]);
@@ -848,6 +866,10 @@ cmd('aura', 'jianghu', 'Sword aura training', ctx => {
 }, ['swordaura']);
 cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub && !['hire', 'train'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .servant [hire|train]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .servant ${sub}`);
   if (sub === 'hire') {
     const cost = 300000 + j.servants.length * 200000;
     if (ctx.u.wallet < cost) return R(`Servant contract ${fmt(cost)}. Wallet ${fmt(ctx.u.wallet)}.`);
@@ -1118,7 +1140,7 @@ cmd('trial', 'jianghu', 'Promotion quest: gates every stage/level, difficulty sc
   if (ctx.args.length > 1 || (sub && !['start', 'claim'].includes(sub)))
     return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — no trial started or claimed. Usage: .trial · .trial start · .trial claim`);
   const j = ensureJ(ctx.u);
-  if (sub === 'start' || !j.trial) {
+  if (sub === 'start' || (!sub && !j.trial)) { // claim with no trial must not start one
     if (j.promotion) return R(`⚖️ Promotion already earned (${j.promotion.gate}). Spend it: ${j.promotion.gate === 'system' ? '.system promote' : '.breakthrough'}`);
     const level = totalLevel(j);
     const sysCapped = j.system && j.sysXp >= j.sysLevel * 100;
@@ -1188,8 +1210,12 @@ cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx =
     `\n.ability book <id> (40 stones) · .ability original <id> (200, deeper) · .ability train <id>`,['.ability book shadow','.ability original blood']);
 }, ['abilities']);
 cmd('cells', 'jianghu', 'Mutant cells: absorb for stats/power', ctx => {
-  const j=ensureJ(ctx.u);
-  if ((ctx.args[0]||'').toLowerCase()==='absorb') {
+  const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
+  if (sub && sub !== 'absorb')
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .cells [absorb]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .cells absorb`);
+  if (sub==='absorb') {
     if (j.cells<=0) return R('No mutant cells. Awaken Mutant, herbalist work, high trials, crystal shop.');
     j.cells--; j.stats.str+=2; j.stats.vit+=2; j.blood=Math.min(100,j.blood+30);
     return R(`🧬 Mutant cell absorbed: STR+2 VIT+2, blood/energy restored. Cells left ${j.cells}. Power ${jPower(ctx.u)}`,['.cells','.system']);
@@ -1509,7 +1535,7 @@ function jobTable(rows) { // Forbes-style table, WhatsApp-monospace safe
 // .jobs board+stations merged in workloops.js (one handler, both systems)
 cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
   const j = ensureJ(ctx.u);
-  if (!j.job || !JOBS[j.job]) return R('No job yet. Board: .jobs — blacksmith, minehand, herb gatherer and nine more.');
+  if (!j.job || !Object.hasOwn(JOBS, j.job)) return R('No job yet. Board: .jobs — blacksmith, minehand, herb gatherer and nine more.');
   const job = JOBS[j.job];
   if (!spendEnergy(j, job.energy)) return R(`⚡ Need ${job.energy} energy for a shift (have ${j.energy}). Rest, .cook, or .vrmmo login.`);
   const a = attributes(ctx.u);
@@ -1543,7 +1569,14 @@ cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
 cmd('scene', 'jianghu', 'Unicode scene cards: mine, forge, cultivate, herbs…', ctx => {
   const id = (ctx.args[0] || '').toLowerCase();
   const names = { mine:'Spirit Mine', forge:'Thunder Forge', cultivate:'Meditation Pool', herbs:'Herb Garden', array:'Array Hall', beast:'Beast Pens', caravan:'Trade Road', kitchen:'Sect Kitchen', talisman:'Talisman Workshop', farm:'Spirit Fields', courier:'Courier Route', auction:'Auction House' };
-  if (!SCENES[id]) return R('🎨 *SCENES* — .scene <' + Object.keys(SCENES).join('|') + '>\nEvery job and station in the Galaxy has a face. Look: .scene forge', ['.scene forge', '.scene mine', '.scene cultivate']);
+  // Arcade-door coherence: bogus ids fell through to the list
+  // unnamed, inherited keys (constructor) passed SCENES[id] and
+  // threw internal, extra words were ignored.
+  if (id && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .scene <id>`);
+  if (id && !Object.hasOwn(SCENES, id))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing shown. Usage: .scene <${Object.keys(SCENES).join('|')}>`);
+  if (!id) return R('🎨 *SCENES* — .scene <' + Object.keys(SCENES).join('|') + '>\nEvery job and station in the Galaxy has a face. Look: .scene forge', ['.scene forge', '.scene mine', '.scene cultivate']);
   return R(`${sceneCard(id, names[id])}\nWork here: .jobs · cultivate: .cultivate · forge: .forge`, ['.jobs', '.shift']);
 }, ['look', 'view']);
 cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group workers', ctx => {
