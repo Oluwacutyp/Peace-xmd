@@ -6,6 +6,7 @@ import { aiChat } from './feegaps.js';
 import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { packUser, setStickerExif } from './stickerpacks.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], mentions: [], ...extra });
 const cmd = (name, category, desc, run, opts = {}) => ({ name, aliases: [], category, desc, usage: `.${name}`, run, ownerOnly: !!opts.owner, groupOnly: !!opts.group, adminOnly: !!opts.admin });
@@ -15,7 +16,7 @@ const settings = (ctx) => (ctx.peace.db.settings ||= {});
 const gset = (ctx) => ((ctx.peace.db.groups ||= {})[ctx.chat] ||= {});
 const participants = (ctx) => ctx.meta?.participants || [];
 const guarded = (label, fn) => async (ctx) => { try { return await fn(ctx); } catch (e) { return R(`${label} — ${friendlyError(e).replace(/^⚠️ /, '')}`); } };
-async function getJSON(ctx, url) { const r = await ctx.peace.fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }
+async function getJSON(ctx, url) { const r = await ctx.peace.fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return readBoundedJson(r, 2 * 1024 * 1024); }
 const ai = async (ctx, prompt) => (await aiChat(ctx.peace, prompt)) || aiDownText();
 const onOff = (ctx) => /^(on|1|yes|true)$/i.test((ctx.arg || '').trim()) ? true : /^(off|0|no|false)$/i.test((ctx.arg || '').trim()) ? false : null;
 function toggleCmd(name, cat, desc, key, scope, label) {
@@ -179,7 +180,7 @@ export const AHMED_COMMANDS = [
   cmd('shortlink', 'tools', 'Shorten URL .shortlink <url>', guarded('Shortlink', async (ctx) => {
     const url = (ctx.arg || '').trim(); if (!/^https?:\/\//.test(url)) return R('Usage: .shortlink <url>');
     const r = await ctx.peace.fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(url)}`);
-    const short = (await r.text()).trim(); if (!r.ok || !short.startsWith('http')) throw new Error('shortener rejected it');
+    const short = (await readBoundedText(r, 64 * 1024)).trim(); if (!r.ok || !short.startsWith('http')) throw new Error('shortener rejected it');
     return R(`🔗 ${short}`);
   })),
   cmd('whois', 'search', 'Domain/IP lookup .whois <domain|ip>', guarded('Whois', async (ctx) => {

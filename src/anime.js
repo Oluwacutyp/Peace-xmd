@@ -3,6 +3,7 @@
 // downloader. Never scrapes unauthorized mirrors or bypasses bot checks.
 
 import { friendlyError } from './replyquality.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
 const guarded = fn => async ctx => {
@@ -18,7 +19,7 @@ const cmd = (name, category, desc, run, opts = {}) =>
 async function getJSON(ctx, url, opts) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
   if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  return readBoundedJson(res, 2 * 1024 * 1024);
 }
 
 const VALID_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];

@@ -9,6 +9,7 @@
 // (bible, carbon, warn, poll, tts, viewonce, autoreact, setprefix...).
 import { HOUSE, frame } from './house.js';
 import { friendlyError } from './replyquality.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -25,7 +26,7 @@ const guarded = fn => async ctx => {
 async function getJSON(ctx, url) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  return readBoundedJson(res, 2 * 1024 * 1024);
 }
 const tag = jid => '@' + String(jid).split('@')[0];
 const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });

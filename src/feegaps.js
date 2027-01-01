@@ -27,7 +27,7 @@ const guarded = fn => async ctx => {
 async function getJSON(ctx, url, opts) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
   if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  return readBoundedJson(res, 2 * 1024 * 1024);
 }
 const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
 const act = (type, extra = {}) => ({ type, ...extra });
@@ -37,6 +37,7 @@ const act = (type, extra = {}) => ({ type, ...extra });
 // db.settings.aiProviders, honest null when no key configured.
 import { aiComplete } from './aiintent.js';
 import { antilinkMode } from './groupguards.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 export async function aiChat(peace, prompt, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.') {
   const out = await aiComplete(prompt, { fetchImpl: peace.fetch,
     order: peace.db?.settings?.aiProviders, system });
@@ -371,7 +372,7 @@ cmd('shorten', 'tools', 'Shorten a link', guarded(async ctx => {
   const res = await ctx.peace.fetch(
     `https://is.gd/create.php?format=simple&url=${encodeURIComponent(ctx.arg)}`,
     { signal: AbortSignal.timeout(15000) });
-  const text = (await res.text()).trim();
+  const text = (await readBoundedText(res, 64 * 1024)).trim();
   return R(res.ok && text.startsWith('http') ? `🔗 ${text}` : '⚠️ Shortener refused that link.');
 }), { usage: '.shorten <url>', aliases: ['tinyurl'] });
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[::1\])/i;
@@ -381,7 +382,7 @@ cmd('fetchurl', 'tools', 'Fetch a page as text', guarded(async ctx => {
     return R('🚫 Only public http(s) pages.');
   const res = await ctx.peace.fetch(u, { signal: AbortSignal.timeout(15000),
     headers: { 'user-agent': 'Peace-xmd' } });
-  const html = (await res.text()).slice(0, 200000);
+  const html = (await readBoundedText(res, 2 * 1024 * 1024)).slice(0, 200000);
   const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 1800);

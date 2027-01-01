@@ -13,6 +13,7 @@ import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { aiChat } from './feegaps.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { normalizePhone, pairingInstructions, sessionStatus } from './pairing.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -31,7 +32,7 @@ async function getJSON(ctx, url, opts) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(20000), ...opts });
   if (res.status === 404) throw new Error('not found');
   if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  return readBoundedJson(res, 2 * 1024 * 1024);
 }
 const media = (type, url, caption, extra = {}) =>
   R(caption || '', { media: { type, url, caption, ...extra } });

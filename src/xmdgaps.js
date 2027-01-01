@@ -4,6 +4,7 @@
 // named repos are remote-eval loaders, so only their feature names/shapes
 // were mineable. No bug/crash/spam/NSFW commands.
 import { friendlyError } from './replyquality.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -18,7 +19,7 @@ const guarded = fn => async ctx => {
 async function getJSON(ctx, url) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  return readBoundedJson(res, 2 * 1024 * 1024);
 }
 const tag = jid => '@' + String(jid).split('@')[0];
 

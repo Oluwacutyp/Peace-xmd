@@ -38,6 +38,7 @@ import { CAREER_COMMANDS } from './careers.js';
 import { PULSE_COMMANDS } from './pulse.js';
 import { USEFUL_COMMANDS } from './useful.js';
 import { INVENT_COMMANDS } from './invent.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 import { recordStreak } from './gamepools.js';
 import { PACKS, packById, packsCard, userPackRemove, packUser,
   userPackListCard } from './stickerpacks.js';
@@ -66,12 +67,12 @@ async function getJSON(ctx, url, opts) {
   if (opts?.method && opts.method !== 'GET') {
     const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
     if (!res.ok) throw new Error(`source returned ${res.status}`);
-    return res.json();
+    return readBoundedJson(res, 2 * 1024 * 1024);
   }
   return apiCache.getOrFetch(url, async () => {
     const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
     if (!res.ok) throw new Error(`source returned ${res.status}`);
-    return res.json();
+    return readBoundedJson(res, 2 * 1024 * 1024);
   });
 }
 const guarded = fn => async ctx => {

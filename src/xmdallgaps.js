@@ -11,6 +11,7 @@ import { normalizePhone, pairingInstructions, sessionStatus } from './pairing.js
 
 import { drawFromPool, EIGHTBALL_BANK } from './gamepools.js';
 import { friendlyError } from './replyquality.js';
+import { readBoundedJson, readBoundedText } from './mediaguard.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -27,7 +28,7 @@ const guarded = fn => async ctx => {
 async function getJSON(ctx, url, opts) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(20000), ...opts });
   if (!res.ok) throw new Error(`source returned ${res.status}`);
-  return res.json();
+  return readBoundedJson(res, 2 * 1024 * 1024);
 }
 const media = (type, url, caption, extra = {}) =>
   R(caption || '', { media: { type, url, caption, ...extra } });
