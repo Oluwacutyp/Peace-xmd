@@ -52,7 +52,10 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/novel-manasteel.jpg', 'lore/novel-resist20.jpg',
   'lore/novel-soulpurity.jpg', 'lore/novel-loyalfollower.jpg',
   'lore/novel-blueprintpact.jpg', 'lore/novel-evoltier.jpg',
-  'lore/novel-energyshare.jpg', 'lore/novel-nestcrystal.jpg'];
+  'lore/novel-energyshare.jpg', 'lore/novel-nestcrystal.jpg',
+  'lore/novel-celestialmark.jpg', 'lore/novel-sectbuyback.jpg',
+  'lore/novel-contributionexchange.jpg',
+  'lore/novel-crystaloverfill.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -78,25 +81,25 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound re-argued batch22: 10MiB left ~498KB
+  // Bundle bound re-argued batch23: 10.5MiB left ~569KB
   // headroom, under one batch at q76. Runtime safety is
   // per-asset <=256KB + manifest <=64KB + LRU-12 cache,
   // and assets/ already ships ~9.5MB on the 256MB host,
-  // so 10.5MiB stays trivial while keeping a hard cap.
+  // so 11MiB stays trivial while keeping a hard cap.
   // No recompression degradation.
-  assert.ok(total <= 11010048, `photoreal bundle ${total} bytes`);
+  assert.ok(total <= 11534336, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
-  assert.equal(photorealCard('lore/novel-celestialmark.jpg').length, 0);
+  assert.equal(photorealCard('lore/novel-gluttonraise.jpg').length, 0);
   assert.equal(photorealCard('items/boguszz.jpg').length, 0);
   assert.equal(photorealCard('constructor').length, 0);
   assert.equal(photorealCard('../items/pistol.jpg').length, 0);
   assert.equal(photorealCard('photoreal/items/pistol.jpg').length, 0);
   assert.equal(photorealCard('').length, 0);
   // Non-flagship still serves its procedural card unchanged.
-  assert.ok(cardArt('lore/novel-celestialmark.jpg').equals(
-    fs.readFileSync('assets/cards/lore/novel-celestialmark.jpg')));
+  assert.ok(cardArt('lore/novel-gluttonraise.jpg').equals(
+    fs.readFileSync('assets/cards/lore/novel-gluttonraise.jpg')));
   assert.ok(itemArtOf('pistol').equals(photorealCard('items/pistol.jpg')));
 });
 

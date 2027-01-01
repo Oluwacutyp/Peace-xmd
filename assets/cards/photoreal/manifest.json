@@ -810,6 +810,42 @@
    "prompt": "photorealistic nest crystal glowing in celestial cavern with energy streams",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-celestialmark.jpg": {
+   "sha256": "bc0f9f0349ea45e5933a3e874bc4d25884532dff043378cd3715ac297c90b62e",
+   "bytes": 102202,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic celestial marking black sparks on warrior arm, cosmic light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-sectbuyback.jpg": {
+   "sha256": "dd6988ee520b8bc285f0180ccadef270f8978132aa580dac1acda7f1288959c0",
+   "bytes": 117159,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic sect buyback clerk weighing monster materials and cores, ledger open",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-contributionexchange.jpg": {
+   "sha256": "f2f78275190240d2b567c6aff4015b681c2e7aa3f486eea7991721a2f2e39440",
+   "bytes": 145701,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic sect contribution exchange hall with points ledger and leader throne",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-crystaloverfill.jpg": {
+   "sha256": "098cae55d58edb24f11d3a954c9625a5852bb1805dc0b98005fe28107fdf010a",
+   "bytes": 102355,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic beast crystal cracking with overfilled mana energy in hand",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
