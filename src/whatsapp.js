@@ -28,7 +28,8 @@ import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
 import { cardTextFallback, scrubIncoherent } from './coherence.js';
-import { ensureMedia, sniffMime, cleanupMediaFile } from './mediaguard.js';
+import { ensureMedia, sniffMime, cleanupMediaFile, readBoundedBody,
+  readBoundedJson, readBoundedText } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
   PairingController, sanitizeUnpairedCreds } from './pairing.js';
@@ -811,8 +812,9 @@ async function runAction(action, msg, chat, replyText = '') {
         method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
         body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
           messages: [{ role: 'user', content: [{ type: 'text', text: action.prompt },
-            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }] }) });
-      const j = await res.json().catch(() => ({}));
+            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }] }),
+        signal: AbortSignal.timeout(60000) });
+      const j = await readBoundedJson(res).catch(() => ({}));
       await sock.sendMessage(chat, { text: `👁️ ${scrubEnvLeak(j.choices?.[0]?.message?.content || '').slice(0, 2000) || `Vision provider returned ${res.status} — try again.`}` },
         { quoted: msg });
       break; }
@@ -825,8 +827,9 @@ async function runAction(action, msg, chat, replyText = '') {
       form.append('file', new Blob([buf], { type: 'audio/ogg' }), 'voice.ogg');
       form.append('model', process.env.GROQ_STT_MODEL || 'whisper-large-v3-turbo');
       const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions',
-        { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form });
-      const j = await res.json().catch(() => ({}));
+        { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form,
+          signal: AbortSignal.timeout(60000) });
+      const j = await readBoundedJson(res).catch(() => ({}));
       await sock.sendMessage(chat, { text: `🎙️ ${scrubEnvLeak(j.text || '') || `Transcription provider returned ${res.status} — try again.`}` }, { quoted: msg });
       break; }
     case 'enhance': {
@@ -920,11 +923,15 @@ async function runAction(action, msg, chat, replyText = '') {
       form.append('image_file', new Blob([buf], { type: 'image/jpeg' }), 'image.jpg');
       form.append('size', 'auto');
       const res = await fetch('https://api.remove.bg/v1.0/removebg', {
-        method: 'POST', headers: { 'X-Api-Key': key }, body: form });
+        method: 'POST', headers: { 'X-Api-Key': key }, body: form,
+        signal: AbortSignal.timeout(60000) });
       if (!res.ok) { await sock.sendMessage(chat,
         { text: `⚠️ remove.bg returned ${res.status} — check the key/credits.` },
         { quoted: msg }); break; }
-      const outBuf = Buffer.from(await res.arrayBuffer());
+      const outBuf = await readBoundedBody(res, 16 * 1024 * 1024).catch(() => null);
+      if (!outBuf) { await sock.sendMessage(chat,
+        { text: '⚠️ Background removal returned an oversized file — try a smaller image.' },
+        { quoted: msg }); break; }
       if (!sniffMime(outBuf)?.startsWith('image/')) { await sock.sendMessage(chat,
         { text: '⚠️ Background removal returned non-image data — try again.' }, { quoted: msg }); break; }
       await sock.sendMessage(chat,
@@ -962,7 +969,7 @@ async function runAction(action, msg, chat, replyText = '') {
       form.append('fileToUpload', new Blob([buf], { type: kind[1] }), `peace.${kind[0]}`);
       const res = await fetch('https://catbox.moe/user/api.php',
         { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
-      const text = (await res.text()).trim();
+      const text = (await readBoundedText(res).catch(() => '')).trim();
       await sock.sendMessage(chat, { text: res.ok && text.startsWith('http')
         ? `🔗 ${text}` : '⚠️ Upload failed — catbox refused the file.' }, { quoted: msg });
       break; }
@@ -972,8 +979,9 @@ async function runAction(action, msg, chat, replyText = '') {
         { text: '✈️ Telegram stickers are resting on this host right now. (owner: connect the service on the host)' },
         { quoted: msg }); break; }
       const api = `https://api.telegram.org/bot${token}`;
-      const set = await (await fetch(
-        `${api}/getStickerSet?name=${encodeURIComponent(action.pack)}`)).json();
+      const set = await readBoundedJson(await fetch(
+        `${api}/getStickerSet?name=${encodeURIComponent(action.pack)}`,
+        { signal: AbortSignal.timeout(30000) })).catch(() => ({}));
       const sticker = set.result?.stickers?.[action.index || 0];
       if (!sticker) { await sock.sendMessage(chat,
         { text: `✈️ Pack "${action.pack}" not found or index out of range.` },
@@ -981,13 +989,15 @@ async function runAction(action, msg, chat, replyText = '') {
       if (sticker.is_animated) { await sock.sendMessage(chat,
         { text: '✈️ That sticker is animated (.tgs) — WhatsApp cannot take it. Try another index.' },
         { quoted: msg }); break; }
-      const file = await (await fetch(
-        `${api}/getFile?file_id=${encodeURIComponent(sticker.file_id)}`)).json();
+      const file = await readBoundedJson(await fetch(
+        `${api}/getFile?file_id=${encodeURIComponent(sticker.file_id)}`,
+        { signal: AbortSignal.timeout(30000) })).catch(() => ({}));
       const path = file.result?.file_path;
       if (!path) throw new Error('telegram file lookup failed');
-      const fileRes = await fetch(`https://api.telegram.org/file/bot${token}/${path}`);
+      const fileRes = await fetch(`https://api.telegram.org/file/bot${token}/${path}`,
+        { signal: AbortSignal.timeout(30000) });
       if (!fileRes.ok) throw new Error(`telegram file download ${fileRes.status}`);
-      const buf = Buffer.from(await fileRes.arrayBuffer());
+      const buf = await readBoundedBody(fileRes, 16 * 1024 * 1024);
       if (!sniffMime(buf)?.startsWith('image/')) throw new Error('telegram sticker was not an image');
       await sock.sendMessage(chat, { sticker: await toSticker(buf) }, { quoted: msg });
       break; }
@@ -1074,7 +1084,7 @@ async function runAction(action, msg, chat, replyText = '') {
       form.append('OCREngine', '2');
       const res = await fetch('https://api.ocr.space/parse/image',
         { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
-      const j = await res.json().catch(() => ({}));
+      const j = await readBoundedJson(res).catch(() => ({}));
       const text = j.ParsedResults?.[0]?.ParsedText?.trim();
       await sock.sendMessage(chat, { text: text ? `🔤 ${text.slice(0, 3000)}`
         : '⚠️ No text found in that image.' }, { quoted: msg });
@@ -1099,7 +1109,9 @@ async function runAction(action, msg, chat, replyText = '') {
       const res = await fetch(url, { signal: AbortSignal.timeout(30000) });
       if (!res.ok) { await sock.sendMessage(chat,
         { text: '⚠️ Tweet card service refused — try again.' }, { quoted: msg }); break; }
-      const tweetBuf = Buffer.from(await res.arrayBuffer());
+      const tweetBuf = await readBoundedBody(res, 16 * 1024 * 1024).catch(() => null);
+      if (!tweetBuf) { await sock.sendMessage(chat,
+        { text: '⚠️ Tweet card service returned an oversized file — try again.' }, { quoted: msg }); break; }
       if (!sniffMime(tweetBuf)?.startsWith('image/')) { await sock.sendMessage(chat,
         { text: '⚠️ Tweet card service returned non-image data — try again.' }, { quoted: msg }); break; }
       await sock.sendMessage(chat, { image: tweetBuf,

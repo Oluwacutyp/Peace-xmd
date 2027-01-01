@@ -29,6 +29,40 @@ const MAX = { image: 16, video: 64, audio: 32, document: 64, sticker: 4 };
 const MIN_BYTES = 100;
 export const MEDIA_FETCH_MS = 45000;
 
+
+// Bounded body read: stream chunks and stop AT the cap. arrayBuffer()
+// buffered the whole provider body before any size check ran, so a
+// response with no content-length could blow the 96MB heap before the
+// "too large" verdict. Throws Error('too-large') past maxBytes.
+// Mocks without a body fall back to arrayBuffer + the same cap check.
+export async function readBoundedBody(res, maxBytes) {
+  const max = Math.max(0, Math.floor(Number(maxBytes)) || 0);
+  const declared = Number(res?.headers?.get?.('content-length') || 0);
+  if (declared > max) { try { await res.body?.cancel?.(); } catch {} throw new Error('too-large'); }
+  if (res?.body && typeof res.body[Symbol.asyncIterator] === 'function') {
+    const chunks = []; let total = 0;
+    for await (const chunk of res.body) {
+      const c = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += c.length;
+      if (total > max) {
+        try { await res.body.cancel?.(); } catch {}
+        throw new Error('too-large');
+      }
+      chunks.push(c);
+    }
+    return Buffer.concat(chunks, total);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > max) throw new Error('too-large');
+  return buf;
+}
+export async function readBoundedJson(res, maxBytes = 1024 * 1024) {
+  return JSON.parse((await readBoundedBody(res, maxBytes)).toString('utf8'));
+}
+export async function readBoundedText(res, maxBytes = 64 * 1024) {
+  return (await readBoundedBody(res, maxBytes)).toString('utf8');
+}
+
 export function sniffMime(buf) {
   if (!buf || buf.length < 4) return null;
   const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
@@ -126,11 +160,12 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
       return fail(reply, 'the provider sent an empty file'); }
     buf = head;
   } else {
-    try { buf = Buffer.from(await res.arrayBuffer()); }
-    catch { return fail(reply, 'the download broke mid-way'); }
+    try { buf = await readBoundedBody(res, max); }
+    catch (e) { return fail(reply, e.message === 'too-large'
+      ? `the file is too large for WhatsApp (over ${MAX[m.type] || 32}MB)`
+      : 'the download broke mid-way'); }
     total = buf.length;
     if (buf.length < MIN_BYTES) return fail(reply, 'the provider sent an empty file');
-    if (buf.length > max) return fail(reply, `the file is too large for WhatsApp (${Math.round(buf.length / 1048576)}MB)`);
   }
   const sniffed = sniffMime(buf);
   // HTML/JSON/text where media was promised = provider queue/error page.

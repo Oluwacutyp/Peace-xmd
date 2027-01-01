@@ -4,6 +4,7 @@
 // button decorator added buttons and interactivePayload ignored URL
 // media, so users got text+buttons and no image — a text-only success.
 // Now: bytes validated by magic, honest error + retry when all fail.
+import { readBoundedBody } from './mediaguard.js';
 const RUNGS = [
   p => `https://image.pollinations.ai/prompt/${p}?width=1024&height=1024&nologo=true&model=flux&seed=${seed()}`,
   p => `https://image.pollinations.ai/prompt/${p}?width=1024&height=1024&nologo=true&model=turbo&seed=${seed()}`,
@@ -26,7 +27,9 @@ export async function generateImage(prompt, fetchImpl = fetch) {
     try {
       const res = await fetchImpl(url, { signal: AbortSignal.timeout(60000) });
       if (!res.ok) { errors.push(`HTTP ${res.status}`); continue; }
-      const buf = Buffer.from(await res.arrayBuffer());
+      let buf;
+      try { buf = await readBoundedBody(res, 16 * 1024 * 1024); }
+      catch (e) { errors.push(e.message === 'too-large' ? 'image too large' : e.message); continue; }
       const mime = imageMime(buf);
       if (!mime) { errors.push('not an image'); continue; }
       return { buffer: buf, mimetype: mime };
