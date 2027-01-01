@@ -244,11 +244,71 @@ export function dueInvent(db, now = Date.now()) {
   st.ghosts = st.ghosts.filter(g => !g.done || now - g.at < 864e5);
   return out;
 }
-export const ghostCloseCard = (g, deleted = true) =>
-  `👻 *Ghost poll closed* — “${g.question}”\nOptions were: ${g.options.join(' · ')}\n` +
-  (deleted ? 'The poll deleted itself as promised.'
-    : "I couldn't delete the poll message — it may still be visible above.") +
-  ' New one: .ghostpoll Question? | A | B --for 10m';
+// Ghost vote tally: decrypted pollUpdates are captured beside the
+// ghost record (restart-safe with db.invent). Latest update per
+// voter wins; an empty selection is a retraction. Aggregate only —
+// voter ids never leave tallyGhostVotes. updates not an array =
+// tally genuinely unavailable (null), never invented zeros.
+export function tallyGhostVotes(options, updates) {
+  if (!Array.isArray(options) || options.length === 0)
+    return { error: 'ghost_tally_no_options' };
+  if (!Array.isArray(updates)) return null;
+  const opts = options.slice(0, 12).map(o =>
+    String(o ?? '').trim().slice(0, 80) || '(unnamed option)');
+  const latest = new Map(); let ignored = 0;
+  for (const u of updates) {
+    if (!u || typeof u !== 'object' || u.voter == null ||
+        !Array.isArray(u.selected)) { ignored++; continue; }
+    const voter = String(u.voter);
+    const ts = Number.isFinite(u.ts) ? u.ts : 0;
+    const prev = latest.get(voter);
+    if (prev && prev.ts > ts) continue;
+    if (!prev && latest.size >= 10000) { ignored++; continue; }
+    const sel = new Set();
+    for (const i of u.selected) {
+      if (Number.isInteger(i) && i >= 0 && i < opts.length) sel.add(i);
+      else ignored++;
+    }
+    latest.set(voter, { selected: sel, ts });
+  }
+  const counts = opts.map(() => 0); let voters = 0;
+  for (const { selected } of latest.values()) {
+    if (selected.size === 0) continue;
+    voters++;
+    for (const i of selected) counts[i]++;
+  }
+  const total = counts.reduce((a, b) => a + b, 0);
+  const rows = opts.map((label, i) => ({ label, count: counts[i],
+    pct: total ? Math.round((counts[i] / total) * 100) : 0 }));
+  const top = total ? Math.max(...counts) : 0;
+  return { rows, voters, total, ignored,
+    winners: total ? rows.filter(r => r.count === top).map(r => r.label) : [] };
+}
+// Capture one decrypted vote for the ghost owning msgId. selected
+// is option names (baileys aggregate shape); unknown names drop.
+export function recordGhostVote(db, msgId, voter, selected, ts = Date.now()) {
+  const g = store(db).ghosts.find(x => x.msgId && x.msgId === msgId && !x.done);
+  if (!g || voter == null || !Array.isArray(selected)) return false;
+  const idx = selected.map(name => g.options.indexOf(name)).filter(i => i >= 0);
+  (g.votes ??= []).push({ voter: String(voter), selected: idx,
+    ts: Number.isFinite(ts) ? ts : Date.now() });
+  if (g.votes.length > 10000) g.votes.splice(0, g.votes.length - 10000);
+  return true;
+}
+export const ghostCloseCard = (g, deleted = true) => {
+  const tally = tallyGhostVotes(g.options, Array.isArray(g.votes) ? g.votes : null);
+  const tallyText = tally == null || tally.error
+    ? 'Vote tally unavailable — votes could not be read before closing.'
+    : tally.total === 0 ? 'No votes were cast.'
+    : tally.rows.map(r => `• ${r.label} — ${r.count} (${r.pct}%)`).join('\n') +
+      '\n' + (tally.winners.length === 1 ? `Winner: ${tally.winners[0]}`
+        : `Tie: ${tally.winners.join(' / ')}`) +
+      ` · ${tally.voters} voter${tally.voters === 1 ? '' : 's'}`;
+  return `👻 *Ghost poll closed* — “${g.question}”\n${tallyText}\n` +
+    (deleted ? 'The poll deleted itself as promised.'
+      : "I couldn't delete the poll message — it may still be visible above.") +
+    ' New one: .ghostpoll Question? | A | B --for 10m';
+};
 // Delete failed at close: requeue for a bounded retry instead of
 // claiming deletion. Returns false once retries are exhausted.
 export function requeueGhost(db, id, now = Date.now()) {

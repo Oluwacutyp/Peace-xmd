@@ -64,7 +64,7 @@ import { registerChoices, resolveReaction, resolvePollVote } from './choices.js'
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
 import { sendPollV6 } from './pollv6.js';
-import { dueInvent, completeDue, ghostCloseCard, requeueGhost, store as inventStore } from './invent.js';
+import { dueInvent, completeDue, ghostCloseCard, requeueGhost, recordGhostVote, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList } from './products.js';
@@ -1742,6 +1742,10 @@ async function start() {
                 { message: creation.message, pollUpdates: [msg.message] }) : [];
               const mine = votes.filter(v => v.voters?.includes(from))
                 .map(v => v.name);
+              // Ghost tally capture: decrypted vote beside its ghost
+              // record (no-op unless this poll is a live ghost poll).
+              if (recordGhostVote(peace.db,
+                  pollUpd.pollCreationMessageKey.id, from, mine)) peace.save();
               routed = resolvePollVote(peace.db,
                 pollUpd.pollCreationMessageKey.id, mine, from);
             } catch (e) { console.error('poll vote', e.message); }
