@@ -57,7 +57,7 @@ test('low-mem .play: API miss falls to zipapp rung, song delivered', async () =>
     if (file !== 'python3') throw new Error('spawned ' + file);
     if (args.includes('-m')) throw new Error('No module named yt_dlp');
     if (args.includes('--version')) return '2026.01.01';
-    return 'Asake - Lonely\thttps://example.com/a.m4a\t3:20';
+    return 'Asake - Lonely At The Top\thttps://example.com/a.m4a\t3:20';
   };
   const fetchImpl = async url => {
     const u = String(url);
@@ -81,7 +81,7 @@ test('low-mem search is pure JS InnerTube, never spawns', async () => {
   let spawned = false;
   const fetchImpl = async () => Response.json({ contents: [
     { videoRenderer: { videoId: 'bbVZo4Yw7pI',
-      title: { runs: [{ text: 'Asake - Lonely' }] },
+      title: { runs: [{ text: 'Asake - Lonely At The Top' }] },
       lengthText: { simpleText: '3:20' } } }] });
   const sr = makeSearcher(async () => { spawned = true; throw new Error('spawned'); },
     { fetchImpl, low: true });

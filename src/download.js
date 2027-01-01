@@ -141,8 +141,20 @@ export async function innertubeMedia(target, { fetchImpl = fetch, low = lowMem()
     if (!res.ok) throw new Error('innertube search HTTP ' + res.status);
     candidates = findVideoRenderers(await readBoundedJson(res, INNERTUBE_JSON_MAX)).map(h => ({
       videoId: h.videoId,
-      title: h.title?.runs?.map(r => r.text).join('') || '' }));
+      title: h.title?.runs?.map(r => r.text).join('') || '',
+      channel: h.ownerText?.runs?.map(r => r.text).join('') || '' }));
     if (!candidates.length) throw new Error('innertube search: no result');
+    // Wrong-song law: audio search candidates must score against
+    // the query (title+channel) — live "Lithe Tore Up" returned
+    // Don Toliver's TORE UP as top hit and it was sent as hers.
+    if (kind === 'audio') {
+      candidates = candidates
+        .map(c => ({ ...c, score: scoreTrack(q, c.title, c.channel) }))
+        .filter(c => c.score > 0)
+        .sort((a, b) => b.score - a.score);
+      if (!candidates.length)
+        throw noCooldownError('innertube: no scored match');
+    }
   }
   // Top hit can be login-walled while the next plays (Asake live
   // probe) — walk candidates before surrendering to yt-dlp.
@@ -858,6 +870,38 @@ export async function audiusAudio(query, { fetchImpl = fetch } = {}) {
   throw lastErr || noCooldownError('audius: no scored match');
 }
 
+// Mdundo — African catalog, server-rendered search with duration,
+// /stream/<id> 302s to a whole MP3. Verified live 2027-01-01
+// (search HTML + stream audio/mpeg); strict scoring refuses
+// same-title wrong-artist rows.
+export async function mdundoAudio(query, { fetchImpl = fetch } = {}) {
+  let rows = [];
+  for (const variant of searchVariants(query)) {
+    const res = await fetchImpl('https://mdundo.com/search?q=' +
+      encodeURIComponent(variant),
+      { signal: AbortSignal.timeout(10000), headers: BROWSER_HEADERS });
+    if (!res.ok) throw new Error('mdundo HTTP ' + res.status);
+    const html = await readBoundedText(res, 1024 * 1024);
+    rows = [...html.matchAll(
+      /mdundo\.com\/dl\/(\d+)[\s\S]{0,800}?song-title">([^<]*)<\/span><span class="song-author">([^<]*)<\/span>[\s\S]{0,300}?song-time[^>]*>([\d:]+)</g)]
+      .map(m => ({ id: m[1], title: decodeEntities(m[2]),
+        author: decodeEntities(m[3]),
+        secs: parseDurationSecs(m[4]) }))
+      .map(r => ({ ...r,
+        score: scoreTrack(query, r.title, r.author, r.secs) }))
+      .filter(r => r.score > 0)
+      .sort((a, b) => b.score - a.score);
+    if (rows.length) break;
+  }
+  if (!rows.length)
+    throw noCooldownError('mdundo: no scored match');
+  const hit = rows[0];
+  return { title: `${hit.author} - ${hit.title}`,
+    url: `https://mdundo.com/stream/${hit.id}`,
+    source: 'mdundo', durationSecs: hit.secs,
+    duration: fmtDuration(hit.secs) };
+}
+
 // Dailymotion — public search API, official videos, full length.
 // Verified live 2027-01-01: "Juice WRLD Lucid Dreams" exact
 // 231s, "Olamide Wo" exact 203s; Lose My Mind / Tore Up no exact
@@ -963,6 +1007,11 @@ export function makeDownloader(run = null, deps = {}) {
         if (gotN) return gotN;
       }
       if (Date.now() - t0 < PLAY_BUDGET_MS - 5000) {
+        const gotM = await apiRung('mdundo', 'Mdundo',
+          () => mdundoAudio(q, { fetchImpl }));
+        if (gotM) return gotM;
+      }
+      if (Date.now() - t0 < PLAY_BUDGET_MS - 5000) {
         const got2 = await apiRung('audius', 'Audius',
           () => audiusAudio(q, { fetchImpl }));
         if (got2) return got2;
@@ -1001,6 +1050,12 @@ export function makeDownloader(run = null, deps = {}) {
             deadline: t0 + PLAY_BUDGET_MS }));
         const got = verify({ ...raw, source: 'youtube',
           durationSecs: parseDurationSecs(raw.duration) });
+        // Wrong-song law on search: ytsearch top hit can be a
+        // same-title different artist (Lithe vs Don Toliver).
+        if (kind === 'audio' && isSearch &&
+            scoreTrack(q, got.title, '', got.durationSecs) <= 0)
+          throw noCooldownError(
+            `yt-dlp: top hit "${got.title.slice(0, 50)}" is not the song`);
         console.log(`download ok kind=${kind} client=${client || 'default'} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
         return remember(got);
       } catch (err) { lastErr = err;

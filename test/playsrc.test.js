@@ -8,7 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDownloader, mp3pmAudio, audiusAudio,
   naijaBlogAudio, dailymotionSearch, searchVariants,
-  mp3FrameBitrateKbps, id3v2Size, scoreTrack }
+  mp3FrameBitrateKbps, id3v2Size, scoreTrack,
+  mdundoAudio }
   from '../src/download.js';
 
 const LUCID_HTML = `<li class="cplayer-sound-item" data-download-url="https://cs1.mp3.pm/download/1/dead/a.mp3">
@@ -167,4 +168,49 @@ test('ladder: 404 catalog miss does not cool mp3.pm down', async () => {
   const got = await dl('ytsearch1:Juice WRLD Lucid Dreams', 'audio');
   assert.equal(got.source, 'mp3.pm');
   assert.ok(mp3Searches > before, 'mp3.pm retried after 404 miss');
+});
+
+test('Mdundo: server-rendered search, scored, stream url', async () => {
+  const html = `<a href="https://mdundo.com/dl/111"><img/></a>
+<a href="https://mdundo.com/song/111" class="song-info"><span class="song-title">Lose My Mind</span><span class="song-author">Kayode</span></a><span class="song-time stream_off">3:20</span>
+<a href="https://mdundo.com/dl/222"><img/></a>
+<a href="https://mdundo.com/song/222" class="song-info"><span class="song-title">Lose My Mind</span><span class="song-author">T.I. Blaze</span></a><span class="song-time stream_off">2:30</span>`;
+  const fetchImpl = async () => new Response(html,
+    { headers: { 'content-type': 'text/html' } });
+  const got = await mdundoAudio('T.I. Blaze Lose My Mind',
+    { fetchImpl });
+  assert.equal(got.source, 'mdundo');
+  assert.equal(got.durationSecs, 150);
+  assert.match(got.url, /mdundo\.com\/stream\/222/);
+});
+
+test('InnerTube audio search: wrong-artist top hit refused', async () => {
+  const { innertubeMedia } = await import('../src/download.js');
+  const searchBody = { contents: [{ videoRenderer: {
+    videoId: 'aaaaaaaaaaa',
+    title: { runs: [{ text: 'Don Toliver - TORE UP [Official Audio]' }] },
+    ownerText: { runs: [{ text: 'Don Toliver' }] } } },
+    { videoRenderer: {
+    videoId: 'bbbbbbbbbbb',
+    title: { runs: [{ text: 'Lithe - Tore Up (Official Audio)' }] },
+    ownerText: { runs: [{ text: 'Lithe' }] } } }] };
+  const fetchImpl = async (url, opts = {}) => {
+    if (String(url).includes('/search'))
+      return new Response(JSON.stringify(searchBody),
+        { headers: { 'content-type': 'application/json' } });
+    const { videoId } = JSON.parse(opts.body);
+    return new Response(JSON.stringify({
+      playabilityStatus: { status: 'OK' },
+      videoDetails: { title: videoId === 'bbbbbbbbbbb'
+        ? 'Lithe - Tore Up (Official Audio)'
+        : 'Don Toliver - TORE UP [Official Audio]',
+        lengthSeconds: '171' },
+      streamingData: { adaptiveFormats: [
+        { url: 'https://rr.example/audio', mimeType: 'audio/mp4',
+          bitrate: 64000 }] } }),
+      { headers: { 'content-type': 'application/json' } });
+  };
+  const got = await innertubeMedia('ytsearch1:Lithe Tore Up',
+    { fetchImpl, kind: 'audio' });
+  assert.match(got.title, /Lithe/);
 });

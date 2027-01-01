@@ -35,10 +35,10 @@ test('low-mem .play uses API rung, never spawns yt-dlp', async () => {
     const u = String(url);
     if (u.includes('/search')) return Response.json({ contents: [
       { videoRenderer: { videoId: 'abc12345678',
-        title: { runs: [{ text: 'Asake - Lonely' }] } } }] });
+        title: { runs: [{ text: 'Asake - Lonely At The Top' }] } } }] });
     if (u.includes('/player')) return Response.json({
       playabilityStatus: { status: 'OK' },
-      videoDetails: { title: 'Asake - Lonely', lengthSeconds: '200' },
+      videoDetails: { title: 'Asake - Lonely At The Top', lengthSeconds: '200' },
       streamingData: { adaptiveFormats: [
         { mimeType: 'audio/mp4', bitrate: 48000, url: 'https://g/audio' }] } });
     throw new Error('unexpected ' + u);

@@ -17,7 +17,7 @@ test('innertube candidate walk stops at its budget, max 3 candidates', async () 
   const fetchImpl = async url => {
     if (String(url).includes('/search')) return Response.json({ contents:
       [1, 2, 3, 4, 5].map(i => ({ videoRenderer: {
-        videoId: 'vid0000000' + i, title: { runs: [{ text: 't' + i }] } } })) });
+        videoId: 'vid0000000' + i, title: { runs: [{ text: 'asake t' + i }] } } })) });
     players++;
     await new Promise(r => setTimeout(r, 60));
     return Response.json({ playabilityStatus: { status: 'LOGIN_REQUIRED' } });
