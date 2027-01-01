@@ -234,6 +234,42 @@
    "prompt": "photorealistic midnight ghost market, masked vendors, lanterns and strange wares, noir",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-thunder.jpg": {
+   "sha256": "d2722422fa86e046c9e0dd747c61ef5c1aa3bf650614c8ad9e5c02b1a538d7ef",
+   "bytes": 123105,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic thunder forge clan smiths hammering glowing sword, lightning storm forge",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-warlock.jpg": {
+   "sha256": "9f04fa6aec33917e533229e125c8d23a1ac870044d5c064faf17b4e41a1c8c16",
+   "bytes": 103091,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic blood warlock in crimson robes, soul forge ritual, red mist",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-assassin.jpg": {
+   "sha256": "97414647f880d5c53ad7c25597d6903bd440416145170582f5a2fd7862b1bab7",
+   "bytes": 109954,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic hooded assassin on rain-slick ancient rooftop, lantern city night",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/region-abyss.jpg": {
+   "sha256": "516be0a74139f12574403565570575cc4b10d71c45016ca9f0933cb37330ea62",
+   "bytes": 102354,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic sunken abyss catacombs, lantern explorer, submerged giant statues",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
