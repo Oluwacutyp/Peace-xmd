@@ -40,7 +40,7 @@ const LABEL={menu:'🥷 Menu',house:'🏠 House',channel:'📡 Channel',daily:'�
  rob:'🥷 Rob',buy:'🛒 Buy',sellall:'💰 Sell all',adminpanel:'🛠️ Admin panel',
  nuke:'☢️ Tactical nuke',nukeshield:'🛡️ Anti-nuke dome',icu:'🏥 ICU',
  federation:'🤝 Federation',community:'🌌 Community',next:'➡ Next'};
-const EXACT={'.deposit all':'🏦 Deposit all','.withdraw all':'💸 Withdraw all',
+const EXACT={'.bunker':'🚪 Bunker status','.exit bunker':'🚪 Exit bunker','.bunker repair':'🛡️ Repair blast doors','.bunker extend':'⏳ Extend shelter','.deposit all':'🏦 Deposit all','.withdraw all':'💸 Withdraw all',
  '.nuke shelter':'🚪 Run to bunker','.nuke status':'☢️ Strike status',
  '.nuke salvage':'☢️ Salvage fallout','.nuke abort':'🕊️ Abort strike',
  '.nukeshield buy':'🛡️ Buy dome','.icu discharge':'🏥 Pay discharge',

@@ -10,18 +10,45 @@ const C=[]; const cmd=(name,cat,desc,run,opts={})=>C.push({name,category:cat,des
 export const RANKS=[
  {id:'boss',label:'Boss',icon:'👑',power:20,perk:'withdraw, share, promote, raid, upgrade, close/open'},
  {id:'coboss',label:'Co-Boss',icon:'🥈',power:15,perk:'withdraw, share, promote below Co-Boss, raid, upgrade'},
- {id:'lieutenant',label:'Lieutenant',icon:'🎖️',power:10,perk:'raid, shield, safehouse, invite'},
+ {id:'lieutenant',label:'Lieutenant',icon:'🎖️',power:10,perk:'raid, shield, safehouse, invite, bunker host'},
  {id:'enforcer',label:'Enforcer',icon:'🔫',power:5,perk:'+raid power, heat decays faster'},
  {id:'operative',label:'Operative',icon:'🕶️',power:0,perk:'deposit, earn shares, climb by promotion'}];
 const rankIdx=id=>RANKS.findIndex(r=>r.id===id);
 export const MAX_OPERATIVES=75;
 const fmt=n=>'₦'+Math.round(n||0).toLocaleString();
 const slug=s=>String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+// Allied bunker (owner screenshot 2027-01-01, built beyond): a syndicate
+// fortress shelters allied guests behind titanium blast doors. Guest
+// slots + blast-defense charges scale with fortress tier (turrets add
+// charges); a charge absorbs raid/rob loot (-75%), doors alone -25%
+// when charges are spent. Guests expire (12h, extendable), exit free
+// any time (.exit bunker), host officers eject/repair from treasury.
+export const bunkerSlots=g=>Math.min(9,1+Math.floor(((g.fortressTier||1)-1)/12));
+export const blastMax=g=>3+Math.floor(((g.fortressTier||1)-1)/12)+Math.min(5,Math.floor((g.turrets||0)/1000));
+export const BUNKER_HOURS=12;
+export function shelterOf(db,jid){
+ for(const g of Object.values(db.gangs||{})){ ensureSyndicate(g);
+  const guest=g.bunker.guests.find(x=>x.jid===jid);
+  if(guest) return {host:g,guest}; }
+ return null; }
+// Consume one blast charge protecting jid (as guest, or own syndicate
+// doors when their gang hosts guests). Returns null when unsheltered.
+export function consumeBunkerBlast(db,jid){
+ const sh=shelterOf(db,jid);
+ const own=Object.values(db.gangs||{}).find(g=>g.members?.includes(jid)&&ensureSyndicate(g).bunker.guests.length);
+ const host=sh?.host||own; if(!host) return null;
+ const charged=host.bunker.blast>0;
+ if(charged) host.bunker.blast--;
+ return {host,charged,left:host.bunker.blast,max:blastMax(host)}; }
 export function ensureSyndicate(g){
  if(!g) return g;
  g.treasury??=0; g.vaultDiamonds??=Math.floor(g.treasury/1000); g.wins??=0; g.losses??=0;
  g.fortressTier??=1; g.turrets??=0; g.armory??=0; g.heat??=0; g.heatAt??=Date.now();
  g.shieldUntil??=0; g.safehouse??=false; g.closed??=false; g.ranks??={}; g.log??=[];
+ g.bunker??={guests:[],blast:null}; g.bunker.guests??=[];
+ g.bunker.guests=g.bunker.guests.filter(x=>x&&x.until>Date.now());
+ if(g.bunker.blast==null) g.bunker.blast=blastMax(g);
+ g.bunker.blast=Math.max(0,Math.min(blastMax(g),g.bunker.blast));
  if(g.leader) g.ranks[g.leader]='boss';
  for(const m of g.members||[]) g.ranks[m]??=(m===g.leader?'boss':'operative');
  // heat decays 1/hr, safehouse doubles it, enforcers+ shave extra
@@ -122,6 +149,7 @@ function dossier(ctx,g){
  `┆ 🏦 *War Chest (Vault):* *${g.vaultDiamonds.toLocaleString()} 💎 Diamonds* · treasury ${fmt(g.treasury)}`,
  `┆ 🔥 *Task Force Heat:* *${g.heat}/100* ${g.heat>=75?'⚠️ (HIGH RISK)':g.heat>=40?'🟠 (WATCHED)':'🟢 (LOW)'}`,
  `┆ 🛡️ *12h Vault Shield:* ${shield} | 🏠 *Safehouse:* ${g.safehouse?'ON ✅':'OFF'}`,
+ `┆ 🚪 *Allied Bunker:* Blast Defenses ${g.bunker.blast}/${blastMax(g)} · Guest Slot: ${g.bunker.guests.length}/${bunkerSlots(g)}${g.bunker.guests.length?' · sheltering '+g.bunker.guests.map(x=>nameOf(ctx,x.jid)).join(', '):''}`, 
  `┆ ⚔️ *War Record:* *${g.wins} Wins* | *${g.losses} Losses* · 🏴 territory ${g.territoryPts||0}pts · rep ${g.rep||0}`,
  `┆ 🎖️ *Officer Command Power:* *+${officerPower(g)} Power*`,
  `┆ 🛡️ *Turret Defense:* *+${g.turrets} Power*`,
@@ -137,9 +165,10 @@ function dossier(ctx,g){
  `• Fortress upgrades: \`.clan upgrade <turrets|armory|fortress>\` _(₦2M–₦50M power & +slots!)_`,
  `• Raid a rival syndicate: \`.clan raid <clanName | @user>\``,
  `• Defence & heat: \`.clan shield\` • \`.clan safehouse\` • \`.clan lowkey\` • \`.clan heat\` • \`.lawyer\``,
+ `• Allied bunker: \`.bunker @ally\` pull ally inside · \`.exit bunker\` leave · \`.bunker repair|extend|eject @guest\``, 
  `• Membership: \`.clan close\` • \`.clan open\` • \`.clan invite @member\``,
  `🌌 Peace-xmd Galaxy Season`].join('\n'),
- {buttons:['.clan roster','.clan ranks','.clan upgrade turrets','.clan shield','.clan heat','.gang list']});
+ {buttons:['.clan roster','.clan ranks','.bunker','.clan upgrade turrets','.clan shield','.gang list']});
 }
 const needMine=ctx=>mineOf(ctx)||null;
 const noClan=()=>R('🏴‍☠️ No syndicate yet. Found one: `.gang create <name>` · join open one: `.gang list` then `.gang join <id>` — your gang becomes your syndicate, vault and all.',{buttons:['.gang list','.gang create Syndicate']});
@@ -205,7 +234,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    const cost=Math.min(50000000,2000000+Math.floor(lvl*lvl*50000));
    if(g.treasury<cost) return R(`🏛️ ${kind} upgrade costs ${fmt(cost)} from treasury (have ${fmt(g.treasury)}). Deposit: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k · heist together: .heist lagos`);
    g.treasury-=cost; g.vaultDiamonds=Math.max(0,g.vaultDiamonds-Math.floor(cost/1000));
-   if(kind==='turrets')g.turrets+=200; else if(kind==='armory')g.armory+=200; else g.fortressTier++;
+   if(kind==='turrets')g.turrets+=200; else if(kind==='armory')g.armory+=200; else { g.fortressTier++; g.bunker.blast=Math.min(blastMax(g),g.bunker.blast+1); }
    log(g,'upgrade',ctx.from,kind);
    return R(`🏛️ *${kind==='fortress'?`Fortress Tier-${g.fortressTier}`:kind==='turrets'?`Turret Defense +${g.turrets} Power`:`Heavy Armory +${g.armory} Power`}* — paid ${fmt(cost)}.\n💪 Syndicate power ${syndicatePower(ctx,g).toLocaleString()} · vault ${g.vaultDiamonds.toLocaleString()}💎`,{buttons:['.clan','.clan upgrade armory']}); }
  if(s==='shield'){ if(rankIdx(myRank.id)>2) return R('🛡️ Shield needs Lieutenant rank or above.');
@@ -215,6 +244,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    return R(`🛡️ *12h Vault Shield ACTIVE* — rival raids cannot loot the war chest until it drops. Paid ${fmt(cost)}.`,{buttons:['.clan','.clan heat']}); }
  if(s==='safehouse'){ if(rankIdx(myRank.id)>2) return R('🏠 Safehouse needs Lieutenant rank or above.');
    g.safehouse=!g.safehouse; return R(`🏠 *Safehouse ${g.safehouse?'ON ✅':'OFF'}* — ${g.safehouse?'heat decays twice as fast, raid loot taken -25%':'heat decays at normal rate'}.`,{buttons:['.clan heat','.clan']}); }
+ if(s==='bunker') return bunkerStatus(ctx,g);
  if(s==='heat') return R(`🔥 *Task Force Heat: ${g.heat}/100* ${g.heat>=75?'⚠️ HIGH RISK — raids/heists draw fines, go lowkey or call .lawyer':g.heat>=40?'🟠 watched':'🟢 low'}\nDecays 1/hr${g.safehouse?' ×2 safehouse':''} · .clan lowkey (-15, ₦500k treasury) · .lawyer (personal heat/bounty)`,{buttons:['.clan lowkey','.lawyer','.clan safehouse']});
  if(s==='lowkey'){ const cost=500000; if(g.heat<=0) return R('🌑 Already ice cold — heat 0/100.');
    if(g.treasury<cost) return R(`🌑 Lowkey costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}).`);
@@ -242,17 +272,92 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
      return R(`⚔️ *Raid on ${target.name} repelled.* Their turrets held (power ${Math.round(pd).toLocaleString()} vs ${Math.round(pa).toLocaleString()}).\nWar record ${g.wins}W/${g.losses}L · heat ${g.heat}/100. Upgrade: .clan upgrade armory`,{buttons:['.clan upgrade armory','.clan heat']}); }
    let loot=Math.min(target.treasury,Math.floor(target.treasury*0.15)+50000);
    if(target.safehouse) loot=Math.floor(loot*0.75);
+   // Allied bunker: sheltered leader/members (or own blast doors)
+   // absorb the breach — charge spent, loot cut 75% (25% doors-only).
+   const blast=consumeBunkerBlast(ctx.peace.db,target.leader)
+     ||target.members.map(m=>consumeBunkerBlast(ctx.peace.db,m)).find(Boolean);
+   let bunkerNote='';
+   if(blast){ loot=Math.floor(loot*(blast.charged?0.25:0.75));
+     bunkerNote=`\n🚪 *Allied bunker blast doors absorbed the breach* (${blast.host.name} Blast Defenses ${blast.left}/${blast.max}) — loot cut ${blast.charged?75:25}%.`; }
    const dia=Math.floor(loot/1000);
    target.treasury-=loot; target.vaultDiamonds=Math.max(0,target.vaultDiamonds-dia);
    g.treasury+=loot; g.vaultDiamonds+=dia; g.wins++; target.losses++;
    g.rep=(g.rep||0)+5; g.territoryPts=(g.territoryPts||0)+10;
    target.territoryPts=Math.max(0,(target.territoryPts||0)-5);
-   log(g,'raid-win',ctx.from,target.name);
-   return R(`🏴‍☠️ *${g.name} breaches ${target.name}!*\n💎 Loot ${fmt(loot)} + ${dia.toLocaleString()}💎 into the war chest (vault ${g.vaultDiamonds.toLocaleString()}💎).\n⚔️ War record ${g.wins}W/${g.losses}L · heat ${g.heat}/100 · territory ${g.territoryPts}pts\nShare it: .clan share ${Math.max(1000,Math.floor(loot/2/1000))}k`,{buttons:['.clan share 100k','.clan','.clan lowkey']}); }
+   log(g,'raid-win',ctx.from,target.name); if(blast)log(blast.host,'bunker-blast',ctx.from,target.name);
+   return R(`🏴‍☠️ *${g.name} breaches ${target.name}!*\n💎 Loot ${fmt(loot)} + ${dia.toLocaleString()}💎 into the war chest (vault ${g.vaultDiamonds.toLocaleString()}💎).\n⚔️ War record ${g.wins}W/${g.losses}L · heat ${g.heat}/100 · territory ${g.territoryPts}pts${bunkerNote}\nShare it: .clan share ${Math.max(1000,Math.floor(loot/2/1000))}k`,{buttons:['.clan share 100k','.clan','.clan lowkey']}); }
  if(s==='log'){ const rows=g.log.slice(-10).reverse();
    return R(`📜 *${g.name} syndicate log*\n`+(rows.length?rows.map(e=>`│ ${e.type} — ${e.note||''} by ${nameOf(ctx,e.by)}`).join('\n'):'│ empty — deposit, raid, promote to write history.'),{buttons:['.clan']}); }
  return dossier(ctx,g);
 },{aliases:['syndicate'],usage:'.clan [deposit|withdraw|share|promote|demote|ranks|roster|upgrade|raid|shield|safehouse|lowkey|heat|close|open|invite|log]'});
+
+const bunkerStatus=(ctx,g,extra='')=>{
+ const slots=bunkerSlots(g), max=blastMax(g);
+ const guests=g.bunker.guests;
+ return R([`🛡️🚪 *ALLIED BUNKER — ${g.name.toUpperCase()}* 🔒`,
+  `🏰 Host Bunker: ${nameOf(ctx,g.leader)} (${g.bunker.blast}/${max} Blast Defenses) · Tier-${g.fortressTier} Fortress`,
+  `👤 Guest Slot: ${guests.length}/${slots} Occupied (${guests.length+1}/${slots+1} total occupants incl. host)`,
+  ...(guests.length?guests.map(x=>`│ 🕶️ ${nameOf(ctx,x.jid)} — sheltered, ${Math.max(1,Math.ceil((x.until-Date.now())/3600e3))}h left · leaves free: \`.exit bunker\``):['│ 🚪 Blast doors open — no allied guests sheltered yet.']),
+  `⚔️ Protection: raid/rob loot on guests cut 75% per blast charge (25% doors-only when spent). Repair: \`.bunker repair\` (₦500k/charge, treasury).`,
+  `▶ Pull an ally inside: \`.bunker @ally\` (Lieutenant+) · extend stay \`.bunker extend\` · eject \`.bunker eject @guest\`${extra}`].join('\n'),
+  {buttons:['.bunker repair','.bunker extend','.clan','.clan upgrade fortress'],mentions:guests.map(x=>x.jid)}); };
+cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally · .exit bunker · .bunker repair|extend|eject @guest)',ctx=>{
+ const db=ctx.peace.db; const args=ctx.args.map(a=>String(a).toLowerCase());
+ // .exit bunker (screenshot shape) arrives via the exit alias.
+ if(ctx.cmd==='exit'||args[0]==='exit'){
+   const sh=shelterOf(db,ctx.from);
+   if(!sh) return R('🚪 You are not inside any allied bunker — nothing to exit. Hosts pull allies in with `.bunker @ally`.',{buttons:['.bunker','.clan']});
+   sh.host.bunker.guests=sh.host.bunker.guests.filter(x=>x.jid!==ctx.from);
+   log(sh.host,'bunker-exit',ctx.from,ctx.u.name);
+   return R(`🚪 *${ctx.u.name} left the ${sh.host.name} bunker* — blast doors sealed behind you. Guest Slot: ${sh.host.bunker.guests.length}/${bunkerSlots(sh.host)} free. Raid/rob protection ended.`,{buttons:['.bunker','.clan','.wallet']}); }
+ let g=mineOf(ctx);
+ if(!g){ const sh=shelterOf(db,ctx.from);
+   if(sh) return bunkerStatus(ctx,sh.host,`\n🕶️ You are sheltered here — leave any time: \`.exit bunker\``);
+   return R('🚪 No syndicate fortress yet — your gang IS your bunker. Found one: `.gang create <name>`, then `.bunker @ally` pulls allies behind your blast doors.',{buttons:['.gang list','.gang create Syndicate']}); }
+ const sub=args[0]||'';
+ if(!sub||sub==='status'||sub==='info') return bunkerStatus(ctx,g);
+ const myRank=rankOf(g,ctx.from);
+ if(sub==='extend'){
+   const sh=shelterOf(db,ctx.from);
+   const targets=sh&&sh.host.id===g.id?[sh.guest]:g.bunker.guests;
+   if(!targets.length) return R('🚪 No guests sheltered to extend. Pull an ally: `.bunker @ally`',{buttons:['.bunker','.clan']});
+   for(const t of targets) t.until=Math.max(t.until,Date.now())+BUNKER_HOURS*3600e3;
+   log(g,'bunker-extend',ctx.from,targets.length+' guest(s)');
+   return R(`🚪 *Bunker stay extended +${BUNKER_HOURS} hours* for ${targets.map(t=>nameOf(ctx,t.jid)).join(', ')} — blast doors stay sealed.`,{buttons:['.bunker','.exit bunker'],mentions:targets.map(t=>t.jid)}); }
+ if(rankIdx(myRank.id)>2) return R('🚪 Bunker host actions need Lieutenant rank or above. Your rank: '+myRank.label+'. Guests always leave free: `.exit bunker`',{buttons:['.bunker','.clan ranks']});
+ if(sub==='repair'){
+   const max=blastMax(g), missing=max-g.bunker.blast;
+   if(!missing) return R(`🛡️ Blast Defenses already full (${max}/${max}) — titanium doors at maximum.`,{buttons:['.bunker','.clan']});
+   const cost=missing*500000;
+   if(g.treasury<cost) return R(`🛡️ Repairing ${missing} blast charge(s) costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). Deposit: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k`,{buttons:['.clan deposit 500k','.bunker']});
+   g.treasury-=cost; g.vaultDiamonds=Math.max(0,g.vaultDiamonds-Math.floor(cost/1000));
+   g.bunker.blast=max; log(g,'bunker-repair',ctx.from,missing+' charge(s)');
+   return R(`🛡️ *Blast Defenses repaired to ${max}/${max}* — paid ${fmt(cost)} from treasury. Guests sheltered: ${g.bunker.guests.length}/${bunkerSlots(g)}.`,{buttons:['.bunker','.clan']}); }
+ if(sub==='eject'){
+   const target=ctx.mentions[0];
+   if(!target||!g.bunker.guests.some(x=>x.jid===target)) return R('🚪 Usage: `.bunker eject @guest` — opens the blast doors and puts that guest outside.',{buttons:['.bunker']});
+   g.bunker.guests=g.bunker.guests.filter(x=>x.jid!==target); log(g,'bunker-eject',ctx.from,nameOf(ctx,target));
+   return R(`🚪 *${nameOf(ctx,target)} ejected* — blast doors opened, guest put outside ${g.name} bunker. Guest Slot: ${g.bunker.guests.length}/${bunkerSlots(g)}.`,{buttons:['.bunker','.clan'],mentions:[target]}); }
+ // .bunker @ally — host pulls ally inside (screenshot shape)
+ const target=ctx.mentions[0];
+ if(!target) return bunkerStatus(ctx,g,'\n▶ Mention an ally to pull them inside: `.bunker @ally`');
+ if(target===ctx.from) return R('🚪 You cannot pull yourself inside — you ARE the host. Mention an ally: `.bunker @ally`',{buttons:['.bunker','.clan']});
+ if(g.members.includes(target)) return R(`🚪 ${nameOf(ctx,target)} is already inside the fortress — syndicate members shelter by default. Bunker slots are for allied guests.`,{buttons:['.bunker','.clan roster'],mentions:[target]});
+ const existing=shelterOf(db,target);
+ if(existing) return R(`🚪 ${nameOf(ctx,target)} is already sheltered in the ${existing.host.name} bunker — one bunker at a time. They leave free with \`.exit bunker\`.`,{buttons:['.bunker'],mentions:[target]});
+ const slots=bunkerSlots(g);
+ if(g.bunker.guests.length>=slots) return R(`🚪 *Bunker guest slots full* (${g.bunker.guests.length}/${slots}) — Tier-${g.fortressTier} fortress holds ${slots} allied guest(s). Upgrade fortress for +slots: \`.clan upgrade fortress\`, or eject a guest: \`.bunker eject @guest\``,{buttons:['.clan upgrade fortress','.bunker'],mentions:[target]});
+ g.bunker.guests.push({jid:target,by:ctx.from,at:Date.now(),until:Date.now()+BUNKER_HOURS*3600e3});
+ log(g,'bunker-guest',ctx.from,nameOf(ctx,target));
+ return R([`🛡️🚪 *ALLIED BUNKER SHIELD ACTIVATED!* 🔒`,'',
+  `@${nameOf(ctx,ctx.from)} opened their titanium blast doors and pulled @${nameOf(ctx,target)} inside their ${g.name} Fallout Bunker!`,'',
+  `• 🏰 Host Bunker: @${nameOf(ctx,g.leader)} (${g.bunker.blast}/${blastMax(g)} Blast Defenses)`,
+  `• 👤 Guest Slot: ${g.bunker.guests.length}/${slots} Occupied (${g.bunker.guests.length+1}/${slots+1} total occupants incl. host)`,
+  `• ⏳ Shelter: ${BUNKER_HOURS}h (extend: \`.bunker extend\`) · raid/rob loot cut 75% per blast charge`,
+  `• 🚪 To Leave: @${nameOf(ctx,target)} can exit anytime with \`.exit bunker\``].join('\n'),
+  {buttons:['.exit bunker','.bunker','.bunker extend','.clan'],mentions:[target,ctx.from]});
+},{aliases:['exit'],usage:'.bunker [@ally|repair|extend|eject @guest] · .exit bunker'});
+
 
 cmd('lawyer','economy','Lawyer: burn personal + syndicate heat/bounty for a fee (.lawyer)',ctx=>{
  const g=mineOf(ctx); const j=ctx.u.jianghu??={};

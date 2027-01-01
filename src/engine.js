@@ -6,7 +6,7 @@ import { compactReplacer, rehydrate, preloadSavecodec } from './savecodec.js';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { fedBanHit } from './useful.js';
-import { ensureOwnerSyndicate } from './syndicate.js';
+import { ensureOwnerSyndicate, consumeBunkerBlast } from './syndicate.js';
 import { aiChat } from './feegaps.js';
 import { classifyIntent, logIntent, REFUSAL, gradeSupport, ensureIntent } from './aiintent.js';
 import { menuReply } from './menucard.js';
@@ -725,6 +725,8 @@ export class Peace {
           let net = Math.round(gross * (100 - block.netPct) / 100);
           const insured = !!t.insured;
           if (insured) { net = Math.round(net * 0.2); t.insured = false; }
+          const blast = mentions[0] ? consumeBunkerBlast(this.db, mentions[0]) : null;
+          if (blast) net = Math.round(net * (blast.charged ? 0.25 : 0.75));
           net = Math.min(pool, net);
           if (vault) t.bank -= net; else t.wallet -= net;
           const tithe = gangTithe(this.db, from, net);

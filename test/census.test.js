@@ -20,7 +20,7 @@ const RECENT_LANES = {
   imagine: ['imagine'],
   playvv: ['play', 'viewonce'], // .vv is viewonce's alias, checked below
   selfreply: ['selfreply'],
-  syndicate: ['clan','lawyer'],
+  syndicate: ['clan','lawyer','bunker'],
   nuke: ['nuke','nukeshield','icu'],
 };
 
@@ -41,6 +41,6 @@ test('census: measured pins agree with package.json description', () => {
   const pinned = Number(pkg.description.match(/\((\d+) commands\)/)?.[1]);
   assert.equal(ALL_COMMANDS.length, pinned,
     `registry ${ALL_COMMANDS.length} != package.json pin ${pinned}`);
-  assert.equal(ALL_COMMANDS.length, 3505);
-  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 9578);
+  assert.equal(ALL_COMMANDS.length, 3506);
+  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 9580);
 });
