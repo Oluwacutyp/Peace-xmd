@@ -52,6 +52,7 @@ import { ORISHA_COMMANDS } from './orisha.js';
 import { VOICEWAVE_COMMANDS } from './voicewave.js';
 import { DOCTHUMB_COMMANDS } from './docthumb.js';
 import { resolveGroupTargets } from './grouptargets.js';
+import { cleanBizName } from './vcard.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -625,13 +626,21 @@ cmd('pills', 'tools', 'Owner business vcard with interaction pills (DM)', ctx =>
       { buttons: [], exactButtons: true });
   // The card carries the OWNER's number: only the owner may name it.
   // A member naming it could dress the owner's number as a bank/support.
-  const named = String(ctx.arg || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
+  // Clean before capping: control/bidi padding must not eat the
+  // name budget, and a raw phone/JID never becomes the card name.
+  const rawNamed = String(ctx.arg || '').trim();
+  const named = cleanBizName(ctx.arg);
   const name = ctx.isOwner && named ? named : undefined;
-  const note = named && !ctx.isOwner
-    ? ' The card name is owner-only, so the default owner card was sent instead.' : '';
+  const note = rawNamed && !ctx.isOwner
+    ? ' The card name is owner-only, so the default owner card was sent instead.'
+    : rawNamed && !named
+      ? ' That name could not be used on a card, so the default owner card was sent instead.' : '';
+  // Neutral claim: delivery may land as the plain-card fallback
+  // (pills unavailable, noted in the DM) — "tap a pill" would be
+  // false then. The pills speak for themselves when present.
   return R((ctx.isGroup
-    ? '📇 Business card sent to your DM — tap a pill there.'
-    : '📇 Tap a pill on the card.') + note,
+    ? '📇 Business card sent to your DM.'
+    : '📇 Business card sent.') + note,
     { action: { type: 'bizcard', name },
       buttons: ['.pills', '.menu tools', '.house'], exactButtons: true });
 }, { aliases: ['bizcard', 'business', 'vcard'], usage: '.pills [name]' });

@@ -24,16 +24,31 @@ const esc = s => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;')
 // become @member (never a ping/identity claim in a contact card).
 const clean = s => String(s ?? '')
   .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
-  .replace(/@\d{7,}\b/g, '@member').replace(/\s+/g, ' ').trim();
+  // Raw identities never ride in the display fields: a JID, an
+  // international phone (spaced/dashed too) or a bare long digit
+  // run would dress a stranger's number as the business.
+  .replace(/\b\d{7,15}(?::\d+)?@(s\.whatsapp\.net|lid|g\.us)\b/g, '@member')
+  .replace(/\+\d[\d\s().-]{6,}\d/g, '@member')
+  .replace(/@\d{7,}\b/g, '@member').replace(/\b\d{11,15}\b/g, '@member')
+  // Lone surrogates (a slice through an emoji) corrupt the vcard.
+  .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, ' ')
+  .replace(/\s+/g, ' ').trim();
+// Slice by code point so a cap never splits a surrogate pair.
+const cap = (s, n) => [...s].slice(0, n).join('').trim();
+export const cleanBizName = s => cap(clean(s), 64);
 
 export function buildBizCard({ number, name = 'Peace-xmd', description = '', pills = null } = {}) {
   const digits = String(number || '').replace(/\D/g, '');
-  if (digits.length < 7 || digits.length > 15) throw new Error('bizcard needs a valid phone number');
-  const displayName = clean(name).slice(0, 64).trim() || 'Peace-xmd';
+  // E.164 shape: a leading zero is a national trunk prefix, not a
+  // country code — waid/businessJid would name a non-number.
+  if (!/^[1-9]\d{6,14}$/.test(digits)) throw new Error('bizcard needs a valid phone number');
+  const displayName = cleanBizName(name) || 'Peace-xmd';
   if (pills != null && !Array.isArray(pills))
     throw new Error('pills must be an array of pill types');
   if (Array.isArray(pills) && pills.length > 64)
     throw new Error('pills must be at most 64 pill types');
+  if (Array.isArray(pills) && !pills.length)
+    throw new Error('pills must name at least one pill type');
   const types = [...new Set(pills == null
     ? Object.values(PILL_TYPES)
     : pills.map(p => {
@@ -45,7 +60,7 @@ export function buildBizCard({ number, name = 'Peace-xmd', description = '', pil
     'BEGIN:VCARD', 'VERSION:3.0', 'N:;;;;', `FN:${esc(displayName)}`,
     `item1.TEL;waid=${digits}:+${digits}`, 'item1.X-ABLabel:Mobile',
     `X-WA-BIZ-NAME:${esc(displayName)}`,
-    `X-WA-BIZ-DESCRIPTION:${esc((clean(description) || displayName).slice(0, 200))}`,
+    `X-WA-BIZ-DESCRIPTION:${esc(cap(clean(description), 200) || displayName)}`,
     'END:VCARD',
   ].join('\n');
   return {
@@ -75,8 +90,13 @@ export function cardTarget(key = {}) {
   const chat = String(key.remoteJid || '');
   if (chat.endsWith('@newsletter') || chat.endsWith('@broadcast'))
     return '';
-  const candidates = [key.remoteJidAlt, chat,
-    key.participantAlt, key.participant].map(normalizeDm);
+  // Pair-aware: a DM chat's own jid/alt pair names the recipient;
+  // in a group the participant pair does. Searching all four for
+  // any phone let a stray remoteJidAlt outrank the actual sender
+  // and deliver the card to the wrong person.
+  const pair = normalizeDm(chat)
+    ? [chat, key.remoteJidAlt] : [key.participant, key.participantAlt];
+  const candidates = pair.map(normalizeDm);
   return candidates.find(j => j.endsWith('@s.whatsapp.net'))
     || candidates.find(Boolean) || '';
 }
@@ -88,8 +108,8 @@ export function cardTarget(key = {}) {
 export function cardNumber(owner, botId) {
   for (const v of [owner, botId]) {
     const s = String(v || '').trim();
-    const m = s.match(/^(\d{7,15})(?::\d+)?@s\.whatsapp\.net$/)
-      || s.match(/^\+?(\d{7,15})$/);
+    const m = s.match(/^([1-9]\d{6,14})(?::\d+)?@s\.whatsapp\.net$/)
+      || s.match(/^\+?([1-9]\d{6,14})$/);
     if (m) return m[1];
   }
   return '';

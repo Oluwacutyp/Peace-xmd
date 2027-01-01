@@ -736,15 +736,21 @@ async function runAction(action, msg, chat, replyText = '') {
         'The owner number is not configured as a phone number, so ' +
         'no business card was sent. Owner: set PEACE_OWNER to a number.');
       const card = buildBizCard({ number,
-        name: action.name || process.env.PEACE_BIZ_NAME || 'Peace-xmd' });
+        name: action.name || process.env.PEACE_BIZ_NAME || 'Peace-xmd',
+        // Description was a buildBizCard field nothing ever fed:
+        // the card always repeated its name as the description.
+        description: process.env.PEACE_BIZ_DESCRIPTION || '' });
       const out = await deliverBizCard({ key: msg.key, card,
         hasPills: 'businessInteractionPills' in proto.ContextInfo.prototype,
         generate: generateWAMessageFromContent,
         relay: (t, m, o) => sock.relayMessage(t, m, o),
         send: (t, c) => sock.sendMessage(t, c),
         userJid: sock.user?.id });
-      if (out.mode === 'refused')
-        console.error('bizcard: no DM target, card not sent');
+      // Refused (no DM target) must fail the confirm-after gate:
+      // logging alone let the "card sent" claim post anyway.
+      if (out.mode === 'refused') throw friendlyError(
+        'I could not find a DM to deliver the business card to, ' +
+        'so nothing was sent. Message me directly for the card.');
       break; }
     case 'adminbadge': {
       // Native proto field-3 showAdminBadge via relayMessage; no monkeypatch.
@@ -1379,7 +1385,7 @@ const sendBounded = (chat, payload, opts, label, ms = 30000) =>
 // an error plus a snag (live .promote admin, 2027-01-01).
 const CONFIRM_AFTER = new Set(['participants', 'groupSetting',
   'groupSubject', 'groupDescription', 'groupRevoke', 'block',
-  // bizcard text claims the card was sent / tap a pill: deliver
+  // bizcard text claims the card was sent: deliver
   // first, announce after, one honest line on failure.
   'bizcard']);
 const SILENT_ACTION_FAIL = new Set(['deleteCurrent', 'restart',
