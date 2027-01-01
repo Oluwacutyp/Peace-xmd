@@ -133,19 +133,19 @@ export function houseReply(kind = 'menu', page = 1) {
 export const PRODUCT_DOORS = [
   { slug: 'devon', aliases: ['nomorals'], name: 'Devon',
     desc: 'universal personal AI OS', repo: 'https://github.com/Oluwacutyp/nomorals-2.0',
-    art: 'assets/house/products/devon-menu-1080x1350.png' },
+    art: 'assets/house/products/devon-menu-1080x1350.png', file: 'devon' },
   { slug: 'peace', aliases: ['peacexmd', 'galaxy'], name: 'Peace-xmd',
     desc: 'WhatsApp economy · games · Galaxy', repo: 'https://github.com/Oluwacutyp/Peace-xmd',
-    art: 'assets/house/products/peace-xmd-menu-1080x1350.png' },
+    art: 'assets/house/products/peace-xmd-menu-1080x1350.png', file: 'peace-xmd' },
   { slug: 'goldenswing', aliases: ['golden'], name: 'GoldenSwing',
     desc: 'XAUUSD engine · measured', repo: 'https://github.com/Oluwacutyp/goldenswing',
-    art: 'assets/house/products/goldenswing-menu-1080x1350.png' },
+    art: 'assets/house/products/goldenswing-menu-1080x1350.png', file: 'goldenswing' },
   { slug: 'arena', aliases: ['devonarena'], name: 'Devon Arena',
     desc: 'playable arena', repo: 'https://github.com/Oluwacutyp/Devon_arena',
-    art: 'assets/house/products/devon-arena-menu-1080x1350.png' },
+    art: 'assets/house/products/devon-arena-menu-1080x1350.png', file: 'devon-arena' },
   { slug: 'jobforge', aliases: ['jobs'], name: 'JobForge',
     desc: 'recruiter bot', repo: 'https://github.com/Oluwacutyp/jobforge',
-    art: 'assets/house/products/jobforge-menu-1080x1350.png' },
+    art: 'assets/house/products/jobforge-menu-1080x1350.png', file: 'jobforge' },
 ];
 const normDoor = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const productDoor = v => {
@@ -156,16 +156,62 @@ export function productDoorLine() {
   return '▶ ' + PRODUCT_DOORS.map(d => `.house ${d.slug}`).join(' · ') + ' — each product card';
 }
 
-export function productReply(door) {
+// Variant doors: each product also ships banner (1500x500), square
+// (1080) and architecture (1600x1000) cards that were bundled but
+// unserved — .house <product> banner|square|architecture serves them.
+// No canary door: Devon Canary stays out while its hold stands.
+export const PRODUCT_VARIANTS = [
+  { slug: 'menu', aliases: ['portrait', 'card'], label: 'portrait card', suffix: 'menu-1080x1350' },
+  { slug: 'banner', aliases: ['wide'], label: 'banner', suffix: 'banner-1500x500' },
+  { slug: 'square', aliases: [], label: 'square', suffix: 'square-1080' },
+  { slug: 'architecture', aliases: ['arch'], label: 'architecture', suffix: 'architecture-1600x1000' },
+];
+export const productVariant = v => {
+  const n = normDoor(v);
+  return PRODUCT_VARIANTS.find(x => x.slug === n || x.aliases.includes(n)) || null;
+};
+export const variantArt = (door, variant) =>
+  `assets/house/products/${door.file}-${variant.suffix}.png`;
+export function productVariantLine(door) {
+  return '▶ ' + PRODUCT_VARIANTS.filter(v => v.slug !== 'menu')
+    .map(v => `.house ${door.slug} ${v.slug}`).join(' · ') + ' — banner · square · architecture';
+}
+// Parse .house args: product alone, product + variant (either order,
+// hyphenated, two-word products like "devon arena banner"). Junk,
+// canary and extra words parse to null and stay refused by the caller.
+export function parseProductArgs(args) {
+  const words = (Array.isArray(args) ? args : []).map(normDoor).filter(Boolean);
+  if (!words.length || words.length > 3) return null;
+  const joined = words.join('');
+  const plain = productDoor(joined);
+  if (plain) return { door: plain, variant: PRODUCT_VARIANTS[0] };
+  for (const v of PRODUCT_VARIANTS.slice(1)) {
+    for (const name of [v.slug, ...v.aliases]) {
+      if (joined.endsWith(name)) {
+        const door = productDoor(joined.slice(0, -name.length));
+        if (door) return { door, variant: v };
+      }
+      if (joined.startsWith(name)) {
+        const door = productDoor(joined.slice(name.length));
+        if (door) return { door, variant: v };
+      }
+    }
+  }
+  return null;
+}
+
+export function productReply(door, variant = PRODUCT_VARIANTS[0]) {
   const d = typeof door === 'string' ? productDoor(door) : door;
-  if (!d) return null;
+  const v = typeof variant === 'string' ? productVariant(variant) : variant;
+  if (!d || !v) return null;
   const others = PRODUCT_DOORS.filter(x => x.slug !== d.slug).map(x => `.house ${x.slug}`).join(' · ');
-  const text = frame(d.name.toUpperCase(), [
+  const text = frame(v.slug === 'menu' ? d.name.toUpperCase() : `${d.name.toUpperCase()} · ${v.slug.toUpperCase()}`, [
     `◆ ${boldSans(d.name)} — ${d.desc}`, '',
     `◆ ${smallCaps('GitHub')}  ${d.repo}`,
     `◆ ${smallCaps('Telegram')}  ${HOUSE.links.telegram}`,
     ...(HOUSE.links.whatsapp ? [`◆ ${smallCaps('WhatsApp')}  ${HOUSE.links.whatsapp}`] : []),
-    '', `▶ ${others}`, '▶ .house 1  all products · .channel  channels · .menu  commands',
+    '', productVariantLine(d),
+    `▶ ${others}`, '▶ .house 1  all products · .channel  channels · .menu  commands',
   ]);
   const buttons = [
     { label: '🏠 All products', id: '.house 1' },
@@ -174,7 +220,7 @@ export function productReply(door) {
   ];
   if (text.length > 1024 - 32) return { text, buttons, exactButtons: true };
   try {
-    const buf = loadImage(d.art);
+    const buf = loadImage(v.slug === 'menu' ? d.art : variantArt(d, v));
     if (!buf) return { text, buttons, exactButtons: true };
     return { text, buttons, exactButtons: true,
       media: { type: 'image', buffer: buf, caption: text, mimetype: 'image/png' } };

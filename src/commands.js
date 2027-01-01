@@ -27,7 +27,7 @@ import {
   JOKES_BANK, PICKUP_BANK, ROAST_BANK, COMPLIMENT_BANK, EIGHTBALL_BANK,
   MATH_TIERS, generateMathQuestion,
 } from './gamepools.js';
-import { houseReply, productDoor, productReply, productDoorLine } from './house.js';
+import { houseReply, parseProductArgs, productReply, productDoorLine } from './house.js';
 import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
 import { bumpWarn, warnCount, clearWarn, warnLimitOf, boundedQueuePush, QUEUE_PER_USER, sanitizeNotes, NOTE_MAX, NOTE_KEY_MAX, NOTE_TEXT_MAX } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
@@ -1230,14 +1230,14 @@ cmd('restart', 'owner', 'Restart the bot process', () =>
   R('♻️ Restarting…', { action: act('restart') }), { ownerOnly: true });
 
 cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => {
-  const door = ctx.args.length ? productDoor(ctx.args.join('')) : null;
-  if (door) return productReply(door);
+  const parsed = ctx.args.length ? parseProductArgs(ctx.args) : null;
+  if (parsed) return productReply(parsed.door, parsed.variant);
   if (ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .house [1|2|product]`);
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .house [1|2|product] or .house <product> banner|square|architecture`);
   if (ctx.args[0] && !['1', '2'].includes(ctx.args[0]))
     return R(`🏠 Unknown page *${String(ctx.args[0]).slice(0, 40)}* — pages are .house 1 (products) and .house 2 (links).\n${productDoorLine()}`);
   return houseReply('house', ctx.args[0] ? +ctx.args[0] : 1);
-}, { aliases: ['peacethefirst'], usage: '.house [1|2|devon|peace|goldenswing|arena|jobforge]' });
+}, { aliases: ['peacethefirst'], usage: '.house [1|2|devon|peace|goldenswing|arena|jobforge] [banner|square|architecture]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('products', 'tools', 'Native product list — bot catalog if set up, else Peace showcase (pass/bot/credits)', ctx =>
   ctx.arg ? R(`🛍️ .products takes no argument — \"${ctx.arg.slice(0, 40)}\" was not searched. Tap below for the native product list.`,
