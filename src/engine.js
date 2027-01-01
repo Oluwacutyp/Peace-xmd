@@ -738,7 +738,7 @@ export class Peace {
             loot: { label: vault ? 'Vault Breached' : 'Pocket Looted', gross, net, block, insured },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
             lossesD: applyLosses(t, 0.10, this.rng, UNITS, { minOne: true }),
-            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`, robTravel.text, robRegroup.text, robCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
+            extra: [`💰 Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L · Looted ${fmt(u.looted)}`, ...(blast ? [`🚪 Allied bunker blast doors (${blast.host.name} ${blast.left}/${blast.max} Blast Defenses) absorbed ${blast.charged ? 75 : 25}% of the loot.`] : []), robTravel.text, robRegroup.text, robCalm.text, ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
           this.save();
           return { text, buttons: ['.hq', '.wallet', '.trainall'], mentions };
         }
