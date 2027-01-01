@@ -15032,6 +15032,33 @@ const novelDoor = (ctx, usage, subs) => {
   return novelTrailing(ctx, subs[sub], usage);
 };
 
+// ── Generated novelsystems narration ────────────────────────────────
+// ~2,835 generated commands delegate to the two compound helpers
+// below and carried no lore/art: bare status was bare counters and
+// `.<cmd> info` was Unknown-refused. Narration is composed here,
+// once, from each command's own title/labels (prewritten zero-token
+// templates, hash-rotated, bounded) — no per-command table, no 7MB
+// rewrite, 256MB-safe. Info binds/spends nothing; art rides the
+// inspected .imagine door.
+const novelSysLore = o => {
+  const name = String(o.cmdName || 'novel').slice(0, 40);
+  const title = String(o.title || name).toLowerCase().slice(0, 90);
+  let h = 0; for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const tales = [
+    `Old clerks still whisper of the ${title} — every stone that moves here leaves a name in the ledger.`,
+    `The ${title} began as a dare between rival halls; now the whole jianghu watches its pools.`,
+    `Lanterns burn late over the ${title}, where precedents are cited like swords are drawn.`,
+    `They say the ${title} remembers every holder — compound wisely, and it remembers you kindly.`,
+    `In the ${title}, royalties flow to the patient and precedents crown the bold.`,
+    `A single close in the ${title} can echo for a season; the skim always tells the story.`];
+  return { story: tales[h % tales.length].slice(0, 180),
+    art: `.imagine photorealistic ${title} scene, ancient sect auction hall, glowing spirit stones, cinematic lantern light`.slice(0, 200) };
+};
+const novelSysInfo = o => { const l = novelSysLore(o);
+  return R(`${o.icon} 🎙️ *${String(o.title || o.cmdName).slice(0, 110)}* — ${l.story}\nOpen it: .${o.cmdName}`,
+    [{ label: `▶ Open .${o.cmdName}`, id: `.${o.cmdName}` },
+     { label: '🎨 Photoreal art', id: l.art }]); };
+
 const world = ctx => {
   let w = (ctx.peace.db.novelWorld ??= { missions: [], lots: [], library: {}, seq: 1 });
   if (!novelPlain(w)) w = ctx.peace.db.novelWorld = { missions: [], lots: [], library: {}, seq: 1 };
@@ -41985,10 +42012,11 @@ cmd('panelbid', 'Heir-war panel-auction compounding + sunset-claim auctions', ct
 // the royalty claim collects skim + citations and writes law.
 const compoundPrecedentCmd = (ctx, w, o) => {
   const n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  const usage = `.${o.cmdName} [compound|precedent cite|royalty]`;
+  const usage = `.${o.cmdName} [compound|precedent cite|royalty|info]`;
   const bad = novelDoor(ctx, usage,
-    { compound: 1, grow: 1, mark: 1, precedent: 2, cite: 1, royalty: 1, claim: 1 });
+    { compound: 1, grow: 1, mark: 1, precedent: 2, cite: 1, royalty: 1, claim: 1, info: 1 });
   if (bad) return bad;
+  if (sub === 'info') return novelSysInfo(o);
   w[o.skimList] = novelCleanPools(w[o.skimList] ?? []);
   w[o.precedentList] = novelCleanPools(w[o.precedentList] ?? []);
   novelCounter(n, o.compoundCounter); novelCounter(n, o.royaltyCounter);
@@ -42025,9 +42053,11 @@ const compoundPrecedentCmd = (ctx, w, o) => {
       emptyMsg: `${o.icon} No ${o.skimLabel.toLowerCase()} or ${o.precedentLabel.toLowerCase()} royalties wait in your name. Auctions skim 5% for the opener (${o.source}); citations pay ${o.precedentRoyalty} each (.${o.cmdName} precedent cite).`,
       note: `5% ${o.skimLabel.toLowerCase()} skim, compounded where marked, + ${o.precedentLabel.toLowerCase()} citations`,
       buttons: [`.${o.cmdName} compound`, `.${o.cmdName} precedent cite`] });
+  const lore = novelSysLore(o);
   return R(`${o.icon} *${o.title}* — skim pools compounded by you ${n[o.compoundCounter]} · royalties collected ${n[o.royaltyCounter]} stones · ${o.precedentLabel.toLowerCase()} precedents on record ${w[o.precedentList].length} · cited by you ${n[o.precedentCounter]}\n` +
-    `Compound your skim pool: .${o.cmdName} compound · cite ${o.precedentLabel.toLowerCase()} precedent (+15% claim): .${o.cmdName} precedent cite · claim royalties: .${o.cmdName} royalty`,
-    [`.${o.cmdName} compound`, `.${o.cmdName} precedent cite`]);
+    `Compound your skim pool: .${o.cmdName} compound · cite ${o.precedentLabel.toLowerCase()} precedent (+15% claim): .${o.cmdName} precedent cite · claim royalties: .${o.cmdName} royalty\n🎙️ ${lore.story}`,
+    [`.${o.cmdName} compound`, `.${o.cmdName} precedent cite`,
+     { label: '🎨 Photoreal art', id: lore.art }]);
 };
 
 cmd('forgerymark', 'Provenance forgery-auction compounding + buyback-compound precedents', ctx => compoundPrecedentCmd(ctx, world(ctx), {
@@ -42235,10 +42265,11 @@ cmd('panelmark', 'Heir-war panel-auction royalties + sunset-compound precedents'
 // royalty claim over one skim pool.
 const compoundAuctionCmd = (ctx, w, o) => {
   const n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  const usage = `.${o.cmdName} [auction open|bid|close|compound|royalty]`;
+  const usage = `.${o.cmdName} [auction open|bid|close|compound|royalty|info]`;
   const bad = novelDoor(ctx, usage,
-    { auction: 3, compound: 1, grow: 1, mark: 1, royalty: 1, claim: 1 });
+    { auction: 3, compound: 1, grow: 1, mark: 1, royalty: 1, claim: 1, info: 1 });
   if (bad) return bad;
+  if (sub === 'info') return novelSysInfo(o);
   w[o.skimList] = novelCleanPools(w[o.skimList] ?? []);
   w[o.precedentList] = novelCleanPools(w[o.precedentList] ?? []);
   novelCounter(n, o.auctionCounter); novelCounter(n, o.compoundCounter);
@@ -42265,9 +42296,11 @@ const compoundAuctionCmd = (ctx, w, o) => {
       emptyMsg: `${o.icon} No ${o.auctionLabel.toLowerCase()} royalties wait in your name. ${o.royaltySource || 'Compound auctions'} skim 5% for the opener (.${o.cmdName} auction close).`,
       note: `5% ${o.auctionLabel.toLowerCase()} skim, compounded where marked`,
       buttons: [`.${o.cmdName} compound`, `.${o.cmdName} auction open`] });
+  const lore = novelSysLore(o);
   return R(`${o.icon} *${o.title}* — compound auctions opened by you ${n[o.auctionCounter]} · skim pools compounded by you ${n[o.compoundCounter]} · royalties collected ${n[o.royaltyCounter]} stones · ${o.recordLabel || 'compound precedents'} on record ${w[o.precedentList].length}\n` +
-    `Auction your ${o.poolPhrase || 'compound-precedent pool'}: .${o.cmdName} auction open · compound your skim pool: .${o.cmdName} compound · claim royalties: .${o.cmdName} royalty`,
-    [`.${o.cmdName} auction open`, `.${o.cmdName} compound`]);
+    `Auction your ${o.poolPhrase || 'compound-precedent pool'}: .${o.cmdName} auction open · compound your skim pool: .${o.cmdName} compound · claim royalties: .${o.cmdName} royalty\n🎙️ ${lore.story}`,
+    [`.${o.cmdName} auction open`, `.${o.cmdName} compound`,
+     { label: '🎨 Photoreal art', id: lore.art }]);
 };
 
 cmd('buybackmark', 'Provenance buyback-compound-auction royalties + forgery compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {
