@@ -78,11 +78,16 @@ const ICON = { queued: '⏳', sent: '📤', delivered: '✅',
 export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
   const s = ledger.stats();
   const rows = ledger.recent(limit, chat);
+  // Funnel, not state buckets: buckets read "sent 0 · read 7"
+  // (every sent message had advanced) — a contradiction on its
+  // face. Funnel is monotonic: sent ≥ delivered ≥ read.
+  const funnel = { sent: s.total - s.failed - s.queued,
+    delivered: s.delivered + s.read, read: s.read };
   const lines = [
-    `📬 *Delivery ledger* — ${s.total} sent since boot ` +
+    `📬 *Delivery ledger* — ${s.total} dispatched since boot ` +
     `(showing last ${rows.length}, ring ${ledger.size}/${ledger.cap})`,
-    `📤 sent ${s.sent} · ✅ delivered ${s.delivered} · ` +
-    `👁️ read ${s.read} · ❌ failed ${s.failed}`,
+    `📤 sent ${funnel.sent} · ✅ delivered ${funnel.delivered} · ` +
+    `👁️ read ${funnel.read} · ❌ failed ${s.failed}`,
   ];
   if (!rows.length) lines.push('Nothing sent yet this boot.');
   // No raw message ids / chat digits in the view — kind, state and

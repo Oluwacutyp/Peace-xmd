@@ -448,8 +448,19 @@ export function supplyOf(db) {
   const s = ensureLedger(db);
   const circulating = Object.values(db.users || {})
     .reduce((a, u) => a + moneyOf(u?.wallet) + moneyOf(u?.bank), 0);
+  // Pre-ledger money (starter wallets, rewards before the ledger
+  // existed) is real circulating money with no issuance record —
+  // naming it is what makes the books reconcile instead of
+  // "genesis ₦0 but circulating ₦121,027" (live tap defect).
+  // Identity: genesis + printed + legacy − burned − treasury-held
+  // = circulating.
+  const treasuryHeld = moneyOf(db.systemTreasury);
+  const legacy = Math.max(0,
+    circulating + s.burned + treasuryHeld - (s.genesis || 0) - s.issued);
   const base = Math.max(1, circulating - s.issued);
-  return { ...s, circulating,
+  return { ...s, circulating, legacy, treasuryHeld,
+    reconciles: (s.genesis || 0) + s.issued + legacy - s.burned -
+      treasuryHeld === circulating,
     inflationPct: Math.round(s.issued / base * 1000) / 10,
     pricePressure: Math.min(3, 1 + s.issued / base) };
 }
@@ -589,8 +600,10 @@ cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded is
     const s = supplyOf(db);
     return R(`🏦 *Money supply — what the numbers mean*\n` +
       `🌱 Genesis reserve ${fmt(s.genesis || 0)} — the starting money the world began with.\n` +
+      (s.legacy ? `🕰️ Pre-ledger money ${fmt(s.legacy)} — starter wallets/rewards from before the ledger existed; counted so the books balance.\n` : '') +
       `🖨️ Printed since: ${fmt(s.issued)} by presidents/bosses · ${fmt(s.godIssued)} god-issued by the owner · 🔥 burned ${fmt(s.burned)} destroyed forever.\n` +
-      `💸 Circulating ${fmt(s.circulating)} — money in people's wallets+bank right now.\n` +
+      `💸 Circulating ${fmt(s.circulating)} — money in people's wallets+bank right now ` +
+      `(genesis + pre-ledger + printed − burned − treasury-held ${fmt(s.treasuryHeld)}; books ${s.reconciles ? 'balance ✓' : 'DO NOT balance — audit: .moneyledger'}).\n` +
       `🏦 Treasury liability ${fmt(s.liability)} — what the treasury owes back against everything issued; it must equal genesis + printed − burned.\n` +
       `📈 Inflation ${s.inflationPct}% — printing past genesis pushes prices up (×${s.pricePressure.toFixed(2)}) and each naira buys less.\n` +
       `President/clan Boss may print: .mint <amount> (cap ${fmt(MINT_CAPS.boss)}/print). Every print is ledger-recorded.`,

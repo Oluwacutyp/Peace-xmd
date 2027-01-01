@@ -205,18 +205,19 @@ function pantheonCard(ctx, page = 1) {
   const p = Math.min(pages, Math.max(1, Math.floor(page) || 1));
   const slice = ORISHA.slice((p - 1) * PANTHEON_PAGE, p * PANTHEON_PAGE);
   const lines = slice.map(o => `${o.emoji} *${o.plain}* — ${o.domain.split(',')[0]}`);
-  // Cap-3 buttons: two Orisha doors + page door. Every Orisha is
-  // reachable by tap across pages — none buried below the fold.
-  const doors = slice.slice(0, 2)
-    .map(o => [`${o.emoji} ${o.plain}`, `.orisha ${o.id}`]);
+  // Every Orisha listed on this page is tappable (exact doors, so
+  // decoration cannot eat the page door — live tap defect), plus
+  // the page door. All 12 named below so none is buried.
+  const doors = slice.map(o => [`${o.emoji} ${o.plain}`, `.orisha ${o.id}`]);
   if (p < pages) doors.push([`➡️ More Orisha ${p + 1}/${pages}`, `.orisha page ${p + 1}`]);
-  else if (p > 1) doors.push([`⬅️ Orisha page ${p - 1}`, `.orisha page ${p - 1}`]);
-  else doors.push(['🔮 Cast Ifa', '.ifa']);
+  else doors.push(['🔮 Cast Ifa', '.ifa'],
+    [`⬅️ Orisha page ${p - 1}`, `.orisha page ${p - 1}`]);
   return R(`🪘 *ÀWỌN ÒRÌṢÀ — The Orisha* (${p}/${pages})\n` +
     `Yoruba tradition stands in this house beside every other faith.\n\n${lines.join('\n')}\n\n` +
+    `All twelve: ${ORISHA.map(o => o.plain).join(' · ')}\n\n` +
     (patron ? `🛡️ Your patron: *${orishaByName(patron)?.plain}* — ${orishaByName(patron)?.buff}\n\n` : '') +
     `Tap one, or: \`.orisha shango\` · \`.orisha patron ogun\` · \`.orisha page ${p < pages ? p + 1 : 1}\``,
-    { buttons: btns(doors) });
+    { buttons: btns(doors), exactButtons: true });
 }
 function detailCard(o) {
   return R(`${o.emoji} *${o.name} (${o.plain})*\n_${o.greeting}_\n\n` +

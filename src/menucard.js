@@ -98,21 +98,21 @@ export function menuReply(opts = {}) {
   const note = cat ? `⚠️ No category “${clean(cat.split(/\s+/)[0], 30)}” — pick one below:\n\n` : '';
   const text = note + menuCaption({ prefix, name, uptimeSec, mode, emphasis, personal });
   const buttons = menuDoors(prefix);
-  const list = { title: '📋 Categories', sections: [{ title: 'Pick a door', rows:
-    orderCats(CATEGORIES, emphasis).slice(0, 10).map(c => ({ id: `${prefix}menu ${c === 'jianghu' ? 'galaxy' : c}`,
-      title: `${ICON[c] || '•'} ${c === 'jianghu' ? 'galaxy' : c}`,
-      description: `${ALL_COMMANDS.filter(x => x.category === c).length} commands` })) }] };
   const choices = menuChoices(prefix); // reaction fallback doors
-  if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons, choices, list };
+  // No single_select list here: mixed with quick doors it renders
+  // "couldn't load" on WhatsApp Web (live 2027-01-01). Categories
+  // live in the caption; doors are exact so decoration keeps all 6.
+  const base = { text, buttons, choices, exactButtons: true };
+  if (process.env.PEACE_MENU_IMAGE === 'off') return base;
   if (process.env.PEACE_MENU_VIDEO === 'on') {
     const buf = asset(VIDEO);
-    if (buf) return { text, buttons, choices, list, media: { type: 'video', buffer: buf, caption: text,
+    if (buf) return { ...base, media: { type: 'video', buffer: buf, caption: text,
       mimetype: 'video/mp4', gifPlayback: true } };
   }
   const variant = variantForDay(now);
   const buf = asset(ART[variant]);
-  if (!buf) return { text, buttons, choices, list }; // art missing: honest text menu
-  return { text, buttons, choices, list, variant,
+  if (!buf) return base; // art missing: honest text menu
+  return { ...base, variant,
     media: { type: 'image', buffer: buf, caption: text, mimetype: 'image/jpeg' } };
 }
 

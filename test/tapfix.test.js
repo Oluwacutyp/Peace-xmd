@@ -72,13 +72,16 @@ test('orisha pantheon paginates with next/prev doors', async () => {
   assert.notEqual(r2.text, r1.text);
   assert.ok(btnIds(r2).some(id => id.startsWith('.orisha ') &&
     id !== '.orisha page 1'), 'page 2 has orisha doors');
-  assert.ok((r2.buttons || []).length <= 3, 'cap 3');
+  // tapfix2: every listed orisha tappable (4 + page door, exact).
+  assert.ok((r2.buttons || []).length <= 6, 'bounded doors');
 });
 
 test('assistant: safe command runs, unsafe needs its guards', async () => {
   const p = mk();
   const ok = await say(p, A, '.assistant show my money');
-  assert.ok(btnIds(ok).includes('.wallet'), `safe run ${btnIds(ok)}`);
+  // tapfix2: safe match runs immediately, money shown in reply.
+  assert.match(ok.text, /Ran \.wallet/);
+  assert.match(ok.text, /₦/);
   const bad = await admin(p, A, '.assistant remove spammer');
   assert.ok(!btnIds(bad).includes('.kick') && !btnIds(bad).includes('.ban'),
     `no bare unsafe run ${btnIds(bad)}`);

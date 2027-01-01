@@ -8,7 +8,7 @@
 // shape rendered as direct image / download prompt on phone —
 // "card still don't work" (owner live 2026-12-31).
 import { createReadStream, statSync } from 'node:fs';
-import { replyButtons, normList, BUTTON_FOOTER } from './buttons.js';
+import { replyButtons, flowListOf, BUTTON_FOOTER } from './buttons.js';
 import { withTimeout } from './watchdog.js';
 import { boundPayload } from './lowmem.js';
 
@@ -64,7 +64,7 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
     body: { text: truncTo(String(reply?.text ?? ''), 4096) },
     footer: { text: BUTTON_FOOTER },
     nativeFlowMessage: { messageVersion: 1, buttons: [
-      ...(() => { const list = normList(reply?.list); return list ? [{
+      ...(() => { const list = flowListOf(reply); return list ? [{
         name: 'single_select',
         buttonParamsJson: JSON.stringify({ title: list.text, sections: list.sections }),
       }] : []; })(),

@@ -107,8 +107,15 @@ export const normList = list => {
   if (!sections.length) return null;
   return { type: 'single_select', text: cleanText(list.title, 40) || '📋 Open list', sections };
 };
+// Anti-mix law (live 2027-01-01): single_select + quick_reply in
+// ONE native-flow message renders "couldn't load" on WhatsApp Web
+// (.menu first live after list-menus landed). A list rides ALONE;
+// when a reply declares quick doors too, the proven quick shape
+// wins and the list is dropped — never a mixed message.
+export const flowListOf = reply =>
+  replyButtons(reply).length ? null : normList(reply?.list);
 const flowButtons = reply => {
-  const list = normList(reply?.list);
+  const list = flowListOf(reply);
   return [...(list ? [list] : []),
     ...replyButtons(reply).map(b => ({ type: 'quick_reply', id: b.id, text: b.label }))];
 };

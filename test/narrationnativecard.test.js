@@ -31,21 +31,28 @@ test('wallet/balance/profile/help/shop/menu carry card + list doors', async () =
     assert.equal(r.nativeCard, true, c);
     assert.ok(nativeCardPayloads(r), c + ' native payload');
   }
+  // tapfix2 anti-mix law: single_select + quick_reply in one
+  // message couldn't-load on WhatsApp Web (.menu live). Quick
+  // doors win; a list rides alone only.
   const help = await H(p, '.help');
   const hp = interactivePayload(help);
-  assert.equal(hp.interactive.nativeFlow.buttons[0].type, 'single_select');
-  const ids = hp.interactive.nativeFlow.buttons[0].sections.flatMap(s => s.rows.map(r => r.id));
-  assert.ok(ids.includes('.wallet') && ids.includes('.shop'), ids.join(','));
+  assert.ok(hp.interactive.nativeFlow.buttons
+    .every(b => b.type === 'quick_reply'), 'help no mixed flow');
   for (const c of ['.shop', '.shop weapons', '.quicktrade']) {
     const r = await H(p, c);
-    const list = normList(r.list);
-    assert.ok(list, c + ' list');
-    assert.ok(list.sections.flatMap(s => s.rows).every(r2 => r2.id.startsWith('.')), c);
-    assert.ok(interactivePayload(r), c + ' payload');
+    const pl = interactivePayload(r);
+    assert.ok(pl, c + ' payload');
+    assert.ok(!(pl.interactive.nativeFlow.buttons
+      .some(b => b.type === 'single_select') &&
+      pl.interactive.nativeFlow.buttons
+        .some(b => b.type === 'quick_reply')), c + ' no mixed flow');
   }
   const menu = menuReply({ name: 'Peace' });
-  assert.ok(normList(menu.list), 'menu list');
-  assert.ok(interactivePayload(menu), 'menu payload');
+  const mp = interactivePayload(menu);
+  assert.ok(mp.interactive.nativeFlow.buttons.length >= 4,
+    'menu doors');
+  assert.ok(mp.interactive.nativeFlow.buttons
+    .every(b => b.type === 'quick_reply'), 'menu no mixed flow');
 });
 
 test('list law: junk/oversize/dup dropped, cap 10, tap resolves', () => {
@@ -60,12 +67,17 @@ test('list law: junk/oversize/dup dropped, cap 10, tap resolves', () => {
   assert.equal(normList({ sections: [{ rows: [{ id: '' }] }] }), null);
   assert.equal(normList(null), null);
   assert.equal(buttonTapId({ listResponseMessage: { singleSelectReply: { selectedRowId: '.shop weapons' } } }), '.shop weapons');
+  // List alone rides; mixed with quick doors the list drops
+  // (anti-mix law, tapfix2).
+  const alone = nativeCardContent({ text: 'hi', cardTitle: 'T',
+    list: { title: '📋 Doors', sections: [{ title: 'S', rows: [{ id: '.wallet', title: 'Wallet' }] }] } });
+  const ab = alone.interactiveMessage.nativeFlowMessage.buttons;
+  assert.equal(ab[0].name, 'single_select');
+  assert.match(ab[0].buttonParamsJson, /\.wallet/);
   const content = nativeCardContent({ text: 'hi', cardTitle: 'T', buttons: ['.menu'],
     list: { title: '📋 Doors', sections: [{ title: 'S', rows: [{ id: '.wallet', title: 'Wallet' }] }] } });
   const btns = content.interactiveMessage.nativeFlowMessage.buttons;
-  assert.equal(btns[0].name, 'single_select');
-  assert.match(btns[0].buttonParamsJson, /\.wallet/);
-  assert.equal(btns[1].name, 'quick_reply');
+  assert.deepEqual(btns.map(b => b.name), ['quick_reply']);
 });
 
 test('relay fallback: SVG native card relays without prepare', async () => {

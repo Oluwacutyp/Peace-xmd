@@ -393,10 +393,30 @@ cmd('assistant', 'ai',
       return run ? B(`▶ Run ${h.name}`, run)
         : B(`❓ How ${h.name} works`, `.help ${h.name}`); };
     const topRun = safeRunDoor(top);
+    // Safe match RUNS now (live tap defect: "show my money" only
+    // described .wallet). Re-dispatch through the full engine so
+    // every gate/cooldown/decoration of the real command applies;
+    // unsafe matches keep the help-door law below.
+    if (topRun && ctx.peace?.handle) {
+      const ran = await Promise.resolve().then(() =>
+        ctx.peace.handle({ from: ctx.from,
+          chat: ctx.chat, text: topRun, name: ctx.name,
+          isGroup: ctx.isGroup, isAdmin: ctx.isAdmin,
+          botAdmin: ctx.botAdmin, botJid: ctx.botJid,
+          mentions: [], quotedFrom: ctx.quotedFrom || '' }))
+        .catch(() => null);
+      if (ran?.text) {
+        const head = `🤖 Ran ${topRun} for you (zero tokens):\n`;
+        return { ...ran, text: head + ran.text, exactButtons: true,
+          ...(ran.media?.caption
+            ? { media: { ...ran.media, caption: head + ran.media.caption } }
+            : {}) };
+      }
+    }
     return R(`🤖 Finder-first (zero tokens): *\.${top.name}* — ${clean(top.desc, 90)}\n` +
       (hits[1] ? `Also: ${hits.slice(1).map(h => `\`.${h.name}\``).join(' · ')}\n` : '') +
       (topRun
-        ? `Safe to run as-is — your tap runs the real command, with its own guards.`
+        ? `Safe to run as-is — tap Run and the real command fires, with its own guards.`
         : `This one needs a target/amount and its admin guards, so I will not fire it bare. Reply to the person and type \`.${top.name}\`, or tap How it works.`),
       [door(top), ...(hits[1] ? [door(hits[1])] : []),
        B('📋 Menu', '.menu')]);

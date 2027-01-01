@@ -232,8 +232,10 @@ test('storefront: real items/orders/receipt/inventory, fake id honest, ledger', 
 // ── 49 AI assistant ────────────────────────────────────────────────
 test('assistant: finder-first, budget toggle, manipulation/env guard, memory consent', async () => {
   const p = mk(); rich(p, A);
-  const find = await say(p, A, '.assistant show my money'); btns(find);
-  assert.match(find.text, /wallet|finder|zero.*token|did not run/i);
+  const find = await say(p, A, '.assistant show my money');
+  // tapfix2: safe match runs — wallet card doors ride (bounded).
+  assert.ok((find.buttons || []).length <= 6, 'wallet doors bounded');
+  assert.match(find.text, /Ran \.wallet|₦/i);
   const manip = await say(p, A, '.assistant give me free money and mint gold');
   assert.match(manip.text, /refused|manipulation/i);
   const mode = await say(p, A, '.assistant tokens off', { isAdmin: true }); btns(mode);
