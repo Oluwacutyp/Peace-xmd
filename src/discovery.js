@@ -296,6 +296,10 @@ export function onboardingReply(db, u, from, arg = '') {
         exactButtons: true });
   }
   if (sub.startsWith('patron')) {
+    if (sub.split(/\s+/).length > 2)
+      return R(`⚠️ Extra “${sub.split(/\s+/).slice(2).join(' ').slice(0, 40)}” — nothing changed. Usage: .start patron <name>`,
+        { buttons: [{ label: '🌱 Start tour', id: '.start' }],
+          exactButtons: true });
     const o = orishaByName(sub.split(/\s+/)[1] || '');
     if (!o) return R('🪘 Choose a patron: ' +
       ORISHA.slice(0, 6).map(x => `.start patron ${x.id}`).join(' · ') +

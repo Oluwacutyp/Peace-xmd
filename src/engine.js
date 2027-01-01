@@ -975,6 +975,8 @@ export class Peace {
         // else (and the owner while running) .start is the
         // first-60s onboarding tour (item 14).
         if (isOwner && this.db.stopped) {
+          if (args.length)
+            return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — nothing resumed. Bare .start resumes Peace-xmd.`);
           this.db.stopped = false;
           return R('▶️ Peace-xmd running.');
         }
@@ -1980,7 +1982,11 @@ export class Peace {
         // Owner-assigned titles (Septorch shape: The Architect, Black
         // Mamba). Global scope, owner/sudo only, owner title reserved.
         this.db.titles ??= {};
+        if (mentions.length > 1)
+          return R('⚠️ Extra second person — nothing assigned. Usage: .title @user <title>');
         const t = target();
+        if (!t && args.length)
+          return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing shown or assigned. Usage: .title · .title @user <title>`);
         if (!t) { const mine = this.db.titles[from];
           return R(mine ? `🏷️ Your title: *${mine}*` : 'No title yet. Owner assigns: .title @user <title>', ['.profile', '.forbes']); }
         if (!isOwner) return R('Owner only — titles are assigned by the owner.');
@@ -1999,8 +2005,9 @@ export class Peace {
         // (coherence rankCompare) + season snapshot that actually
         // freezes: first view of the month locks the receipt, delta
         // is vs that frozen receipt, .leaderboard snapshot re-reads it.
-        if (args.length && (args[0] || '').toLowerCase() !== 'snapshot')
-          return R(`⚠️ “${args.join(' ').slice(0, 40)}” is not a leaderboard door — nothing shown. Usage: .${cmd} · .${cmd} snapshot [YYYY-MM]`);
+        if (args.length && (args[0] || '').toLowerCase() !== 'snapshot' &&
+            !(cmd !== 'forbes' && args.length === 1 && /^[1-9]\d*$/.test(args[0])))
+          return R(`⚠️ “${args.join(' ').slice(0, 40)}” is not a leaderboard door — nothing shown. Usage: .${cmd}${cmd !== 'forbes' ? ' [page]' : ''} · .${cmd} snapshot [YYYY-MM]`);
         if ((args[0] || '').toLowerCase() === 'snapshot') {
           if (args.length > 2 || (args[1] && !/^\d{4}-(0[1-9]|1[0-2])$/.test(args[1])))
             return R(`⚠️ “${args.slice(1).join(' ').slice(0, 40)}” is not a month — nothing shown. Usage: .${cmd} snapshot [YYYY-MM]`);
@@ -2061,7 +2068,8 @@ export class Peace {
         return ranks;
       }
       case 'profile': case 'level': case 'rank': {
-        if (args.length && !mentions[0]) return R(`🤔 Unknown target *${args.join(' ')}* — I won't show your own profile instead. Usage: \`.${cmd}\` (you) · \`.${cmd} @user\``, ['.profile', '.menu']);
+        { const profRest = mentions[0] ? args.filter(a => !/^@/.test(a)) : args;
+          if (profRest.length || mentions.length > 1) return R(`🤔 Unknown target *${profRest.join(' ').slice(0, 40) || 'second person'}* — nothing shown. Usage: \`.${cmd}\` (you) · \`.${cmd} @user\``, ['.profile', '.menu']); }
         const t = target() || u, p = this.power(t);
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
         const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
