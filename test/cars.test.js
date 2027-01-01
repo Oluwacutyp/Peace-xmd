@@ -4,7 +4,7 @@ import { Peace } from '../src/engine.js';
 const mk=()=>new Peace({owner:'o@s.whatsapp.net',rng:()=>0.5,fetchImpl:async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''})});
 test('cars dealership native card + buy image receipt + clout + garage + sell',async()=>{
  const p=mk(),say=t=>p.handle({from:'a@s.whatsapp.net',name:'Ada',chat:'',text:t});
- await say('.register');
+ await say('.register'); p.user('a@s.whatsapp.net').wallet=1000000; // starter ₦100k < Camry ₦350k
  const c=await say('.cars');
  assert.equal(c.nativeCard,true); assert.equal(c.media.mimetype,'image/jpeg');
  assert.match(c.text,/LUXURY CARS|DEALERSHIP/); assert.match(c.text,/status.flex/i);
@@ -27,7 +27,7 @@ test('weapon buy success image card with power receipt',async()=>{
 });
 test('daily drains car upkeep honestly',async()=>{
  const p=mk(),say=t=>p.handle({from:'a@s.whatsapp.net',name:'Ada',chat:'',text:t});
- await say('.register'); await say('.buycar camry');
+ await say('.register'); p.user('a@s.whatsapp.net').wallet=1000000; await say('.buycar camry');
  const d=await say('.daily');
  assert.match(d.text,/upkeep/i);
 });
