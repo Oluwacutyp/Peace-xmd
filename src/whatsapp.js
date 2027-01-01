@@ -35,7 +35,6 @@ import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
-import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
@@ -62,6 +61,7 @@ import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList } from './products.js';
 import { revealViewOnce, vaultRecord } from './viewonce.js';
+import { indexMedia, tombstoneMedia, vaultEnvelope } from './mediavault.js';
 import { prewarmYtdlp } from './download.js';
 import { lowMem, startMemTimeline, memLine } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
@@ -438,6 +438,30 @@ async function runAction(action, msg, chat, replyText = '') {
         vault: peace.db, waMsg: qv?.key?.id ? waMsgStore.get(qv.key.id) : null,
         download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx),
         send: payload => sock.sendMessage(chat, payload, { quoted: msg }) });
+      break; }
+    case 'mediavaultResend': {
+      const env = vaultEnvelope(peace.db, chat, action.id);
+      if (!env) { await sendActionText(chat,
+        '🗄️ That vault item is gone (purged or deleted). `.vault` shows what I still hold.'); break; }
+      try {
+        const dlCtx = typeof sock.updateMediaMessage === 'function'
+          ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
+        const buf = await downloadMediaMessage(env, 'buffer', {}, dlCtx);
+        const kind = { voice: 'audio', audio: 'audio', photo: 'image',
+          video: 'video', gif: 'video', document: 'document',
+          sticker: 'sticker' }[action.kind] || 'document';
+        const payload = { [kind]: buf };
+        if (action.kind === 'voice') payload.ptt = true;
+        if (kind === 'video' && action.kind === 'gif') payload.gifPlayback = true;
+        if (env.entry.mimetype) payload.mimetype = env.entry.mimetype;
+        if (kind !== 'audio' && kind !== 'sticker') payload.caption = action.context;
+        await sock.sendMessage(chat, payload, { quoted: msg });
+        if (kind === 'audio' || kind === 'sticker')
+          await sendActionText(chat, action.context, { mentions: action.mentions || [] });
+      } catch (e) {
+        await sendActionText(chat, '🗄️ Could not resend that vault item — WhatsApp may have expired the media (' +
+          String(e.message || e).slice(0, 80) + '). The index entry stays; ask the sender to re-send it.');
+      }
       break; }
     case 'sticker': case 'toimg': {
       const q = quotedOf(msg) || msg;
@@ -1020,33 +1044,6 @@ async function runAction(action, msg, chat, replyText = '') {
         await sock.sendMessage(chat, { text: `📡 ${action.op} refused: ${e.message}` }, { quoted: msg });
       }
       break; }
-    case 'chanPoll': {
-      // Newsletter poll vote/tally/mine — raw stanza protocol
-      // (src/chanpoll.js), verified by tally + my_addons re-read.
-      try {
-        if (action.op === 'vote') {
-          const r = await castVote(sock, action);
-          await sock.sendMessage(chat, { text:
-            `🗳️ Voted *${r.option}* on channel post ${r.serverId}` +
-            (r.verified ? ' ✅ verified in tally/my vote' :
-              ' ⚠️ stanza sent, tally has not confirmed yet — .chanauto poll tally to recheck') +
-            `\n${formatTally(r.after)}` }, { quoted: msg });
-        } else if (action.op === 'tally') {
-          const t = await fetchTally(sock, action.jid, action.serverId, action.options);
-          await sock.sendMessage(chat, { text: formatTally(t) }, { quoted: msg });
-        } else {
-          const mine = await myVote(sock, action.jid, action.serverId, action.options);
-          await sock.sendMessage(chat, { text: mine.hashes.length
-            ? `🗳️ My vote on post ${action.serverId}: ${mine.options.join(', ') ||
-                mine.hashes.map(h => h.slice(0, 8) + '…').join(', ')}`
-            : `🗳️ No vote from this account on post ${action.serverId} yet.` },
-            { quoted: msg });
-        }
-      } catch (e) {
-        await sock.sendMessage(chat, { text:
-          `🗳️ Channel poll ${action.op} refused: ${e.message}` }, { quoted: msg });
-      }
-      break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
 }
@@ -1418,6 +1415,8 @@ async function start() {
       let selfCmdMsg = false; // admitted own command (error fallback)
       try {
         const chat = msg.key.remoteJid;
+        if (chat && chat !== 'status@broadcast' && indexMedia(peace.db, msg))
+          peace.save();
         if (type !== 'append' && chat && chat !== 'status@broadcast')
           albumStore.record({ id: msg.key.id, chat,
             participant: msg.key.participant, participantAlt: msg.key.participantAlt,
@@ -1497,6 +1496,8 @@ async function start() {
         if (protoMsg && isGroup) {
           const targetId = protoMsg.key?.id;
           const cached = targetId ? msgCache.get(`${chat}:${targetId}`) : null;
+          if (protoMsg.type === 0 && targetId && tombstoneMedia(peace.db, chat, targetId))
+            peace.save();
           if (protoMsg.type === 0 && g.antidelete && cached) // REVOKE
             await sock.sendMessage(chat, { text:
               `🗑️ ${tagOf(from)} deleted a message:\n“${cached.text.slice(0, 500)}”`,
