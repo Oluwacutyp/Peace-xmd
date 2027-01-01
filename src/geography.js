@@ -104,9 +104,11 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
   // Checkpoint exposure: heat + strong stations on the destination,
   // convoy/boat shed it, flight manifest feeds federal forces.
   const heat = u?.heat || 0;
+  const tail = u?.watchlist?.until > now ? Math.min(3, 1 + (u.watchlist.strikes > 1 ? 1 : 0)) : 0;
   const checkpoint = clamp(Math.round(
     (heat >= 40 ? 15 : heat >= 20 ? 6 : 0) + to.police * 2
-    - (mode === 'convoy' ? 10 : mode === 'boat' ? 8 : 0)), 0, 60);
+    + tail * (mode === 'flight' ? 14 : mode === 'convoy' ? 8 : mode === 'car' ? 6 : 0)
+    - (mode === 'convoy' ? 10 : mode === 'boat' ? 8 : 0)), 0, 75);
   return { ok: true, from: from.id, to: to.id, mode, km, minutes, cost, turfTax,
     turfGang: turfTax ? turf.gang : null, checkpoint,
     manifest: mode === 'flight',
@@ -114,7 +116,8 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
       (traffic > 1 ? ' · 🚦 go-slow ×1.8' : '') +
       (turfTax ? ` · 🏴 ${turf.gang} turf tax ${fmt(turfTax)}` : '') +
       (checkpoint ? ` · 🚧 checkpoint risk ${checkpoint}%` : '') +
-      (mode === 'flight' ? ' · 📋 manifest: federal forces see you land' : '') };
+      (mode === 'flight' ? ' · 📋 manifest: federal forces see you land' : '') +
+      (tail ? ` · 👁️ watchlist tail lvl ${tail}${mode === 'boat' || mode === 'foot' ? ' — low profile sheds it' : ''}` : '') };
 }
 
 export const geoOf = u => (u.geo ??= { node: 'yaba', since: Date.now() });
@@ -144,7 +147,9 @@ export function startTravel(u, toId, mode = 'bike', now = Date.now(), opts = {})
   g.route = { from: plan.from, to: plan.to, mode, departAt: now,
     arriveAt: now + plan.minutes * 60000, checkpoint: plan.checkpoint,
     manifest: plan.manifest };
-  if (plan.manifest && (u.heat || 0) >= 40) u.manifestHeat = plan.to;
+  if (plan.manifest && ((u.heat || 0) >= 40 || u.watchlist?.until > now)) u.manifestHeat = plan.to;
+  if (u.watchlist?.until > now && (mode === 'boat' || mode === 'foot'))
+    u.watchlist.until -= (mode === 'boat' ? 12 : 6) * 3600e3; // laying low sheds the tail
   return plan;
 }
 
@@ -191,8 +196,11 @@ export function pursuitOdds({ u, heat = 0, stakes = 0, node = 'yaba', crimeState
     - fatiguePenalty(u) * 0.1; // tired crews get caught: fatigue feeds pursuit
   if (crimeState && crimeState !== n.state && !efccTier) intercept *= 0.5;
   if (u?.manifestHeat === n.id) intercept += 0.1;
+  // Watchlist tail: surveillance pre-positions the response.
+  const tail = u?.watchlist?.until > Date.now() ? Math.min(3, 1 + (u.watchlist.strikes > 1 ? 1 : 0)) : 0;
+  if (tail) intercept += 0.06 * tail;
   intercept = clamp(intercept, 0.03, 0.85);
-  return { intercept: Math.round(intercept * 100) / 100, pct: Math.round(intercept * 100),
+  return { intercept: Math.round(intercept * 100) / 100, pct: Math.round(intercept * 100), tail,
     node: n, federal, jurisdictionDrop: !!(crimeState && crimeState !== n.state && !efccTier) };
 }
 
@@ -274,6 +282,9 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
     `│ 💹 Prices ×${n.price} — arbitrage: buy ${cheap.name} ×${cheap.price}, sell ${dear.name} ×${dear.price} (run the route, carry the risk)`,
     `│ 🔥 Heat ${u.heat || 0}/100 · 🥵 Fatigue ${Math.round(u.fatigue || 0)}/100${fatiguePenalty(u) ? ` (−${Math.round(fatiguePenalty(u) * 100)}% fight power)` : ''}${u.case ? ` · ⚖️ Open case: ${u.case.charge}, bail ${fmt(u.case.bail)}` : ''}`,
     ...(turf?.presence ? [`│ 🏴 Turf: ${turf.gang} presence ${turf.presence}/100`] : []),
+    ...(u.watchlist?.until > Date.now() ? [`│ 👁️ WATCHLIST tail (strike ${u.watchlist.strikes || 1}) — ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d left · \`.court watchlist\``] : []),
+    ...(u.depositSanctionUntil > Date.now() ? [`│ ⛔ Deposit sanction — bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h`] : []),
+    ...(u.jailUntil > Date.now() ? [`│ 🚔 Jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m · bail ${fmt(u.jailBail || 0)} \`.court bail\``] : []),
     '│ ```.whereami go <node> [mode]``` · ```.whereami map``` · ```.whereami claim```',
     '╰──────────────────╯',
   ].join('\n'), [{ label: '🗺️ Living Map', id: '.whereami map' },
@@ -315,7 +326,39 @@ cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
      { label: '🏥 Hospital', id: '.hospital' }]);
 });
 
-cmd('court', 'Your case: charge, bail, evidence, trial', ({ u, args }) => {
+cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, args, mentions, peace, from }) => {
+  const sub0 = (args[0] || '').toLowerCase();
+  if (sub0 === 'watchlist' || sub0 === 'tail' || sub0 === 'surveillance') {
+    const w = u.watchlist?.until > Date.now() ? u.watchlist : null;
+    if (!w) return R('👁️ No watchlist file on you. Clean — the tail only comes after an EFCC/FBI bust. Keep it that way, or don\'t: .heist lagos',
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+    const days = Math.ceil((w.until - Date.now()) / 864e5);
+    return R([
+      `┌─ム 👁️ *WATCHLIST FILE — SURVEILLANCE ACTIVE*`,
+      `│ Agency: ${w.force || 'Federal'} · Strike ${w.strikes || 1} · Tail ${days}d left`,
+      `│ Effect: intercept/checkpoint odds raised everywhere (shown = applied), flight manifests report your landing, federal vaults pre-position SWAT.`,
+      `│ Not a lock: you may still rob/heist — the response is simply already there. A repeat bust extends the tail and lengthens sanctions.`,
+      ...(u.depositSanctionUntil > Date.now() ? [`│ ⛔ Deposit sanction: bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h — clan vault seals, but heats your syndicate.`] : []),
+      ...(u.jailUntil > Date.now() ? [`│ 🚔 Jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m · bail ${fmt(u.jailBail || 0)}`] : []),
+      `│ Shed it: ⛵ boat / 🚶 foot travel, 🛌 regroup, safehouse time, clean days. A lawyer blunts intercept.`,
+      '╰──────────────────╯'].join('\n'),
+      [{ label: '⚖️ Case File', id: '.court' }, { label: '📍 Where Am I', id: '.whereami' },
+       { label: '🏥 Hospital', id: '.hospital' }, { label: '💰 Wallet', id: '.wallet' }]);
+  }
+  if (sub0 === 'bail' && mentions?.[0]) {
+    // Ally bail: post another operative's bond from your pocket/bank.
+    const t = peace?.user ? peace.user(mentions[0]) : null;
+    if (!t?.case && !(t?.jailUntil > Date.now()))
+      return R('⚖️ They have no open case or jail time to bail.', [{ label: '⚖️ Court', id: '.court' }]);
+    const bond = Math.max(t.case?.bail || 0, t.jailBail || 0);
+    if ((u.wallet || 0) + (u.bank || 0) < bond)
+      return R(`⚖️ Their bail is ${fmt(bond)} — your pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`, [{ label: '💰 Wallet', id: '.wallet' }]);
+    const fromBank = Math.max(0, bond - u.wallet);
+    u.wallet -= bond - fromBank; u.bank -= fromBank;
+    t.heat = Math.max(0, (t.heat || 0) - 20); delete t.case; delete t.jailUntil; delete t.jailBail;
+    return R(`⚖️ *ALLY BAIL POSTED* — ${fmt(bond)} freed ${t.name}. Case closed, jail cleared, their heat −20. Debts like this get remembered.`,
+      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+  }
   if (!u.case) return R('⚖️ No open case. Clean record — keep it that way, or don\'t: .rob · .heist lagos',
     [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
   const c = u.case, sub = (args[0] || '').toLowerCase(), ev = evidenceNow(u);
@@ -325,7 +368,7 @@ cmd('court', 'Your case: charge, bail, evidence, trial', ({ u, args }) => {
         [{ label: '⚖️ Case', id: '.court' }, { label: '💰 Wallet', id: '.wallet' }]);
     const fromBank = Math.max(0, c.bail - u.wallet);
     u.wallet -= c.bail - fromBank; u.bank -= fromBank;
-    u.heat = Math.max(0, (u.heat || 0) - 20); delete u.case;
+    u.heat = Math.max(0, (u.heat || 0) - 20); delete u.case; delete u.jailUntil; delete u.jailBail;
     return R(`⚖️ *BAILED OUT* — ${fmt(c.bail)} posted, case closed, heat −20 (now ${u.heat}/100). The court keeps the bond; the streets keep you.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
   }

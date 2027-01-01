@@ -513,6 +513,9 @@ export class Peace {
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
+    if (u.jailUntil > Date.now() && ['work','rob','clash','heist','shoot','joint'].includes(cmd))
+      return R(`🚔 *JAIL* — ${u.name} is behind bars (${Math.ceil((u.jailUntil - Date.now()) / 60000)}m left). No ${cmd} from a cell: bail ${fmt(u.jailBail || 0)} via \`.court bail\`, an ally posts \`.court bail @you\`, or serve it — time decays evidence and heat.`,
+        [{ label: '⚖️ Court', id: '.court' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
     if (u.icuUntil > Date.now() && ['work','rob','clash','heist','shoot','joint'].includes(cmd))
       return R(`🏥 *ICU* — ${u.name} is in a hospital bed (${Math.ceil((u.icuUntil - Date.now()) / 60000)}m left). No ${cmd} until discharge: \`.icu discharge\` or an ally pays \`.icu visit @you\`.`,
         [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -563,6 +566,9 @@ export class Peace {
     if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from))
       return R('🐢 Heavy-command limit — wait a minute. (circuit breaker)');
     if (['rob','clash','heist','shoot','joint'].includes(cmd)) u.attackedFirst = true;
+    if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
+      return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
+        [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
     const entry = findCommand(cmd);
     const sub0 = (args[0] || '').toLowerCase();
     const seasonOwned = entry && ((entry.name === 'season' && cmd === 'season' && sub0 !== 'advance') ||
@@ -640,6 +646,7 @@ export class Peace {
           `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
+          ...(u.watchlist?.until > Date.now() ? [`│ 👁️ WATCHLIST tail strike ${u.watchlist.strikes || 1} · ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d${u.depositSanctionUntil > Date.now() ? ` · ⛔ deposit sanction ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h` : ''}${u.jailUntil > Date.now() ? ` · 🚔 jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m` : ''} — \`.court watchlist\``] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
           '│ ▶ .work .daily .galaxy .shop .rent .cars .nextmove',
           '╰──────────────────╯',
@@ -654,6 +661,9 @@ export class Peace {
         return out;
       }
       case 'deposit': case 'dep': {
+        if (u.depositSanctionUntil > Date.now())
+          return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
+            [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
         const amt = args[0] === 'all' ? u.wallet : Math.min(u.wallet, parseInt(args[0]) || 0);
         if (amt <= 0) return R('Usage: .deposit <amount|all>');
         u.wallet -= amt; u.bank += amt; return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)}`);

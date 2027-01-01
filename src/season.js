@@ -165,6 +165,7 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   // free (heat/forces), then regroup ladder 4/5/16 + return run
   // from the vault city at troop speed. Refused before ammo burns.
   { const rr = regroupRefusal(u, nowMs); if (rr) return R(rr, ['.season', '.hq', '.trainall']); }
+  const watched = u.watchlist?.until > nowMs;
   const heistTravel = travelPlan(u, vault.id);
   const heistRegroup = recordRegroup(u, { kind: 'heist', travelMin: heistTravel.travelMin, nowMs });
   u.last.heist = nowMs; u.ammo--; // one charge per raid attempt
@@ -180,7 +181,7 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
     const f = resolveForces({ u, heat: heatBox.heat, stakes: vault.loot[0], rng, fmt, success: false, node: VAULT_NODE[vault.id] });
     if (f.heatAfter != null) heatBox.heat = f.heatAfter;
     db.seasonLocker = lockerOf(db) + f.fine + f.seized;
-    return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance).\n${f.text}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo} · Evidence Locker ${fmt(db.seasonLocker)}. \n${heistTravel.text}\n${heistRegroup.text}\nTrain: .trainall · gear: .quicktrade`);
+    return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance).\n${f.text}${watched ? '\n👁️ *Watchlist tail:* SWAT was pre-positioned — intercept included your surveillance.' : ''}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo} · Evidence Locker ${fmt(db.seasonLocker)}. \n${heistTravel.text}\n${heistRegroup.text}\nTrain: .trainall · gear: .quicktrade`);
   }
   if (vault.id === 'lagos' && rng() < 0.10) {
     u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 3);
@@ -218,6 +219,6 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
       shardNote = `\n💎 Smuggled home: *${got.name} shard* (${CITIES.filter(c => u.shards[c.id]).length}/6) — .shards`;
     }
   }
-  return { ...R(`🏦💥 *${vault.vault} BREACHED!* Loot ${fmt(loot)}${lockerShare ? ` + locker ${fmt(lockerShare)}` : ''} · defence ${defence.toLocaleString()} vs power ${power.toLocaleString()} (${Math.round(chance * 100)}%${heatPenalty ? `, heat -${Math.round(heatPenalty*100)}%` : ''})${notes.length ? `\n⚖️ ${notes.join(' · ')}` : ''}\n💎 Diamonds split: wallet +${fmt(walletShare)} (70%) · vault/bank +${fmt(vaultShare)} (30%)${shardNote || '\n💎 Story shard: first clear drops it guaranteed, repeats 30%.'}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · 🧨 ammo left ${u.ammo} · 💰 Wallet: ${fmt(u.wallet)} · 🏦 Bank: ${fmt(u.bank)} \n${heistTravel.text}\n${heistRegroup.text}\n${f.text}`,
+  return { ...R(`🏦💥 *${vault.vault} BREACHED!* Loot ${fmt(loot)}${lockerShare ? ` + locker ${fmt(lockerShare)}` : ''} · defence ${defence.toLocaleString()} vs power ${power.toLocaleString()} (${Math.round(chance * 100)}%${heatPenalty ? `, heat -${Math.round(heatPenalty*100)}%` : ''})${notes.length ? `\n⚖️ ${notes.join(' · ')}` : ''}\n💎 Diamonds split: wallet +${fmt(walletShare)} (70%) · vault/bank +${fmt(vaultShare)} (30%)${shardNote || '\n💎 Story shard: first clear drops it guaranteed, repeats 30%.'}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · 🧨 ammo left ${u.ammo} · 💰 Wallet: ${fmt(u.wallet)} · 🏦 Bank: ${fmt(u.bank)} \n${heistTravel.text}\n${heistRegroup.text}\n${f.text}${watched ? '\n👁️ *Watchlist tail:* you raided under surveillance — response was pre-positioned.' : ''}`,
     ['.season', '.shards', '.wallet']), ok: true };
 }

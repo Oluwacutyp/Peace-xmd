@@ -239,7 +239,9 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
      if(action==='deposit'){ if(ctx.u.wallet+ctx.u.bank<n) return R(`🔐 You hold ${fmt(ctx.u.wallet+ctx.u.bank)} (wallet+bank) — short ${fmt(n-ctx.u.wallet-ctx.u.bank)}. Earn: .work · .heist lagos · .daily`,{buttons:['.wallet','.work']});
        const fromPocket=Math.min(ctx.u.wallet,n); ctx.u.wallet-=fromPocket; ctx.u.bank-=n-fromPocket;
        g.personalVaults[ctx.from]=mine+n; log(g,'pvault-deposit',ctx.from,fmt(n));
-       return R(`🔐 *Sealed ${fmt(n)} in your clan personal vault* (${g.name}).\nBalance: ${fmt(g.personalVaults[ctx.from])} · clan strength ${strength.toLocaleString()} guards it.\n🛡️ Immune to nukes, rob, clash and assassination — only a clan war / direct clan raid by a stronger or lucky clan can breach it (max 25% per breach).`,{buttons:['.clan vault','.clan','.wallet']}); }
+       const sanctioned=ctx.u.depositSanctionUntil>Date.now();
+       if(sanctioned){ g.heat=Math.min(100,(g.heat||0)+5); log(g,'sanctioned-deposit',ctx.from,fmt(n)); }
+       return R(`🔐 *Sealed ${fmt(n)} in your clan personal vault* (${g.name}).\nBalance: ${fmt(g.personalVaults[ctx.from])} · clan strength ${strength.toLocaleString()} guards it.\n🛡️ Immune to nukes, rob, clash and assassination — only a clan war / direct clan raid by a stronger or lucky clan can breach it (max 25% per breach).${sanctioned?`\n👁️ *Sanction loophole:* the bank door was shut, the clan door was not — but the tail watched it happen. Syndicate heat +5 (now ${g.heat}/100).`:''}`,{buttons:['.clan vault','.clan','.wallet']}); }
      if(mine<n) return R(`🔐 Your personal vault holds ${fmt(mine)} — cannot withdraw ${fmt(n)}. Only you can withdraw your own vault; no officer can touch it.`,{buttons:['.clan vault','.wallet']});
      g.personalVaults[ctx.from]=mine-n; ctx.u.wallet+=n; log(g,'pvault-withdraw',ctx.from,fmt(n));
      return R(`🔐 *Withdrew ${fmt(n)} from your clan personal vault* → wallet ${fmt(ctx.u.wallet)}.\nVault balance: ${fmt(g.personalVaults[ctx.from])} still sealed behind ${g.name}.`,{buttons:['.clan vault','.wallet']}); }
