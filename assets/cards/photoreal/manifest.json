@@ -738,6 +738,42 @@
    "prompt": "photorealistic cultivator meditating with blue mana pool and golden ki streams balanced",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-manasteel.jpg": {
+   "sha256": "a99a2d695c6a8a1cade58fb1669d5a0286ff8bedc6b8c259e5b5a73f279cd651",
+   "bytes": 97456,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic hand gripping mana steel blade absorbing glowing ki energy",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-resist20.jpg": {
+   "sha256": "3b13386a78f1cea9a3b6feba675fabc0cf0a528fafc666c2a8917e75676b5bb4",
+   "bytes": 142018,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic warrior with translucent resistance shield deflecting fire and lightning",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-soulpurity.jpg": {
+   "sha256": "2502fe718b856d0647b341d7d3d58208d16621b65dad65d5b4c633f62bb586d0",
+   "bytes": 99146,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic pure soul flame rising above cultivator in dark training hall",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-loyalfollower.jpg": {
+   "sha256": "d17b36a4485c0aab0f4270b334c76a1c09cbba2b9b195604969092e682f11011",
+   "bytes": 144294,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic loyal ant queen follower beside warrior in cavern kingdom",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
