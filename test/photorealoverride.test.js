@@ -11,7 +11,9 @@ const mk = () => new Peace({ owner: '2348065574087',
 const H = (p, text) => p.handle({ from: '2348065574087@s.whatsapp.net',
   name: 'Peace', chat: '2348065574087@s.whatsapp.net', text });
 const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
-  'items/assassin.jpg', 'lore/store-goldenpill.jpg'];
+  'items/assassin.jpg', 'lore/store-goldenpill.jpg',
+  'items/rifle.jpg', 'items/banana.jpg', 'items/mechpilot.jpg',
+  'lore/path-vampire.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -36,8 +38,8 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     const proc = fs.readFileSync(path.join('assets/cards', file));
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
-  assert.equal(hashes.size, 4);
-  assert.ok(total <= 512000, `photoreal bundle ${total} bytes`);
+  assert.equal(hashes.size, FLAGSHIPS.length);
+  assert.ok(total <= 1048576, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
@@ -57,7 +59,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
   for (const [cmd, file] of [['.shop pistol', 'items/pistol.jpg'],
       ['.cars bugatti', 'items/bugatti.jpg'],
       ['.hire assassin info', 'items/assassin.jpg'],
-      ['.pointstore goldenpill info', 'lore/store-goldenpill.jpg']]) {
+      ['.pointstore goldenpill info', 'lore/store-goldenpill.jpg'],
+      ['.shop rifle', 'items/rifle.jpg'],
+      ['.shop banana', 'items/banana.jpg'],
+      ['.hire mechpilot info', 'items/mechpilot.jpg'],
+      ['.path vampire info', 'lore/path-vampire.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);

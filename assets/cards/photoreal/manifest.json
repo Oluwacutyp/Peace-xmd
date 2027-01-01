@@ -36,6 +36,42 @@
    "prompt": "photorealistic golden spirit pill glowing in jade box, sect store lantern light",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/rifle.jpg": {
+   "sha256": "c863e98fde76bdf18b6133c3b1fa0de5dc2507712ac982700df55acb5529143c",
+   "bytes": 108390,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic assault rifle on concrete rooftop at dusk, Lagos skyline bokeh, cinematic haze",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/banana.jpg": {
+   "sha256": "a7498866b50a784fc11ec155bb111a17fc03e82d3aee5e34ac5a1f427cfac75d",
+   "bytes": 157522,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic Banana Island luxury waterfront mansion, palm trees, sunset",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/mechpilot.jpg": {
+   "sha256": "26c955e2daee480b7895a85f3571639825bdf1f84065426580ac53c280d52eb9",
+   "bytes": 135599,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic mech pilot in cockpit of towering combat robot, city skyline, cinematic",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-vampire.jpg": {
+   "sha256": "c8e4dd8b29b0969d605080cf9207166846250da20612b7c99fce86780cbd72df",
+   "bytes": 107630,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic vampire noble on moonlit gothic balcony, crimson moon, mist over rooftops",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
