@@ -24,7 +24,7 @@ export const MAX_NAME_CANDIDATES = 5;
 // { ambiguous: [names] } when several people match, else null.
 // Longest exact full-name prefix wins (".give Mary Jane 500");
 // otherwise a unique name-prefix (".profile Steph") resolves.
-export function resolveByName(users, arg) {
+export function resolveByName(users, arg, { exactOnly = false } = {}) {
   const tokens = norm(String(arg || '').replace(/^@+/, '')).split(' ')
     .filter(Boolean).slice(0, 4);
   if (!tokens.length || !users || typeof users !== 'object') return null;
@@ -46,6 +46,7 @@ export function resolveByName(users, arg) {
     if (exact.length > 1)
       return { ambiguous: candidateLabels(exact.slice(0, MAX_NAME_CANDIDATES)) };
   }
+  if (exactOnly) return null;
   const q = tokens[0];
   if (q.length < 3 || /^\d+$/.test(q)) return null;
   const pref = rows.filter(r => r.n.startsWith(q) ||
@@ -106,6 +107,45 @@ export function subcommandDoorOffset(cmd, meta, arg) {
     if (door.length > best && door.every((w, i) => tokens[i] === w))
       best = door.length;
   return best;
+}
+
+// Mediavault door: ".mediavault [voice|photo|video]
+// [today|yesterday|1am-2pm|last 3h] [@user] [caption word]" —
+// the person is named AFTER filter words, so first-token
+// resolution never saw them and the name fused into the caption
+// query (".mediavault voice today Stephanie galaxy" found
+// nothing). Bounded static filter grammar mirroring
+// mediavault.js (kind aliases + timeline words); returns how
+// many leading tokens are filters, or -1 when the first token
+// is a subcommand (off/on/purge/resend) or no filter leads.
+// The engine resolves an EXACT full name at that offset only,
+// so a caption word after the filters is never eaten as a
+// person; no exact hit leaves the caption search untouched.
+const VAULT_KIND_WORDS = new Set(['voice', 'voices', 'vn', 'audio',
+  'photo', 'photos', 'image', 'images', 'pic', 'video', 'videos',
+  'gif', 'doc', 'document', 'sticker', 'stickers']);
+const VAULT_SUBCOMMANDS = new Set(['off', 'on', 'purge', 'resend']);
+const VAULT_CLOCK = /^\d{1,2}(:\d{2})?(am|pm)?$/;
+export function mediavaultNameOffset(cmd, meta, arg) {
+  if (cmd !== 'mediavault' && meta?.name !== 'mediavault') return -1;
+  const tokens = String(arg || '').trim().toLowerCase().split(/\s+/)
+    .filter(Boolean);
+  if (!tokens.length || VAULT_SUBCOMMANDS.has(tokens[0])) return -1;
+  let i = 0;
+  while (i < tokens.length) {
+    const t = tokens[i];
+    if (VAULT_KIND_WORDS.has(t) || t === 'today' || t === 'yesterday'
+      || /^\d{4}-\d{2}-\d{2}$/.test(t)) { i++; continue; }
+    if (t === 'last' && /^\d+(h|hr|hours?|m|min|minutes?|d|days?)$/
+      .test(tokens[i + 1] || '')) { i += 2; continue; }
+    if (/^\d{1,2}(:\d{2})?(am|pm)?[-\u2013]\d{1,2}(:\d{2})?(am|pm)?$/.test(t))
+      { i++; continue; }
+    if (VAULT_CLOCK.test(t) && (tokens[i + 1] === '-' || tokens[i + 1] === 'to'
+      || tokens[i + 1] === '\u2013') && VAULT_CLOCK.test(tokens[i + 2] || ''))
+      { i += 3; continue; }
+    break;
+  }
+  return i > 0 && i < tokens.length ? i : -1;
 }
 
 // Reply mention correction: decorateReply tags every @digits as a

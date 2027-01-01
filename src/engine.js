@@ -54,6 +54,7 @@ import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
 import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
 import { resolveByName, isTargetCommand, subcommandDoorOffset,
+  mediavaultNameOffset,
   fixLidMentions, renderDisplayNames } from './nametag.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
@@ -357,12 +358,25 @@ export class Peace {
       // the subcommand word. Try that form first; no hit there
       // falls back to direct resolution when the door allows it.
       let offset = subcommandDoorOffset(cmd0, meta0, nm[2]);
-      if (direct || offset) {
+      // Mediavault: name after filter words (".mediavault voice
+      // today Stephanie galaxy"). Exact full name only at the
+      // filter offset, so caption words are never eaten; a miss
+      // leaves the caption search untouched (no direct fallback
+      // onto a filter word that happens to be someone's name).
+      const vaultOffset = mediavaultNameOffset(cmd0, meta0, nm[2]);
+      if (direct || offset || vaultOffset > 0) {
         const users = scopeUsers(this.db, scope);
         const tokens = nm[2].trim().split(/\s+/);
-        let hit = offset
-          ? resolveByName(users, tokens.slice(offset).join(' ')) : null;
-        if (!hit && direct) { offset = 0; hit = resolveByName(users, nm[2]); }
+        let hit = null;
+        if (vaultOffset > 0) {
+          offset = vaultOffset;
+          hit = resolveByName(users, tokens.slice(offset).join(' '),
+            { exactOnly: true });
+        } else {
+          hit = offset
+            ? resolveByName(users, tokens.slice(offset).join(' ')) : null;
+          if (!hit && direct) { offset = 0; hit = resolveByName(users, nm[2]); }
+        }
         if (hit?.ambiguous) return {
           text: `🤔 *${tokens[offset]}* matches more than one person here: ${hit.ambiguous.join(' · ')}. Tag the right one with @ so I act on the right person — nothing was done.`,
           buttons: [{ label: '🥷 Menu', id: '.menu' }], mentions: [] };
