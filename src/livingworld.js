@@ -8,6 +8,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { recordStreak } from './gamepools.js';
 import { webhookEvent } from './corepack.js';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
+import { energyGate, burnForEnergy, tiredScale, maxEnergy } from './energy.js';
 import { momentReply } from './momentcard.js';
 import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
   chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
@@ -109,7 +110,7 @@ cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx =
     if (!REGIONS[region]) return R('Usage: .territory war <' + Object.keys(REGIONS).join('|') + '>');
     if (!j.sect) return R('Join a sect first: .sect — wars are fought under a banner.');
     const cost = w.event === 'war' ? 10 : 20;
-    if (j.energy < cost) return R(`⚡ War needs ${cost} energy (have ${j.energy}).`);
+    if (j.energy < cost) { const g = energyGate(ctx.u, j, cost, 'Territory war'); return R(g.text, g.buttons); }
     j.energy -= cost;
     const defender = w.territory[region];
     const atk = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.8);
@@ -144,7 +145,7 @@ cmd('supply', 'Profession supply chains feed the market', ctx => {
     chef:['herbs','spirit feasts'], miner:['ore','ingots'], herbalist:['herbs','medicine herbs'] };
   if (!j.profession) return R('Pick a profession first: .profession — each feeds a supply chain into the living market.');
   const [good, product] = chains[j.profession];
-  if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+  if (j.energy < 15) { const g = energyGate(ctx.u, j, 15, 'That move'); return R(g.text, g.buttons); }
   const qty = 3 + Math.floor(ctx.peace.rng() * 5);
   const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : (j.mats[good] || 0);
   if (hold < qty) return R(`🔗 Supply needs ${qty} ${GOODS[good].name} input (hold ${hold}) — gather .explore/.contracts or .market buy ${good} ${qty}. Production consumes inputs, it does not mint.`);
@@ -222,11 +223,22 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
     chronicle(w, `${w.raid.icon} Raid boss risen: [${w.raid.tier}] Lv.${w.raid.level} ${w.raid.name} (${w.raid.hp} HP)`);
     return R(`${w.raid.icon} *RAID BOSS:* [${w.raid.tier}] *${w.raid.name}* (Lv.${w.raid.level}) — ${w.raid.hp} HP.\nEveryone: .raid attack — shared damage loot, random RPG drops, extra bonus for the final blow!`, ['.raid attack']);
   }
+  if (sub === 'recover') {
+    const kind = (ctx.args[1] || '').toLowerCase();
+    const r = burnForEnergy(ctx.u, j, kind);
+    if (!r) { const g = energyGate(ctx.u, j, 15, 'Raid attack'); return R(g.text, g.buttons); }
+    return R(`${r.note} — ⚡ +${r.gained} energy (${j.energy}/${maxEnergy(j)}). Strike while it's hot.`,
+      [{label:'⚔️ Attack raid',id:'.raid attack'},{label:'🛌 Rest more',id:'.rest'},{label:'🍲 Cook stew',id:'.cook'}]);
+  }
   if (!w.raid) return R('No raid live. Start one: .raid start — random tiered boss, shared loot + random drops, final-blow bonus.', ['.raid start']);
   if (sub === 'attack') {
-    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
-    j.energy -= 15;
-    const dmg = Math.round(jPower(ctx.u) * (0.6 + ctx.peace.rng() * 0.9));
+    // No wall: below 15⚡ you still strike tired — damage scales with what
+    // you brought (floor 40%), energy drains to 0, strain is the price.
+    const tired = j.energy < 15;
+    const scale = tiredScale(j.energy, 15);
+    const spent = Math.min(15, j.energy); j.energy -= spent;
+    if (tired) { j.injury = (j.injury || 0) + (ctx.peace.rng() < 0.25 ? 1 : 0); }
+    const dmg = Math.max(1, Math.round(jPower(ctx.u) * (0.6 + ctx.peace.rng() * 0.9) * scale));
     w.raid.hp -= dmg; w.raid.hits[ctx.from] = (w.raid.hits[ctx.from] || 0) + dmg;
     if (w.raid.hp <= 0) {
       const boss = w.raid;
@@ -262,7 +274,11 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
         buttons: ['.world', '.raid start', '.market sell cores 10'] });
     }
     const pct = Math.max(1, Math.round((w.raid.hp / w.raid.maxHp) * 100));
-    return R(`${w.raid.icon} You hit [${w.raid.tier}] *${w.raid.name}* for ${dmg}. HP ${w.raid.hp}/${w.raid.maxHp} (${pct}%). Your total: ${w.raid.hits[ctx.from]}.`, ['.raid attack']);
+    const tiredNote = tired ? `\n😮‍💨 Tired strike (${Math.round(scale*100)}% power, ⚡ ${j.energy}/${maxEnergy(j)} left) — recover for full hits: rest, stew, core, qi, feast.` : ` ⚡ ${j.energy}/${maxEnergy(j)}`;
+    return R(`${w.raid.icon} You hit [${w.raid.tier}] *${w.raid.name}* for ${dmg}. HP ${w.raid.hp}/${w.raid.maxHp} (${pct}%). Your total: ${w.raid.hits[ctx.from]}.${tiredNote}`,
+      j.energy < 15
+        ? [{label:'🛌 Rest (+40⚡)',id:'.rest'},{label:'🍲 Cook stew (+25⚡)',id:'.cook'},{label:'⚔️ Strike tired again',id:'.raid attack'}]
+        : ['.raid attack']);
   }
   return R(`${w.raid.icon} *[${w.raid.tier}] ${w.raid.name}* (Lv.${w.raid.level}) HP ${w.raid.hp}/${w.raid.maxHp} · raiders ${Object.keys(w.raid.hits).length}\n.raid attack`, ['.raid attack']);
 }, ['boss']);
@@ -393,10 +409,10 @@ cmd('nextmove', 'Player hub: your 3 best next actions from live world state', ct
   if (mods.loot > 1) mv(`🌿 ${season(w).name}: explore loot +${Math.round((mods.loot-1)*100)}% in ${REGIONS[j.region].name} — .explore`,'🌿 Explore now','.explore');
   if (mods.contract > 1) mv(`📋 ${season(w).name}: contracts pay +${Math.round((mods.contract-1)*100)}% — .contracts`,'📋 Take contracts','.contracts');
   mv(`📈 Scarcest good: ${GOODS[scarce[0]].name} supply ${scarce[1]}, price ${fmt(w.prices[scarce[0]])} — sell into it (.market sell ${scarce[0]} 1) or answer the GM (.gm)`,`📈 Sell ${GOODS[scarce[0]].name}`,`.market sell ${scarce[0]} 1`);
-  if (j.energy < 20) mv(`⚡ Energy low (${j.energy}/100, regens 1/9min) — light moves: .market, .faction, .story`,'📖 Play story','.story');
-  else mv(`⚔️ Energy ${j.energy}/100 — spend it: .explore (12) · .contracts (20) · .cultivate (10)`,'🌿 Explore (12⚡)','.explore');
+  if (j.energy < 20) mv(`⚡ Energy low (${j.energy}/${maxEnergy(j)}, regens 1/2min) — recover now: .rest (+40) · .cook (+25) · feast/core/qi via .raid recover`,'🛌 Rest & recover','.rest');
+  else mv(`⚔️ Energy ${j.energy}/${maxEnergy(j)} — spend it: .explore (12) · .contracts (20) · .cultivate (10)`,'🌿 Explore (12⚡)','.explore');
   const top = moves.slice(0, 3);
-  return R(`🧭 *NEXT MOVES* — ${season(w).name} · ${event(w).name} · energy ${j.energy}/100 · qi ${j.qi}\n` +
+  return R(`🧭 *NEXT MOVES* — ${season(w).name} · ${event(w).name} · energy ${j.energy}/${maxEnergy(j)} · qi ${j.qi}\n` +
     top.map((m, i) => `${i + 1}. ${m.text}`).join('\n') +
     `\nFull world: .world · market: .market · quests: .gm`,
     top.map(m=>({label:m.label,id:m.id})));

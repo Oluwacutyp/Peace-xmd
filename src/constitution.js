@@ -5,6 +5,7 @@
 // reputation, and some consequences only mature actions later. A rushed
 // foundation breaks easier; a consolidated one carries breakthroughs.
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+import { maxEnergy, energyGate } from './energy.js';
 
 export const PHYSIQUES = {
   vampire:   { name:'Bloodmoon Physique', desc:'Blood answers before thought. Hunger is a clock, not a mood.' },
@@ -245,7 +246,7 @@ export function registerConstitution(cmd, R, ensureJ, fmt, qiNeed) {
   }, ['dilemma', 'choose']);
   cmd('consolidate', 'jianghu', 'Consolidate foundation: convert excess qi, ease strain (15 energy)', ctx => {
     const j = ensureJ(ctx.u), c = ensureConstitution(j);
-    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (j.energy < 15) { const g = energyGate(ctx.u, j, 15, 'Consolidate'); return R(g.text, g.buttons); }
     j.energy -= 15;
     const need = qiNeed(j), excess = Math.max(0, j.qi - need) + (j.bankedQi || 0);
     const converted = Math.min(excess, 200);
@@ -257,20 +258,22 @@ export function registerConstitution(cmd, R, ensureJ, fmt, qiNeed) {
       (converted ? `\nExcess qi above the bottleneck (${converted}) became roots instead of waste.` : '\nNo excess qi — consolidate at a bottleneck to convert overflow into foundation.'),
       ['.constitution', '.breakthrough', '.cultivate']);
   }, ['foundation']);
-  cmd('rest', 'jianghu', 'Rest and recover: strain, injury, hunger (20 energy or free at low energy)', ctx => {
+  cmd('rest', 'jianghu', 'Rest and recover: +energy, strain, injury, hunger — always a door', ctx => {
     const j = ensureJ(ctx.u), c = ensureConstitution(j);
     const today = new Date().toISOString().slice(0, 10);
-    const free = c.restedDay !== today;
-    if (!free && j.energy < 20) return R(`⚡ Already rested today; need 20 energy (have ${j.energy}).`);
-    if (!free) j.energy -= 20;
+    const first = c.restedDay !== today;
+    // Rest RESTORES energy (it used to cost it — the screenshot trap).
+    // First rest of the day is deep (+40); repeats are naps (+15), never refused.
+    const gained = Math.min(first ? 40 : 15, Math.max(0, maxEnergy(j) - j.energy));
+    j.energy += gained;
     c.restedDay = today;
     temper(j, { strain: -25, daoHeart: 1 });
     c.heartDemon = clamp(c.heartDemon - 2, 0, 100);
     j.injury = Math.max(0, (j.injury || 0) - 2);
     j.blood = clamp((j.blood ?? 50) + 10, 0, 100);
     const lines = tickConsequences(j, ctx.u);
-    return R(`🛌 *Rest.* Strain ${c.strain}/100 · injury ${j.injury} · heart demon ${c.heartDemon} · blood/energy ${j.blood}` +
-      (lines.length ? '\n' + lines.join('\n') : ''), ['.constitution', '.cultivate', '.quests']);
+    return R(`🛌 *Rest.* ⚡ +${gained} energy (${j.energy}/${maxEnergy(j)}) · strain ${c.strain}/100 · injury ${j.injury} · heart demon ${c.heartDemon} · blood/energy ${j.blood}` +
+      (lines.length ? '\n' + lines.join('\n') : ''), [{label:'⚔️ Attack raid',id:'.raid attack'},{label:'🧘 Cultivate',id:'.cultivate'},{label:'🍲 Cook stew (+25⚡)',id:'.cook'}]);
   }, ['recover', 'sleep']);
 }
 

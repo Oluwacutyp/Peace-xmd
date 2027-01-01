@@ -5,6 +5,8 @@
 // text; mechanics are genre-standard. State lives on user.jianghu so the
 // existing atomic JSON persistence carries it.
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
+import { regenEnergy, maxEnergy, energyGate } from './energy.js';
+export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
@@ -107,8 +109,7 @@ export function ensureJ(u) {
   j.statPoints ??= 0; j.stats ??= {str:5,agi:5,vit:5,int:5}; for (const k of ['luck','per','cha','wil']) j.stats[k] ??= 5; j.injury ??= 0; j.activeQuest ??= null; j.board ??= null; j.questLog ??= []; j.questStreak ??= 0; j.questsDone ??= 0; j.questsFailed ??= 0; j.blood ??= 50;
   j.jobs ??= {}; j.job ??= null; j.shifts ??= 0; j.bankedQi ??= 0; j.bankedSysXp ??= 0; j.promotion ??= null; j.transformUntil ??= 0; j.evolution ??= 0; j.daily ??= {}; j.dailyDay ??= ''; j.path ??= null; j.talent ??= null; j.trial ??= null; j.trialsDone ??= 0; j.abilities ??= {}; j.books ??= {}; j.cells ??= 0; j.crystals ??= 0; j.shadowPts ??= 0; j.shadow ??= {}; j.family ??= null; j.knightOf ??= null; j.form ??= null; j.soulbound ??= null;
   ensureConstitution(j);
-  const regen = Math.floor((Date.now() - (j.energyAt || Date.now())) / (9 * 60000)); // 1 energy / 9min
-  if (regen > 0) { j.energy = Math.min(100, j.energy + regen); j.energyAt = Date.now(); }
+  regenEnergy(j); // 1/2min, remainder kept, cap scales with realm/body
   return j;
 }
 export const qiNeed = j => Math.round(100 * Math.pow(2.2, j.realm) * Math.pow(1.35, j.stage - 1));
@@ -652,8 +653,12 @@ cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
 }, ['core']);
 cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
   const j = ensureJ(ctx.u);
-  if (j.mats.herbs < 2) return R(`Need 2 herbs (have ${j.mats.herbs}). .travel bamboo → .explore`);
-  j.mats.herbs -= 2; j.food++; j.energy = Math.min(100, j.energy + 25); gainQi(ctx.u, 20); j.injury = Math.max(0,(j.injury||0)-1);
+  if (j.mats.herbs < 2) {
+    const price = 8000 * (2 - j.mats.herbs);
+    if (ctx.u.wallet >= price) { ctx.u.wallet -= price; j.mats.herbs = 2; }
+    else return R(`🍲 Stew wants 2 herbs (have ${j.mats.herbs}) or ${fmt(price)} to buy them (wallet ${fmt(ctx.u.wallet)}). Gather: .explore · earn: .work · rest free: .rest`, [{label:'🛌 Rest & recover',id:'.rest'},{label:'🌿 Explore for herbs',id:'.explore'}]);
+  }
+  j.mats.herbs -= 2; j.food++; j.energy = Math.min(maxEnergy(j), j.energy + 25); gainQi(ctx.u, 20); j.injury = Math.max(0,(j.injury||0)-1);
   return R(`🍲 Spirit beast stew (meal #${j.food}): +25 energy, +20 qi. Cultivators who cook, live longer.`, ['.explore', '.cultivate']);
 }, ['cooking', 'food']);
 cmd('aura', 'jianghu', 'Sword aura training', ctx => {
