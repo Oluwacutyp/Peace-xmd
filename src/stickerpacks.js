@@ -25,6 +25,7 @@ const cleanEmojis = e => (Array.isArray(e) ? e : [])
   .map(x => cleanPackText(x, 16)).filter(Boolean).slice(0, 3);
 export const PACKS = [
   { id: 'peacethefirst', name: 'peacethefirst 🌌', publisher: 'peacethefirst',
+    description: 'The first ninja over the galaxy — avatar, ridge and lotus, the house story in stickers.',
     tray: A + 'house/peacethefirst-avatar-1024.png',
     stickers: [
       ['house/peacethefirst-avatar-1024.png', ['🥷🏼', '🌌'], 'peacethefirst galaxy avatar'],
@@ -37,6 +38,7 @@ export const PACKS = [
       ['cards/cars-dealership.jpg', ['🏎️', '🌌'], 'galaxy cars dealership'],
     ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
   { id: 'peacexmd', name: 'Peace-xmd 🥷🏼', publisher: 'peacethefirst',
+    description: 'The bot itself, savage and smiling — emblem, menu and banner for every group war.',
     tray: A + 'house/peace-xmd-square-1080.png',
     stickers: [
       ['house/peace-xmd-square-1080.png', ['🥷🏼', '🌌'], 'Peace-xmd galaxy emblem'],
@@ -52,6 +54,7 @@ export const PACKS = [
   // peacethefirst standing as Shango, god of thunder, and the pantheon
   // over house galaxy art. Own assets only, symbols labelled honestly.
   { id: 'orisha', name: 'Orisha 🪘', publisher: 'peacethefirst',
+    description: 'Thunder, iron, river and ocean — the pantheon rides the galaxy art.',
     tray: A + 'house/peacethefirst-avatar-1024.png',
     stickers: [
       ['house/peacethefirst-avatar-1024.png', ['⚡', '🪘'], 'peacethefirst as Shango, god of thunder'],
@@ -63,6 +66,22 @@ export const PACKS = [
       ['house/peace-xmd-square-1080.png', ['🛤️', '🔴'], 'Eshu, keeper of crossroads'],
       ['cards/land-market.jpg', ['🌪️', '🟣'], 'Oya, storm wind and change'],
     ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
+  // Savage pack (Stephanie via Merlin 2027-01-01): own savage
+  // stickers from house galaxy art only — weapon, ninja and ridge
+  // with savage labels. No third-party art, no copied pack.
+  { id: 'savage', name: 'Savage 🥷🏼🔥', publisher: 'peacethefirst',
+    description: 'No mercy, all galaxy — blade out, ridge taken, lotus burning. Send it when words are too soft.',
+    tray: A + 'cards/weapon.jpg',
+    stickers: [
+      ['cards/weapon.jpg', ['⚔️', '🔥'], 'savage blade out, no mercy'],
+      ['house/peacethefirst-avatar-1024.png', ['🥷🏼', '💀'], 'savage ninja stare'],
+      ['house/peace-xmd-square-1080.png', ['🔥', '🌌'], 'savage Peace-xmd emblem'],
+      ['menu/galaxy-ridge.jpg', ['🏔️', '⚔️'], 'savage ridge taken'],
+      ['menu/galaxy-planet.jpg', ['🪐', '💥'], 'savage planet walk'],
+      ['menu/galaxy-portrait.jpg', ['🥷🏼', '🔥'], 'savage galaxy portrait'],
+      ['cards/breakthrough-lotus.jpg', ['🪷', '⚡'], 'savage lotus breakthrough'],
+      ['cards/cars-dealership.jpg', ['🏎️', '💨'], 'savage galaxy ride out'],
+    ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
 ];
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)
@@ -70,12 +89,13 @@ export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerC
 
 export function packCard(p) {
   return `🌌 *${cleanPackText(p.name, 60)}* sticker pack\n👤 Publisher: ${cleanPackText(p.publisher, 60)}\n` +
+    (p.description ? `🎙️ ${cleanPackText(p.description, 200)}\n` : '') +
     `🎨 ${p.stickers.length} galaxy stickers\n` +
     `Native pack below — tap it to add the whole pack to WhatsApp.`;
 }
 export function packsCard() {
   return `🌌 *Sticker Packs*\n\n` + PACKS.map(p =>
-    `• *${p.name}* — ${p.stickers.length} stickers\n  \`.stickerpack ${p.id}\``).join('\n') +
+    `• *${p.name}* — ${p.stickers.length} stickers\n  ${cleanPackText(p.description || '', 120)}\n  \`.stickerpack ${p.id}\``).join('\n') +
     `\n\n🎒 *Your pack:* \`.stickerpack mine\` · \`.stickerpack list\` (numbers) · reply to an image with \`.stickerpack add\` · \`.stickerpack remove <n>\` · \`.exif <pack>|<author>\` names it`;
 }
 

@@ -469,7 +469,19 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   const packBtns = [...PACKS.map(p => ({ id: `.stickerpack ${p.id}`, text: `🌌 ${p.name}` })),
     { id: '.stickerpack mine', text: '🎒 My pack' },
     { id: '.stickerpack list', text: '🔢 My numbers' }];
-  if (!sub) return R(packsCard(), { buttons: packBtns, exactButtons: true });
+  const packList = { title: '🌌 Sticker packs', sections: [
+    { title: 'Galaxy packs', rows: PACKS.map(p => ({ id: `.stickerpack ${p.id}`,
+      title: p.name, description: `${p.stickers.length} stickers — ${p.description || ''}` })) },
+    { title: 'Your pack', rows: [
+      { id: '.stickerpack mine', title: '🎒 My pack', description: 'Send your own pack whole' },
+      { id: '.stickerpack list', title: '🔢 My numbers', description: 'Numbered list for remove' }] }] };
+  // Extra words never ride a pack door silently: a mistyped door
+  // used to send a pack anyway. Name it, send nothing.
+  const arity = sub === 'remove' ? 2 : 1;
+  if (sub && ctx.args.length > arity)
+    return R(`⚠️ Extra words after \`.stickerpack ${sub}\` — nothing sent.\n\n${packsCard()}`,
+      { buttons: packBtns, exactButtons: true, list: packList });
+  if (!sub) return R(packsCard(), { buttons: packBtns, exactButtons: true, list: packList });
   if (sub === 'add') return R('', { action: { type: 'stickerpackAdd' } });
   // Pack record is arena-scoped (adapter add/mine); ctx.u is the
   // realm record — remove/list must read the same record add wrote.
@@ -483,9 +495,9 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   const pack = packById(sub);
   if (!pack) { const shown = /@|\.whatsapp|\d{7,}/.test(sub) ? 'that pack'
     : sub.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40);
-    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns, exactButtons: true }); }
+    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns, exactButtons: true, list: packList }); }
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
-}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|mine|list|add|remove <n>]' });
+}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|savage|mine|list|add|remove <n>]' });
 cmd('fakecall', 'makers', 'Fake call: saved/replied video loops as camera (smart framing, voice mode, library)', ctx => {
   const p = parseFakeCallArgs(ctx.arg || '');
   if (p.error)
