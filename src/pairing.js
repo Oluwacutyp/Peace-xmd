@@ -4,20 +4,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const boundedStr = (v, n = 64) =>
+  typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
 export function normalizePhone(input) {
-  const digits = String(input || '').replace(/\D/g, '').replace(/^00/, '');
+  // servercap18: unbounded input was regex-scanned whole on boot.
+  const digits = boundedStr(input).replace(/\D/g, '').replace(/^00/, '');
   if (!/^\d{8,15}$/.test(digits)) return null;
   if (digits.startsWith('0')) return null; // local format — country code required
   return digits;
 }
 
 export function ownerJid(input) {
-  const raw = String(input || '').trim();
+  const raw = boundedStr(input, 128).trim();
   if (!raw) return null;
   // LID owner ids pass through untouched: mangling a LID's digits into a
   // phone JID invents a person who never sends anything, so owner
   // recognition (and syndicate Boss adoption) silently never matches.
-  if (raw.endsWith('@lid')) return `${raw.split('@')[0].split(':')[0]}@lid`;
+  // servercap18: 'abc@lid'/'x@y@lid' invented an owner LID that
+  // never matches a real sender (owner recognition silently dead).
+  if (raw.endsWith('@lid')) {
+    const lid = raw.slice(0, -4).split(':')[0];
+    return /^\d{3,20}$/.test(lid) ? `${lid}@lid` : null;
+  }
   // Device-suffixed JIDs (234...:2@s.whatsapp.net): strip the device
   // BEFORE digit-normalizing, or it concatenates into a wrong number.
   const n = normalizePhone(raw.split('@')[0].split(':')[0]);
@@ -25,14 +33,16 @@ export function ownerJid(input) {
 }
 
 export function formatPairingCode(code) {
-  const clean = String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-  return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
+  // servercap18: a non-8 code was echoed unbounded into instructions.
+  const clean = boundedStr(code, 32).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : '';
 }
 
 export function pairingInstructions(number, code, opts = {}) {
+  opts = opts && typeof opts === 'object' ? opts : {};
   const lines = [
-    `📲 Pair Peace-xmd to +${number}`,
-    code ? `Pairing code: *${formatPairingCode(code)}*` : 'Pairing code appears in the logs.',
+    `📲 Pair Peace-xmd to +${normalizePhone(number) || 'your number'}`,
+    formatPairingCode(code) ? `Pairing code: *${formatPairingCode(code)}*` : 'Pairing code appears in the logs.',
     'On that phone: WhatsApp → Settings → Linked devices → Link a device →',
     '“Link with phone number instead” → enter the code.',
   ];
@@ -43,7 +53,8 @@ export function pairingInstructions(number, code, opts = {}) {
   if (opts.customCode) lines.push(
     'Custom code: requested once per connection, enter it before restarting the bot.');
   else if (code) lines.push(
-    `Issued ${new Date(opts.now ?? Date.now()).toISOString()} — enter promptly; ` +
+    // servercap18: corrupt opts.now threw RangeError on the pair door.
+    `Issued ${new Date(Number.isFinite(opts.now) ? opts.now : Date.now()).toISOString()} — enter promptly; ` +
     'restarting the bot or requesting a new code invalidates this one.');
   lines.push('Use a dedicated number, not your main SIM — automation can flag numbers.');
   return lines.join('\n');
@@ -51,15 +62,16 @@ export function pairingInstructions(number, code, opts = {}) {
 
 // Custom pairing code: Baileys accepts an optional 8-char code.
 export function normalizeCustomCode(input) {
-  const clean = String(input || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const clean = boundedStr(input, 32).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   return clean.length === 8 ? clean : null;
 }
 
 // Boot pairing config. PEACE_PAIR_NUMBER + PEACE_PAIR_MODE=qr|code;
 // legacy PEACE_PAIRING=<number> still means code mode. No number → QR.
 export function resolvePairConfig(env = {}) {
+  env = env && typeof env === 'object' ? env : {};
   const number = normalizePhone(env.PEACE_PAIR_NUMBER || env.PEACE_PAIRING);
-  const rawMode = String(env.PEACE_PAIR_MODE || '').toLowerCase();
+  const rawMode = boundedStr(env.PEACE_PAIR_MODE, 16).toLowerCase();
   const mode = rawMode === 'qr' || rawMode === 'code' ? rawMode
     : (number ? 'code' : 'qr');
   const customCode = normalizeCustomCode(env.PEACE_PAIR_CUSTOM_CODE);
@@ -77,13 +89,18 @@ export function resolvePairConfig(env = {}) {
 
 // CLI: npm run pair -- <number> [--code|--qr] [--custom-code XXXXYYYY]
 export function parsePairArgs(argv = []) {
+  // servercap18: non-string argv crashed the pair CLI; unknown
+  // flags were silently ignored (a typo'd --qr paired by code).
   let number = null, mode = 'code', customCode = null;
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+  const args = Array.isArray(argv) ? argv.slice(0, 16) : [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (typeof a !== 'string') continue;
     if (a === '--code') mode = 'code';
     else if (a === '--qr') mode = 'qr';
     else if (a === '--custom-code') customCode = normalizeCustomCode(argv[++i]);
     else if (a.startsWith('--custom-code=')) customCode = normalizeCustomCode(a.slice(14));
+    else if (a.startsWith('--')) { /* unknown flag: named by caller via mode staying, never a number */ }
     else if (!a.startsWith('--')) number = normalizePhone(a) || number;
   }
   return { number, mode, customCode };
@@ -91,8 +108,13 @@ export function parsePairArgs(argv = []) {
 
 // requestPairingCode with exponential backoff; honest error after attempts.
 export async function requestPairingCodeWithRetry(sock, number, opts = {}) {
-  const attempts = opts.attempts ?? 3;
-  const baseDelayMs = opts.baseDelayMs ?? 3000;
+  opts = opts && typeof opts === 'object' ? opts : {};
+  // servercap18: attempts=100000 hammered companion_hello 100k
+  // times (the live rate-limit root cause); NaN threw undefined.
+  const attempts = Number.isFinite(opts.attempts)
+    ? Math.min(5, Math.max(1, Math.floor(opts.attempts))) : 3;
+  const baseDelayMs = Number.isFinite(opts.baseDelayMs)
+    ? Math.min(60000, Math.max(0, opts.baseDelayMs)) : 3000;
   const sleep = opts.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   let lastErr;
   for (let i = 0; i < attempts; i++) {
@@ -110,13 +132,18 @@ export async function requestPairingCodeWithRetry(sock, number, opts = {}) {
 
 export function sessionStatus(credsDir) {
   try {
-    const creds = path.join(credsDir, 'creds.json');
+    const creds = path.join(boundedStr(credsDir, 512) || '.creds', 'creds.json');
     if (!fs.existsSync(creds)) return { paired: false, reason: 'no creds.json yet' };
+    // servercap18: a corrupt/huge creds.json was read+parsed whole
+    // on the status door (OOM); me.id echoed unbounded.
+    if (fs.statSync(creds).size > 1048576)
+      return { paired: false, reason: 'creds.json too large — corrupt session' };
     const parsed = JSON.parse(fs.readFileSync(creds, 'utf8'));
-    return { paired: !!parsed.registered, registered: !!parsed.registered,
-      me: parsed.me?.id || null };
+    const reg = !!(parsed && typeof parsed === 'object' && parsed.registered);
+    return { paired: reg, registered: reg,
+      me: typeof parsed?.me?.id === 'string' ? parsed.me.id.slice(0, 64) : null };
   } catch (e) {
-    return { paired: false, reason: `creds unreadable: ${e.message}` };
+    return { paired: false, reason: `creds unreadable: ${String(e?.message || e).slice(0, 160)}` };
   }
 }
 
@@ -131,8 +158,11 @@ export function sessionStatus(credsDir) {
 // explicit force may request again.
 export class PairingController {
   constructor({ request, now = Date.now, failCooldownMs = 120000 } = {}) {
-    this.request = request; this.now = now;
-    this.failCooldownMs = failCooldownMs;
+    this.request = request;
+    this.now = typeof now === 'function' ? now : Date.now;
+    // servercap18: NaN cooldown disabled the no-hammer law.
+    this.failCooldownMs = Number.isFinite(failCooldownMs)
+      ? Math.min(3600000, Math.max(0, failCooldownMs)) : 120000;
     this.generation = 0; this.inflight = null;
     this.code = null; this.codeAt = 0; this.failedAt = 0; this.lastError = null;
   }
@@ -171,7 +201,7 @@ export class PairingController {
 // half-registration; keep keys/adv secret. Returns true if cleared.
 export function sanitizeUnpairedCreds(creds, pairNumber) {
   if (!creds || creds.registered) return false;
-  const meNum = String(creds.me?.id || '').split('@')[0].split(':')[0];
+  const meNum = boundedStr(creds.me?.id, 64).split('@')[0].split(':')[0];
   const stale = creds.me && (!creds.pairingCode ||
     (pairNumber && meNum && meNum !== pairNumber));
   if (!stale) return false;

@@ -31,8 +31,13 @@ export function participantAdmin(participants, ids) {
 }
 
 // Canonical display id for a participant: phone JID when known.
-export const participantCanonical = p =>
-  participantIds(p).find(id => id.endsWith('@s.whatsapp.net')) || p?.id || '';
+export const participantCanonical = p => {
+  // servercap18: object p.id passed through and tagOf crashed on
+  // .split — the exact crash family jidOf exists to prevent.
+  const phone = participantIds(p).find(id => id.endsWith('@s.whatsapp.net'));
+  if (phone) return phone;
+  return typeof p?.id === 'string' ? normalizeJid(p.id.slice(0, 128)) : '';
+};
 
 // ── Crash fix 2026-12-31 ─────────────────────────────────────────────
 // group-participants.update from the offline queue delivered participant
@@ -90,11 +95,15 @@ const LID_RE = /^\d{3,20}@lid$/;
 const PHONE_RE = /^\d{3,15}@s\.whatsapp\.net$/;
 
 export function learnIdentityLink(db, a, b) {
+  // servercap18: null db / corrupt string identity crashed the
+  // message path; a corrupt map resets instead of killing the bot.
+  if (!db || typeof db !== 'object') return { linked: false, reason: 'no db' };
+  if (!db.identity || typeof db.identity !== 'object' || Array.isArray(db.identity))
+    db.identity = {};
   const x = normalizeJid(a || ''), y = normalizeJid(b || '');
   const lid = LID_RE.test(x) ? x : LID_RE.test(y) ? y : null;
   const phone = PHONE_RE.test(x) ? x : PHONE_RE.test(y) ? y : null;
   if (!lid || !phone) return { linked: false, reason: 'not a strong LID↔phone pair' };
-  db.identity ??= {};
   const existing = db.identity[lid];
   if (existing && existing !== phone)
     return { linked: false, conflict: true, existing,
@@ -116,10 +125,21 @@ export function resolvePerson(db, { id = '', altId = '',
   if (self && alt && self !== alt)
     strong = learnIdentityLink(db, self, alt).linked;
   const forms = new Set([self, alt].filter(Boolean));
-  for (const [lid, phone] of Object.entries(db?.identity || {}))
-    if (forms.has(lid) || forms.has(phone)) {
-      forms.add(lid); forms.add(phone); strong = true;
+  // servercap18: the whole persisted map was scanned per message
+  // and corrupt unbounded values entered forms/canonical.
+  const map = db?.identity && typeof db.identity === 'object' ? db.identity : {};
+  for (const f of [...forms]) {
+    const phone = map[f];
+    if (typeof phone === 'string' && PHONE_RE.test(phone)) {
+      forms.add(phone); strong = true;
     }
+  }
+  if (forms.size === 1) {
+    const only = [...forms][0];
+    if (PHONE_RE.test(only))
+      for (const [lid, phone] of Object.entries(map).slice(0, IDENTITY_MAX))
+        if (phone === only && LID_RE.test(lid)) { forms.add(lid); strong = true; break; }
+  }
   const canonical = [...forms].find(f => PHONE_RE.test(f)) || self;
   return { canonical, forms: [...forms], strong,
     name: displayNameFor({ name: pushName }, canonical) };
@@ -131,8 +151,12 @@ export function resolvePerson(db, { id = '', altId = '',
 const PLACEHOLDER = new Set(['', 'player', 'undefined', 'null',
   'nan', 'unknown', 'traveller']);
 export function displayNameFor(user, id = '') {
+  // servercap18: pushName newline/control chars rendered raw —
+  // a member could fake owner/system lines in any card.
   const raw = [user?.name, user?.pushName, user?.displayName,
-    user?.notify].map(v => String(v ?? '').trim())
+    user?.notify].map(v => (typeof v === 'string' ? v.slice(0, 80) : '')
+      .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+      .replace(/\s+/g, ' ').trim())
     .find(v => !PLACEHOLDER.has(v.toLowerCase()) &&
       !/@(s\.whatsapp\.net|lid|g\.us|newsletter)$/.test(v) &&
       /\p{L}/u.test(v));
