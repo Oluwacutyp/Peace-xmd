@@ -79,7 +79,7 @@ import { lowMem, startMemTimeline, memLine, rssMbSafe, memLevel,
   vvRevealDecision } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd, userPackFiles,
-  sendNativeStickerPack } from './stickerpacks.js';
+  packUser, stickerExif, sendNativeStickerPack } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
 // .listonline) must bypass the queue — re-entering the serial queue
@@ -558,15 +558,16 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'stickerpack': case 'stickerpackMine': case 'stickerpackAdd': {
       const sender = msg.key.participant || msg.key.remoteJid;
-      const u = peace.db.users[sender] ??= {};
+      const u = packUser(peace.db, sender); // arena record, same as remove/list/exif
       if (action.type === 'stickerpackAdd') {
         const q = quotedOf(msg) || msg;
         try {
           const webp = await toSticker(await downloadMediaMessage(q, 'buffer', {}));
           const r = userPackAdd(u, webp.toString('base64'));
-          await sock.sendMessage(chat, { text: r.ok
+          await sendActionText(chat, r.ok
             ? `🎒 Added to your pack (${r.count}/30). \`.stickerpack mine\` sends it.`
-            : `⚠️ ${r.why}.` }, { quoted: msg });
+            : `⚠️ ${r.why}.`,
+            { buttons: ['.stickerpack mine', '.stickerpack list'] });
           if (r.ok) await sock.sendMessage(chat, { sticker: webp });
         } catch { await sock.sendMessage(chat, { text:
           '🎒 Reply to an image/sticker with `.stickerpack add` to save it to your pack.' }, { quoted: msg }); }
@@ -574,23 +575,26 @@ async function runAction(action, msg, chat, replyText = '') {
       }
       if (action.type === 'stickerpackMine') {
         const { files: myFiles, dropped } = userPackFiles(u);
-        if (!myFiles.length) { await sock.sendMessage(chat, { text:
-          '🎒 Your pack is empty. Reply to an image with `.stickerpack add`, or grab `.stickerpack peacethefirst`.' }, { quoted: msg }); break; }
+        if (!myFiles.length) { await sendActionText(chat,
+          '🎒 Your pack is empty. Reply to an image with `.stickerpack add`, or grab `.stickerpack peacethefirst`.',
+          { buttons: ['.stickerpack peacethefirst', '.stickerpack'] }); break; }
         // Native pack first (tap → add whole pack); loose stickers
         // only as honest fallback / below the 3-sticker WA floor.
         let native = null;
         if (myFiles.length >= 3) {
           try { native = await sendNativeStickerPack({ sock, chat,
-            pack: { id: 'peace-my-pack', name: 'My Peace Pack 🌌',
-              publisher: 'peacethefirst',
+            pack: { id: 'peace-my-pack',
+              name: stickerExif(u).name || 'My Peace Pack 🌌',
+              publisher: stickerExif(u).publisher || 'peacethefirst',
               description: 'My own Peace-xmd sticker pack' },
             files: myFiles, trayWebp: myFiles[0].buffer,
             baileys: { encryptedStream, MEDIA_HKDF_KEY_MAPPING, MEDIA_PATH_MAP },
             generate: generateWAMessageFromContent }); }
           catch (e) { console.error('stickerpack mine native:', e.message); }
         }
-        if (native) { await sock.sendMessage(chat, { text:
-          `🎒 *Your sticker pack* — ${native.count} sticker(s)${native.animated ? ` · ${native.animated} animated` : ''}\nTap the pack above to add it whole.` }); break; }
+        if (native) { await sendActionText(chat,
+          `🎒 *Your sticker pack*${stickerExif(u).name ? ` — ${stickerExif(u).name}` : ''} — ${native.count} sticker(s)${native.animated ? ` · ${native.animated} animated` : ''}\nTap the pack above to add it whole.`,
+          { buttons: ['.stickerpack list', '.stickerpack'] }); break; }
         await sock.sendMessage(chat, { text: `🎒 *Your sticker pack* — ${myFiles.length} sticker(s)${dropped ? ` · ${dropped} unreadable/over-cap skipped` : ''}${myFiles.length < 3 ? ' · add ' + (3 - myFiles.length) + ' more for a native tap-to-add pack' : ''}` });
         for (const f of myFiles) await sock.sendMessage(chat, { sticker: f.buffer });
         break;
@@ -613,7 +617,9 @@ async function runAction(action, msg, chat, replyText = '') {
         baileys: { encryptedStream, MEDIA_HKDF_KEY_MAPPING, MEDIA_PATH_MAP },
         generate: generateWAMessageFromContent }); }
       catch (e) { console.error('stickerpack native:', e.message); }
-      if (native) break;
+      if (native) { await sendActionText(chat,
+        `🌌 *${pack.name}* sent — tap the pack above to add it whole.`,
+        { buttons: ['.stickerpack mine', '.stickerpack'] }); break; }
       for (const f of files) await sock.sendMessage(chat, { sticker: f.buffer });
       const tray = await ffmpegPipe(['-i', 'pipe:0', '-vf', 'scale=96:96', '-frames:v', '1',
         '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], fs.readFileSync(pack.tray));

@@ -209,7 +209,11 @@ cmd('emojimix', 'makers', 'Mix two emojis (Google Emoji Kitchen)', guarded(async
 cmd('stickertelegram', 'makers', 'Telegram sticker pack → sticker (owner bot token)', ctx => {
   const m = ctx.arg.match(/addstickers\/([A-Za-z0-9_]{3,})/)
     || ctx.arg.match(/^([A-Za-z0-9_]{3,})/);
-  if (!m) return R('Usage: .stickertelegram <pack name or t.me/addstickers link> [index]');
+  if (!m) return R('✈️ *Telegram sticker* — send a pack name or a ' +
+    't.me/addstickers link, plus an optional index:\n' +
+    '`.stickertelegram <pack name>` · `.stickertelegram t.me/addstickers/<pack> 2`\n' +
+    'No pack handy? Galaxy packs and your own pack are one tap away.',
+    { buttons: ['.stickerpack', '.stickermaker Peace'], exactButtons: true });
   const index = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
   return R('', { action: act('telegramSticker', { pack: m[1], index }) });
 }, { usage: '.stickertelegram <pack> [index]' });

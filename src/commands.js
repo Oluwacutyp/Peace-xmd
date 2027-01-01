@@ -39,7 +39,8 @@ import { PULSE_COMMANDS } from './pulse.js';
 import { USEFUL_COMMANDS } from './useful.js';
 import { INVENT_COMMANDS } from './invent.js';
 import { recordStreak } from './gamepools.js';
-import { PACKS, packById, packsCard, userPackRemove } from './stickerpacks.js';
+import { PACKS, packById, packsCard, userPackRemove, packUser,
+  userPackListCard } from './stickerpacks.js';
 import { SMD_COMMANDS } from './smdpack.js';
 import { SYNDICATE_COMMANDS } from './syndicate.js';
 import { NUKE_COMMANDS } from './nuke.js';
@@ -444,17 +445,26 @@ cmd('sticker', 'makers', 'Image/video → sticker (reply to media)', ctx =>
   R('', { action: { type: 'sticker' } }), { aliases: ['s'] });
 cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
   const sub = (ctx.args[0] || '').toLowerCase();
-  if (!sub) return R(packsCard(), { buttons: PACKS.map(p => ({ id: `.stickerpack ${p.id}`, text: `🌌 ${p.name}` })) });
+  const packBtns = [...PACKS.map(p => ({ id: `.stickerpack ${p.id}`, text: `🌌 ${p.name}` })),
+    { id: '.stickerpack mine', text: '🎒 My pack' },
+    { id: '.stickerpack list', text: '🔢 My numbers' }];
+  if (!sub) return R(packsCard(), { buttons: packBtns });
   if (sub === 'add') return R('', { action: { type: 'stickerpackAdd' } });
-  if (sub === 'remove') { const r = userPackRemove(ctx.u || {}, /^\d+$/.test(ctx.args[1] || '') ? Number(ctx.args[1]) : NaN);
-    return R(r.ok ? `🗑️ Removed. Your pack: ${r.count} sticker(s).` : `⚠️ ${r.why}. \`.stickerpack mine\` to see numbers.`); }
+  // Pack record is arena-scoped (adapter add/mine); ctx.u is the
+  // realm record — remove/list must read the same record add wrote.
+  if (sub === 'list') return R(userPackListCard(packUser(ctx.peace.db, ctx.from)),
+    { buttons: ['.stickerpack mine', '.stickerpack'] });
+  if (sub === 'remove') { const r = userPackRemove(packUser(ctx.peace.db, ctx.from), /^\d+$/.test(ctx.args[1] || '') ? Number(ctx.args[1]) : NaN);
+    return R(r.ok ? `🗑️ Removed. Your pack: ${r.count} sticker(s).`
+      : `⚠️ ${r.why}. \`.stickerpack list\` shows the numbers.`,
+      { buttons: ['.stickerpack list', '.stickerpack mine'] }); }
   if (sub === 'mine') return R('', { action: { type: 'stickerpackMine' } });
   const pack = packById(sub);
   if (!pack) { const shown = /@|\.whatsapp|\d{7,}/.test(sub) ? 'that pack'
     : sub.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40);
-    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`); }
+    return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns }); }
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
-}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|mine|add|remove <n>]' });
+}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|mine|list|add|remove <n>]' });
 cmd('fakecall', 'makers', 'Fake video call: reply to a video → bot rings you, video loops as its camera', ctx => {
   const a = (ctx.arg || '').trim().toLowerCase();
   if (a && a !== 'stop')

@@ -5,6 +5,7 @@
 import { aiChat } from './feegaps.js';
 import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
+import { packUser, setStickerExif } from './stickerpacks.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], mentions: [], ...extra });
 const cmd = (name, category, desc, run, opts = {}) => ({ name, aliases: [], category, desc, usage: `.${name}`, run, ownerOnly: !!opts.owner, groupOnly: !!opts.group, adminOnly: !!opts.admin });
@@ -140,8 +141,12 @@ export const AHMED_COMMANDS = [
   cmd('exif', 'tools', 'Sticker pack info .exif <pack>|<author>', (ctx) => {
     const [pack, author] = (ctx.arg || '').split('|').map(s => (s || '').trim());
     if (!pack) return R('Usage: .exif <pack name>|<author> — saved for your stickers.');
-    const u = ((ctx.peace.db.users ||= {})[ctx.from] ||= {}); u.stickerPack = pack; u.stickerAuthor = author || '';
-    return R(`🏷️ Sticker pack set: *${pack}*${author ? ` by *${author}*` : ''}.`);
+    // Arena pack record (same one add/mine use); separate fields —
+    // writing the name into stickerPack destroyed the sticker array.
+    const ex = setStickerExif(packUser(ctx.peace.db, ctx.from), pack, author);
+    return R(`🏷️ Sticker pack set: *${ex.name}*${ex.publisher ? ` by *${ex.publisher}*` : ''}. ` +
+      '`.stickerpack mine` now sends your pack under this name.',
+      { buttons: ['.stickerpack mine', '.stickerpack list'] });
   }),
   cmd('ttp2', 'makers', 'Text image .ttp <text>', (ctx) => ctx.arg ? media('image', `https://image.pollinations.ai/prompt/${encodeURIComponent(`bold sticker text on plain background: ${ctx.arg}`)}?width=512&height=512&nologo=true`, ctx.arg) : R('Usage: .ttp <text>')),
   cmd('toptt', 'tools', 'Voice-note audio .toptt <text>', (ctx) => ctx.arg ? media('audio', `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(ctx.arg.slice(0, 200))}`, '🎙️') : R('Usage: .toptt <text>')),

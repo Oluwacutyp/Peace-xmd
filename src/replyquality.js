@@ -22,7 +22,7 @@ const SAMPLE_CMD = {
   '8ball': 'Will today be great?', poll: 'Best food? | Jollof | Suya',
   remind: '10m Drink water', translate: 'yo hello', define: 'serendipity',
   wiki: 'Lagos', news: 'Nigeria', joke: '', logo: 'PEACE', fancy: 'Peace',
-  qr: 'https://t.me/mjhmtgrg', stickertext: 'Peace', attp: 'Peace',
+  qr: 'https://t.me/mjhmtgrg', stickertext: 'Peace', attp: 'Peace', ttp: 'Peace',
   meme: 'Peace wins', quotemaker: 'Think Creativity Think Peace',
   calculate: '250*4', calc: '250*4', math2: '250*4', convert: '100 usd ngn',
   currency: '100 usd ngn', shorten: 'https://t.me/mjhmtgrg',
@@ -98,7 +98,11 @@ function examplesFor(cmd, usage, state, retry = false) {
     // Trailing refusal prose is not part of the command:
     // ".hash <text> — nothing hashed." / ".deposit <amount|all> —
     // '' is not an amount." tapped with the prose glued on.
-    let rest = m[1].replace(/\s*e\.g\..*$/i, '').replace(/\s*\(now:[^)]*\)/gi, '')
+    // State/reply parentheticals are not arguments either:
+    // ".autosticker on|off (this group: off)" and ".stickeralt
+    // circle|full (reply to image/video)" tapped as literal Try.
+    let rest = m[1].replace(/\s*e\.g\..*$/i, '')
+      .replace(/\s*\((?:now:|this group:|DMs:|reply to)[^)]*\)/gi, '')
       .replace(/\s+[—–]\s+.*$/, '').trim();
     // Bare date shape ".age YYYY-MM-DD" is a placeholder, not a tap.
     rest = rest.replace(/\bYYYY-MM-DD\b/g, '2000-01-01');

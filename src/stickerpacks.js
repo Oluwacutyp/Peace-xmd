@@ -76,7 +76,7 @@ export function packCard(p) {
 export function packsCard() {
   return `🌌 *Sticker Packs*\n\n` + PACKS.map(p =>
     `• *${p.name}* — ${p.stickers.length} stickers\n  \`.stickerpack ${p.id}\``).join('\n') +
-    `\n\n🎒 *Your pack:* \`.stickerpack mine\` · reply to an image with \`.stickerpack add\` · \`.stickerpack remove <n>\``;
+    `\n\n🎒 *Your pack:* \`.stickerpack mine\` · \`.stickerpack list\` (numbers) · reply to an image with \`.stickerpack add\` · \`.stickerpack remove <n>\` · \`.exif <pack>|<author>\` names it`;
 }
 
 // contents.json per WhatsApp sticker-pack spec (sticker-maker import).
@@ -259,8 +259,49 @@ export const USER_PACK_CAP = 30;
 export const USER_STICKER_MAX_B64 = 700000;
 function packList(u) {
   if (!u || typeof u !== 'object') return null;
+  // Legacy .exif wrote the pack NAME into stickerPack (a string),
+  // clobbering the sticker array in DM/arena scope. Migrate that
+  // name to its own field instead of silently dropping it.
+  if (typeof u.stickerPack === 'string' && u.stickerPack.trim()
+      && !u.stickerExifPack)
+    u.stickerExifPack = cleanPackText(u.stickerPack, 60);
   if (!Array.isArray(u.stickerPack)) u.stickerPack = [];
   return u.stickerPack;
+}
+// The user pack lives on the ARENA record: the adapter runs actions
+// outside the command scope, so add/mine always read arena, while
+// remove/list/exif read the scoped ctx.u — in a group those are
+// different records and remove always said "no sticker". Every
+// pack surface resolves through here so they agree.
+export function packUser(db, from) {
+  const users = ((db.scopes ??= {}).arena ??= { users: {} }).users ??= {};
+  return users[from] ??= {};
+}
+// .exif name/author: separate fields, never the sticker array.
+export function setStickerExif(u, pack, author) {
+  if (!u || typeof u !== 'object') return null;
+  packList(u); // migrate legacy string first, keep the stickers
+  u.stickerExifPack = cleanPackText(pack, 60);
+  u.stickerAuthor = cleanPackText(author, 60);
+  return { name: u.stickerExifPack, publisher: u.stickerAuthor };
+}
+export function stickerExif(u) {
+  if (!u || typeof u !== 'object') return { name: '', publisher: '' };
+  const legacy = typeof u.stickerPack === 'string' ? u.stickerPack : '';
+  return { name: cleanPackText(u.stickerExifPack || legacy, 60),
+    publisher: cleanPackText(u.stickerAuthor, 60) };
+}
+export function userPackListCard(u) {
+  const { files, dropped } = userPackFiles(u);
+  const ex = stickerExif(u);
+  if (!files.length)
+    return '🎒 Your pack is empty. Reply to an image/sticker with ' +
+      '`.stickerpack add`, or grab `.stickerpack peacethefirst`.';
+  return `🎒 *Your sticker pack*${ex.name ? ` — ${ex.name}` : ''}` +
+    `${ex.publisher ? ` by ${ex.publisher}` : ''} (${files.length}/30)\n` +
+    files.map((f, i) => `${i + 1}. sticker ${i + 1}`).join('\n') +
+    (dropped ? `\n⚠️ ${dropped} unreadable/over-cap skipped` : '') +
+    '\n`.stickerpack mine` sends it · `.stickerpack remove <n>` drops one.';
 }
 export function userPackAdd(u, b64) {
   const list = packList(u);
