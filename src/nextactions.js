@@ -182,11 +182,16 @@ function mentioned(text,known){
      (i===opts.length-1&&/^[a-z0-9][a-z0-9_-]*$/i.test(tail)?' '+tail:'')));
    continue}
   const args=[];
-  for(const tok of rest.trim().split(/\s+/).slice(0,3)){
+  // Cap 6, not 3: ".orders post buy ore 4 20000" truncated to
+  // ".orders post buy ore" tapped back into Usage. A number ends
+  // the command only when no plain arg follows it.
+  const toks=rest.trim().split(/\s+/);
+  for(let i=0;i<Math.min(toks.length,6);i++){
+   const tok=toks[i];
    if(!/^[a-z0-9][a-z0-9_-]*$/i.test(tok))break;
-   if(['the','a','an','to','for','in','on','is','or','and'].includes(tok.toLowerCase())&&args.length===0)break;
+   if(['the','a','an','to','for','in','is','or','and','with','your','you'].includes(tok.toLowerCase()))break;
    args.push(tok);
-   if(/^\d+$/.test(tok))break; // page/amount ends the command
+   if(/^\d+$/.test(tok)&&!/^[a-z0-9][a-z0-9_-]*$/i.test(toks[i+1]||''))break;
   }
   // A following placeholder means the command is incomplete
   // (.importaccount from <realm>, .worldpulse quiet <a>-<b>) — never a button.
@@ -227,7 +232,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  const seen=new Set(),btns=[];
  const current='.'+name+(arg?' '+String(arg).trim().toLowerCase():'');
  const add=(b,allowSelf=true)=>{const id=typeof b==='string'?b:b?.id;
-  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.poll\b/.test(id)))return;
+  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.(poll|exif|readmore)\b/.test(id)))return;
   if(!allowSelf&&id==='.'+name)return;
   if(id.toLowerCase()===current&&!GRID.has(name)&&!reply.exactButtons)return; // already here (exact = retry intended)
   // Bare self WITH an arg is the parent door (.menu galaxy -> .menu).

@@ -26,18 +26,43 @@ const SAMPLE_CMD = {
   meme: 'Peace wins', quotemaker: 'Think Creativity Think Peace',
   calculate: '250*4', calc: '250*4', math2: '250*4', convert: '100 usd ngn',
   currency: '100 usd ngn', shorten: 'https://t.me/mjhmtgrg',
+  // Usage lines that name a DIFFERENT command (.gemini2 says
+  // "Usage: .gemini", .ttp2 says ".ttp") derive no example from the
+  // usage text — the sample is the only coherent Try line.
+  gemini2: 'Explain photosynthesis simply',
+  blackbox: 'Write a debounce function in JavaScript',
+  deepseek: 'Explain photosynthesis simply', ttp2: 'Peace',
+  aimusic: 'afrobeats Lagos', codewrite: 'a todo app in JavaScript',
+  gitclone: 'Oluwacutyp/Peace-xmd', whois: 'example.com',
+  age: '2000-01-01', morse: 'Peace', unit: '5 km mi',
+  gfilter: '234', exif: 'Peace|Galaxy', readmore: 'Peace|hidden part',
+  support: 'the wallet button did nothing', suggest: 'a daily quiz',
 };
 const SAMPLE_PH = [
+  // Specific shapes first: "country code" must not fall into the
+  // code->console.log(1) fill (.gfilter console.log(1) tapped to
+  // "No members with +1"), "language" in a build request is not yo.
+  [/country code/, '234'], [/domain|host/, 'example.com'],
+  [/owner\/repo|repo/, 'Oluwacutyp/Peace-xmd'],
+  [/visible|hidden|pack|author/, 'Peace'],
+  [/style/, 'afrobeats'], [/what to build|build/, 'a todo app in JavaScript'],
+  [/what broke/, 'the wallet button did nothing'],
+  [/your idea/, 'a daily quiz'], [/paste code/, 'console.log(1)'],
   [/city|town|place|location/, 'Lagos'], [/title|anime|show/, 'Naruto'],
   [/song|music|track/, 'Asake Lonely At The Top'],
   [/question|ask|prompt/, 'Will today be great?'],
   [/text|word|message|quote/, 'Peace'], [/name|user(?!name)/, 'Peace'],
-  [/lang/, 'yo'], [/symbol|prefix/, '!'], [/key/, 'rules'],
+  [/^lang/, 'yo'], [/symbol|prefix/, '!'], [/key/, 'rules'],
   [/query|search/, 'Nigeria tech'], [/package/, 'express'],
   [/topic|subject/, 'Lagos'], [/javascript|js|code|expr/, 'console.log(1)'],
   [/command/, 'echo peace'], [/username/, 'Oluwacutyp'],
   [/number|num|count|qty|page/, '2'],
 ];
+// Placeholder alternatives that are meta-words, not literal values:
+// <domain|ip> tapped as ".whois domain" is incoherent.
+const ALT_SAMPLE = { domain: 'example.com', ip: '8.8.8.8',
+  year: '2026', season: 'winter', day: 'monday', filter: 'airing',
+  code: '234', link: '<link>', url: '<link>' };
 const amt = (state, cap = 100000) =>
   String(Math.max(1000, Math.min(cap, Math.floor((state?.wallet || 0) / 5) || cap)));
 
@@ -47,7 +72,7 @@ function examplesFor(cmd, usage, state, retry = false) {
   const out = [], seen = new Set();
   const push = (c, button = true) => {
     c = c.trim(); if (!c || seen.has(c) || out.length >= 3) return;
-    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) && (cmd==='poll' || !c.includes('|')) });
+    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) && (['poll','exif','readmore'].includes(cmd) || !c.includes('|')) });
   };
   // Fetch failed: tap to retry — with the working sample when the
   // command needs an argument (.weather alone just re-asks usage).
@@ -65,16 +90,25 @@ function examplesFor(cmd, usage, state, retry = false) {
   // "e.g. .translate yo hello" — the handler's own example, tappable.
   const eg = String(usage).match(/e\.g\.\s*(\.[a-z0-9_]+[^\n·]*)/i);
   if (eg) push(eg[1].trim());
-  for (const form of String(usage).split(/[·\n]/)) {
+  // "Usage: .morse <text> or .morse <.- code>" is two forms, not one
+  // tappable string; split the or-join before deriving.
+  for (const form of String(usage).split(/[·\n]|\s+or\s+(?=\.)/i)) {
     const m = form.match(new RegExp(`\\.${cmd}\\b([^]*)`, 'i'));
     if (!m) continue;
-    let rest = m[1].replace(/\s*e\.g\..*$/i, '').replace(/\s*\(now:[^)]*\)/gi, '').trim();
+    // Trailing refusal prose is not part of the command:
+    // ".hash <text> — nothing hashed." / ".deposit <amount|all> —
+    // '' is not an amount." tapped with the prose glued on.
+    let rest = m[1].replace(/\s*e\.g\..*$/i, '').replace(/\s*\(now:[^)]*\)/gi, '')
+      .replace(/\s+[—–]\s+.*$/, '').trim();
+    // Bare date shape ".age YYYY-MM-DD" is a placeholder, not a tap.
+    rest = rest.replace(/\bYYYY-MM-DD\b/g, '2000-01-01');
     if (!rest) { push(`.${cmd}`); continue; }
     // Alternatives: "rock|paper|scissors" or "<on|off>" or "<amount|all>"
     const alt = rest.match(/^<?([a-z0-9_-]+(?:\|[a-z0-9_-]+)+)>?$/i);
     if (alt) {
       for (const a of alt[1].split('|').slice(0, 3))
-        push(`.${cmd} ${/amount|bet/.test(a) ? amt(state) : a}`);
+        push(`.${cmd} ${/amount|bet/.test(a) ? amt(state) : (ALT_SAMPLE[a.toLowerCase()] || a)}`,
+          !ALT_SAMPLE[a.toLowerCase()]?.includes('<'));
       continue;
     }
     // Fill placeholders one by one; unfillable (link/@user) = text-only.
@@ -84,7 +118,10 @@ function examplesFor(cmd, usage, state, retry = false) {
       const p = ph.toLowerCase();
       if (p.includes('|')) { // <amount|all> handled above only when alone
         const opts = p.split('|');
-        return opts.includes('all') ? 'all' : opts[0];
+        if (opts.includes('all')) return 'all';
+        const s = ALT_SAMPLE[opts[0].trim()];
+        if (s) { if (s.includes('<')) button = false; return s; }
+        return opts[0];
       }
       if (/amount|bet|price|money/.test(p)) return amt(state);
       if (/link|url/.test(p)) { button = false; return '<link>'; }
@@ -95,8 +132,14 @@ function examplesFor(cmd, usage, state, retry = false) {
     filled = filled.replace(/\[([^\]]+)\]/g, (_, ph) => {
       const p = ph.toLowerCase();
       if (/bet|amount/.test(p)) return amt(state, 10000);
+      // "[mines 1-20]" is a count range, not literal words:
+      // ".mines 20000 mines 1-20" tapped back into Usage.
+      const range = p.match(/(\d+)\s*-\s*(\d+)/);
+      if (range) return String(Math.min(+range[2], Math.max(+range[1], 3)));
       if (/qty|number|count/.test(p)) return '2';
-      return ph.split('|')[0];
+      // "[year winter|spring|…]" / "[monday|…]" meta alternatives.
+      const first = ph.split('|')[0].trim();
+      return first.split(/\s+/).map(w => ALT_SAMPLE[w.toLowerCase()] || w).join(' ');
     });
     if (filled && !/^(<|\[)/.test(filled)) push(`.${cmd} ${filled}`, button);
     // Second variant for amount|all shapes: the numeric twin.
@@ -238,7 +281,7 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
   if (clock) lines.push(`│ ${clock}`);
   if (examples.length)
     lines.push(`│ ▶ Try: ${examples.map(e => e.cmd).join('  ·  ')}`);
-  else if (/<[^>]*link|<url|invite link/i.test(usageSrc))
+  else if (/<[^>]*(link|url)|invite link/i.test(usageSrc))
     lines.push('│ ▶ Paste the link right after the command — nothing else needed.');
   if (/@user/.test(usageSrc))
     lines.push('│ ▶ Mention the person: type @ and pick them from the list.');
