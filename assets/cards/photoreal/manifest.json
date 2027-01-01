@@ -846,6 +846,33 @@
    "prompt": "photorealistic beast crystal cracking with overfilled mana energy in hand",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-gluttonraise.jpg": {
+   "sha256": "4bb3d373fad34e1b56e2dd352d2c49840d417d9a1de516e9fe9c1b50aba825a0",
+   "bytes": 115670,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic great wolf at feast table in candlelit hall, red-amber eyes",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "cars-dealership.jpg": {
+   "sha256": "087f833977d9cafbf5ca674f7c6cf443ec670dd3b0a29cfddc808d97b4bda232",
+   "bytes": 128624,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic luxury car dealership showroom Lagos night, supercars marble floor",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "land-market.jpg": {
+   "sha256": "e1e4bb55e4b68505a721cd3bbdc49fbb50051f90f35d13e584852439ba5fe70d",
+   "bytes": 135192,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic Lagos waterfront land plots and villas golden hour aerial",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }

@@ -201,8 +201,9 @@ export const goldName = (x, id = '') => { const n = cleanName(x, id);
   return x?.gold ? `👑 ${n} ✨` : n; };
 
 export const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
-let _landArt=null;
-function landArt(){ if(_landArt===null){ try{_landArt=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards','land-market.jpg'));}catch{_landArt=Buffer.alloc(0);} } return _landArt; }
+// Land-market card via cardArt so the manifest-gated photoreal
+// override serves .land/.season too, not only buy receipts.
+function landArt(){ return cardArt('land-market.jpg'); }
 const now = () => Date.now();
 const H = 3600e3, D = 24 * H;
 
