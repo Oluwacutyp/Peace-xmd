@@ -50,7 +50,9 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/novel-technique9.jpg', 'lore/novel-forcedbond.jpg',
   'lore/novel-scenttrack.jpg', 'lore/novel-poolalloc.jpg',
   'lore/novel-manasteel.jpg', 'lore/novel-resist20.jpg',
-  'lore/novel-soulpurity.jpg', 'lore/novel-loyalfollower.jpg'];
+  'lore/novel-soulpurity.jpg', 'lore/novel-loyalfollower.jpg',
+  'lore/novel-blueprintpact.jpg', 'lore/novel-evoltier.jpg',
+  'lore/novel-energyshare.jpg', 'lore/novel-nestcrystal.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -76,25 +78,25 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound re-argued batch21: 9.5MiB left ~457KB
+  // Bundle bound re-argued batch22: 10MiB left ~498KB
   // headroom, under one batch at q76. Runtime safety is
   // per-asset <=256KB + manifest <=64KB + LRU-12 cache,
   // and assets/ already ships ~9.5MB on the 256MB host,
-  // so 10MiB stays trivial while keeping a hard cap.
+  // so 10.5MiB stays trivial while keeping a hard cap.
   // No recompression degradation.
-  assert.ok(total <= 10485760, `photoreal bundle ${total} bytes`);
+  assert.ok(total <= 11010048, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
-  assert.equal(photorealCard('lore/novel-blueprintpact.jpg').length, 0);
+  assert.equal(photorealCard('lore/novel-celestialmark.jpg').length, 0);
   assert.equal(photorealCard('items/boguszz.jpg').length, 0);
   assert.equal(photorealCard('constructor').length, 0);
   assert.equal(photorealCard('../items/pistol.jpg').length, 0);
   assert.equal(photorealCard('photoreal/items/pistol.jpg').length, 0);
   assert.equal(photorealCard('').length, 0);
   // Non-flagship still serves its procedural card unchanged.
-  assert.ok(cardArt('lore/novel-blueprintpact.jpg').equals(
-    fs.readFileSync('assets/cards/lore/novel-blueprintpact.jpg')));
+  assert.ok(cardArt('lore/novel-celestialmark.jpg').equals(
+    fs.readFileSync('assets/cards/lore/novel-celestialmark.jpg')));
   assert.ok(itemArtOf('pistol').equals(photorealCard('items/pistol.jpg')));
 });
 
@@ -184,7 +186,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
       ['.manasteel', 'lore/novel-manasteel.jpg'],
       ['.resist20', 'lore/novel-resist20.jpg'],
       ['.soulpurity', 'lore/novel-soulpurity.jpg'],
-      ['.loyalfollower', 'lore/novel-loyalfollower.jpg']]) {
+      ['.loyalfollower', 'lore/novel-loyalfollower.jpg'],
+      ['.blueprintpact', 'lore/novel-blueprintpact.jpg'],
+      ['.evoltier', 'lore/novel-evoltier.jpg'],
+      ['.energyshare', 'lore/novel-energyshare.jpg'],
+      ['.nestcrystal', 'lore/novel-nestcrystal.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);

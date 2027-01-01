@@ -774,6 +774,42 @@
    "prompt": "photorealistic loyal ant queen follower beside warrior in cavern kingdom",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-blueprintpact.jpg": {
+   "sha256": "62c904c7ad98525b2fe541a907e48b9c3af896f59a1423e0bf30907870ea7529",
+   "bytes": 122185,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic blueprint pact scroll with beast taming formulas and royal seal",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-evoltier.jpg": {
+   "sha256": "1b4ccac1eed4abc41ec2ab29bd267af14578c1fc76bf873fb695d98aa1042017",
+   "bytes": 106234,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic dragon evolution tier transformation with wings emerging in storm",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-energyshare.jpg": {
+   "sha256": "9cc3d0cd285e3307cbd0e91106f58628fcdf0a2f3a6a9ace468b7595166abfd3",
+   "bytes": 94633,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic vampire sharing glowing energy with ally under moonlight",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-nestcrystal.jpg": {
+   "sha256": "7067ea5b4483eaad6f3896aa036fe2494eb2c4a8a4584e4ff76fd236e666c82b",
+   "bytes": 130805,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic nest crystal glowing in celestial cavern with energy streams",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
