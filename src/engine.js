@@ -712,7 +712,10 @@ export class Peace {
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
       // Display/no-arg doors: an extra token used to be ignored and
       // the door executed anyway (.restart banana restarted).
-      const NO_ARG = ['dice','coinflip','truth','dare','wyr','joke','fact','quote','advice','pickup','waifu','neko','husbando','uuid','time','runtime','owner','repo','notes','grouplink','groupinfo','admins','stats','restart','channel'];
+      const NO_ARG = ['dice','coinflip','truth','dare','wyr','joke','fact','quote','advice','pickup','waifu','neko','husbando','uuid','time','runtime','owner','repo','notes','grouplink','groupinfo','admins','stats','restart','channel',
+        // Pack display/action doors (handlers take no argument):
+        'news','arcade','alive','device','totalgc','foreigners','requests','listonline','inactive','topmembers','listinactive','sudolist','banlist','allvar','privacy','blocklist',
+        'sticker','toimg','viewonce','approveall','rejectall','pin','unpin','clearchat','transcribe','hdimage','cleartmp','leavegc','fullpp','save'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
