@@ -13,6 +13,18 @@ import { loadNovel } from './novellazy.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
+const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
+// Compound-door guard: bare = status, known sub-doors only, exact arity.
+// Bogus/extra words are named and nothing is done.
+const door = (ctx, usage, subs) => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (!sub) return null;
+  if (!(sub in subs)) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  return trailing(ctx, subs[sub], 'done', usage);
+};
+const plain = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+const int = (v, lo, hi, dflt) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : dflt;
+const str = (v, cap) => typeof v === 'string' && v.trim() ? v.slice(0, cap) : null;
 const C = [];
 const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
   run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel; return run(ctx); },
@@ -20,20 +32,44 @@ const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
 
 function gaps(u) {
   const n = ensureNovel(u);
-  n.gaps ??= {};
+  n.gaps = plain(n.gaps);
   const g = n.gaps;
-  g.store ??= { goldenpill: 20, spiritblade: 14, jadeslip: 50 };
-  g.bought ??= {};
-  g.tourney ??= { wins: 0, contrib: 0, forfeits: 0 };
-  g.technique ??= { level: 0, progress: 0 };
-  g.marks ??= []; // {target, kind:'bond'|'forced', scent}
-  g.pool ??= { total: 120, ki: 100, reserve: 20 };
-  g.purity ??= 50;
-  g.worldStage ??= 1;
-  g.followers ??= [];
-  g.blueprints ??= [];
-  g.tierPts ??= 0;
-  g.elementBoostUntil ??= 0;
+  g.store = plain(g.store);
+  g.store.goldenpill = int(g.store.goldenpill, 0, 20, 20);
+  g.store.spiritblade = int(g.store.spiritblade, 0, 14, 14);
+  g.store.jadeslip = int(g.store.jadeslip, 0, 50, 50);
+  const bought = plain(g.bought);
+  g.bought = {};
+  for (const k of ['goldenpill', 'spiritblade', 'jadeslip'])
+    if (bought[k] !== undefined) g.bought[k] = int(bought[k], 0, 1000000, 0);
+  g.tourney = plain(g.tourney);
+  g.tourney.wins = int(g.tourney.wins, 0, 1000000, 0);
+  g.tourney.contrib = int(g.tourney.contrib, 0, 1000000000, 0);
+  g.tourney.forfeits = int(g.tourney.forfeits, 0, 1000000, 0);
+  g.technique = plain(g.technique);
+  g.technique.level = int(g.technique.level, 0, 9, 0);
+  g.technique.progress = int(g.technique.progress, 0, 10000, 0);
+  const seen = new Set();
+  g.marks = (Array.isArray(g.marks) ? g.marks : []).filter(m => {
+    const t = plain(m).target;
+    if (!str(t, 80) || t.length > 80 || seen.has(t)) return false;
+    seen.add(t); return true;
+  }).slice(0, 5).map(m => ({ target: m.target,
+    kind: m.kind === 'forced' ? 'forced' : 'bond',
+    scent: str(m.scent, 20) || 'red' }));
+  g.pool = plain(g.pool);
+  g.pool.total = int(g.pool.total, 20, 300, 120);
+  g.pool.ki = int(g.pool.ki, 0, g.pool.total, Math.min(100, g.pool.total));
+  g.pool.reserve = int(g.pool.reserve, 0, g.pool.total - g.pool.ki, 0);
+  g.purity = int(g.purity, 0, 100, 50);
+  g.worldStage = int(g.worldStage, 1, 9, 1);
+  g.followers = (Array.isArray(g.followers) ? g.followers : [])
+    .filter(f => str(plain(f).name, 40)).slice(0, 3)
+    .map(f => ({ name: f.name.slice(0, 40), loyalty: int(f.loyalty, 0, 100, 50) }));
+  g.blueprints = (Array.isArray(g.blueprints) ? g.blueprints : [])
+    .filter(b => str(b, 80)).slice(0, 50).map(b => b.slice(0, 80));
+  g.tierPts = int(g.tierPts, 0, 1000, 0);
+  g.elementBoostUntil = int(g.elementBoostUntil, 0, Number.MAX_SAFE_INTEGER, 0);
   return g;
 }
 export const markSlotsFree = g => 5 - g.marks.length;
@@ -46,6 +82,7 @@ const STORE = {
   jadeslip: ['Jade Slip', 60],
 };
 cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.pointstore buy <item>)', ctx => {
+  const _d = door(ctx, '.pointstore [buy <item>]', { buy: 2 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase(), item = (ctx.args[1] || '').toLowerCase();
   if (sub === 'buy') {
@@ -62,6 +99,8 @@ cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.poin
 });
 
 cmd('secttourney', 'Sect tournament: 1 contribution a win, +10 champion, killing = forfeit (.secttourney fight [lethal])', ctx => {
+  const _d = door(ctx, '.secttourney [fight [lethal]]', { fight: 2 }); if (_d) return _d;
+  if ((ctx.args[0] || '').toLowerCase() === 'fight' && ctx.args[1] && ctx.args[1].toLowerCase() !== 'lethal') return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .secttourney fight [lethal]`);
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'fight') {
     if ((ctx.args[1] || '').toLowerCase() === 'lethal') {
@@ -82,6 +121,7 @@ cmd('secttourney', 'Sect tournament: 1 contribution a win, +10 champion, killing
 });
 
 cmd('technique9', 'Nine-level technique: founder alone reached 9, level 3 gates Core Disciple (.technique9 train)', ctx => {
+  const _d = door(ctx, '.technique9 [train]', { train: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'train') {
     if (g.technique.level >= 9) return R('👑 Level 9 — founder territory. No one else in history.');
@@ -100,8 +140,10 @@ cmd('technique9', 'Nine-level technique: founder alone reached 9, level 3 gates 
 });
 
 cmd('forcedbond', 'Forced bond: bloodlust marks a hunting target, 5 mark slots total (.forcedbond @user)', ctx => {
+  const _tr = trailing(ctx, 1, 'marked', '.forcedbond @user'); if (_tr) return _tr;
   const g = gaps(ctx.u);
   const target = ctx.mentions?.[0] || ctx.args[0];
+  if (target && String(target).length > 80) return R('🩸 Target name too long — nothing marked. Usage: .forcedbond @user');
   if (!target) return R(`🩸 Marks ${g.marks.length}/5 — ${g.marks.map(m => `${m.kind}:${m.target}`).join(', ') || 'none'}\nMark: .forcedbond @user · track: .scenttrack`);
   if (markSlotsFree(g) <= 0) return R('🩸 All 5 mark slots assigned — bond and forced marks share the same five.');
   if (g.marks.some(m => m.target === target)) return R('🩸 Already marked — the scent is on them.');
@@ -110,18 +152,23 @@ cmd('forcedbond', 'Forced bond: bloodlust marks a hunting target, 5 mark slots t
 });
 
 cmd('scenttrack', 'Follow a marked target by scent (.scenttrack [target])', ctx => {
+  const _tr = trailing(ctx, 1, 'tracked', '.scenttrack [target]'); if (_tr) return _tr;
   const g = gaps(ctx.u);
   if (!g.marks.length) return R('👃 No marks. .forcedbond @user first.');
-  const m = g.marks.find(x => x.target === (ctx.args[0] || '')) || g.marks[0];
+  const m = ctx.args[0] ? g.marks.find(x => x.target === ctx.args[0]) : g.marks[0];
+  if (!m) return R(`👃 No mark on “${String(ctx.args[0]).slice(0, 40)}” — marked: ${g.marks.map(x => x.target).join(', ')}. Nothing tracked.`);
   const dist = 1 + Math.floor(ctx.peace.rng() * 9);
   return R(`👃 ${m.scent} scent trail — *${m.target}* is ${dist} streets ${['north', 'east', 'toward the market', 'toward the river'][Math.floor(ctx.peace.rng() * 4)]}. ${m.kind === 'forced' ? 'Bloodlust mark: hunt bonus armed.' : 'Bond mark: promise intact.'}`, ['.forcedbond']);
 });
 
 cmd('poolalloc', 'Mana pool allocation: ki supplement vs transform reserve (.poolalloc <ki> <reserve>)', ctx => {
   const g = gaps(ctx.u);
-  const ki = parseInt(ctx.args[0]), reserve = parseInt(ctx.args[1]);
-  if (!Number.isFinite(ki) || !Number.isFinite(reserve))
+  if (!ctx.args.length)
     return R(`🔮 Pool ${g.pool.total} — ki supplement ${g.pool.ki}, transform reserve ${g.pool.reserve}.\nMana is borrowed from the world; ki is power from inside the body. Allocate: .poolalloc <ki> <reserve>`);
+  const _tr = trailing(ctx, 2, 'allocated', '.poolalloc <ki> <reserve>'); if (_tr) return _tr;
+  if (!/^\d{1,3}$/.test(ctx.args[0] || '') || !/^\d{1,3}$/.test(ctx.args[1] || ''))
+    return R(`⚠️ “${ctx.args.join(' ').slice(0, 40)}” is not two whole numbers — nothing allocated. Usage: .poolalloc <ki> <reserve>`);
+  const ki = parseInt(ctx.args[0]), reserve = parseInt(ctx.args[1]);
   if (ki < 0 || reserve < 0 || ki + reserve > g.pool.total)
     return R(`🔮 Allocation exceeds pool ${g.pool.total} — overfull mana hurts. Ki + reserve must fit.`);
   g.pool.ki = ki; g.pool.reserve = reserve;
@@ -129,6 +176,7 @@ cmd('poolalloc', 'Mana pool allocation: ki supplement vs transform reserve (.poo
 });
 
 cmd('manasteel', 'Mana steel: absorb ki through contact, body limit caps it (.manasteel)', ctx => {
+  const _tr = trailing(ctx, 0, 'absorbed', '.manasteel'); if (_tr) return _tr;
   const g = gaps(ctx.u);
   const before = g.pool.total;
   const gain = Math.min(20, 5 + Math.floor(ctx.peace.rng() * 20));
@@ -137,6 +185,7 @@ cmd('manasteel', 'Mana steel: absorb ki through contact, body limit caps it (.ma
 });
 
 cmd('resist20', 'Resistance skills: 20% of your attribute points, half-mana element doubling', ctx => {
+  const _d = door(ctx, '.resist20 [boost]', { boost: 1 }); if (_d) return _d;
   const g = gaps(ctx.u), a = attributes(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'boost') {
@@ -150,6 +199,7 @@ cmd('resist20', 'Resistance skills: 20% of your attribute points, half-mana elem
 });
 
 cmd('soulpurity', 'Soul purity vs level: pure soul power fights above its order (.soulpurity refine)', ctx => {
+  const _d = door(ctx, '.soulpurity [refine]', { refine: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'refine') {
     if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
@@ -161,6 +211,7 @@ cmd('soulpurity', 'Soul purity vs level: pure soul power fights above its order 
 });
 
 cmd('apocalypsestage', 'World evolution stages: the world levels up, apocalypse included (.apocalypsestage prepare)', ctx => {
+  const _d = door(ctx, '.apocalypsestage [prepare]', { prepare: 1 }); if (_d) return _d;
   const g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'prepare') {
     g.worldStage = Math.min(9, g.worldStage + (ctx.peace.rng() < 0.4 ? 1 : 0));
@@ -170,9 +221,11 @@ cmd('apocalypsestage', 'World evolution stages: the world levels up, apocalypse 
 });
 
 cmd('loyalfollower', 'Bind a loyal follower — ant queen shape, loyalty earned not bought (.loyalfollower bind <name>)', ctx => {
+  const _d = door(ctx, '.loyalfollower [bind <name>]', { bind: 99 }); if (_d) return _d;
   const g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'bind') {
     const name = ctx.args.slice(1).join(' ') || 'Nameless Beast';
+    if (name.length > 40) return R('🐜 Follower name too long (40 max) — nothing bound. Usage: .loyalfollower bind <name>');
     if (g.followers.length >= 3) return R('🐜 Follower cap 3 — bond depth over numbers.');
     g.followers.push({ name, loyalty: 50 });
     return R(`🐜 *${name} bound as Loyal Follower* (${g.followers.length}/3, loyalty 50). Feed, fight beside, never spend them cheap.`, ['.loyalfollower']);
@@ -181,6 +234,7 @@ cmd('loyalfollower', 'Bind a loyal follower — ant queen shape, loyalty earned 
 });
 
 cmd('blueprintpact', 'Pact for formulas, blueprints and beast-taming methods (.blueprintpact sign)', ctx => {
+  const _d = door(ctx, '.blueprintpact [sign]', { sign: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'sign') {
     if (j.stones < 100) return R(`Need 100 stones as pact earnest (have ${j.stones}).`);
@@ -193,6 +247,7 @@ cmd('blueprintpact', 'Pact for formulas, blueprints and beast-taming methods (.b
 });
 
 cmd('evoltier', 'Evolution tier points: advanced tier, king tier next (.evoltier hunt)', ctx => {
+  const _d = door(ctx, '.evoltier [hunt]', { hunt: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'hunt') {
     if (j.energy < 12) return R(`⚡ Need 12 energy (have ${j.energy}).`);

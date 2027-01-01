@@ -18,6 +18,15 @@ let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
 const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
+// Compound-door guard: bare = status, known sub-doors only, exact arity.
+const door = (ctx, usage, subs) => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (!sub) return null;
+  if (!(sub in subs)) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  return trailing(ctx, subs[sub], 'done', usage);
+};
+const plain = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+const int = (v, lo, hi, dflt) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : dflt;
 const C = [];
 const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
   run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel; return run(ctx); },
@@ -25,17 +34,39 @@ const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
 
 function deep(u) {
   const n = ensureNovel(u);
-  n.deep ??= {};
+  n.deep = plain(n.deep);
   const d = n.deep;
-  d.energy ??= 100;          // personal energy reserve (shareable, permanent)
-  d.sharedOut ??= 0; d.sharedIn ??= 0;
-  d.doppel ??= { fights: 0, wins: 0, swaps: 0 };
-  d.nest ??= { sync: 0, drain: 0, celestial: 0, points: 0, slumber: 0 };
-  d.glutton ??= { stage: 0, feasts: 0, hunger: 50, cured: 0 };
-  d.vow ??= { sworn: false, exempt: false, breaks: 0 };
-  d.sectPoints ??= 0;        // point-store currency (ch.1905 shape)
-  d.buyback ??= { lots: 0, earned: 0 };
-  d.pool2 ??= { mana: 50, ki: 50, path: 'undecided', strain: 0 };
+  d.energy = int(d.energy, 0, 100000, 100); // personal energy reserve
+  d.sharedOut = int(d.sharedOut, 0, 1000000, 0);
+  d.sharedIn = int(d.sharedIn, 0, 1000000, 0);
+  d.doppel = plain(d.doppel);
+  d.doppel.fights = int(d.doppel.fights, 0, 1000000, 0);
+  d.doppel.wins = int(d.doppel.wins, 0, 1000000, 0);
+  d.doppel.swaps = int(d.doppel.swaps, 0, 1000000, 0);
+  d.nest = plain(d.nest);
+  d.nest.sync = int(d.nest.sync, 0, 100, 0);
+  d.nest.drain = int(d.nest.drain, 0, 1000000, 0);
+  d.nest.celestial = int(d.nest.celestial, 0, 1000000, 0);
+  d.nest.points = int(d.nest.points, 0, 1000000, 0);
+  d.nest.slumber = int(d.nest.slumber, 0, 1000000, 0);
+  d.glutton = plain(d.glutton);
+  d.glutton.stage = int(d.glutton.stage, 0, 4, 0);
+  d.glutton.feasts = int(d.glutton.feasts, 0, 1000000, 0);
+  d.glutton.hunger = int(d.glutton.hunger, 0, 100, 50);
+  d.glutton.cured = int(d.glutton.cured, 0, 1000000, 0);
+  d.vow = plain(d.vow);
+  d.vow.sworn = d.vow.sworn === true;
+  d.vow.exempt = d.vow.exempt === true;
+  d.vow.breaks = int(d.vow.breaks, 0, 1000000, 0);
+  d.sectPoints = int(d.sectPoints, 0, 1000000000000, 0);
+  d.buyback = plain(d.buyback);
+  d.buyback.lots = int(d.buyback.lots, 0, 1000000, 0);
+  d.buyback.earned = int(d.buyback.earned, 0, 1000000000000, 0);
+  d.pool2 = plain(d.pool2);
+  d.pool2.mana = int(d.pool2.mana, 0, 300, 50);
+  d.pool2.ki = int(d.pool2.ki, 0, 300, 50);
+  d.pool2.path = ['mana', 'ki', 'both'].includes(d.pool2.path) ? d.pool2.path : 'undecided';
+  d.pool2.strain = int(d.pool2.strain, 0, 1000, 0);
   return d;
 }
 export const CONTRIB_PRICE = 1000; // points per contribution (ch.1905)
@@ -44,7 +75,10 @@ export const imbalanceOf = d => d.sharedOut - d.sharedIn;
 export const gluttonStageName = s => ['Dormant', 'Hungry', 'Feasting', 'Glutton', 'Apex Glutton'][Math.min(4, s)];
 
 cmd('doppelganger', 'Doppelganger beasts copy your strength and ability — swap opponents to win (.doppelganger fight [swap|blood])', ctx => {
+  const _d = door(ctx, '.doppelganger [fight [swap|blood]]', { fight: 2 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[1] || ctx.args[0] || '').toLowerCase();
+  if ((ctx.args[0] || '').toLowerCase() === 'fight' && ctx.args[1] && !['swap', 'blood'].includes(ctx.args[1].toLowerCase()))
+    return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .doppelganger fight [swap|blood]`);
   if ((ctx.args[0] || '').toLowerCase() !== 'fight')
     return R(`👥 *DOPPELGANGER SWAMP* — copies match your speed, strength and ability exactly\nFights ${d.doppel.fights} · wins ${d.doppel.wins} · swaps ${d.doppel.swaps}\nEqual fight is a coin toss. Blood energy attracts MORE copies. Counter: swap opponents with an ally.\nFight: .doppelganger fight [swap|blood]`, ['.doppelganger fight swap']);
   if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
@@ -63,6 +97,7 @@ cmd('energyshare', 'Energy Share: permanently give your energy to another — im
   const d = deep(ctx.u);
   const tr = trailing(ctx, 2, 'given', '.energyshare @user <1-50>'); if (tr) return tr;
   const target = ctx.mentions?.[0] || ctx.args[0];
+  if (target && String(target).length > 80) return R('🔋 Target name too long — nothing given. Usage: .energyshare @user <1-50>');
   if (ctx.args[1] !== undefined && !/^[1-9]\d?$/.test(ctx.args[1]))
     return R(`⚠️ “${String(ctx.args[1]).slice(0, 40)}” is not an amount — nothing given. Usage: .energyshare @user <1-50>`);
   const amount = ctx.args[1] === undefined ? NaN : parseInt(ctx.args[1]);
@@ -76,6 +111,7 @@ cmd('energyshare', 'Energy Share: permanently give your energy to another — im
 });
 
 cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrystal sync|absorb|revive)', ctx => {
+  const _d = door(ctx, '.nestcrystal [sync|absorb|revive]', { sync: 1, absorb: 1, revive: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'sync') {
     if (j.energy < 20) return R(`⚡ Need 20 energy (have ${j.energy}).`);
@@ -98,6 +134,7 @@ cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrysta
 });
 
 cmd('celestialmark', 'Celestial marking: spend energy and points, the balance answers (.celestialmark spend)', ctx => {
+  const _d = door(ctx, '.celestialmark [spend]', { spend: 1 }); if (_d) return _d;
   const d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'spend') {
     if (d.nest.celestial < 20 || d.nest.points < 10)
@@ -109,6 +146,7 @@ cmd('celestialmark', 'Celestial marking: spend energy and points, the balance an
 });
 
 cmd('gluttonraise', 'Raise a Glutton: feast to grow, hunger to pay (.gluttonraise feast|cure)', ctx => {
+  const _d = door(ctx, '.gluttonraise [feast|cure]', { feast: 1, cure: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'feast') {
     if (j.cores < 3) return R(`🍖 Feasting needs 3 monster cores (have ${j.cores}). Hunt first.`);
@@ -127,6 +165,7 @@ cmd('gluttonraise', 'Raise a Glutton: feast to grow, hunger to pay (.gluttonrais
 });
 
 cmd('alphavow', 'Alpha-pack vows: the full-moon curse exemption is sworn, not free (.alphavow swear|break)', ctx => {
+  const _d = door(ctx, '.alphavow [swear|break]', { swear: 1, break: 1 }); if (_d) return _d;
   const d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'swear') {
     if (d.vow.sworn) return R('🐺 Vow already sworn — your pack stands exempt from the full-moon curse.');
@@ -142,6 +181,7 @@ cmd('alphavow', 'Alpha-pack vows: the full-moon curse exemption is sworn, not fr
 });
 
 cmd('sectbuyback', 'Sect material buyback: bulk grind becomes points (.sectbuyback sell)', ctx => {
+  const _d = door(ctx, '.sectbuyback [sell]', { sell: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   const mats = (j.mats?.ore || 0) + (j.mats?.herbs || 0);
   if (sub === 'sell') {
@@ -156,6 +196,7 @@ cmd('sectbuyback', 'Sect material buyback: bulk grind becomes points (.sectbuyba
 });
 
 cmd('contributionexchange', 'Buy contribution with points: 1 = 1,000 (.contributionexchange buy <n>|audience|debt)', ctx => {
+  const _d = door(ctx, '.contributionexchange [buy <n>|audience|debt]', { buy: 2, audience: 1, debt: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'buy') {
     const tr = trailing(ctx, 2, 'bought', '.contributionexchange buy <n>'); if (tr) return tr;
@@ -174,10 +215,14 @@ cmd('contributionexchange', 'Buy contribution with points: 1 = 1,000 (.contribut
     d.sectPoints -= 100000;
     return R('🏯 Audience granted tomorrow. Questions are not free either — the leader prices every answer.', ['.contributionexchange']);
   }
+  if (sub === 'debt') {
+    return R('🏯 *DEBT* — no debt stands on your ledger here, so there is nothing to repay and nothing was paid. The leader prices repayment only when a debt exists. Buy: .contributionexchange buy <n>', ['.contributionexchange']);
+  }
   return R(`🏯 *CONTRIBUTION EXCHANGE* — points ${d.sectPoints.toLocaleString()} · contribution ${j.contribution}\n1 contribution = 1,000 points · audience 100,000 · debt repayment priced by the leader\nBuy: .contributionexchange buy <n> · Earn points: .sectbuyback`, ['.sectbuyback']);
 });
 
 cmd('manaki', 'Mana vs ki: outside force vs inside force, normally exclusive (.manaki path mana|ki|both|train)', ctx => {
+  const _d = door(ctx, '.manaki [path mana|ki|both|train]', { path: 2, train: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase(), arg = (ctx.args[1] || '').toLowerCase();
   if (sub === 'path') {
     if (arg === 'both') {
@@ -192,7 +237,8 @@ cmd('manaki', 'Mana vs ki: outside force vs inside force, normally exclusive (.m
         ? '🔮 *MANA PATH* — borrow the world force. Beast crystals grow your pool; your inner force stays locked.'
         : '🥋 *KI PATH* — power from inside the body. Body strength caps your ki; crystals are only weapons/armour to you.', ['.manaki train']);
     }
-    return R('☯️ Choose: .manaki path mana|ki|both (both needs VIT 40+)');
+    return R(arg ? `⚠️ Unknown “${arg.slice(0, 40)}” — path unchanged. Choose: .manaki path mana|ki|both (both needs VIT 40+)`
+      : '☯️ Choose: .manaki path mana|ki|both (both needs VIT 40+)');
   }
   if (sub === 'train') {
     if (d.pool2.path === 'undecided') return R('☯️ Choose a path first: .manaki path mana|ki|both');
@@ -207,6 +253,7 @@ cmd('manaki', 'Mana vs ki: outside force vs inside force, normally exclusive (.m
 });
 
 cmd('crystaloverfill', 'Beast crystal channeling: overfill breaks it, body limit caps you (.crystaloverfill channel)', ctx => {
+  const _d = door(ctx, '.crystaloverfill [channel]', { channel: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'channel') {
     if (j.cores < 1) return R('💠 Need a beast crystal (monster core) to channel.');
