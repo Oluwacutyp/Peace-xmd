@@ -28031,6 +28031,47 @@ const novelHandInfo = (name, desc) => { const l = novelHandLore(name, desc);
     [{ label: `▶ Open .${name}`, id: `.${name}` },
      { label: '🎨 Photoreal art', id: l.art }]); };
 
+// Inline receipt narration: bare status/info narrated, but every
+// hand-written sub-door deed receipt (pet adopt/feed, disciple
+// stipend, hunger eat, sectexam attempt, fakerating…) was bare —
+// no 🎙️ line, no art door. Composed once in the cmd wrapper:
+// deed subs narrate, read-only subs (list/rules/ledger…) and
+// refusals/usage/help stay clean. Zero-token, bounded, art rides
+// the inspected .imagine door inside cap-3.
+const NOVEL_READ_SUBS = new Set(['list', 'rules', 'ledger', 'library',
+  'rank', 'report', 'panel', 'status', 'view', 'show', 'check',
+  'help', 'board', 'top', 'citations', 'precedents']);
+const novelHandDeed = (sub, text) => {
+  if (!sub || NOVEL_READ_SUBS.has(sub)) return false;
+  const t = String(text || '');
+  if (t.startsWith('┌─') || t.includes('nothing done')) return false;
+  if (/Unknown “|Extra “|Usage:|⚠️/.test(t)) return false;
+  const head = t.replace(/^[^A-Za-z₦]+/, '').slice(0, 120);
+  if (/^(Need|No |Not |Already|Choose|Cannot|Can’t|Can't|Refused|Invalid|Missing|First\b)/.test(head))
+    return false;
+  if (/\balready\b[^.\n]{0,60}(\.|$)/i.test(head)) return false;
+  if (/\b(costs?|needs?|requires?)\b[^.\n]{0,80}\(have /i.test(head)) return false;
+  if (/\bneeds\b[^.\n]{0,90}\(you /i.test(head)) return false;
+  if (/^Meat .*\/portion\. Wallet /.test(head)) return false;
+  if (/\bfirst[:.]/.test(head)) return false;
+  return true;
+};
+const novelHandReceiptLore = (name, desc, sub) => {
+  const deed = String(sub || 'deed').replace(/[^a-z0-9-]/gi, '').slice(0, 30) || 'deed';
+  const base = novelHandLore(name, desc);
+  const topic = String(desc || name).split(':')[0].toLowerCase().slice(0, 60);
+  let h = 0; for (const c of name + deed) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const tales = [
+    `The clerks enter the ${deed} in the ${topic} ledger — the hall takes note.`,
+    `Lanterns sway over the ${topic}; this ${deed} is another name the jianghu will remember.`,
+    `They say the ${topic} tells its own story — today it reads: ${deed}, sealed.`,
+    `In the ${topic}, patience compounds and the bold are crowned: ${deed} done.`,
+    `A bell rings somewhere near the ${topic} — ${deed}, witnessed in spirit stones.`,
+    `Old hands nod at the ${topic} board: ${deed}, and the ledger keeps flowing.`];
+  return { story: tales[h % tales.length].slice(0, 180),
+    art: base.art.replace(' scene,', ` ${deed} scene,`).slice(0, 200) };
+};
+
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
   C.push({ name, category: 'jianghu', desc, aliases, ownerOnly: false, groupOnly: false, adminOnly: false,
@@ -28044,10 +28085,13 @@ const cmd = (name, desc, run, aliases = []) =>
         return novelHandInfo(name, desc);
       }
       const out = novelHandDoor(name, ctx) || run(ctx);
-      if (NOVEL_HAND.has(name) && !args.length && out
+      if (NOVEL_HAND.has(name) && out
         && typeof out.text === 'string' && !out.media && !out.list
-        && !out.nativeCard && !out.text.includes('🎙️')) {
-        const lore = novelHandLore(name, desc);
+        && !out.nativeCard && !out.text.includes('🎙️')
+        && (!args.length || novelHandDeed(sub, out.text))) {
+        const lore = args.length
+          ? novelHandReceiptLore(name, desc, sub)
+          : novelHandLore(name, desc);
         const buttons = Array.isArray(out.buttons) ? [...out.buttons] : [];
         if (!buttons.some(b => b && typeof b === 'object'
           && b.label === '🎨 Photoreal art'))
