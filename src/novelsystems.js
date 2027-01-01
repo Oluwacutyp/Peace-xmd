@@ -15054,6 +15054,30 @@ const novelSysLore = o => {
   return { story: tales[h % tales.length].slice(0, 180),
     art: `.imagine photorealistic ${title} scene, ancient sect auction hall, glowing spirit stones, cinematic lantern light`.slice(0, 200) };
 };
+// Compound/royalty receipt narration: the shared deed helpers
+// (compoundSkimPool / citeClaimPrecedent / claimRoyaltyPools /
+// poolAuction) returned bare receipts — no 🎙️ line, no art door —
+// across every generated command. Composed once from the pool
+// label + deed (prewritten zero-token, hash-rotated, bounded);
+// refusals/empty/usage stay clean, art rides inspected .imagine.
+const novelReceipt = (text, buttons, label, deed) => {
+  const clean = String(label || 'novel').toLowerCase()
+    .replace(/[^a-z0-9 -]/g, '').slice(0, 60) || 'novel';
+  let h = 0; for (const c of clean + deed) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const tales = [
+    `The clerks enter it in the ${clean} ledger — ${deed}, and the hall takes note.`,
+    `Lanterns sway over the ${clean} pools; ${deed}, another name the jianghu will remember.`,
+    `They say the ${clean} skim tells its own story — today it reads: ${deed}.`,
+    `In the ${clean} hall, patience compounds and precedents crown the bold: ${deed}.`,
+    `A bell rings somewhere in the ${clean} quarter — ${deed}, sealed in spirit stones.`,
+    `Old holders nod at the ${clean} board: ${deed}, and the royalties keep flowing.`];
+  const btns = Array.isArray(buttons) ? [...buttons] : [];
+  if (!btns.some(b => b && typeof b === 'object'
+    && b.label === '🎨 Photoreal art'))
+    btns.splice(Math.min(2, btns.length), 0, { label: '🎨 Photoreal art',
+      id: `.imagine photorealistic ${clean} ${deed} scene, ancient sect auction hall, glowing spirit stones, cinematic lantern light`.slice(0, 200) });
+  return R(text + `\n🎙️ ${tales[h % tales.length].slice(0, 180)}`, btns);
+};
 const novelSysInfo = o => { const l = novelSysLore(o);
   return R(`${o.icon} 🎙️ *${String(o.title || o.cmdName).slice(0, 110)}* — ${l.story}\nOpen it: .${o.cmdName}`,
     [{ label: `▶ Open .${o.cmdName}`, id: `.${o.cmdName}` },
@@ -27496,8 +27520,8 @@ const compoundSkimPool = (ctx, o) => {
     return R(`${o.icon} Your ${o.label.toLowerCase()} skim pool (${mine.royaltyPool || 0} stones) already compounds — each new skim grows it 10% atop the 5% (${o.source} composes the growth). Claim: ${o.claimCmd}`);
   mine.royaltyCompound = true;
   n[o.counter]++; n.fame += 2;
-  return R(`${o.icon}✨ *${o.label} COMPOUNDING — ${ctx.u.name}'s ${o.label.toLowerCase()} skim pool (${mine.royaltyPool || 0} stones) now compounds*: every new skim pays 5% plus 10% growth on the standing pool (${o.source} composes it), fame +2. Claim: ${o.claimCmd}`,
-    o.buttons || []);
+  return novelReceipt(`${o.icon}✨ *${o.label} COMPOUNDING — ${ctx.u.name}'s ${o.label.toLowerCase()} skim pool (${mine.royaltyPool || 0} stones) now compounds*: every new skim pays 5% plus 10% growth on the standing pool (${o.source} composes it), fame +2. Claim: ${o.claimCmd}`,
+    o.buttons || [], o.label, 'a skim pool marked to compound');
 };
 // Shared pool auction: the pool owner opens, bids escrow whole and
 // refund outbid bidders, the winner takes the pool, opener nets 95%.
@@ -27532,8 +27556,8 @@ const poolAuction = (ctx, w, o) => {
       pool: law.royaltyPool, bid: 0, bidder: null, bidderName: null,
       at: Date.now() };
     n[o.counter]++; n.fame += 2;
-    return R(`${o.icon}✨ *${o.label} AUCTION OPEN — ${ctx.u.name} auctions a ${law.royaltyPool}-stone ${o.label.toLowerCase()} pool*. Bids escrow whole: .${o.cmdName} auction bid <stones> · opener closes: .${o.cmdName} auction close. The winner takes the pool; the opener nets 95% of the bid.`,
-      [`.${o.cmdName} auction bid ` + law.royaltyPool]);
+    return novelReceipt(`${o.icon}✨ *${o.label} AUCTION OPEN — ${ctx.u.name} auctions a ${law.royaltyPool}-stone ${o.label.toLowerCase()} pool*. Bids escrow whole: .${o.cmdName} auction bid <stones> · opener closes: .${o.cmdName} auction close. The winner takes the pool; the opener nets 95% of the bid.`,
+      [`.${o.cmdName} auction bid ` + law.royaltyPool], o.label, 'an auction gavel raised');
   }
   const auction = law.royaltyAuction;
   if (!auction)
@@ -27556,14 +27580,15 @@ const poolAuction = (ctx, w, o) => {
     j.stones -= amount - credit;
     auction.bid = amount; auction.bidder = ctx.from;
     auction.bidderName = ctx.u.name; n.fame += 2;
-    return R(`${o.icon} *${o.label} BID — ${ctx.u.name} bids ${amount} stones* for the ${auction.pool}-stone ${o.label.toLowerCase()} pool. ${auction.openerName} closes: .${o.cmdName} auction close`,
-      [`.${o.cmdName} auction close`]);
+    return novelReceipt(`${o.icon} *${o.label} BID — ${ctx.u.name} bids ${amount} stones* for the ${auction.pool}-stone ${o.label.toLowerCase()} pool. ${auction.openerName} closes: .${o.cmdName} auction close`,
+      [`.${o.cmdName} auction close`], o.label, 'a bid laid on the pool');
   }
   if (auction.opener !== ctx.from)
     return R(`${o.icon} Only the opener (${auction.openerName}) closes the ${o.label.toLowerCase()} auction.`);
   if (!auction.bidder) {
     law.royaltyAuction = null;
-    return R(`${o.icon} The ${o.label.toLowerCase()} auction closes unbid — the pool stays for the ${o.ownerLabel}.`);
+    return novelReceipt(`${o.icon} The ${o.label.toLowerCase()} auction closes unbid — the pool stays for the ${o.ownerLabel}.`,
+      [], o.label, 'an auction closed unbid');
   }
   const winner = ctx.peace.db.users[auction.bidder];
   if (!winner) return R(`${o.icon} The high bidder has left Galaxy.`);
@@ -27580,8 +27605,8 @@ const poolAuction = (ctx, w, o) => {
   const wn = ensureNovel(winner);
   wn[o.counter]++; n.fame += 3; wn.fame += 3;
   w.chronicle2.unshift(`${o.icon} ${auction.bidderName} won a ${o.label.toLowerCase()} auction`);
-  return R(`${o.icon}✨ *${o.label} AUCTION CLOSED — ${auction.bidderName} takes the ${poolPaid}-stone ${o.label.toLowerCase()} pool at ${auction.bid} stones* (${ctx.u.name} nets ${net} at 95%), fame +3 both. Law, auctioned, still pays.`,
-    [`.${o.cmdName}`]);
+  return novelReceipt(`${o.icon}✨ *${o.label} AUCTION CLOSED — ${auction.bidderName} takes the ${poolPaid}-stone ${o.label.toLowerCase()} pool at ${auction.bid} stones* (${ctx.u.name} nets ${net} at 95%), fame +3 both. Law, auctioned, still pays.`,
+    [`.${o.cmdName}`], o.label, 'the gavel fallen, pool claimed');
 };
 // Shared claim-precedent citation: pays the latest holder, flags
 // the citer's next governed claim to deepen.
@@ -27602,8 +27627,8 @@ const citeClaimPrecedent = (ctx, o) => {
   const latest = o.list.at(-1);
   latest.royaltyPool = (latest.royaltyPool || 0) + o.royalty;
   n[o.flag] = true; n[o.counter]++; n.fame += 2;
-  return R(`${o.icon}✨ *${o.label} PRECEDENT CITED — ${ctx.u.name} cites ${o.list.length} ${o.label.toLowerCase()} claim${o.list.length === 1 ? '' : 's'}* (latest ${latest[o.holderNameKey]}). ${o.effect}, fame +2.`,
-    o.buttons || []);
+  return novelReceipt(`${o.icon}✨ *${o.label} PRECEDENT CITED — ${ctx.u.name} cites ${o.list.length} ${o.label.toLowerCase()} claim${o.list.length === 1 ? '' : 's'}* (latest ${latest[o.holderNameKey]}). ${o.effect}, fame +2.`,
+    o.buttons || [], o.label, 'a precedent cited in open hall');
 };
 // Shared royalty-pool claim across one or more precedent lists.
 const claimRoyaltyPools = (ctx, w, o) => {
@@ -27630,8 +27655,8 @@ const claimRoyaltyPools = (ctx, w, o) => {
   for (const x of mine) x.royaltyPool = 0;
   j.stones += total + bonus; n[o.counter] += total + bonus; n.fame += 2;
   w.chronicle2.unshift(`${o.icon} ${ctx.u.name} claimed ${o.label.toLowerCase()} royalties`);
-  return R(`${o.icon}✨ *${o.label} ROYALTIES — ${ctx.u.name} collects ${total + bonus} stones*${bonus ? ` (${total} pool + ${bonus} cited claim-precedent bonus)` : ''} from ${mine.length} pool${mine.length === 1 ? '' : 's'} (${o.note}), fame +2.`,
-    o.buttons || []);
+  return novelReceipt(`${o.icon}✨ *${o.label} ROYALTIES — ${ctx.u.name} collects ${total + bonus} stones*${bonus ? ` (${total} pool + ${bonus} cited claim-precedent bonus)` : ''} from ${mine.length} pool${mine.length === 1 ? '' : 's'} (${o.note}), fame +2.`,
+    o.buttons || [], o.label, 'royalties collected in full');
 };
 
 // Hand-written novel commands (213): per-command sub-door whitelist.
