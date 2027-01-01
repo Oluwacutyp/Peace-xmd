@@ -12,7 +12,7 @@ import { recordLedger, ledgerAudit, treasuryView, treasuryPay,
   treasuryIn, ensureTreasury, econSeasonOf } from './groupfocus.js';
 import { netWorthOf, payFrom, pullNote, heatOf, addHeat,
   clanVaultOf } from './connections.js';
-import { locationOf, nodeOf, NODES } from './geography.js';
+import { locationOf, nodeOf, NODES, bailBondOf } from './geography.js';
 import { protectionOf } from './nuke.js';
 import { ledgerSummary } from './smdpack.js';
 
@@ -264,7 +264,9 @@ cmd('loan',
          B('Σ Net worth', '.networth')]);
     }
     if (sub === 'bailbond') {
-      const bond = Math.max(u.case?.bail || 0, u.jailBail || 0);
+      // servercap22: one bond truth (geography bailBondOf) — a
+      // corrupt negative/Infinity bail can never post as debt.
+      const bond = bailBondOf(u);
       if (!bond) return R('⚖️ No open case or jail bail to bond. Bail bonds post an existing bail as debt — .court shows your case.',
         [B('⚖️ Court', '.court'), B('🏦 Loan', '.loan')]);
       const fee = Math.round(bond * 0.1);
@@ -279,7 +281,7 @@ cmd('loan',
         dueAt: Date.now() + 3 * 864e5, kind: 'bailbond' };
       u.debts.push(d);
       delete u.case; delete u.jailUntil; delete u.jailBail;
-      u.heat = Math.max(0, (u.heat || 0) - 20);
+      u.heat = Math.max(0, Math.min(100, typeof u.heat === 'number' && Number.isFinite(u.heat) ? u.heat : 0) - 20);
       return R(`⚖️ *BAIL BOND POSTED* — ${fmt(bond)} to ${nodeOf(node).name} court, case closed, heat −20.\n` +
         `Debt ${d.id}: owed ${fmt(d.owed)} (bond + 10% fee ${fmt(fee)}), due in 3 days at ${(d.rate * 100).toFixed(1)}%/day. Repay: .loan repay all`,
         [B('💸 Repay all', '.loan repay all'), B('🏦 Loan', '.loan')]);
