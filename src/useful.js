@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { antilinkMode } from './groupguards.js';
 import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
 import { militaryHeader } from './brand.js';
+import { starterQuest, exportSettings, importSettings, syncTreasury } from './coherence.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -30,6 +31,7 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
     if (!ctx.isGroup) return R('👥 Federation links groups — run this inside a group.');
     const [sub, ...rest] = ctx.args; const s = (sub || '').toLowerCase();
     const fed = fedOf(ctx);
+    if (s === 'admin') return fedAdminCmd(ctx);
     if (s === 'create') {
       if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins only — creating a federation is an admin act.');
       if (fed) return R(`🌐 This group is already in *${fed.name}*. Leave first: .federation leave`);
@@ -42,7 +44,7 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
       return R(`🌐 *Federation created: ${name}*\n` +
         `🔑 Join code: ${code} — other group admins run .federation join ${code}\n` +
         `🚫 .fban @user <reason> bans across every linked group (.ban stays local)\n` +
-        `👑 .fedadmin @user adds a federation admin`,
+        `👑 .federation admin @user adds a federation admin`,
         { buttons: ['.federation info', '.fbanlist', '.adminpanel'] });
     }
     if (s === 'join') {
@@ -83,7 +85,7 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
     return R(`🌐 *${fed.name}*\n👑 Owner ${tag(fed.owner)} · admins ${(fed.admins || []).length}\n` +
       `👥 ${fed.groups.length} linked group(s) · 🚫 ${Object.keys(fed.bans || {}).length} fban(s)\n` +
       (fedAdmin(ctx, fed) ? `🔑 Join code: ${fed.code}\n` : '') +
-      '▶ .fban @user <reason> · .fbanlist · .fedlog · .fedadmin @user · .federation leave',
+      '▶ .fban @user <reason> · .fbanlist · .fedlog · .federation admin @user · .federation leave',
       { buttons: ['.fbanlist', '.adminpanel', '.gcsettings'] });
   }, { aliases: ['fed'], usage: '.federation create|join|info|leave' });
 
@@ -117,6 +119,33 @@ cmd('fban', 'group', 'Federation ban: remove from every linked group (.fban @use
       { type: 'dmNotice', target, text: `🚫 You were federation-banned from *${fed.name}*: ${rest}` +
         `${dur ? ` (expires in ${dur})` : ''}. Appeal: reply .fedappeal <note>` }] });
 }, { aliases: ['fedban'], usage: '.fban @user [7d] <reason>' });
+
+// Fed-admin management is a federation MODE (.federation admin),
+// not a new primary — consolidation law. It was advertised as
+// .fedadmin for weeks with no handler behind it (dead door).
+function fedAdminCmd(ctx) {
+  const fed = fedOf(ctx);
+  if (!fed) return R('🌐 No federation here. Admin: .federation create <name> or .federation join <code>');
+  const sub = (ctx.args[1] || '').toLowerCase();
+  if (sub === 'list' || !ctx.mentions[0])
+    return R(`🌐 *${fed.name} fed admins*\n👑 Owner ${tag(fed.owner)}\n` +
+      (fed.admins || []).map(j => `│ 🛡️ ${tag(j)}`).join('\n') +
+      '\n▶ Add: .federation admin @user (fed owner) · Remove: .federation admin remove @user',
+      { mentions: [fed.owner, ...(fed.admins || [])] });
+  if (ctx.from !== fed.owner && !ctx.isOwner)
+    return R('👑 Only the federation owner manages fed admins. Your role: .permissions');
+  const target = ctx.mentions[0];
+  if (sub === 'remove') {
+    if (target === fed.owner) return R('👑 The federation owner cannot be removed — transfer first: .federation transfer @user');
+    fed.admins = (fed.admins || []).filter(j => j !== target);
+    fedLog(fed, { type: 'fedadmin-remove', target, by: ctx.from });
+    return R(`🛡️ ${tag(target)} removed from *${fed.name}* fed admins.`, { mentions: [target] });
+  }
+  fed.admins = [...new Set([...(fed.admins || []), target])];
+  fedLog(fed, { type: 'fedadmin-add', target, by: ctx.from });
+  return R(`🛡️ *${tag(target)} is now a fed admin of ${fed.name}* — can .fban/.unfban across ${fed.groups.length} linked group(s), logged + appealable.`,
+    { mentions: [target], buttons: ['.fbanlist', '.permissions'] });
+}
 
 cmd('unfban', 'group', 'Lift a federation ban (.unfban @user)', ctx => {
   const fed = fedOf(ctx);
@@ -157,10 +186,13 @@ cmd('fedappeal', 'tools', 'Appeal a federation ban (DM the bot: .fedappeal <note
   if (!note) return R('📩 Usage: .fedappeal <why the fban is wrong> — fed admins see it in .fbanlist');
   let found = null;
   for (const fed of Object.values(ctx.peace.db.federations || {}))
-    if (fed.bans?.[ctx.from]) { fed.bans[ctx.from].appeal = note.slice(0, 300); found = fed; }
+    if (fed.bans?.[ctx.from]) { const b = fed.bans[ctx.from];
+      b.appeal = note.slice(0, 300);
+      (b.appeals ??= []).push({ at: Date.now(), note: b.appeal }); // history, never overwritten
+      found = fed; }
   if (!found) return R('📩 No active fban found for you. If you were banned locally, ask that group admin (.unban is local).');
   fedLog(found, { type: 'appeal', target: ctx.from, by: ctx.from, reason: note.slice(0, 120) });
-  return R(`📩 Appeal recorded for *${found.name}* — fed admins review it in .fbanlist.`);
+  return R(`📩 Appeal recorded for *${found.name}* (#${found.bans[ctx.from].appeals.length}) — fed admins review it in .fbanlist; history is kept, not overwritten.`);
 }, { usage: '.fedappeal <note>' });
 
 // Engine enforcement hook: fedbanned user speaking in a linked group.
@@ -260,10 +292,10 @@ cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)',
     loser.territoryPts = Math.max(0, (loser.territoryPts || 0) - 5);
     let loot = Math.min(loser.treasury || 0, 50000);
     loser.treasury -= loot;
-    ensureSyndicate(loser);
+    ensureSyndicate(loser); syncTreasury(loser);
     const breach = breachPersonalVaults(loser, winner === atk ? pa : pd, winner === atk ? pd : pa, ctx.peace.rng);
     loot += breach.total;
-    winner.treasury = (winner.treasury || 0) + loot;
+    winner.treasury = (winner.treasury || 0) + loot; syncTreasury(winner);
     return R(militaryHeader('Galaxy Syndicate Command') + `\n⚔️ *${atk.name} vs ${def.name}*\n🏆 *${winner.name} wins the gang war!*` +
       (breach.total ? ` 🔐 Personal vaults breached: ₦${breach.total.toLocaleString()} cracked (${Math.round(breach.pct * 100)}% each).` : breach.sealed ? ` 🔐 ${loser.name} personal vaults held.` : '') +
       (loot ? ` Loot ₦${loot.toLocaleString()} from the treasury.` : '') +
@@ -287,7 +319,7 @@ const PROTECTION_KEYS = ['antibadword', 'antitag', 'antistatusmention', 'antidel
   'antiedit', 'antipromote', 'antidemote', 'antiviewonce', 'autosticker',
   'welcome', 'goodbye', 'antiforeign', 'antispam'];
 cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, channel, deploy', ctx => {
-  const g = ctx.isGroup ? gset(ctx) : {};
+  const g = ctx.isGroup ? gset(ctx) : {}; if (ctx.isGroup) g.questPanel = true;
   const on = PROTECTION_KEYS.filter(k => g[k]);
   const fed = ctx.isGroup ? fedOf(ctx) : null;
   const warns = Object.values(g.warns || {}).reduce((a, n) => a + n, 0);
@@ -305,17 +337,37 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
 }, { aliases: ['panel'], usage: '.adminpanel' });
 
 // ── Personal deploy onboarding ───────────────────────────────────────────
-cmd('deploy', 'tools', 'Deploy your own Peace-xmd — pair your number, hosting paths', ctx => R([
+cmd('deploy', 'tools', 'Deploy your own Peace-xmd — pair, starter quest, settings export/import (.deploy quest|export|import <code>)', ctx => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (sub === 'quest') {
+    if (!ctx.isGroup) return R('🧭 Starter quest reads live group state — run .deploy quest inside your group.', { buttons: ['.deploy'] });
+    const q = starterQuest(ctx.peace.db, ctx.chat);
+    return R(q.text, { buttons: ['.adminpanel', '.permissions', '.deploy export'] });
+  }
+  if (sub === 'export') {
+    if (!ctx.isGroup) return R('📦 Settings export is per-group — run .deploy export inside the group whose settings travel.');
+    if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins export settings.');
+    return R(`📦 *Settings bundle* (welcome/rules/protection/federation name — never creds, pair fresh per bot):\n${exportSettings(ctx.peace.db, ctx.chat)}\nImport on the new deploy, inside its group: .deploy import <code>`);
+  }
+  if (sub === 'import') {
+    if (!ctx.isGroup) return R('📦 Settings import applies to a group — run .deploy import <code> inside the target group.');
+    if (!ctx.isAdmin && !ctx.isOwner) return R('🛡️ Group admins import settings.');
+    const r = importSettings(ctx.peace.db, ctx.chat, ctx.args[1] || '');
+    if (!r.ok) return R(`📦 Could not import — ${r.error}. Export a fresh bundle on the old deploy: .deploy export`);
+    return R(`📦 *Settings imported* — applied: ${r.applied.join(', ') || 'none'}${r.federation ? `\n🌐 Federation was *${r.federation}* — re-link here: .federation create ${r.federation} or join its code` : ''}\nQuest progress: .deploy quest`,
+      { buttons: ['.deploy quest', '.adminpanel'] });
+  }
+  return R([
   '🤖 *Deploy your own Peace-xmd* 🥷🏼',
   '1️⃣ Pick a spare WhatsApp number for the bot (keep your personal as owner/admin).',
   '2️⃣ Pair it: open the pair page /pair or set PEACE_PAIR_NUMBER + PEACE_PAIR_MODE=code, then WhatsApp → Linked devices → Link with phone number → enter the code.',
   '3️⃣ Host it anywhere Node runs: free bot hosts (256MB is enough — Peace-xmd idles ~115MB), a VPS, or your phone (Termux). Keep .creds persistent or you re-pair every restart.',
   '4️⃣ Set PEACE_OWNER=<your number>, add the bot to your group, make it admin, .adminpanel to configure.',
-  '5️⃣ Starter quest: .adminpanel → .gcsettings toggles → .setwelcome → .federation create <name> → .community.',
-  '6️⃣ Import identity/settings: copy data/peace.json from an old deploy (users, groups, federation) — never share .creds, pair fresh per bot.',
+  '5️⃣ Starter quest: .deploy quest — steps read from live group state (adminpanel, welcome, protection, federation, community).',
+  '6️⃣ Import identity/settings: .deploy export on the old deploy → .deploy import <code> in the new group (settings only, never creds — pair fresh per bot; full data/peace.json copy also works).',
   '▶ .pair — pairing status · .permissions — who can run what · .menu group — admin tools',
-].join('\n'), { buttons: ['.pair', '.adminpanel', '.house'] }),
-{ aliases: ['getbot', 'ownbot'], usage: '.deploy' });
+].join('\n'), { buttons: ['.deploy quest', '.adminpanel', '.house'] });
+}, { aliases: ['getbot', 'ownbot'], usage: '.deploy [quest|export|import <code>]' });
 
 
 // ── WhatsApp Community ───────────────────────────────────────────────────
@@ -337,20 +389,28 @@ export function formatCommunity(groups, hereJid, parentJid) {
     '🌐 Link them for shared bans: .federation create <name> here, .federation join <code> in each group (opt-in).\n' +
     '📡 Channel: .house · .chanauto for channel posting.';
 }
-cmd('community', 'group', 'WhatsApp Community: groups the bot can see/admins + channel', ctx =>
-  R('🌌 Checking community groups…', { action: { type: 'communityList' } }),
+cmd('community', 'group', 'WhatsApp Community: groups the bot can see/admins + channel', ctx => {
+  if (ctx.isGroup) gset(ctx).questCommunity = true;
+  return R('🌌 Checking community groups…', { action: { type: 'communityList' } });
+},
   { aliases: ['communities'], usage: '.community' });
 
 
-cmd('permissions', 'group', 'Permission matrix: who can run what (member/admin/owner/fed-admin)', ctx => R([
+cmd('permissions', 'group', 'Permission matrix: who can run what (member/admin/owner/fed-admin)', ctx => {
+  const fed = ctx.isGroup ? fedOf(ctx) : null;
+  const roles = [ctx.isOwner ? 'bot owner' : null, ctx.isAdmin ? 'group admin' : 'member',
+    fed && fed.owner === ctx.from ? 'fed owner' : fed && (fed.admins || []).includes(ctx.from) ? 'fed admin' : null]
+    .filter(Boolean).join(' + ');
+  return R([
   '🛡️ *PERMISSION MATRIX*',
+  `│ 👤 You here: *${roles}*${fed ? ` · federation *${fed.name}*` : ''}`, 
   '│ 👤 Member: games, economy, Galaxy, .groupinfo .rules (view), .community',
   '│ 🛡️ Group admin: .kick .warn .ban (local) .antilink .gcsettings toggles .tagall .lock .setwelcome',
   '│ 🌐 Fed admin: .fban/.unfban (reason required, logged, appealable) — never auto from .ban',
   '│ 👑 Bot owner: .broadcast .restart .sudo .mode — group admins cannot',
   '│ 🤖 Bot must be group admin for removals/settings to execute.',
   'Ordinary members cannot trigger admin commands even though the bot is admin — proven in test/security.test.js.',
-].join('\n'), { buttons: ['.adminpanel', '.federation info'] }),
-{ aliases: ['perms'], usage: '.permissions' });
+].join('\n'), { buttons: ['.adminpanel', '.federation info'] });
+}, { aliases: ['perms'], usage: '.permissions' });
 
 export const USEFUL_COMMANDS = C;

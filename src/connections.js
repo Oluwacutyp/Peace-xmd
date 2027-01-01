@@ -10,6 +10,7 @@
 // what it connects to — census test fails if a system is orphaned.
 import { consumeBunkerBlast } from './syndicate.js';
 import { locationOf } from './geography.js';
+import { galaxyAssetValue } from './coherence.js';
 
 export const SYSTEMS = {
   economy: ['shop','land','cars','careers','galaxy','syndicate','forces','geography','games','season','nuke','ledger'],
@@ -63,9 +64,10 @@ export function netWorthOf(db, id, u, v = valuers) {
   const cars = sum(u.cars, k => findCar?.(k)?.price);
   const unitVal = sum(u.units, k => units[k]?.price);
   const { gang, amount: clanVault } = clanVaultOf(db, id);
-  const assets = land + items + cars + unitVal;
+  const galaxy = galaxyAssetValue(u); // stones/cores/mats at market base
+  const assets = land + items + cars + unitVal + galaxy;
   const total = (u.wallet || 0) + (u.bank || 0) + (u.safe || 0) + clanVault + assets;
-  return { total, assets, land, items, cars, units: unitVal, clanVault, gang };
+  return { total, assets, land, items, cars, units: unitVal, galaxy, clanVault, gang };
 }
 
 // ONE heat: crime heat and Galaxy bounty/chaos are views of the

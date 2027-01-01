@@ -42,21 +42,26 @@ export const liveNuke = (db, chat) => {
 // Protection census for one player at detonation time. Reads every
 // live shape: dome timestamp, allied-bunker guest list, own bunker
 // item + sheltered flag, syndicate membership + fortress shield.
+const PROT_LABEL = { dome: 'Galaxy Anti-Nuke Dome (100%)', guest: 'allied bunker guest (blast doors)',
+  clanshield: 'syndicate fortress shield', bunker: 'own bunker (100%)',
+  fortress: 'syndicate fortress blast doors', insured: 'vault insurance (partial)',
+  exposed: 'exposed — 50% wallet + ICU' };
 export function protectionOf(db, jid, u, nuke, now = Date.now()) {
-  if (!u) return { kind: 'exposed' };
-  if (u.nukeshieldUntil > now) return { kind: 'dome' };
+  const out = prot => ({ ...prot, label: PROT_LABEL[prot.kind] || prot.kind });
+  if (!u) return out({ kind: 'exposed' });
+  if (u.nukeshieldUntil > now) return out({ kind: 'dome' });
   for (const g of Object.values(db.gangs || {})) {
     const guest = (g.bunker?.guests || []).find(x => x.jid === jid && x.until > now);
-    if (guest) return { kind: 'guest', gang: g };
+    if (guest) return out({ kind: 'guest', gang: g });
   }
   const gang = Object.values(db.gangs || {}).find(g => g.members?.includes(jid));
-  if (gang?.shieldUntil > now) return { kind: 'clanshield', gang };
+  if (gang?.shieldUntil > now) return out({ kind: 'clanshield', gang });
   if (nuke?.sheltered?.[jid]) {
-    if ((u.items?.bunker || 0) > 0) return { kind: 'bunker' };
-    if (gang) return { kind: 'fortress', gang };
+    if ((u.items?.bunker || 0) > 0) return out({ kind: 'bunker' });
+    if (gang) return out({ kind: 'fortress', gang });
   }
-  if (u.insured) return { kind: 'insured' };
-  return { kind: 'exposed' };
+  if (u.insured) return out({ kind: 'insured' });
+  return out({ kind: 'exposed' });
 }
 
 function launchText(ctx, n) {
@@ -208,7 +213,7 @@ function statusText(ctx, n) {
   const prot = protectionOf(ctx.peace.db, ctx.from, ctx.u, n);
   const mine = prot.kind === 'exposed'
     ? '⚠️ *You are EXPOSED* — 50% wallet + ICU at impact.'
-    : `✅ You are covered (${prot.kind}).`;
+    : `✅ You are covered — ${prot.label}.`;
   return R(`🚨☢️ *STRIKE INBOUND* — ${secsLeft(n)} SECONDS to detonation!\n` +
     `Launcher ${tag(n.launcher)} · warhead ${n.warhead} · sheltered ${Object.keys(n.sheltered || {}).length}\n${mine}\n` +
     `Moves: \`.nuke shelter\` · \`.deposit all\` · \`.buy insurance\` · \`.nukeshield\``,
@@ -229,7 +234,7 @@ cmd('nuke', 'economy',
         [{ label: '🛡️ Anti-nuke dome', id: '.nukeshield' }, { label: '🛒 Defence shop', id: '.shop defence' }]);
       const prot = protectionOf(db, ctx.from, ctx.u, n);
       if (['dome', 'guest', 'clanshield'].includes(prot.kind))
-        return R(`🛡️ Already covered (${prot.kind}) — ${secsLeft(n)}s to impact, stay put.`, survivalButtons());
+        return R(`🛡️ Already covered — ${prot.label} — ${secsLeft(n)}s to impact, stay put.`, survivalButtons());
       const gang = Object.values(db.gangs || {}).find(g => g.members?.includes(ctx.from));
       if ((ctx.u.items?.bunker || 0) > 0 || gang) {
         (n.sheltered ??= {})[ctx.from] = true; ctx.peace.save();

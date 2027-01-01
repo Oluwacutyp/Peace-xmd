@@ -101,8 +101,11 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
   if (target && target !== ctx.from) {
     if (!choice) return R('Usage: .rps @user rock|paper|scissors [bet]');
     if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
+    // Escrow settle law: overwriting a live challenge refunds the
+    // old escrow first — a new challenge never eats locked money.
+    if (g.rpsPvp?.bet) ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet;
     ctx.u.wallet -= bet; // escrow challenger
-    g.rpsPvp = { from: ctx.from, to: target, choice, bet };
+    g.rpsPvp = { from: ctx.from, to: target, choice, bet, at: Date.now() };
     return R(`✊ *RPS challenge!* @${target.split('@')[0]} — ${ctx.u.name} locked in${bet ? ` ₦${bet.toLocaleString()} escrow` : ''}. Answer: .rps rock|paper|scissors · decline: .rps decline`,
       { mentions: [target] });
   }

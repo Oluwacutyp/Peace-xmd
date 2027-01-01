@@ -1,0 +1,142 @@
+// Coherence core (Anu lane, owner whole-system law): the ONE place
+// cross-system truths that used to drift per-surface are computed.
+// Before: card fallback ate receipts, season "snapshot" rewrote
+// itself on every leaderboard view, rank delta compared against
+// the previous VIEW, treasury diamonds drifted from treasury on
+// shield/lowkey/tithe/gangwar doors and floor-per-deposit rounding,
+// Galaxy stones/cores/mats were invisible to net worth, ties broke
+// by insertion order, .fedadmin was advertised but did not exist.
+// Every helper here is wired into the surface it governs — census
+// in test/anucoherence.test.js, not decoration.
+
+// Deterministic total order for every ranking surface: score desc,
+// then level desc, then name, then id. Same state => same order on
+// wallet/leaderboard/Forbes/topgames/boss-MVP, restart or not.
+export function rankCompare(a, b) {
+  return (b.worth ?? b.score ?? 0) - (a.worth ?? a.score ?? 0)
+    || (b.level || 0) - (a.level || 0)
+    || String(a.name || '').localeCompare(String(b.name || ''))
+    || String(a.id || '').localeCompare(String(b.id || ''));
+}
+export const sortRanked = rows => [...rows].sort(rankCompare);
+
+// Season snapshot: the FIRST leaderboard/Forbes view of a month
+// freezes the top-10 receipt; later views never rewrite it, and
+// rank delta is measured against the frozen receipt — not against
+// whoever happened to look last. Returns {month, rows, fresh}.
+export function freezeSeasonSnapshot(db, ranked, nowMs = Date.now()) {
+  const month = new Date(nowMs).toISOString().slice(0, 7);
+  db.rankSeasons ??= {};
+  if (!db.rankSeasons[month]) {
+    db.rankSeasons[month] = { month, frozenAt: nowMs,
+      rows: ranked.slice(0, 10).map(x => ({ rank: x.rank, id: x.id, name: x.name, worth: x.worth })) };
+    return { ...db.rankSeasons[month], fresh: true };
+  }
+  // Legacy shape (bare array from the pre-freeze lane) reads as rows.
+  const cur = db.rankSeasons[month];
+  return Array.isArray(cur) ? { month, rows: cur, fresh: false } : { ...cur, fresh: false };
+}
+export function snapshotText(db, month, fmt) {
+  const snap = db.rankSeasons?.[month];
+  const rows = Array.isArray(snap) ? snap : snap?.rows;
+  if (!rows?.length)
+    return `📸 *Season snapshot ${month}* — none frozen yet. First .leaderboard view of the month freezes the receipt.`;
+  return [`📸 *SEASON SNAPSHOT ${month}* — frozen receipt, never rewrites`,
+    ...rows.map(x => `${x.rank}. ${x.name} — ${fmt(x.worth)}`),
+    `Live standings move; this receipt does not. .leaderboard · .forbes`].join('\n');
+}
+
+// Card text-fallback receipt: when the image/card path fails, the
+// receipt text (reply text, else media caption) is the message —
+// the failure note appends, it never replaces what the player paid
+// for / earned. Adapter uses this on mediaguard + SVG-render doors.
+export function cardTextFallback(reply, note) {
+  const receipt = (reply.text || '').trim() || (reply.media?.caption || '').trim();
+  reply.media = null; reply.nativeCard = false;
+  reply.text = receipt ? `${receipt}\n\n${note}` : note;
+  return reply;
+}
+
+// Treasury diamonds are DERIVED, never stored-truth: ₦1,000 = 1💎
+// of whatever the treasury holds right now. Every door that moves
+// treasury (deposit/withdraw/share/upgrade/shield/lowkey/raid/
+// gangwar/tithe/bunker-repair) reads the same derived number.
+export const treasuryDiamonds = g => Math.floor(Math.max(0, g?.treasury || 0) / 1000);
+export function syncTreasury(g) {
+  if (!g) return 0;
+  g.treasury = Math.max(0, Math.round(g.treasury || 0));
+  g.vaultDiamonds = treasuryDiamonds(g);
+  return g.vaultDiamonds;
+}
+
+// Galaxy asset valuation at market base prices (worldstate GOODS):
+// stones/cores/ore/herbs are sellable wealth, so net worth counts
+// them on wallet/leaderboard/Forbes/profile/titles alike.
+export const GALAXY_BASE = { stones: 60000, cores: 45000, ore: 18000, herbs: 12000 };
+export function galaxyAssetValue(u) {
+  const j = u?.jianghu || {};
+  return (j.stones || 0) * GALAXY_BASE.stones + (j.cores || 0) * GALAXY_BASE.cores
+    + (j.mats?.ore || 0) * GALAXY_BASE.ore + (j.mats?.herbs || 0) * GALAXY_BASE.herbs;
+}
+
+// Starter quest (deploy onboarding): steps are read from LIVE group
+// state, never a stored checklist that can lie — adminpanel viewed,
+// welcome set, protection toggled, federation linked, community
+// checked. Progress survives redeploy because state does.
+export const STARTER_STEPS = [
+  ['panel', 'Open the admin dashboard', '.adminpanel'],
+  ['welcome', 'Set a welcome message', '.setwelcome <text>'],
+  ['protection', 'Turn on a protection toggle', '.gcsettings'],
+  ['federation', 'Link a federation for shared bans', '.federation create <name>'],
+  ['community', 'Check your WhatsApp Community', '.community'],
+];
+export function starterQuest(db, chat) {
+  const g = db.groups?.[chat] || {};
+  const fed = g.fedId ? db.federations?.[g.fedId] : null;
+  const done = {
+    panel: !!g.questPanel, welcome: !!g.welcome,
+    protection: ['antibadword', 'antitag', 'antidelete', 'antiedit', 'welcome', 'goodbye']
+      .some(k => g[k]) || (g.antilink && g.antilink !== 'off'),
+    federation: !!fed, community: !!g.questCommunity,
+  };
+  const rows = STARTER_STEPS.map(([id, label, how]) =>
+    `${done[id] ? '✅' : '⬜'} ${label} — ${how}`);
+  const n = Object.values(done).filter(Boolean).length;
+  return { done, n, total: STARTER_STEPS.length,
+    text: [`🧭 *DEPLOY STARTER QUEST* — ${n}/${STARTER_STEPS.length} (read from live group state)`,
+      ...rows,
+      n === STARTER_STEPS.length
+        ? '🏆 Quest complete — this group is fully wired. .adminpanel · .permissions'
+        : 'Next step is the first ⬜ above. Settings travel: .deploy export · .deploy import <code>'].join('\n') };
+}
+
+// Deploy identity/settings bundle: group settings + welcome/rules +
+// federation name travel as one code; creds NEVER travel (pair
+// fresh per bot). Import validates shape and applies group-scope
+// settings only — users/economy are never imported by a settings code.
+const SETTING_KEYS = ['welcome', 'welcomeText', 'goodbye', 'goodbyeText', 'rules', 'antilink', 'antibadword',
+  'antitag', 'antidelete', 'antiedit', 'antiviewonce', 'warnLimit', 'worldPulse',
+  'worldMode', 'menuStyle'];
+export function exportSettings(db, chat) {
+  const g = db.groups?.[chat] || {};
+  const settings = {};
+  for (const k of SETTING_KEYS) if (g[k] !== undefined) settings[k] = g[k];
+  const fed = g.fedId ? db.federations?.[g.fedId] : null;
+  const bundle = { v: 1, kind: 'peace-settings', settings,
+    federation: fed ? { name: fed.name } : null };
+  return 'PEACESET1.' + Buffer.from(JSON.stringify(bundle)).toString('base64url');
+}
+export function importSettings(db, chat, code) {
+  const m = String(code || '').trim().match(/^PEACESET1\.([A-Za-z0-9_-]+)$/);
+  if (!m) return { ok: false, error: 'invalid code shape' };
+  let bundle;
+  try { bundle = JSON.parse(Buffer.from(m[1], 'base64url').toString()); }
+  catch { return { ok: false, error: 'could not decode bundle' }; }
+  if (bundle?.v !== 1 || bundle.kind !== 'peace-settings' || typeof bundle.settings !== 'object')
+    return { ok: false, error: 'invalid bundle' };
+  const g = (db.groups[chat] ??= {});
+  const applied = [];
+  for (const k of SETTING_KEYS)
+    if (bundle.settings[k] !== undefined) { g[k] = bundle.settings[k]; applied.push(k); }
+  return { ok: true, applied, federation: bundle.federation?.name || null };
+}

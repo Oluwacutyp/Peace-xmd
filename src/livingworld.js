@@ -10,6 +10,7 @@ import { webhookEvent } from './corepack.js';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
 import { energyGate, burnForEnergy, tiredScale, maxEnergy } from './energy.js';
 import { momentReply } from './momentcard.js';
+import { rankCompare } from './coherence.js';
 import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
   chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
   sectFaction, territoryHeld, territoryMarketMult } from './worldstate.js';
@@ -242,7 +243,7 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
     w.raid.hp -= dmg; w.raid.hits[ctx.from] = (w.raid.hits[ctx.from] || 0) + dmg;
     if (w.raid.hp <= 0) {
       const boss = w.raid;
-      const entries = Object.entries(boss.hits).sort((a, b) => b[1] - a[1]);
+      const entries = Object.entries(boss.hits).map(([id, d]) => ({ id, worth: d, name: ctx.peace.db.users[id]?.name || id, level: ctx.peace.db.users[id]?.level || 0 })).sort(rankCompare).map(x => [x.id, x.worth]); // MVP tie-break deterministic
       const total = entries.reduce((s, [, d]) => s + d, 0) || 1;
       const basePool = Math.round(2000000 * (boss.rewardMult || 1));
       const corePool = Math.round(60 * (boss.rewardMult || 1));
@@ -349,7 +350,16 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
     const originRealm = ctx.peace.currentScope ? ctx.peace.currentScope() : 'arena';
     const nonce = createHash('sha256').update(ctx.from + Date.now() + Math.random()).digest('hex').slice(0, 12);
     const exportable = Math.max(0, (ctx.u.wallet||0) - (ctx.u.tainted||0) - (ctx.u.nonExportable||0));
-    const payload = Buffer.from(JSON.stringify({ v:1, name: ctx.u.name, wallet: exportable,
+    // v2 completeness: "same character" means the whole character —
+    // bank/safe/level/xp/items/units/land/cars/ammo/gold/career/
+    // shards/pass/record travel, not wallet+jianghu alone.
+    const u = ctx.u;
+    const payload = Buffer.from(JSON.stringify({ v:2, name: u.name, wallet: exportable,
+      bank: u.bank || 0, safe: u.safe || 0, level: u.level || 1, xp: u.xp || 0,
+      items: u.items || {}, units: u.units || {}, land: u.land || {}, cars: u.cars || {},
+      ammo: u.ammo || 0, gold: u.gold || null, career: u.career || null,
+      shards: u.shards || {}, galaxyPass: !!u.galaxyPass,
+      wins: u.wins || 0, losses: u.losses || 0,
       jianghu: j, originRealm, nonce,
       trust: originRealm === 'arena' ? 'trusted' : 'untrusted' })).toString('base64url');
     const sum = charsaveSign(ctx.peace.db, payload);
@@ -368,7 +378,7 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
       return R('🛡️ Signature failed — code forged, corrupted, or from another host (set PEACE_CHARSAVE_SECRET on both surfaces).');
     try {
       const data = JSON.parse(Buffer.from(m[1], 'base64url').toString());
-      if (data.v !== 1 || !data.jianghu) return R('❌ Unknown character format.');
+      if (![1, 2].includes(data.v) || !data.jianghu) return R('❌ Unknown character format.');
       const db = ctx.peace.db; db.charsaveNonces ??= {};
       if (data.nonce && db.charsaveNonces[data.nonce])
         return R('🛡️ Charsave code already redeemed — anti-replay.');
@@ -377,7 +387,22 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
         return R('🛡️ Untrusted-origin charsave cannot import into Arena.');
       if (data.nonce) db.charsaveNonces[data.nonce] = Date.now();
       ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(ctx.u.wallet, data.wallet || 0);
-      return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}. Welcome to this surface.`, ['.galaxy']);
+      if (data.v === 2) { // whole character lands; max() so import never deletes wealth
+        ctx.u.bank = Math.max(ctx.u.bank || 0, data.bank || 0);
+        ctx.u.safe = Math.max(ctx.u.safe || 0, data.safe || 0);
+        ctx.u.level = Math.max(ctx.u.level || 1, data.level || 1);
+        ctx.u.xp = Math.max(ctx.u.xp || 0, data.xp || 0);
+        for (const k of ['items', 'units', 'land', 'cars', 'shards'])
+          for (const [id, q] of Object.entries(data[k] || {}))
+            (ctx.u[k] ??= {})[id] = Math.max(ctx.u[k][id] || 0, q || 0);
+        ctx.u.ammo = Math.max(ctx.u.ammo || 0, data.ammo || 0);
+        if (data.gold) ctx.u.gold = data.gold;
+        if (data.career) ctx.u.career = data.career;
+        if (data.galaxyPass) ctx.u.galaxyPass = true;
+        ctx.u.wins = Math.max(ctx.u.wins || 0, data.wins || 0);
+        ctx.u.losses = Math.max(ctx.u.losses || 0, data.losses || 0);
+      }
+      return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}${data.v === 2 ? ` · Lv ${ctx.u.level} · bank ${fmt(ctx.u.bank)} · gear/garage/shards restored` : ''}. Welcome to this surface.`, ['.galaxy', '.wallet']);
     } catch { return R('❌ Could not decode character code.'); }
   }
   return R('🎒 One character, every surface.\n.charsave export — get your portable code\n.charsave import <code> — load it here (WA/TG/Canary same save)', ['.charsave export']);

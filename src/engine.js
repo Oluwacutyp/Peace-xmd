@@ -51,6 +51,7 @@ import { resolveForces, forceTier } from './forces.js';
 import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
 import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
+import { rankCompare, freezeSeasonSnapshot, snapshotText } from './coherence.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -571,8 +572,11 @@ export class Peace {
         mode: this.db.settings.mode || 'public' });
       this.save(); return out;
     }
-    if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from))
-      return R('🐢 Heavy-command limit — wait a minute. (circuit breaker)');
+    if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from)) {
+      const retryS = Math.max(1, Math.ceil(this.heavyLimiter.retryAfterMs(from) / 1000));
+      return R(`🐢 *Rate limit* — heavy commands (AI/media/downloads) are capped at 6/min so the bot stays alive for everyone. Retry in ${retryS}s. Light doors stay open meanwhile:`,
+        [{ label: '💰 Wallet', id: '.wallet' }, { label: '🧭 Best next move', id: '.nextmove' }, { label: '🥷 Menu', id: '.menu' }]);
+    }
     if (['rob','clash','heist','shoot','joint'].includes(cmd)) u.attackedFirst = true;
     if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
@@ -660,7 +664,7 @@ export class Peace {
           `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
           ...(u.safe ? [`│ 🔐 Safe ${fmt(u.safe)} — locked away`] : []),
           ...(clanVault ? [`│ 🔐 Clan vault ${fmt(clanVault)} — sealed in ${clanVaultGang.name}, immune to nuke/rob/clash (\`.clan vault\`)`] : []),
-          `│ 🏠 Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`, 
+          `│ 🏠 Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}${nw.galaxy ? ` · 🌌 Galaxy assets ${fmt(nw.galaxy)} (stones/cores/mats at market base)` : ''}`, 
           ...((j.stones || j.qi || j.cores || j.realm) ? [`│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`] : []),
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
           `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
@@ -704,6 +708,16 @@ export class Peace {
           return R(`🛡️ New-player transfer cap: ${fmt(cap)}/day for your first week (alt-farming guard). Sent today ${fmt(u.givenToday || 0)} — try ${fmt(Math.max(0, cap - (u.givenToday || 0)))} or less.`);
         u.givenToday = (u.givenToday || 0) + amt;
         u.wallet -= amt; t.wallet += amt;
+        // Sanction alt-funnel: moving sanctioned pocket cash to
+        // another account is allowed (freedom) but watched (balance)
+        // — heat + announced, same law as the clan-vault door.
+        if (u.depositSanctionUntil > Date.now()) {
+          addHeat(u, 5);
+          recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
+          recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
+          return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}\n👁️ *Deposit sanction tail:* the bank door was shut, the transfer door was not — but the tail watched it move. Heat +5 (now ${u.heat}/100). Watchlist: \`.court watchlist\``,
+            [{ label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
+        }
         recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
         recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
         return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}`);
@@ -1323,7 +1337,7 @@ export class Peace {
         const lines = [`🏷️ *${goldName(t)}* titles`,
           assigned ? `👑 Owner-assigned: *${assigned}* (displays first)` : null,
           ...earned.map(([x, how]) => `${x} — ${how}`)].filter(Boolean);
-        return R(lines.length > 1 ? lines.join('\n') + '\nEarned titles are state-proven, non-transferable (alt accounts start clean).' : `🏷️ ${goldName(t)} has no titles yet — Forbes, breakthroughs, clash wins and streaks earn them.`,
+        return R(lines.length > 1 ? lines.join('\n') + '\nEarned titles are state-proven, non-transferable (alt accounts start clean).' : `🏷️ ${goldName(t)} has no titles yet — Forbes, breakthroughs, clash wins and streaks earn them. Proof: titles recompute from live state; alts start clean.`,
           ['.forbes', '.profile', '.galaxy']);
       }
       case 'title': {
@@ -1345,24 +1359,27 @@ export class Peace {
         return R(`🏷️ ${t.name} is now *${rest}* — shows on wallet, profile, leaderboard and Forbes.`, ['.forbes', '.leaderboard']);
       }
       case 'leaderboard': case 'lb': case 'forbes': {
-        // Lagos Life Forbes mined: net worth = pocket + bank + safe +
-        // land/assets value; named City-Ladder tiers; movement vs the
-        // last snapshot (▲/▼), Forbes cutoff = #10 worth.
-        const assetVal = x => netWorthOf(this.db, null, x).assets;
-        const prev = this.db.rankPrev || {};
-        const ranked = Object.entries(this.db.users)
+        // One net worth (connections) + deterministic tie-break
+        // (coherence rankCompare) + season snapshot that actually
+        // freezes: first view of the month locks the receipt, delta
+        // is vs that frozen receipt, .leaderboard snapshot re-reads it.
+        if ((args[0] || '').toLowerCase() === 'snapshot') {
+          const month = /^\d{4}-\d{2}$/.test(args[1] || '') ? args[1]
+            : new Date().toISOString().slice(0, 7);
+          return R(snapshotText(this.db, month, fmt),
+            [{ label: '🏆 Leaderboard', id: '.leaderboard' }, { label: '♛ Forbes', id: '.forbes' }]);
+        }
+        const ranked0 = Object.entries(this.db.users)
           .map(([id, x]) => { const worth = netWorthOf(this.db, id, x).total;
             const et = earnedTitles(x, worth, { firstForbes: this.db.firstForbes === id });
             const dt = displayTitle(this.db.titles?.[id], et);
             return { id, name: goldName(x) + (dt ? ` · ${dt}` : ''), worth, level: x.level, me: id === from, tier: tierOf(worth) }; })
-          .sort((a, b) => b.worth - a.worth || b.level - a.level || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) // deterministic tie-break
-          .map((x, i) => ({ ...x, rank: i + 1,
-            delta: prev[x.id] ? prev[x.id] - (i + 1) : 0 }));
-        this.db.rankPrev = Object.fromEntries(ranked.map(x => [x.id, x.rank]));
-        // Season snapshot (Anu): monthly Forbes/leaderboard freeze for receipts.
-        const season = new Date().toISOString().slice(0, 7);
-        (this.db.rankSeasons ??= {})[season] = ranked.slice(0, 10)
-          .map(x => ({ rank: x.rank, name: x.name, worth: x.worth }));
+          .sort(rankCompare)
+          .map((x, i) => ({ ...x, rank: i + 1 }));
+        const snap = freezeSeasonSnapshot(this.db, ranked0);
+        const prevRank = Object.fromEntries((snap.rows || []).map(x => [x.id, x.rank]));
+        const ranked = ranked0.map(x => ({ ...x,
+          delta: prevRank[x.id] ? prevRank[x.id] - x.rank : 0 }));
         const isForbes = cmd === 'forbes';
         const gate = isForbes ? FORBES_THRESHOLD : 0;
         const qualified = isForbes ? ranked.filter(x => x.worth >= gate) : ranked;
@@ -1390,7 +1407,7 @@ export class Peace {
         const cutoff = isForbes
           ? `\nForbes entry: $300,000 net worth (${fmt(gate)}) · ${qualified.length} entered of ${ranked.length}` + crown +
             (announce) + (meRow && meRow.worth < gate ? `\nYou need ${fmt(gate - meRow.worth)} more to enter Forbes (you: ${fmt(meRow.worth)} ≈ $${Math.round(meRow.worth / 1550).toLocaleString('en-NG')}, ${Math.min(99, Math.floor(meRow.worth / gate * 100))}% of the way).` : '')
-          : `\n${ranked.length} ranked · top 10 on card, rest below`;
+          : `\n${ranked.length} ranked · top 10 on card, rest below · 📸 ${snap.month} snapshot frozen (▲▼ vs receipt) — .leaderboard snapshot`;
         this.save();
         const ranks = ranksReply({ title, rows: top,
           subtitle: cmd === 'forbes' ? 'Richest in the Galaxy · net worth (cash+bank+land)' : 'Galaxy standings · net worth',

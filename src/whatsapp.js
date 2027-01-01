@@ -27,6 +27,7 @@ import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
+import { cardTextFallback } from './coherence.js';
 import { ensureMedia, sniffMime, cleanupMediaFile } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
@@ -1210,8 +1211,8 @@ async function sendReplyNow(reply, msg, chat) {
   if (reply.media) await withTimeout(ensureMedia(reply), 50000,
     { label: 'mediaguard' }).catch(e => {
     console.error('mediaguard', e.message);
-    reply.media = null; reply.nativeCard = false;
-    reply.text = "⚠️ That media didn't arrive — provider check failed. Try again in a bit.";
+    // Receipt survives: caption/text is the message, note appends.
+    cardTextFallback(reply, "⚠️ That media didn't arrive — provider check failed. Text receipt above is complete.");
   });
   const btns = replyButtons(reply);
   const footer = btns.length ? `\n\n${btns.map(b => b.id).join('  ·  ')}` : '';
@@ -1226,8 +1227,7 @@ async function sendReplyNow(reply, msg, chat) {
   if (reply.media?.mimetype === 'image/svg+xml' && reply.media.buffer) {
     try { reply.media.buffer = await toPng(reply.media.buffer);
       reply.media.mimetype = 'image/png'; }
-    catch { reply.media = null;
-      reply.text = (reply.text || '') + '\n\n⚠️ Card image failed to render — text above is complete.'; }
+    catch { cardTextFallback(reply, '⚠️ Card image failed to render — text receipt above is complete.'); }
   }
   // Native card flow (wallet/HQ/Forbes): interactive media-header card
   // message carrying all its buttons (duplicate Quick Actions removed).
@@ -1290,7 +1290,7 @@ async function sendReplyNow(reply, msg, chat) {
     const m = reply.media;
     if (m.mimetype === 'image/svg+xml' && m.buffer) {
       try { m.buffer = await toPng(m.buffer); m.mimetype = 'image/png'; }
-      catch { reply.media = null; reply.text = (reply.text || '') + '\n\n⚠️ Card image failed to render — text above is complete.'; }
+      catch { cardTextFallback(reply, '⚠️ Card image failed to render — text receipt above is complete.'); }
     }
     const payload = !reply.media ? null : mediaPayload(reply, footer);
     // Direct send bounded + honest error: a hung media upload was

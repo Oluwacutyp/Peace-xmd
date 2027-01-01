@@ -128,6 +128,13 @@ export class RateLimiter {
     if (win.length >= this.limit) { this.hits.set(key, win); return false; }
     win.push(nowMs); this.hits.set(key, win); return true;
   }
+  // Exact retry for the announcement: when the oldest hit leaves
+  // the window. Shown retry = applied retry, never "wait a minute".
+  retryAfterMs(key, nowMs = Date.now()) {
+    const win = (this.hits.get(key) || []).filter(t => nowMs - t < this.windowMs);
+    if (win.length < this.limit) return 0;
+    return Math.max(0, win[0] + this.windowMs - nowMs);
+  }
 }
 // API TTL cache + in-flight dedupe (one upstream call per key).
 export class TtlCache {
