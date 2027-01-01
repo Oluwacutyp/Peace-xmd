@@ -722,6 +722,9 @@ export class Peace {
         'sticker','toimg','viewonce','approveall','rejectall','pin','unpin','clearchat','transcribe','hdimage','cleartmp','leavegc','fullpp','save',
         // Jianghu/novel display/action doors (handlers take no argument):
         'galaxy','cultivator','cultivate','breakthrough','explore','contracts','cook','aura','hiddenquest','transform','evolve','attrs','quests','shift','worktable','manasteel',
+        // Careers/workloops/living display/action doors (handlers take no argument):
+        'career','clockin','paycheck','resign','activeworks','depositall','club',
+        'crafts','mastery','craftsmen','world','supply','nextmove',
         'grouplock','groupunlock','groupunmute','moneyledger'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
