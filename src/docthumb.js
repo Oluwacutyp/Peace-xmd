@@ -37,6 +37,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { withTimeout } from './watchdog.js';
+import { bizNodesFor } from './nativecard.js';
 
 export const DOC_VARIANTS = {
   doc:       { label: '📄 Document',        desc: 'file bubble, big jpeg thumbnail' },
@@ -85,15 +86,23 @@ const safeName = title =>
   String(title || 'PEACE').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'PEACE';
 
 export function buildDocumentMessage(prepared, { variant = 'doc',
-  geometry = 'square', title = 'PEACE', thumb = null } = {}) {
+  geometry = 'square', title = 'PEACE', thumb = null, thumbDims = null } = {}) {
   const g = THUMB_GEOMETRIES[geometry] || THUMB_GEOMETRIES.square;
   const pdf = variant === 'pdf';
   const fileName = `${safeName(title)}.${pdf ? 'pdf' : 'jpg'}`;
   const dm = { ...prepared,
     mimetype: pdf ? 'application/pdf' : 'image/jpeg',
-    fileName, title: fileName, caption: title,
-    thumbnailWidth: g.w, thumbnailHeight: g.h };
-  if (thumb?.length) dm.jpegThumbnail = thumb;
+    fileName, title: fileName, caption: title };
+  if (thumb?.length) {
+    dm.jpegThumbnail = thumb;
+    dm.thumbnailWidth = thumbDims?.w || g.w;
+    dm.thumbnailHeight = thumbDims?.h || g.h;
+  } else {
+    // No designed thumb: never declare geometry we did not encode —
+    // Web trusts thumbnailWidth/Height and renders a stretched
+    // placeholder over the tiny prepared preview.
+    delete dm.thumbnailWidth; delete dm.thumbnailHeight;
+  }
   if (pdf) dm.pageCount = 1;
   return dm;
 }
@@ -113,7 +122,7 @@ export function wrapDocVariant(variant, documentMessage,
       header: { title, hasMediaAttachment: true, documentMessage },
       body: { text: `🌌 ${title} — Galaxy document` },
       footer: { text: '✦ Think Creativity · Think Peace ✦' },
-      nativeFlowMessage: { buttons: [{ name: 'quick_reply',
+      nativeFlowMessage: { messageVersion: 1, buttons: [{ name: 'quick_reply',
         buttonParamsJson: JSON.stringify(
           { display_text: '🌌 Open Galaxy menu', id: '.menu' }) }],
         messageParamsJson: '' } } };
@@ -131,7 +140,7 @@ const stillExt = buf => {
 // Big designed thumbnail crop via ffmpeg (host dep, no sharp on the
 // 256MB tier); null on failure — document still sends, client falls
 // back to its own preview. Never a blocker.
-export async function makeThumb(imageBuf, geometry = 'square',
+export async function makeThumbSized(imageBuf, geometry = 'square',
   { ffmpegBin = process.env.FFMPEG_BIN || 'ffmpeg' } = {}) {
   const ext = stillExt(imageBuf);
   if (!ext) return null;
@@ -139,24 +148,72 @@ export async function makeThumb(imageBuf, geometry = 'square',
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peace-doc-'));
   const input = path.join(dir, 'still.' + ext);
   const output = path.join(dir, 'thumb.jpg');
-  const vf = `scale=${g.w}:${g.h}:force_original_aspect_ratio=increase,crop=${g.w}:${g.h}`;
   try {
     fs.writeFileSync(input, imageBuf);
-    // Clients drop oversized inline thumbs; step quality down until
-    // the designed preview fits a sane inline budget.
-    for (const q of ['5', '10', '16', '24', '30']) {
-      await new Promise((resolve, reject) =>
-        execFile(ffmpegBin, ['-y', '-v', 'error', '-i', input, '-vf', vf,
-          '-frames:v', '1', '-q:v', q, output],
-          { timeout: THUMB_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
-          err => err ? reject(err) : resolve()));
-      const thumb = fs.readFileSync(output);
-      if (thumb.length && thumb.length <= 16 * 1024) return thumb;
-      if (q === '30') return thumb.length ? thumb : null;
+    // Clients (Web first) drop oversized inline thumbs: 1280x720 at
+    // worst quality was still ~26KB and shipped anyway. Step size
+    // and quality down until the preview fits the inline budget,
+    // and report the ACTUAL dims so the declaration stays true.
+    for (const f of [1, 0.75, 0.5, 0.375]) {
+      const w = Math.round(g.w * f), h = Math.round(g.h * f);
+      const vf = `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h}`;
+      for (const q of ['5', '10', '16', '24', '30']) {
+        await new Promise((resolve, reject) =>
+          execFile(ffmpegBin, ['-y', '-v', 'error', '-i', input, '-vf', vf,
+            '-frames:v', '1', '-q:v', q, output],
+            { timeout: THUMB_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+            err => err ? reject(err) : resolve()));
+        const thumb = fs.readFileSync(output);
+        if (thumb.length && thumb.length <= 16 * 1024)
+          return { buffer: thumb, w, h };
+      }
     }
     return null;
   } catch { return null; }
   finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+}
+export async function makeThumb(imageBuf, geometry = 'square', opts = {}) {
+  return (await makeThumbSized(imageBuf, geometry, opts))?.buffer || null;
+}
+
+// Replied media is not always jpeg (png/webp image, sticker frame):
+// shipping those bytes as image/jpeg / DCTDecode pdf is a file Web
+// cannot preview or open. Normalise to real jpeg first.
+export function jpegSize(buf) {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || []);
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const marker = b[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 &&
+        marker !== 0xc8 && marker !== 0xcc)
+      return { h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7) };
+    if (marker === 0xd9 || marker === 0xda) break;
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+export async function normalizeJpeg(imageBuf,
+  { ffmpegBin = process.env.FFMPEG_BIN || 'ffmpeg' } = {}) {
+  const ext = stillExt(imageBuf);
+  if (!ext) throw new Error('that media is not a still image to document');
+  if (ext === 'jpg') return imageBuf;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peace-docjpg-'));
+  const input = path.join(dir, 'still.' + ext);
+  const output = path.join(dir, 'still.jpg');
+  try {
+    fs.writeFileSync(input, imageBuf);
+    await new Promise((resolve, reject) =>
+      execFile(ffmpegBin, ['-y', '-v', 'error', '-i', input,
+        '-frames:v', '1', '-q:v', '3', output],
+        { timeout: THUMB_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+        err => err ? reject(err) : resolve()));
+    const jpg = fs.readFileSync(output);
+    if (!jpg.length || stillExt(jpg) !== 'jpg')
+      throw new Error('image conversion produced no jpeg');
+    return jpg;
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
 }
 
 // Real one-page PDF embedding the jpeg untouched (DCTDecode = the
@@ -205,17 +262,24 @@ export function buildImagePdf(jpeg, width = 720, height = 720) {
 export async function sendDocThumbs({ chat, botJid, imageBuf,
   variants = ['doc'], geometry = 'square', title = 'PEACE',
   paceMs = 1200, prepare, upload, generate, relay, sendFallback,
-  makeThumb: thumbFn = makeThumb } = {}) {
+  makeThumb: thumbFn = null, normalize = normalizeJpeg } = {}) {
   const list = variants.slice(0, 5);
   let sent = 0;
   try {
     if (!imageBuf?.length) throw new Error('no image to document');
     if (imageBuf.length > MAX_IMAGE_BYTES) throw new Error('image too large to document');
-    const thumb = await thumbFn(imageBuf, geometry);
+    imageBuf = await normalize(imageBuf);
+    // thumbFn override (tests) may return a bare Buffer; the real
+    // path returns {buffer,w,h} so declared dims match the bytes.
+    const sized = thumbFn ? await thumbFn(imageBuf, geometry)
+      : await makeThumbSized(imageBuf, geometry);
+    const thumb = Buffer.isBuffer(sized) ? sized : sized?.buffer || null;
+    const thumbDims = Buffer.isBuffer(sized) ? null : sized;
     const g = THUMB_GEOMETRIES[geometry] || THUMB_GEOMETRIES.square;
+    const real = jpegSize(imageBuf);
     for (const variant of list) {
       const payload = variant === 'pdf'
-        ? buildImagePdf(imageBuf, g.w, g.h) : imageBuf;
+        ? buildImagePdf(imageBuf, real?.w || g.w, real?.h || g.h) : imageBuf;
       const { documentMessage } = await withTimeout(
         prepare({ document: payload,
           mimetype: variant === 'pdf' ? 'application/pdf' : 'image/jpeg',
@@ -223,7 +287,7 @@ export async function sendDocThumbs({ chat, botJid, imageBuf,
           { upload }),
         PREPARE_TIMEOUT_MS, { label: 'docThumb prepare' });
       const dm = buildDocumentMessage(documentMessage,
-        { variant, geometry, title, thumb });
+        { variant, geometry, title, thumb, thumbDims });
       let imageMessage = null;
       if (variant === 'thumbpath') {
         ({ imageMessage } = await withTimeout(
@@ -232,7 +296,11 @@ export async function sendDocThumbs({ chat, botJid, imageBuf,
       }
       const content = wrapDocVariant(variant, dm, { imageMessage, title });
       const gen = generate(chat, content, { userJid: botJid });
-      await withTimeout(relay(chat, gen.message, { messageId: gen.key.id }),
+      // Interactive card needs the biz/native_flow stanza node or
+      // Web/phone render no button (nativecard law); raw relay
+      // does not add it.
+      await withTimeout(relay(chat, gen.message, { messageId: gen.key.id,
+        ...(variant === 'card' ? { additionalNodes: bizNodesFor(chat) } : {}) }),
         RELAY_TIMEOUT_MS, { label: 'docThumb relay' });
       sent++;
       if (paceMs && sent < list.length)
@@ -254,7 +322,7 @@ export const DOCTHUMB_COMMANDS = [{
   run: ctx => {
     const p = parseDocThumb(ctx.arg);
     if (p.error) return R(p.error, { buttons: Object.entries(DOC_VARIANTS)
-      .map(([n, v]) => ({ id: `.docthumb ${n}`, text: v.label })) });
+      .map(([n, v]) => ({ id: `.docthumb ${n}`, label: v.label })) });
     return R('', { action: { type: 'docThumb', variants: p.variants,
       geometry: p.geometry, title: p.title } });
   },

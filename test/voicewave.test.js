@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { WAVE_DESIGNS, waveformFor, parseVoiceWave, buildAudioMessage,
-  sendVoiceWaves, VOICEWAVE_COMMANDS, ETERNAL_SECONDS } from '../src/voicewave.js';
+  sendVoiceWaves, VOICEWAVE_COMMANDS, ETERNAL_SECONDS,
+  oggOpusSeconds } from '../src/voicewave.js';
 
 test('designs: 64-byte waveforms clamped 2..100, distinct shapes', () => {
   assert.ok(Object.keys(WAVE_DESIGNS).length >= 7);
@@ -46,7 +47,7 @@ test('send: prepare->generate->relay per design, paced, fallback honest', async 
     upload: async () => {}, generate: (c, m) => { calls.push(['gen', m.audioMessage.seconds]); return { message: m, key: { id: 'ID' + calls.length } }; },
     relay: async () => { calls.push(['relay']); } });
   assert.equal(r.mode, 'wave'); assert.equal(r.sent, 2);
-  assert.deepEqual(calls.map(c => c[0]), ['prepare','gen','relay','prepare','gen','relay']);
+  assert.deepEqual(calls.map(c => c[0]), ['prepare','gen','relay','gen','relay'], 'gallery uploads once');
   let fell = null;
   const r2 = await sendVoiceWaves({ chat: 'c', botJid: 'b', ogg: Buffer.from('x'),
     designs: ['mound'], eternal: true, paceMs: 0,
@@ -63,7 +64,32 @@ test('command + no hardcode/external inherited', () => {
   const junk = VOICEWAVE_COMMANDS[0].run({ arg: 'banana' });
   assert.match(junk.text, /voicewave/);
   assert.ok(junk.buttons.length >= 2);
-  assert.ok(junk.buttons.every(b => !b.text.startsWith('.')));
+  assert.ok(junk.buttons.every(b => b.label && !b.label.startsWith('.')));
   const src = fs.readFileSync(new URL('../src/voicewave.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /923196201575|silent-media|catbox|harwoldjosh/);
+});
+
+test('parse accumulates named designs; real seconds come from the ogg granule', async () => {
+  assert.deepEqual(parseVoiceWave('mound twin mound').designs, ['mound', 'twin']);
+  assert.ok(parseVoiceWave('all trident galaxy').designs.length <= 5);
+  // synthetic ogg page: granule = 3s at 48kHz
+  const page = Buffer.alloc(27);
+  page.write('OggS', 0); page.writeBigInt64LE(144000n, 6);
+  assert.equal(oggOpusSeconds(page), 3);
+  assert.equal(oggOpusSeconds(Buffer.from('nope')), 0);
+  assert.equal(buildAudioMessage({ seconds: 0 }, 'twin', false, 3).seconds, 3);
+  // send path: real duration stamped, empty ogg falls back honestly
+  let gen = null;
+  const r = await sendVoiceWaves({ chat: 'c', botJid: 'b', ogg: page,
+    designs: ['mound'], eternal: false, paceMs: 0,
+    prepare: async () => ({ audioMessage: {} }), upload: async () => {},
+    generate: (c, m) => { gen = m; return { message: m, key: { id: 'x' } }; },
+    relay: async () => {} });
+  assert.equal(r.mode, 'wave'); assert.equal(gen.audioMessage.seconds, 3);
+  let fell = null;
+  const r2 = await sendVoiceWaves({ chat: 'c', botJid: 'b', ogg: Buffer.alloc(0),
+    designs: ['mound'], paceMs: 0, prepare: async () => ({}),
+    upload: async () => {}, generate: () => {}, relay: async () => {},
+    sendFallback: async w => { fell = w; } });
+  assert.equal(r2.mode, 'fallback'); assert.match(fell, /no audio/);
 });

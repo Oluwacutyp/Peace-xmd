@@ -3,7 +3,7 @@
 // and owner presence toggles Peace did not have. Everything else AHMED lists
 // (antilink, welcome, downloaders, sticker, vv, sudo, broadcast, define) Peace already covers.
 import { aiChat } from './feegaps.js';
-import { aiDownText } from './replyquality.js';
+import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], mentions: [], ...extra });
@@ -13,7 +13,7 @@ const act = (text, type, extra = {}) => R(text, { action: { type, ...extra } });
 const settings = (ctx) => (ctx.peace.db.settings ||= {});
 const gset = (ctx) => ((ctx.peace.db.groups ||= {})[ctx.chat] ||= {});
 const participants = (ctx) => ctx.meta?.participants || [];
-const guarded = (label, fn) => async (ctx) => { try { return await fn(ctx); } catch (e) { return R(`${label} failed: ${String(e.message || e).slice(0, 160)}`); } };
+const guarded = (label, fn) => async (ctx) => { try { return await fn(ctx); } catch (e) { return R(`${label} — ${friendlyError(e).replace(/^⚠️ /, '')}`); } };
 async function getJSON(ctx, url) { const r = await ctx.peace.fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }
 const ai = async (ctx, prompt) => (await aiChat(ctx.peace, prompt)) || aiDownText();
 const onOff = (ctx) => /^(on|1|yes|true)$/i.test((ctx.arg || '').trim()) ? true : /^(off|0|no|false)$/i.test((ctx.arg || '').trim()) ? false : null;

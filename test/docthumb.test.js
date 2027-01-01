@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { DOC_VARIANTS, THUMB_GEOMETRIES, parseDocThumb,
-  buildDocumentMessage, wrapDocVariant, makeThumb, buildImagePdf,
-  sendDocThumbs, DOCTHUMB_COMMANDS } from '../src/docthumb.js';
+  buildDocumentMessage, wrapDocVariant, makeThumb, makeThumbSized,
+  buildImagePdf, sendDocThumbs, DOCTHUMB_COMMANDS,
+  jpegSize, normalizeJpeg } from '../src/docthumb.js';
 
 test('parse: variant, geometry, title, gallery bounded, junk teaches', () => {
   assert.deepEqual(parseDocThumb(''),
@@ -82,7 +84,7 @@ test('send: prepare->generate->relay per variant, thumbpath prepares image, fall
   assert.deepEqual(calls, ['document', 'relay', 'document', 'image', 'relay']);
   let fell = null;
   const r2 = await sendDocThumbs({ chat: 'c', botJid: 'b',
-    imageBuf: Buffer.from('x'), variants: ['doc'], paceMs: 0,
+    imageBuf: Buffer.from([0xff, 0xd8, 1]), variants: ['doc'], paceMs: 0,
     makeThumb: async () => null,
     prepare: async () => { throw new Error('boom'); }, upload: async () => {},
     generate: () => {}, relay: async () => {},
@@ -99,4 +101,57 @@ test('command + no hardcode/external inherited', () => {
   assert.ok(!/923196201575|catbox|silent-media|SILENT/.test(src),
     'no hardcoded number / external host / foreign branding');
   assert.ok(!/fetch\(/.test(src), 'zero network');
+});
+
+test('web rendering: card messageVersion + biz node, no fake thumb geometry', async () => {
+  const card = wrapDocVariant('card', { fileName: 'PEACE.jpg' }, { title: 'Galaxy' });
+  assert.equal(card.interactiveMessage.nativeFlowMessage.messageVersion, 1);
+  // no designed thumb -> no declared geometry over the mini preview
+  const bare = buildDocumentMessage(
+    { jpegThumbnail: Buffer.from('mini'), thumbnailWidth: 90, thumbnailHeight: 90 },
+    { variant: 'doc', geometry: 'wide', title: 'Galaxy', thumb: null });
+  assert.equal(bare.thumbnailWidth, undefined);
+  assert.equal(bare.thumbnailHeight, undefined);
+  const sized = buildDocumentMessage({}, { variant: 'doc', geometry: 'wide',
+    title: 'Galaxy', thumb: Buffer.from('t'), thumbDims: { w: 960, h: 540 } });
+  assert.equal(sized.thumbnailWidth, 960); assert.equal(sized.thumbnailHeight, 540);
+  // card relay carries the biz/native_flow stanza node; doc does not
+  const relays = [];
+  const r = await sendDocThumbs({ chat: '120@g.us', botJid: '1@s.whatsapp.net',
+    imageBuf: Buffer.from([0xff, 0xd8, 1]), variants: ['doc', 'card'],
+    paceMs: 0, makeThumb: async () => Buffer.from('t'),
+    prepare: async () => ({ documentMessage: {} }), upload: async () => {},
+    generate: (c, m) => ({ message: m, key: { id: 'ID' } }),
+    relay: async (c, m, o) => relays.push(o) });
+  assert.equal(r.mode, 'doc');
+  assert.equal(relays[0].additionalNodes, undefined);
+  const nf = relays[1].additionalNodes[0].content[0].content[0];
+  assert.equal(nf.attrs.v, '9'); assert.equal(nf.attrs.name, 'mixed');
+});
+
+test('web rendering: png normalised to jpeg, pdf keeps real aspect, thumb fits budget', async () => {
+  const ridge = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
+  assert.deepEqual(jpegSize(ridge), { w: 1080, h: 1350 });
+  // wide thumb was ~26KB shipped over budget; now sized + <=16KB
+  const wide = await makeThumbSized(ridge, 'wide');
+  assert.ok(wide && wide.buffer.length <= 16 * 1024, `wide thumb ${wide?.buffer.length}`);
+  assert.equal(wide.w / wide.h, 1280 / 720);
+  // 1x1 png -> real jpeg bytes out
+  const png = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi',
+    '-i', 'color=c=purple:s=64x48', '-frames:v', '1', '-f', 'image2pipe',
+    '-vcodec', 'png', 'pipe:1']);
+  const jpg = await normalizeJpeg(png);
+  assert.equal(jpg[0], 0xff); assert.equal(jpg[1], 0xd8);
+  await assert.rejects(() => normalizeJpeg(Buffer.from('not an image')),
+    /not a still image/);
+  // pdf page aspect follows the image, not the square geometry
+  let prepared = null;
+  await sendDocThumbs({ chat: 'c@g.us', botJid: 'b', imageBuf: ridge,
+    variants: ['pdf'], geometry: 'square', paceMs: 0,
+    makeThumb: async () => null,
+    prepare: async m => { prepared = m.document; return { documentMessage: {} }; },
+    upload: async () => {},
+    generate: (c, m) => ({ message: m, key: { id: 'x' } }),
+    relay: async () => {} });
+  assert.match(prepared.toString('latin1'), /MediaBox \[0 0 1080 1350\]/);
 });

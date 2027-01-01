@@ -49,7 +49,9 @@ function examplesFor(cmd, usage, state, retry = false) {
     c = c.trim(); if (!c || seen.has(c) || out.length >= 3) return;
     seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) && (cmd==='poll' || !c.includes('|')) });
   };
-  if (retry) push('.' + cmd); // fetch failed: tap to retry
+  // Fetch failed: tap to retry — with the working sample when the
+  // command needs an argument (.weather alone just re-asks usage).
+  if (retry) push(SAMPLE_CMD[cmd] ? `.${cmd} ${SAMPLE_CMD[cmd]}` : '.' + cmd);
   if (cmd === 'buy' && state?.affordable?.length) {
     for (const i of state.affordable.slice(0, 3)) push(`.buy ${i.id}`);
     return out;
@@ -123,6 +125,29 @@ function readyClock(text) {
   return `⏰ Ready ~${t} WAT. Meanwhile:`;
 }
 
+// Error text law: raw e.message never reaches chat (census: 40 bare
+// commands leaked "fetch failed" / "source returned 503" / stack-ish
+// TypeErrors through guarded wrappers). Technical failures map to
+// what actually happened in plain words; short human messages a
+// handler threw on purpose ("no downloadable media found") survive.
+export function friendlyError(e) {
+  const m = String(e?.message || e || '').trim();
+  if (/abort|timed? ?out|timeout/i.test(m))
+    return '⏳ That source took too long to answer — try again in a bit.';
+  if (/source returned \d+|HTTP \d{3}|status code \d{3}/i.test(m))
+    return '⚠️ That source refused the request just now — try again in a bit.';
+  if (/fetch failed|ENOTFOUND|ECONN|EAI_AGAIN|socket|network|getaddrinfo/i.test(m))
+    return "⚠️ I couldn't reach that source — check back in a bit.";
+  if (/unexpected token|not valid json|json.*pars|pars.*json/i.test(m))
+    return '⚠️ That source sent back something unreadable — try again in a bit.';
+  if (/too-large|too large/i.test(m))
+    return '⚠️ That file is too large for WhatsApp.';
+  if (/not found|no results?|no .* returned|no .* found|no scored match|no image|no stream|no couple|no comments|unavailable|no python|not a .* target|invalid|needs? (a|at least|one)|must be/i.test(m)
+      && m.length <= 120 && !/undefined|null|function|stack|node:|at \w+\./i.test(m))
+    return `⚠️ ${scrubEnvLeak(m).replace(/\.$/, '')}. Try again in a bit.`;
+  return '⚠️ Something broke on my side handling that — try again, or .menu for another route.';
+}
+
 const lev = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
@@ -151,6 +176,11 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
   }
   if (/^(🤖|🛟)/.test(text) && !/usage:/i.test(text)) return reply; // AI/support answers pass, usage enriches
   if (text.includes('┌─ム') && text.length > 200) return reply; // already framed
+  // Handler already shipped a designed reply (own exact buttons +
+  // multi-line guidance, e.g. .weather usage/errors): enriching it
+  // again double-frames and duplicates the Try line.
+  if (reply.exactButtons && (reply.buttons || []).length && text.length > 120)
+    return reply;
 
   // Did-you-mean, upgraded: top-3 with what each one does.
   const unk = text.match(/^🤔 Unknown command \.(\w+)/);
@@ -240,3 +270,37 @@ export function aiDownReply(what = 'answer questions, write, explain and code') 
     buttons: ['.calc 250*4', '.weather Lagos', '.news', '.define serendipity'], exactButtons: true };
 }
 export const aiDownText = () => aiDownReply().text;
+
+// Env-leak scrub (owner law: replies never expose env var names or
+// values). Model output and provider/error text are untrusted: a model
+// asked "how do I configure you" happily recites the host's variable
+// names, and an error string can carry a key. Deterministic last line
+// on every AI reply path (aiComplete ladder, direct .ai/.gemini,
+// vision/transcribe, guarded AI errors):
+//  - actual secret-ish values present in this process's env
+//  - any variable NAME actually set on this host
+//  - known provider/host variable names even when unset here
+//  - secret-shaped tokens (provider key prefixes, NAME=value pairs)
+// Ordinary SCREAMING_SNAKE in code answers (MAX_RETRIES) survives —
+// only names that are real host config or known providers redact.
+const KNOWN_ENV_NAME = /\b(?:GROQ|GEMINI|OPENROUTER|OPENAI|ANTHROPIC|PEACE|TELEGRAM|WHATSAPP|REMOVEBG|OCR|FFMPEG|YTDLP)_[A-Z0-9_]+\b|\b[A-Z][A-Z0-9_]*_(?:API_KEY|APIKEY|ACCESS_TOKEN|AUTH_TOKEN|BOT_TOKEN|SECRET|PASSWORD|PRIVATE_KEY)\b/g;
+const SECRET_TOKEN = /\b(?:gsk|sk|xai|AIza|ghp|github_pat|glpat|xox[baprs])[-_][A-Za-z0-9_\-]{8,}\b/g;
+const SECRET_NAME = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|SESSION|COOKIE|PRIVATE)/i;
+export function scrubEnvLeak(text, env = process.env) {
+  let out = String(text ?? '');
+  if (!out) return out;
+  for (const [name, value] of Object.entries(env || {})) {
+    const v = String(value ?? '');
+    // Values first (a value may itself contain the name), secret-ish
+    // keys only and long enough not to mangle ordinary words/numbers.
+    if (v.length >= 6 && SECRET_NAME.test(name)) out = out.split(v).join('[hidden]');
+    if (/^[A-Z][A-Z0-9_]*$/.test(name) && name.includes('_'))
+      out = out.replace(new RegExp(`\\b${name}\\b`, 'g'), '[host setting]');
+  }
+  return out
+    .replace(SECRET_TOKEN, '[hidden]')
+    .replace(KNOWN_ENV_NAME, '[host setting]')
+    // NAME=value for any remaining secret-shaped assignment.
+    .replace(/\b([A-Z][A-Z0-9_]*_(?:KEY|TOKEN|SECRET|PASSWORD))\s*=\s*\S+/g,
+      '[host setting]=[hidden]');
+}

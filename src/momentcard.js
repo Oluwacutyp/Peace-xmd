@@ -28,7 +28,7 @@ export const SECT_HUE = { wanderer: 0, none: 0, azure: -55, lotus: 55,
   iron: 130, shadow: 25, thunder: 150, flying: -80, blood: 95 };
 const esc = s => String(s ?? '').replace(/[<>&"]/g,
   c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
+const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
 
 // Robe colour by sect/path — hooded figure, not necessarily black.
 export const SECT_ROBES = {
@@ -160,7 +160,12 @@ export const titleOf = worth => worth >= SOVEREIGN_WORTH ? '🌌 Galaxy Sovereig
   : worth >= FORBES_THRESHOLD ? '♛ Forbes' : '';
 export const tierOf = worth => (WEALTH_TIERS.find(([min]) => (worth || 0) >= min) || WEALTH_TIERS.at(-1))[1];
 export function ranksCardSvg({ title, rows, subtitle = 'Galaxy standings' }) {
-  const top = rows.slice(0, 10);
+  const top = (Array.isArray(rows) ? rows : []).filter(x => x && typeof x === 'object')
+    .map(x => ({ ...x, name: String(x.name || '').trim() || 'Player',
+      worth: Number.isFinite(Number(x.worth)) ? Number(x.worth) : 0,
+      level: Math.max(1, Math.floor(Number(x.level)) || 1),
+      delta: Number.isFinite(Number(x.delta)) ? Number(x.delta) : 0 }))
+    .slice(0, 10);
   const h = 210 + top.length * 62;
   const body = top.map((x, i) => {
     const y = 196 + i * 62, medal = ['#FFD700', '#E8E8F0', '#E09A5A'][i] || '#CFC4E8';

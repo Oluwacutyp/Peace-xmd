@@ -31,7 +31,7 @@ test('census: every recent lane registered, no duplicate names', () => {
   for (const [lane, cmds] of Object.entries(RECENT_LANES))
     for (const n of cmds)
       assert.ok(primaries.includes(n), `${lane} lane command .${n} missing from registry`);
-  for (const a of ['vv', 'catalog', 'fakevideocall', 'motionphoto'])
+  for (const a of ['vv', 'catalog', 'fakevideocall', 'motionphoto', 'proverb'])
     assert.ok(allNames.includes(a), `alias .${a} missing`);
   assert.equal(new Set(primaries).size, primaries.length, 'duplicate primaries');
   assert.equal(new Set(allNames).size, allNames.length, 'duplicate names+aliases');
@@ -43,5 +43,5 @@ test('census: measured pins agree with package.json description', () => {
   assert.equal(ALL_COMMANDS.length, pinned,
     `registry ${ALL_COMMANDS.length} != package.json pin ${pinned}`);
   assert.equal(ALL_COMMANDS.length, 3666);
-  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 10048);
+  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 10050); // +proverb/proverbs aliases (headfix)
 });

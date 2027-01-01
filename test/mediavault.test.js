@@ -86,3 +86,24 @@ test('registry: vault primary + voices/media aliases, no collisions', () => {
   assert.ok(ALL_COMMANDS.some(c => c.name === 'mediavault' &&
     c.aliases.includes('voices') && c.aliases.includes('media')));
 });
+
+test('engine contract + purge while OFF + mention token is not a caption word', async () => {
+  const { MEDIAVAULT_COMMANDS } = await import('../src/mediavault.js');
+  assert.equal(typeof MEDIAVAULT_COMMANDS[0].run, 'function');
+  const db = { groups: {} };
+  indexMedia(db, msg('1', G, A, wat(1, 9), voice()));
+  indexMedia(db, msg('2', G, B, wat(1, 10), photo('galaxy art')));
+  const ctx = over => ({ peace: { db }, chat: G, from: A, mentions: [],
+    isGroup: true, isAdmin: true, args: [], arg: '', now: NOW, cmd: 'media', ...over });
+  // ".media @234802 galaxy" — mention filters sender, galaxy filters caption
+  const hit = vaultCommand(ctx({ args: ['@234802', 'galaxy'], mentions: [B] }));
+  assert.match(hit.text, /galaxy art/);
+  assert.ok(hit.buttons.every(b => b.label && !b.label.startsWith('.')));
+  // off stops indexing/search but purge (promised in the off text) works
+  assert.match(vaultCommand(ctx({ args: ['off'] })).text, /OFF/);
+  assert.match(vaultCommand(ctx({ args: ['purge', 'all'] })).text, /emptied/);
+  assert.equal(searchVault(db, G, { from: 0, to: NOW }).length, 0);
+  // invalid clock/date do not silently become a window
+  assert.equal(parseTimeline('13pm-2pm', NOW).label, 'today');
+  assert.equal(parseTimeline('2027-02-31', NOW).label, 'today');
+});

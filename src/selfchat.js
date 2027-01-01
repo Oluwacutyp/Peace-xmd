@@ -123,5 +123,6 @@ export function ensureDotReply(body, reply) {
   if (reply) return reply;
   if (!/^[.!/#]\s*\w+/.test(String(body || '').trim())) return reply;
   return { text: '⚠️ That command hit a gate on my side (mode/ban/stop) — the bot is alive. Try .ping or .menu.',
-    buttons: ['.ping', '.menu'], mentions: [] };
+    buttons: [{ label: '🏓 Ping', id: '.ping' }, { label: '🥷 Menu', id: '.menu' },
+      { label: '🏠 House', id: '.house' }], mentions: [] };
 }

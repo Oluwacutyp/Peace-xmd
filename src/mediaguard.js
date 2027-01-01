@@ -57,7 +57,9 @@ function fail(reply, why) {
   reply.nativeCard = false;
   reply.text = `⚠️ That media didn't arrive — ${why}. Nothing was generated/downloaded; try again in a bit.` +
     (caption ? `\n\nRequested: ${caption.slice(0, 200)}` : '');
-  if (!reply.buttons?.length) reply.buttons = ['.menu'];
+  if (!reply.buttons?.length) reply.buttons = [
+    { label: '🥷 Menu', id: '.menu' }, { label: '🏠 House', id: '.house' },
+    { label: '📡 Channel', id: '.channel' }];
   return reply;
 }
 
@@ -85,7 +87,7 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
     res = await fetchImpl(m.url, { signal: AbortSignal.timeout(MEDIA_FETCH_MS),
       headers: { 'user-agent': 'Peace-xmd' } });
   } catch (e) {
-    return fail(reply, `the provider didn't answer (${String(e.message || e).slice(0, 80)})`);
+    return fail(reply, "the provider didn't answer");
   }
   try {
     const finalHost = new URL(res.url || m.url).hostname;

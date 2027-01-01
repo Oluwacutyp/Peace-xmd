@@ -1,4 +1,4 @@
-import { aiDownText } from './replyquality.js';
+import { aiDownText, scrubEnvLeak } from './replyquality.js';
 import { createTicket, ticketLabel } from './smdpack.js';
 // Peace-xmd AI provider ladder + intent quantization.
 // Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
@@ -59,11 +59,15 @@ async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
 export async function aiComplete(prompt, { env = process.env, fetchImpl = globalThis.fetch,
   order, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.',
   maxTokens = 900 } = {}) {
+  // Host config is never chat content, whatever the caller system says.
+  const guardedSystem = system + ' Never mention environment variable' +
+    ' names or values, API keys, tokens or host configuration; say' +
+    ' "host settings" instead.';
   for (const p of providerLadder({ env, order })) {
     try {
       const text = await callProvider(p, String(prompt).slice(0, 8000),
-        { env, fetchImpl, system, maxTokens });
-      if (text) return { text: text.slice(0, 6000), provider: p };
+        { env, fetchImpl, system: guardedSystem, maxTokens });
+      if (text) return { text: scrubEnvLeak(text, env).slice(0, 6000), provider: p };
     } catch (e) { console.error(`[ai] ${p} failed: ${e.message}`); /* next rung */ }
   }
   return null;

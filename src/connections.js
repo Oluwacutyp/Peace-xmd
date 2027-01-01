@@ -47,18 +47,24 @@ export const SYSTEMS = {
 let valuers = null;
 export const registerValuers = v => { valuers = v; };
 
+const fin = n => (Number.isFinite(Number(n)) ? Number(n) : 0);
 export const clanVaultOf = (db, id) => {
-  const g = Object.values(db?.gangs || {}).find(x => x.members?.includes(id));
-  return { gang: g || null, amount: g?.personalVaults?.[id] || 0 };
+  const g = Object.values(db?.gangs || {}).find(x => x?.members?.includes(id));
+  return { gang: g || null, amount: fin(g?.personalVaults?.[id]) };
 };
 
 // ONE net worth: pocket + bank + safe + clan personal vault +
 // land + items + cars + units. Wallet/leaderboard/Forbes/profile/
 // titles all read this — a player is worth the same everywhere.
 export function netWorthOf(db, id, u, v = valuers) {
+  // Legacy/partial records (missing fields, string/NaN amounts, even a
+  // null user) must value as 0 for the broken field — never NaN worth
+  // poisoning the whole leaderboard, never a crash.
+  u = u && typeof u === 'object' ? u : {};
   const findItem = v?.findItem, findCar = v?.findCar, units = v?.units || {};
-  const sum = (bag, price) => Object.entries(bag || {})
-    .reduce((a, [k, q]) => a + (price(k) || 0) * (q || 0), 0);
+  const sum = (bag, price) => Object.entries(
+      bag && typeof bag === 'object' ? bag : {})
+    .reduce((a, [k, q]) => a + fin(price(k)) * fin(q), 0);
   const land = sum(u.land, k => findItem?.(k)?.price);
   const items = sum(u.items, k => findItem?.(k)?.price);
   const cars = sum(u.cars, k => findCar?.(k)?.price);
@@ -66,7 +72,7 @@ export function netWorthOf(db, id, u, v = valuers) {
   const { gang, amount: clanVault } = clanVaultOf(db, id);
   const galaxy = galaxyAssetValue(u); // stones/cores/mats at market base
   const assets = land + items + cars + unitVal + galaxy;
-  const total = (u.wallet || 0) + (u.bank || 0) + (u.safe || 0) + clanVault + assets;
+  const total = fin(u.wallet) + fin(u.bank) + fin(u.safe) + clanVault + assets;
   return { total, assets, land, items, cars, units: unitVal, galaxy, clanVault, gang };
 }
 

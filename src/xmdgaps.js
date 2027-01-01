@@ -3,6 +3,7 @@
 // see mining report). Reimplemented from scratch, no code copied; both
 // named repos are remote-eval loaders, so only their feature names/shapes
 // were mineable. No bug/crash/spam/NSFW commands.
+import { friendlyError } from './replyquality.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -12,7 +13,7 @@ const cmd = (name, category, desc, run, opts = {}) =>
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
-  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+  catch (e) { return R(friendlyError(e)); }
 };
 async function getJSON(ctx, url) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000) });

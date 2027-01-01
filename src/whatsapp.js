@@ -44,7 +44,7 @@ import { sendDocThumbs } from './docthumb.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
-import { aiDownText } from './replyquality.js';
+import { aiDownText, scrubEnvLeak } from './replyquality.js';
 import { COMMANDS } from './commands.js';
 const KNOWN_CMDS=new Set(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])]));
 const META_CMDS=new Map(COMMANDS.flatMap(c=>[c.name,...(c.aliases||[])].map(n=>[n,c]))); // built once, not per pulse tick
@@ -485,7 +485,7 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'mediavaultResend': {
       const env = vaultEnvelope(peace.db, chat, action.id);
       if (!env) { await sendActionText(chat,
-        '🗄️ That vault item is gone (purged or deleted). `.vault` shows what I still hold.'); break; }
+        '🗄️ That vault item is gone (purged or deleted). `.mediavault` shows what I still hold.'); break; }
       try {
         const dlCtx = typeof sock.updateMediaMessage === 'function'
           ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
@@ -494,7 +494,15 @@ async function runAction(action, msg, chat, replyText = '') {
           video: 'video', gif: 'video', document: 'document',
           sticker: 'sticker' }[action.kind] || 'document';
         const payload = { [kind]: buf };
-        if (action.kind === 'voice') payload.ptt = true;
+        if (action.kind === 'voice') {
+          payload.ptt = true;
+          const orig = env.message?.audioMessage;
+          if (orig?.waveform?.length) payload.waveform = Buffer.from(orig.waveform);
+          if (orig?.seconds) payload.seconds = orig.seconds;
+        }
+        if (kind === 'document')
+          payload.fileName = action.fileName || env.entry.fileName
+            || env.entry.caption || 'peace-file';
         if (kind === 'video' && action.kind === 'gif') payload.gifPlayback = true;
         if (env.entry.mimetype) payload.mimetype = env.entry.mimetype;
         if (kind !== 'audio' && kind !== 'sticker') payload.caption = action.context;
@@ -758,7 +766,7 @@ async function runAction(action, msg, chat, replyText = '') {
           messages: [{ role: 'user', content: [{ type: 'text', text: action.prompt },
             { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` } }] }] }) });
       const j = await res.json().catch(() => ({}));
-      await sock.sendMessage(chat, { text: `👁️ ${j.choices?.[0]?.message?.content?.slice(0, 2000) || `Vision provider returned ${res.status} — try again.`}` },
+      await sock.sendMessage(chat, { text: `👁️ ${scrubEnvLeak(j.choices?.[0]?.message?.content || '').slice(0, 2000) || `Vision provider returned ${res.status} — try again.`}` },
         { quoted: msg });
       break; }
     case 'transcribe': {
@@ -772,7 +780,7 @@ async function runAction(action, msg, chat, replyText = '') {
       const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions',
         { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: form });
       const j = await res.json().catch(() => ({}));
-      await sock.sendMessage(chat, { text: `🎙️ ${j.text || `Transcription provider returned ${res.status} — try again.`}` }, { quoted: msg });
+      await sock.sendMessage(chat, { text: `🎙️ ${scrubEnvLeak(j.text || '') || `Transcription provider returned ${res.status} — try again.`}` }, { quoted: msg });
       break; }
     case 'enhance': {
       const q = quotedOf(msg) || msg;
@@ -1063,7 +1071,7 @@ async function runAction(action, msg, chat, replyText = '') {
         await sock.sendMessage(chat, { text: `📡 Posted to ${action.jid}` }, { quoted: msg });
       } catch (e) {
         await sock.sendMessage(chat, { text:
-          `📡 Channel post refused: ${e.message}. Only channels this account admins accept posts.` },
+          '📡 Channel post refused — only channels this account admins accept posts. Check admin rights, then retry.' },
           { quoted: msg });
       }
       break; }
@@ -1084,7 +1092,8 @@ async function runAction(action, msg, chat, replyText = '') {
       try { await sock[fn](action.jid);
         await sock.sendMessage(chat, { text: `📡 ${action.op} done: ${action.jid}` }, { quoted: msg });
       } catch (e) {
-        await sock.sendMessage(chat, { text: `📡 ${action.op} refused: ${e.message}` }, { quoted: msg });
+        console.error('chanFollow', e.message);
+        await sock.sendMessage(chat, { text: `📡 ${action.op} refused — WhatsApp would not accept it for that channel. Check the link/admin rights, then retry.` }, { quoted: msg });
       }
       break; }
     case 'chanPoll': {
@@ -1179,9 +1188,9 @@ async function runAction(action, msg, chat, replyText = '') {
         const q = quotedOf(msg);
         const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
         let ogg = null;
-        if (inner?.audioMessage)
+        if (inner?.audioMessage || inner?.videoMessage)
           ogg = await toOggOpus(await downloadMediaMessage(q, 'buffer', {}));
-        else if (msg.message?.audioMessage)
+        else if (msg.message?.audioMessage || msg.message?.videoMessage)
           ogg = await toOggOpus(await downloadMediaMessage(msg, 'buffer', {}));
         if (!ogg) ogg = await houseChimeOgg();
         const r = await sendVoiceWaves({ chat, botJid: sock.user?.id,
@@ -1198,6 +1207,8 @@ async function runAction(action, msg, chat, replyText = '') {
           } });
         if (r.mode === 'wave')
           console.log(`voiceWave ${r.designs.join(',')} eternal=${r.eternal} sent=${r.sent}`);
+        else if (r.mode === 'partial')
+          await sendActionText(chat, `🎙️ ${r.sent} of ${r.designs.length} waveform designs sent — the rest hit a relay snag (${r.why}). \`.voicewave\` to retry the gallery.`);
       } catch (e) {
         await sock.sendMessage(chat, { text:
           friendlyActionError('voiceWave', e) }, { quoted: msg });
@@ -1210,7 +1221,7 @@ async function runAction(action, msg, chat, replyText = '') {
         const q = quotedOf(msg);
         const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
         let imageBuf = null;
-        if (inner?.imageMessage) imageBuf = await downloadMediaMessage(q, 'buffer', {});
+        if (inner?.imageMessage || inner?.stickerMessage) imageBuf = await downloadMediaMessage(q, 'buffer', {});
         else if (msg.message?.imageMessage) imageBuf = await downloadMediaMessage(msg, 'buffer', {});
         if (!imageBuf) imageBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
         const r = await sendDocThumbs({ chat, botJid: sock.user?.id,
@@ -1220,13 +1231,18 @@ async function runAction(action, msg, chat, replyText = '') {
           generate: generateWAMessageFromContent,
           relay: (c, m, o) => sock.relayMessage(c, m, o),
           sendFallback: async why => {
+            const mime = sniffMime(imageBuf) || 'application/octet-stream';
+            const ext = { 'image/jpeg': 'jpg', 'image/png': 'png',
+              'image/webp': 'webp', 'image/gif': 'gif' }[mime] || 'bin';
             await sock.sendMessage(chat, { document: imageBuf,
-              mimetype: 'image/jpeg', fileName: 'PEACE.jpg',
+              mimetype: mime, fileName: `PEACE.${ext}`,
               caption: `📄 Document design could not relay (${why}) — normal document instead. ` +
                 'Reply to an image with `.docthumb` to retry.' }, { quoted: msg });
           } });
         if (r.mode === 'doc')
           console.log(`docThumb ${r.variants.join(',')} ${r.geometry} thumb=${r.thumb} sent=${r.sent}`);
+        else if (r.mode === 'partial')
+          await sendActionText(chat, `📄 ${r.sent} of ${r.variants.length} document designs sent — the rest hit a relay snag (${r.why}). \`.docthumb all\` to retry the gallery.`);
       } catch (e) {
         await sock.sendMessage(chat, { text:
           friendlyActionError('docThumb', e) }, { quoted: msg });
@@ -1258,6 +1274,22 @@ async function sendReply(reply, msg, chat) {
 // direct sends hung = .wallet/.menu/.play silence, queue poisoned,
 // no fallback, no error). Timeout throws; callers fall back or
 // send an honest error — never silence.
+// Adapter failure replies carry labelled doors like every other
+// surface (they bypass decorateReply): retry the exact command,
+// menu, house — never a generic snag with raw/no buttons.
+const doorButtons = raw => {
+  const cmd = String(raw || '').trim();
+  const retry = cmd.length <= 60 && /^[.!/#]\w+/.test(cmd) && !/[<>[\]@|]/.test(cmd)
+    ? cmd : '.menu';
+  return [{ label: '🔁 Try again', id: retry },
+    { label: '🥷 Menu', id: '.menu' }, { label: '🏠 House', id: '.house' }];
+};
+const snagReply = raw => ({
+  text: `⚠️ *${String(raw || '').trim().split(/\s+/)[0] || 'That'}* broke on my side — nothing was charged or changed. Tap Try again, or take another route:`,
+  buttons: doorButtons(raw), mentions: [] });
+const timeoutReply = raw => ({
+  text: `⏳ *${String(raw || '').trim().split(/\s+/)[0] || 'That command'}* took too long and was cut off — the bot is still alive. Tap Try again, or take another route:`,
+  buttons: doorButtons(raw), mentions: [] });
 const sendBounded = (chat, payload, opts, label, ms = 30000) =>
   withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
 
@@ -1311,7 +1343,7 @@ async function sendReplyNow(reply, msg, chat) {
     cardTextFallback(reply, "⚠️ That media didn't arrive — provider check failed. Text receipt above is complete.");
   });
   const btns = replyButtons(reply);
-  const footer = btns.length ? `\n\n${btns.map(b => b.id).join('  ·  ')}` : '';
+  const footer = btns.length ? `\n\n⌨️ ${btns.map(b => b.id).join('  ·  ')}` : '';
   // Native tappable quick-reply buttons first — media rides as the
   // interactive header, so menu art + buttons land in ONE message
   // (live .help bug: media replies skipped buttons entirely).
@@ -1767,7 +1799,7 @@ async function start() {
               name: selfCmd ? '' : (msg.pushName || ''), chat, text: routed, mentions: [], selfCmd,
               isGroup, isAdmin: rAdmin, botAdmin: rBotAdmin,
               botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' }),
-              20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
+              20000, { label: 'command', fallback: timeoutReply(routed) });
             if (reply) await sendReply(reply, msg, chat);
           }
           continue;
@@ -1821,7 +1853,7 @@ async function start() {
           name: selfCmd ? '' : (msg.pushName || ''), chat, selfCmd,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           quotedFrom: quotedOf(msg)?.key.participant || quotedOf(msg)?.key.participantAlt || '' }),
-          heavyCmd ? 90000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.', __heavyTimeout: !!heavyCmd } });
+          heavyCmd ? 90000 : 20000, { label: 'command', fallback: { ...timeoutReply(body), __heavyTimeout: !!heavyCmd } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
         const finalReply = ensureDotReply(body, reply);
         if (/^[.!/#]\s*\w+/.test(body.trim()))
@@ -1831,7 +1863,8 @@ async function start() {
           // behind other send tasks it arrived minutes late / never
           // (live .play 19:36, ack then 5min silence).
           delete finalReply.__heavyTimeout;
-          await sendBounded(chat, { text: finalReply.text },
+          await sendBounded(chat,
+            interactivePayload(finalReply) || { text: finalReply.text },
             { quoted: msg }, 'heavy fallback', 10000)
             .catch(e => console.error('heavy fallback', e.message));
         } else if (finalReply) await sendReply(finalReply, msg, chat);
@@ -1846,8 +1879,8 @@ async function start() {
         if (chatJid && chatJid !== 'status@broadcast'
             && (!msg.key?.fromMe || selfCmdMsg)
             && /^[.!/#]\s*\w+/.test(rawBody.trim()))
-          await sendBounded(chatJid, { text:
-            '⚠️ That hit a snag on my side — try again, or .menu for another route.' },
+          await sendBounded(chatJid,
+            interactivePayload(snagReply(rawBody)) || { text: snagReply(rawBody).text },
             undefined, 'snag send', 10000).catch(() => {});
       }
     }

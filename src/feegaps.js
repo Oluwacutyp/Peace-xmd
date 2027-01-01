@@ -4,7 +4,7 @@
 // No bug/crash/spam commands. Every command is a real handler; adapter
 // actions are executed in src/whatsapp.js.
 import { execFile } from 'node:child_process';
-import { aiDownReply } from './replyquality.js';
+import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
@@ -21,7 +21,7 @@ const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const settings = ctx => (ctx.peace.db.settings ??= {});
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
-  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+  catch (e) { return R(friendlyError(e)); }
 };
 async function getJSON(ctx, url, opts) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000), ...opts });
@@ -295,7 +295,7 @@ cmd('gemini', 'ai', 'Ask Gemini (owner key)', guarded(async ctx => {
     { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ parts: [{ text: ctx.arg }] }] }) });
   const text = j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || 'No answer.';
-  return R(`♊ ${text.slice(0, 3000)}`);
+  return R(`♊ ${scrubEnvLeak(text).slice(0, 3000)}`);
 }), { usage: '.gemini <question>' });
 cmd('hdimage', 'ai', 'Enhance a replied image (upscale+sharpen)', () =>
   R('', { action: act('enhance') }), { aliases: ['remini'] });

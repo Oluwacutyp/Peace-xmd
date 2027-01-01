@@ -9,7 +9,7 @@
 // No stubs: key-gated AI says so honestly when unconfigured.
 import fs from 'node:fs';
 import { publicUrlGuard } from './smdpack.js';
-import { aiDownText } from './replyquality.js';
+import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { aiChat } from './feegaps.js';
 import { checkForUpdate, updateMessage } from './update.js';
 import { normalizePhone, pairingInstructions, sessionStatus } from './pairing.js';
@@ -25,7 +25,7 @@ const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const settings = ctx => (ctx.peace.db.settings ??= {});
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
-  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+  catch (e) { return R(friendlyError(e)); }
 };
 async function getJSON(ctx, url, opts) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(20000), ...opts });

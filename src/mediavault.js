@@ -70,6 +70,7 @@ export function indexMedia(db, msg) {
     from: msg.key.participant || chat, alt: msg.key.participantAlt || '',
     name: (msg.pushName || '').slice(0, 40),
     caption: (hit.node.caption || hit.node.fileName || '').slice(0, 200),
+    fileName: (hit.node.fileName || '').slice(0, 120),
     seconds: hit.node.seconds || 0, mimetype: hit.node.mimetype || '',
     key: enc({ ...msg.key }), message: enc(msg.message),
   });
@@ -95,6 +96,7 @@ function clock(s, dayStart) {
   const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s.trim());
   if (!m) return null;
   let h = +m[1]; const min = +(m[2] || 0);
+  if (m[3] && (h < 1 || h > 12)) return null;
   if (m[3] === 'pm' && h < 12) h += 12;
   if (m[3] === 'am' && h === 12) h = 0;
   if (h > 23 || min > 59) return null;
@@ -110,7 +112,12 @@ export function parseTimeline(text, now = Date.now()) {
   let day = watDayStart(now), label = 'today';
   if (/\byesterday\b/.test(s)) { day -= 86400e3; label = 'yesterday'; }
   const date = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s);
-  if (date) { day = Date.UTC(+date[1], +date[2] - 1, +date[3]) - WAT; label = date[0]; }
+  if (date) {
+    const d = new Date(Date.UTC(+date[1], +date[2] - 1, +date[3]));
+    if (d.getUTCMonth() === +date[2] - 1 && d.getUTCDate() === +date[3]) {
+      day = d.getTime() - WAT; label = date[0];
+    }
+  }
   s = s.replace(/\b(today|yesterday)\b/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/, ' ');
   const range = /(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*[-–to]+\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)/.exec(s);
   if (range) {
@@ -143,14 +150,16 @@ const contextOf = e => `${ICON[e.kind] || '📎'} From the vault — originally 
   `${e.name || '@' + e.from.split('@')[0]} at ${fmtTime(e.at)} WAT` +
   `${e.caption ? `\n“${e.caption.slice(0, 200)}”` : ''}\nThink Creativity · Think Peace 🥷🏼`;
 
+const findEntry = (list, id) => list.find(x => x.id === id)
+  || list.find(x => id && x.id.endsWith(id));
 export function vaultCommand(ctx) {
   const db = ctx.peace.db, chat = ctx.chat;
   if (!ctx.isGroup)
     return R('🗄️ *Media vault* lives in groups — it archives what the group sent while I was there. Run `.mediavault` inside a group.',
-      { buttons: [{ id: '.menu group', text: '👥 Group menu' }] });
+      { buttons: [{ id: '.menu group', label: '👥 Group menu' }] });
   const args = [...(ctx.args || [])];
   const sub = (args[0] || '').toLowerCase();
-  const g = (db.groups[chat] ??= {});
+  const g = ((db.groups ??= {})[chat] ??= {});
   if (sub === 'off' || sub === 'on') {
     if (!ctx.isAdmin) return R('🛡️ Only a group admin can switch the media vault. Your own media: `.mediavault purge mine` works for anyone.');
     g.mediavault = sub === 'off' ? 'off' : 'on';
@@ -158,9 +167,6 @@ export function vaultCommand(ctx) {
       ? '🗄️ Media vault *OFF* — I stop indexing this group now. Existing entries stay until purged (`.mediavault purge all`, admin).'
       : '🗄️ Media vault *ON* — voice notes and media from now on are indexed for timeline search.');
   }
-  if (!vaultOn(db, chat))
-    return R('🗄️ Media vault is *OFF* in this group (admin choice) — nothing is being indexed. Admin: `.mediavault on` to resume.',
-      { buttons: [{ id: '.mediavault on', text: '🗄️ Turn vault on' }] });
   if (sub === 'purge') {
     const what = (args[1] || '').toLowerCase();
     const list = store(db)[chat] || [];
@@ -173,19 +179,23 @@ export function vaultCommand(ctx) {
       return R('🛡️ You can purge only your own media (`.mediavault purge mine`) — erasing someone else\'s takes a group admin.');
     if (what === 'all') { const n = list.length; store(db)[chat] = [];
       return R(`🧹 Vault emptied — ${n} item(s) purged by admin.`); }
-    const e = list.find(x => x.id === what || x.id.endsWith(what));
+    const e = findEntry(list, what);
     if (!e) return R('🧹 No archived item matches that id. `.mediavault` lists recent items with their resend ids.');
     store(db)[chat] = list.filter(x => x !== e);
     return R(`🧹 Purged 1 item (${e.kind}, ${fmtTime(e.at)} WAT).`);
   }
+  if (!vaultOn(db, chat))
+    return R('🗄️ Media vault is *OFF* in this group (admin choice) — nothing is being indexed. Admin: `.mediavault on` to resume.',
+      { buttons: [{ id: '.mediavault on', label: '🗄️ Turn vault on' }] });
   if (sub === 'resend') {
     const id = args[1] || '';
-    const e = (store(db)[chat] || []).find(x => !x.deleted && (x.id === id || x.id.endsWith(id)));
+    const found = findEntry(store(db)[chat] || [], id);
+    const e = found && !found.deleted ? found : null;
     if (!e) return R('🗄️ That item is not in the vault (purged, deleted, or older than my time here). `.mediavault` shows what I hold.',
-      { buttons: [{ id: '.mediavault', text: '🗄️ Today in the vault' },
-        { id: '.voices yesterday', text: '🎙️ Yesterday\'s voices' }] });
+      { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' },
+        { id: '.voices yesterday', label: '🎙️ Yesterday\'s voices' }] });
     return R('', { action: { type: 'mediavaultResend', id: e.id, kind: e.kind,
-      context: contextOf(e), mentions: [e.from] } });
+      fileName: e.fileName || '', context: contextOf(e), mentions: [e.from] } });
   }
   // Search: kind words, @mention, timeline words, free-text caption query.
   let kind = null;
@@ -197,7 +207,8 @@ export function vaultCommand(ctx) {
   if (ctx.cmd === 'voices') kind = 'voice';
   const tlText = rest.join(' ');
   const tl = parseTimeline(tlText, ctx.now || Date.now());
-  const qWords = tlText.replace(/\b(today|yesterday|last)\b/gi, '')
+  const qWords = tlText.replace(/@\d+/g, ' ')
+    .replace(/\b(today|yesterday|last)\b/gi, '')
     .replace(/\d+\s*(h|hr|hours?|m|min|minutes?|d|days?)\b/gi, '')
     .replace(/\d{1,2}(:\d{2})?\s*(am|pm)?\s*[-–to]+\s*\d{1,2}(:\d{2})?\s*(am|pm)?/gi, '')
     .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '').trim();
@@ -208,9 +219,9 @@ export function vaultCommand(ctx) {
     return R(`🗄️ *Media vault — ${tl.label}*\nNothing ${kind || 'media'} archived in that window. ` +
       `I hold ${total} item(s) for this group (only from while I was present; view-once is never archived).\n` +
       'Try `.voices yesterday`, `.media last 3h`, `.mediavault 9am-2pm`.',
-      { buttons: [{ id: '.voices yesterday', text: '🎙️ Yesterday\'s voices' },
-        { id: '.media last 24h', text: '🖼️ Last 24h media' },
-        { id: '.mediavault purge mine', text: '🧹 Purge my media' }] });
+      { buttons: [{ id: '.voices yesterday', label: '🎙️ Yesterday\'s voices' },
+        { id: '.media last 24h', label: '🖼️ Last 24h media' },
+        { id: '.mediavault purge mine', label: '🧹 Purge my media' }] });
   const shown = hits.slice(0, 12);
   const byKind = {};
   for (const e of hits) byKind[e.kind] = (byKind[e.kind] || 0) + 1;
@@ -220,7 +231,7 @@ export function vaultCommand(ctx) {
     (hits.length > shown.length ? `\n… +${hits.length - shown.length} more — narrow the timeline or add a sender/caption word.` : '') +
     '\n\nTap resend, or `.mediavault resend <id>`. Your media, your purge: `.mediavault purge mine`.',
     { buttons: shown.slice(0, 3).map(e => ({ id: `.mediavault resend ${e.id.slice(-6)}`,
-        text: `${ICON[e.kind]} Resend ${fmtTime(e.at)}` })),
+        label: `${ICON[e.kind]} Resend ${fmtTime(e.at)}` })),
       mentions: [...new Set(shown.map(e => e.from))] });
 }
 
@@ -228,5 +239,5 @@ export const MEDIAVAULT_COMMANDS = [{
   name: 'mediavault', category: 'group', aliases: ['voices', 'media'],
   desc: 'Group media/voice timeline archive — search by time/sender/type, resend with provenance',
   usage: '.mediavault [voice|photo|video] [today|yesterday|1am-2pm|last 3h] [@user] [caption word] · .mediavault resend <id> · .mediavault purge mine · .mediavault off (admin)',
-  handler: vaultCommand,
+  run: vaultCommand,
 }];

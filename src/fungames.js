@@ -5,7 +5,7 @@ import { rankCompare } from './coherence.js';
 import { drawFromPool, WORDLE_WORDS, RIDDLE_BANK, EMOJI_BANK, recordGame, computeSpeedPrize } from './gamepools.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
-const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
 const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
 const norm = s => String(s || '').toLowerCase().trim().replace(/[^a-z0-9 ]/g, '');
 const C = [];
@@ -23,14 +23,16 @@ cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx =>
 }, { aliases: ['mystats', 'winrate'] });
 
 cmd('topgames', 'Top PvP players by wins', ctx => {
+  const fin = n => (Number.isFinite(Number(n)) ? Number(n) : 0);
   const rows = Object.entries(ctx.peace.db.users)
-    .filter(([, u]) => u.gameStats?.played)
-    .map(([id, u]) => ({ id, name: u.name, level: u.level,
-      worth: u.gameStats.wins * 1e12 + u.gameStats.earned, u }))
-    .sort(rankCompare).slice(0, 10).map(x => x.u);
+    .filter(([, u]) => u && typeof u === 'object' && fin(u.gameStats?.played))
+    .map(([id, u]) => ({ id, name: String(u.name || '').trim() || 'Player',
+      level: Math.max(1, Math.floor(Number(u.level)) || 1),
+      worth: fin(u.gameStats.wins) * 1e12 + fin(u.gameStats.earned), u }))
+    .sort(rankCompare).slice(0, 10);
   if (!rows.length) return R('🎮 No PvP games played yet. Start one: .ttt @user 5000');
-  return R('🏆 *TOP GAMERS*\n' + rows.map((u, i) =>
-    `${i + 1}. ${u.name} — ${u.gameStats.wins}W/${u.gameStats.losses}L · streak ${u.gameStats.streak} · ${fmt(u.gameStats.earned)}`).join('\n'));
+  return R('🏆 *TOP GAMERS*\n' + rows.map((x, i) => { const s = x.u.gameStats;
+    return `${i + 1}. ${x.name} — ${fin(s.wins)}W/${fin(s.losses)}L · streak ${fin(s.streak)} · ${fmt(fin(s.earned))}`; }).join('\n'));
 }, { aliases: ['gameleaderboard', 'topgamers'] });
 
 function wordleFeedback(guess, word) {

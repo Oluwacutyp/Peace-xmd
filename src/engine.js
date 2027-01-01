@@ -62,9 +62,10 @@ import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
 const scopeAls = new AsyncLocalStorage();
 const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
-export const goldName = x => x.gold ? `👑 ${x.name} ✨` : x.name;
+export const goldName = x => { const n = String(x?.name || '').trim() || 'Player';
+  return x?.gold ? `👑 ${n} ✨` : n; };
 
-export const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+export const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
 let _landArt=null;
 function landArt(){ if(_landArt===null){ try{_landArt=fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname),'..','assets','cards','land-market.jpg'));}catch{_landArt=Buffer.alloc(0);} } return _landArt; }
 const now = () => Date.now();
@@ -287,10 +288,13 @@ export class Peace {
     if (opts?.text) opts = { ...opts, text: normalizeCommandText(opts.text) };
     const fail = e => {
       console.error('handle error', String(opts?.text || '').slice(0, 60), e?.message);
-      return /^[.!/#]\w+/.test(String(opts?.text || '').trim())
-        ? { text: '⚠️ That hit a snag on my side — try again, or .menu for another route.',
-            buttons: ['.menu', '.house'], mentions: [] }
-        : null;
+      const raw = String(opts?.text || '').trim();
+      if (!/^[.!/#]\w+/.test(raw)) return null;
+      const retry = raw.length <= 60 && !/[<>[\]@|]/.test(raw) ? raw : '.menu';
+      return { text: `⚠️ *${raw.split(/\s+/)[0]}* broke on my side — nothing was charged or changed. Tap Try again, or take another route:`,
+        buttons: [{ label: '🔁 Try again', id: retry },
+          { label: '🥷 Menu', id: '.menu' }, { label: '🏠 House', id: '.house' }],
+        mentions: [] };
     };
     try {
       const out = this._handleInner(opts);
@@ -535,16 +539,26 @@ export class Peace {
     if (cmd === 'help' && !arg) {
       // Useful-first: group/channel management is why the bot earns its
       // place; games after. (.menu keeps the full category doors.)
-      return R([
+      this.save();
+      return { exactButtons: true, buttons: [
+          { label: '🛠️ Admin panel', id: '.adminpanel' },
+          { label: '🥷 Menu', id: '.menu' },
+          { label: '📋 All commands', id: '.menu all' },
+          { label: '🏠 House', id: '.house' }],
+        text: [
         '🥷 *Peace-xmd* — useful first',
-        '🛡️ .adminpanel dashboard · .gcsettings protection · .antilink off|warn|delete|kick',
-        '🌐 .federation link groups · .fban @user <reason> federation ban · .ban local · .community',
-        '👥 .groupinfo .tagall .warn .kick .rules .setwelcome .lock',
-        '📡 .chanauto .chanpost .chanstats — channel management',
-        '🤖 .deploy — run your own Peace-xmd · .pair pairing',
-        '💰 .wallet .daily .work · ⚡ .quicktrade .shop · ⚔️ .hire all .trainall .hq .gangwar',
+        '',
+        '🛡️ *Group* — .adminpanel · .gcsettings',
+        '   .antilink · .tagall · .warn · .kick · .rules',
+        '🌐 *Federation* — .federation · .fban · .community',
+        '📡 *Channel* — .chanauto · .chanpost · .chanstats',
+        '💰 *Economy* — .wallet · .daily · .work · .shop',
+        '⚔️ *Galaxy war* — .hire all · .trainall · .hq',
+        '🤖 *Own bot* — .deploy · .pair',
+        '',
         '🎮 .menu games · .menu all — everything else',
-      ].join('\n'), ['.adminpanel', '.federation info', '.deploy', '.menu']);
+        '❓ .help <command> — what one command does',
+      ].join('\n') };
     }
     if (cmd === 'help' && arg) {
       const want = arg.trim().toLowerCase().replace(/^\./, '').split(/\s+/)[0];
@@ -563,7 +577,7 @@ export class Peace {
         '.menustyle 2 full · 3 card'].join('\n'), ['.menu economy', '.menu galaxy', '.menustyle 3']);
       if (style === 2) return R(['🎛️ *Peace-xmd — Full* (top per category, .menu <category> for all)',
         ...CATEGORIES.flatMap(c => [`*${c === 'jianghu' ? 'galaxy' : c}*`,
-          ...ALL_COMMANDS.filter(x => x.category === c).slice(0, 8).map(x => `.${x.name} — ${x.desc}`)]),
+          ...ALL_COMMANDS.filter(x => x.category === c).slice(0, 8).map(x => `.${x.name} — ${String(x.desc || '').slice(0, 44)}`)]),
         '.menustyle 1 compact · 3 card'].join('\n'), ['.menu economy', '.menustyle 1']);
     }
     if (cmd === 'menu' || cmd === 'help') {
@@ -1380,10 +1394,12 @@ export class Peace {
             [{ label: '🏆 Leaderboard', id: '.leaderboard' }, { label: '♛ Forbes', id: '.forbes' }]);
         }
         const ranked0 = Object.entries(this.db.users)
+          .filter(([, x]) => x && typeof x === 'object')
           .map(([id, x]) => { const worth = netWorthOf(this.db, id, x).total;
             const et = earnedTitles(x, worth, { firstForbes: this.db.firstForbes === id });
             const dt = displayTitle(this.db.titles?.[id], et);
-            return { id, name: goldName(x) + (dt ? ` · ${dt}` : ''), worth, level: x.level, me: id === from, tier: tierOf(worth) }; })
+            const level = Math.max(1, Math.floor(Number(x.level)) || 1);
+            return { id, name: goldName(x) + (dt ? ` · ${dt}` : ''), worth, level, me: id === from, tier: tierOf(worth) }; })
           .sort(rankCompare)
           .map((x, i) => ({ ...x, rank: i + 1 }));
         const snap = freezeSeasonSnapshot(this.db, ranked0);

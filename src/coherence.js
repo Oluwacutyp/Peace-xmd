@@ -12,9 +12,10 @@
 // Deterministic total order for every ranking surface: score desc,
 // then level desc, then name, then id. Same state => same order on
 // wallet/leaderboard/Forbes/topgames/boss-MVP, restart or not.
+const fin = n => (Number.isFinite(Number(n)) ? Number(n) : 0);
 export function rankCompare(a, b) {
-  return (b.worth ?? b.score ?? 0) - (a.worth ?? a.score ?? 0)
-    || (b.level || 0) - (a.level || 0)
+  return fin(b.worth ?? b.score) - fin(a.worth ?? a.score)
+    || fin(b.level) - fin(a.level)
     || String(a.name || '').localeCompare(String(b.name || ''))
     || String(a.id || '').localeCompare(String(b.id || ''));
 }
@@ -29,7 +30,8 @@ export function freezeSeasonSnapshot(db, ranked, nowMs = Date.now()) {
   db.rankSeasons ??= {};
   if (!db.rankSeasons[month]) {
     db.rankSeasons[month] = { month, frozenAt: nowMs,
-      rows: ranked.slice(0, 10).map(x => ({ rank: x.rank, id: x.id, name: x.name, worth: x.worth })) };
+      rows: ranked.slice(0, 10).map((x, i) => ({ rank: fin(x.rank) || i + 1, id: x.id,
+        name: String(x.name || '').trim() || 'Player', worth: fin(x.worth) })) };
     return { ...db.rankSeasons[month], fresh: true };
   }
   // Legacy shape (bare array from the pre-freeze lane) reads as rows.
@@ -42,7 +44,7 @@ export function snapshotText(db, month, fmt) {
   if (!rows?.length)
     return `📸 *Season snapshot ${month}* — none frozen yet. First .leaderboard view of the month freezes the receipt.`;
   return [`📸 *SEASON SNAPSHOT ${month}* — frozen receipt, never rewrites`,
-    ...rows.map(x => `${x.rank}. ${x.name} — ${fmt(x.worth)}`),
+    ...rows.map((x, i) => `${fin(x?.rank) || i + 1}. ${String(x?.name || '').trim() || 'Player'} — ${fmt(fin(x?.worth))}`),
     `Live standings move; this receipt does not. .leaderboard · .forbes`].join('\n');
 }
 
@@ -74,9 +76,9 @@ export function syncTreasury(g) {
 // them on wallet/leaderboard/Forbes/profile/titles alike.
 export const GALAXY_BASE = { stones: 60000, cores: 45000, ore: 18000, herbs: 12000 };
 export function galaxyAssetValue(u) {
-  const j = u?.jianghu || {};
-  return (j.stones || 0) * GALAXY_BASE.stones + (j.cores || 0) * GALAXY_BASE.cores
-    + (j.mats?.ore || 0) * GALAXY_BASE.ore + (j.mats?.herbs || 0) * GALAXY_BASE.herbs;
+  const j = u?.jianghu && typeof u.jianghu === 'object' ? u.jianghu : {};
+  return fin(j.stones) * GALAXY_BASE.stones + fin(j.cores) * GALAXY_BASE.cores
+    + fin(j.mats?.ore) * GALAXY_BASE.ore + fin(j.mats?.herbs) * GALAXY_BASE.herbs;
 }
 
 // Starter quest (deploy onboarding): steps are read from LIVE group

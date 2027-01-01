@@ -174,8 +174,17 @@ export function castIfa(rng = Math.random) {
   return { marks, odu, principal };
 }
 
-const store = db => (db.orisha ??= { patrons: {}, ase: {} });
-const pick = (ctx, arr) => arr[Math.floor((ctx.peace?.rng?.() ?? Math.random()) * arr.length) % arr.length];
+// Engine contract is entry.run(ctx) (handler: was the live snag —
+// every yoruba command threw "entry.run is not a function").
+const store = db => {
+  const root = db && typeof db === 'object' ? db : {};
+  return (root.orisha ??= { patrons: {}, ase: {} });
+};
+const pick = (ctx, arr) => {
+  const r = ctx.peace?.rng?.() ?? Math.random();
+  const i = Math.floor((Number.isFinite(r) ? r : 0) * arr.length);
+  return arr[((i % arr.length) + arr.length) % arr.length];
+};
 const btns = list => list.map(([label, id]) => ({ label, id }));
 
 function pantheonCard(ctx) {
@@ -211,16 +220,16 @@ function auraCard(o, who) {
     `<text x="540" y="850" font-size="52" fill="#fde68a" text-anchor="middle" font-family="sans-serif">${esc(o.domain.split(',')[0])}</text>` +
     `<text x="540" y="1010" font-size="64" font-style="italic" fill="#ffffff" text-anchor="middle" font-family="sans-serif">${esc(o.greeting)}</text>` +
     `<text x="540" y="1220" font-size="44" fill="#e9d5ff" text-anchor="middle" font-family="sans-serif">${esc(who)} · peacethefirst 🌌</text></svg>`;
-  return { text: '', buttons: btns([[`🛡️ Patron: ${o.plain}`, `.orisha patron ${o.id}`], ['🪘 All Orisha', '.orisha']]),
-    media: { type: 'image', buffer: Buffer.from(svg), mimetype: 'image/svg+xml',
-      caption: `${o.emoji} *${who}* stands in the aura of *${o.plain}* — ${o.domain}.\n_${o.greeting}_ · peacethefirst 🌌` } };
+  const caption = `${o.emoji} *${who}* stands in the aura of *${o.plain}* — ${o.domain}.\n_${o.greeting}_ · peacethefirst 🌌`;
+  return { text: caption, buttons: btns([[`🛡️ Patron: ${o.plain}`, `.orisha patron ${o.id}`], ['🪘 All Orisha', '.orisha']]),
+    media: { type: 'image', buffer: Buffer.from(svg), mimetype: 'image/svg+xml', caption } };
 }
 
 export const ORISHA_COMMANDS = [
   { name: 'orisha', category: 'yoruba', aliases: ['orisa', 'yoruba'],
     desc: 'The Orisha — pantheon, patron, aura card (.orisha shango)',
     usage: '.orisha [name] · .orisha patron <name> · .orisha aura <name>',
-    handler: ctx => {
+    run: ctx => {
       const [mode, rest] = [ctx.args[0]?.toLowerCase(), ctx.args.slice(1).join(' ')];
       if (mode === 'patron') {
         const db = store(ctx.peace.db);
@@ -239,14 +248,21 @@ export const ORISHA_COMMANDS = [
           `Your Galaxy road carries ${o.colours}. Daily \`.ase\` keeps the bond warm.`,
           { buttons: btns([[`${o.emoji} Aura card`, `.orisha aura ${o.id}`], ['✨ Daily ase', '.ase'], ['🌌 Galaxy', '.menu galaxy']]) });
       }
-      if (mode === 'aura') return auraCard(orishaByName(rest) || ORISHA[0], ctx.name || 'peacethefirst');
+      if (mode === 'aura') {
+        const o = orishaByName(rest);
+        if (rest && !o) return R(`🪘 No Orisha named "${rest}". Aura cards: ` +
+          ORISHA.map(x => `${x.emoji} \`.orisha aura ${x.id}\``).join('  '),
+          { buttons: btns([['⚡ Shango aura', '.orisha aura shango'], ['🪘 All Orisha', '.orisha']]) });
+        const patron = ctx.peace?.db ? orishaByName(store(ctx.peace.db).patrons[ctx.from] || '') : null;
+        return auraCard(o || patron || ORISHA[0], ctx.name || 'peacethefirst');
+      }
       const o = orishaByName(ctx.arg);
       return o ? detailCard(o) : pantheonCard(ctx);
     } },
   { name: 'oriki', category: 'yoruba', aliases: ['praise'],
     desc: 'Oriki praise poetry for an Orisha (.oriki oshun)',
     usage: '.oriki [orisha]',
-    handler: ctx => {
+    run: ctx => {
       const o = orishaByName(ctx.arg) || pick(ctx, ORISHA);
       return R(`📜 *Oríkì ${o.name}* ${o.emoji}\n_${o.greeting}_\n\n${o.oriki.map(l => `• ${l}`).join('\n')}\n\n` +
         `Praise is how the Orisha are greeted and remembered.`,
@@ -255,7 +271,7 @@ export const ORISHA_COMMANDS = [
   { name: 'ofo', category: 'yoruba', aliases: ['incantation', 'ayajo'],
     desc: 'Ofo incantation by purpose (.ofo protection|prosperity|courage|healing|wisdom|journey|love|justice)',
     usage: '.ofo [purpose]',
-    handler: ctx => {
+    run: ctx => {
       const purpose = OFO[fold(ctx.arg)] ? fold(ctx.arg) : pick(ctx, Object.keys(OFO));
       const line = pick(ctx, OFO[purpose]);
       return R(`🗣️ *Ọfọ̀ — ${purpose}*\n\n_${line.yoruba}_\n“${line.meaning}”\n\n` +
@@ -266,7 +282,7 @@ export const ORISHA_COMMANDS = [
   { name: 'ifa', category: 'yoruba', aliases: ['divination', 'odu'],
     desc: 'Cast Ifa — opele marks, odu and counsel (.ifa <question>)',
     usage: '.ifa [question]',
-    handler: ctx => {
+    run: ctx => {
       const { marks, odu, principal } = castIfa(ctx.peace?.rng || Math.random);
       const leg = m => m.map(x => (x === 1 ? '│' : '││')).join('  ');
       return R(`🔮 *Ìfá — the cast*${ctx.arg ? `\n❓ ${ctx.arg}` : ''}\n\n` +
@@ -278,11 +294,16 @@ export const ORISHA_COMMANDS = [
   { name: 'ase', category: 'yoruba', aliases: ['ashe'],
     desc: 'Daily ase — blessing and patron bond streak',
     usage: '.ase',
-    handler: ctx => {
+    run: ctx => {
       const db = store(ctx.peace.db);
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
       const rec = db.ase[ctx.from] ??= { streak: 0, last: '' };
-      if (rec.last !== today) { rec.streak = rec.last ? rec.streak + 1 : 1; rec.last = today; }
+      if (rec.last !== today) {
+        const gap = rec.last
+          ? Math.round((Date.parse(today) - Date.parse(rec.last)) / 86400e3) : 0;
+        rec.streak = gap === 1 ? rec.streak + 1 : 1;
+        rec.last = today;
+      }
       const patron = orishaByName(db.patrons[ctx.from] || '');
       const line = pick(ctx, OFO[patron?.id === 'ogun' ? 'courage' : patron?.id === 'oshun' ? 'love' : 'prosperity']);
       return R(`✨ *Àṣẹ!* Day ${rec.streak} of your bond.\n\n_${line.yoruba}_\n“${line.meaning}”\n` +
@@ -292,7 +313,7 @@ export const ORISHA_COMMANDS = [
   { name: 'egun', category: 'yoruba', aliases: ['ancestors', 'egungun'],
     desc: 'Egun — ancestor remembrance and libation words',
     usage: '.egun [name]',
-    handler: ctx => R(`🕯️ *Ègún — the ancestors*\n\n` +
+    run: ctx => R(`🕯️ *Ègún — the ancestors*\n\n` +
       (ctx.arg ? `We remember *${ctx.arg}* today. ` : 'We remember those who walked before us. ') +
       `Pour a little water, speak their names aloud, and let memory be the libation.\n\n` +
       `_Àwọn baba wa, àwọn ìyá wa — ẹ má ṣe gbàgbé wa._\n“Our fathers, our mothers — do not forget us, as we do not forget you.”\n\n` +

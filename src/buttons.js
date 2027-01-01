@@ -15,7 +15,7 @@ export const BUTTON_FOOTER = '✦ Think Creativity · Think Peace ✦';
 // Label law: meaning, never raw command (payload id unchanged).
 export const normButtons = (buttons = []) => buttons.slice(0, MAX_BUTTONS).map(b =>
   typeof b === 'string' ? { label: buttonLabel(b), id: b }
-    : { label: b.label && !String(b.label).startsWith('.') ? b.label : buttonLabel(b.id), id: b.id })
+    : { label: (b.label || b.text) && !String(b.label || b.text).startsWith('.') ? (b.label || b.text) : buttonLabel(b.id), id: b.id })
   .filter(b => b.id);
 
 // Buttons a reply wants, from explicit buttons or its choices.

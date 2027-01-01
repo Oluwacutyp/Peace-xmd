@@ -8,6 +8,7 @@
 // name->gender guessing. Peace already beat ~half their plugin list
 // (bible, carbon, warn, poll, tts, viewonce, autoreact, setprefix...).
 import { HOUSE, frame } from './house.js';
+import { friendlyError } from './replyquality.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -19,7 +20,7 @@ const cmd = (name, category, desc, run, opts = {}) =>
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
-  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+  catch (e) { return R(friendlyError(e)); }
 };
 async function getJSON(ctx, url) {
   const res = await ctx.peace.fetch(url, { signal: AbortSignal.timeout(15000) });

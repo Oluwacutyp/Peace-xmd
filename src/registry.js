@@ -39,15 +39,19 @@ export function menu(category = '', prefix = '.', user = '') {
     // Paginate: Galaxy alone is 2,100+ rows / ~300KB — WhatsApp
     // truncates it behind Read more. 50 rows/page, tappable next/prev.
     const all = cat === 'all' ? ALL_COMMANDS : ALL_COMMANDS.filter(c => c.category === cat);
-    const PER = 50, pages = Math.max(1, Math.ceil(all.length / PER));
+    const PER = 30, pages = Math.max(1, Math.ceil(all.length / PER));
     const page = Math.min(pages, Math.max(1, parseInt(pageArg) || 1));
+    const clip = d => { d = String(d || '').replace(/\s+/g, ' ').trim();
+      return d.length > 46 ? d.slice(0, 45).replace(/\s+\S*$/, '') + '…' : d; };
     const rows = all.slice((page - 1) * PER, page * PER)
-      .map(c => `│ ᪣ ${prefix}${c.name} — ${c.desc}`);
+      .flatMap((c, i) => [...(i && i % 10 === 0 ? ['│'] : []),
+        `│ ᪣ ${prefix}${c.name} — ${clip(c.desc)}`]);
     const nav = [];
     if (page < pages) nav.push({ label: `➡ Page ${page + 1}/${pages}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page + 1}` });
     if (page > 1) nav.push({ label: `⬅ Page ${page - 1}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page - 1}` });
     if (pages > 2) nav.push({ label: `⏭ Last (${pages})`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${pages}` });
-    return { text: `┌─ム ${ICON[cat] || '•'} *${cat === 'jianghu' ? 'GALAXY' : cat.toUpperCase()}* (${all.length} commands) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
+    const title = cat === 'all' ? 'ALL COMMANDS' : cat === 'jianghu' ? 'GALAXY' : cat.toUpperCase();
+    return { text: `┌─ム ${cat === 'all' ? '📋' : ICON[cat] || '•'} *${title}* (${all.length} commands) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
       buttons: [...nav, { label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 4)],
       choices: [...nav.slice(0, 2).map(b => ({ label: b.label, cmd: b.id })), ...menuChoices(prefix)].slice(0, 4) };
   }

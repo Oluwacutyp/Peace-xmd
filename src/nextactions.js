@@ -64,11 +64,28 @@ const EXACT={'.bunker':'🚪 Bunker status','.exit bunker':'🚪 Exit bunker','.
  '.rps rock':'🪨 Rock','.rps paper':'📄 Paper','.rps scissors':'✂️ Scissors',
  '.wyrvote 1':'1️⃣ First option','.wyrvote 2':'2️⃣ Second option'};
 const title=s=>s.replace(/[_-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+// Compound command names segment into words (dailyquest -> Daily
+// Quest, clearsession -> Clear Session): a title-cased raw name is
+// still a raw label. Full-coverage DP over a command-word vocab;
+// unsegmentable names keep the title form.
+const WORDS=new Set(('anti auto bad word sticker pack quote maker admin badge post status react clear session daily weekly hidden system crystal shop mission hall auction house merit vault chess grade body break through absorb core higher lower faction sect beast spirit world realm guild board settlement build pill poison war native warlord quest rank tier level skill forge smith clan gang war raid boss king queen lord god demon angel dragon phoenix tiger wolf lion snake sword blade shield armour armor weapon market trade coin gold silver diamond stone herb elixir pill furnace cauldron array formation talisman rune scroll book tome manual technique art path dao heaven earth mortal immortal divine sacred secret ancient prime origin chaos void star moon sun sky sea river mountain forest desert island city town village camp tower castle palace temple shrine altar tomb grave crypt dungeon cave mine field garden farm ranch stable arena colosseum trial test exam challenge duel battle fight clash hunt gather collect craft refine upgrade evolve awaken ascend descend reincarnate cultivate meditation qi mana soul mind heart blood bone flesh skin eye hand fist palm finger claw fang wing horn tail scale feather fur hide leather silk cloth robe crown ring amulet necklace bracelet belt boot glove helm chest leg arm back front side top bottom inner outer upper under over super mega ultra hyper grand great small big tiny huge mega micro mini multi omni all every each first second third last final true false dark light shadow flame fire water wind thunder lightning ice frost snow rain storm cloud mist fog smoke ash dust sand rock metal wood leaf flower tree root vine seed fruit berry mushroom crystal gem jewel pearl ruby emerald sapphire jade amber opal quartz topaz garnet onyx agate coral ivory horn shell feather scale bone tooth claw eye heart soul spirit ghost phantom shade wraith specter zombie skeleton vampire werewolf goblin orc troll ogre giant dwarf elf fairy pixie nymph dryad satyr centaur minotaur hydra chimera griffin pegasus unicorn kirin qilin pixiu taotie hundun yaoguai mo gui shen xian fo dao ru mo jing ling hun po qi shen yi zhi xin gan pi fei shen wei chang dan tian hai quan yuan yin yang tai chi ba gua wu xing si xiang liu he qi xing ba men jiu gong shi er chen zi chou yin mao chen si wu wei shen you xu hai jia yi bing ding wu ji geng xin ren gui').split(' '));
+const EXTRA_WORDS=('buy sell give take send receive open close lock unlock start stop pause resume play pause watch listen read write speak talk chat call message mail letter note list view show hide search find seek hunt track trace follow lead guide help support assist rescue save heal cure revive resurrect summon dismiss banish exile pardon forgive punish reward claim collect deposit withdraw transfer exchange convert trade buy sell rent lease hire fire train teach learn study practice master improve enhance strengthen weaken buff debuff poison burn freeze stun slow haste shield guard defend attack strike slash stab pierce crush smash blast burst explode implode collapse rise fall fly swim dive dig climb jump run walk sneak hide steal rob loot plunder pillage raid invade conquer defend occupy liberate free capture release bind seal unseal break mend repair build destroy create summon conjure cast channel focus charge unleash release absorb devour consume refine forge craft brew cook bake mix blend fuse split merge evolve mutate transform shapeshift disguise illusion clone mirror reflect deflect absorb resist immune vulnerable weak strong tough fragile swift slow heavy light sharp blunt hard soft hot cold warm cool wet dry bright dim loud quiet rough smooth sticky slippery').split(' ');
+EXTRA_WORDS.forEach(w=>WORDS.add(w));
+('resonance yield compound precedent precedents ordinance mandate decree edict writ charter ledger barrow tumulus megalith orthostat capstone henge dissent forgery provenance relic synergy dividend session breakthrough back hard native immortal settlement guild mission crystal system hidden call react status maker pack gold quest shop hall vault house world faction sect beast spirit higher lower daily weekly monthly yearly annual season festival event tournament contest league ladder ranking score point coin token ticket pass key chest box bag pack bundle crate barrel sack pouch purse wallet bank safe store depot warehouse treasury coffers vault crypt tomb shrine altar temple palace castle tower keep fortress citadel bastion stronghold outpost camp base headquarters office bureau agency guild clan sect faction house family tribe nation empire kingdom realm domain territory region zone area district province county city town village hamlet port harbor dock market bazaar plaza square street road bridge gate wall door window roof floor stair hall chamber room cellar attic garden orchard grove forest jungle desert tundra glacier volcano island peninsula continent ocean sea lake river stream waterfall spring well cave cavern tunnel mine quarry pit crater canyon cliff valley plain plateau mesa dune oasis reef atoll lagoon bay gulf strait channel delta marsh swamp bog fen moor heath steppe prairie savanna pampas veld outback bush scrub chaparral taiga tundra permafrost icecap iceberg floe drift pack sheet shelf berg').split(' ').forEach(w=>WORDS.add(w));
+function segment(name){
+ if(!/^[a-z]{7,}$/.test(name))return null;
+ const dp=Array(name.length+1).fill(null);dp[0]=[];
+ for(let i=0;i<name.length;i++){if(!dp[i])continue;
+  for(let j=i+3;j<=name.length;j++){const w=name.slice(i,j);
+   if(WORDS.has(w)&&(!dp[j]||dp[i].length+1<dp[j].length))dp[j]=[...dp[i],w];}}
+ const parts=dp[name.length];
+ return parts&&parts.length>=2?parts.map(title).join(' '):null;}
+const cmdTitle=cmd=>segment(cmd)||title(cmd);
 export const buttonLabel=id=>{
  const key=String(id).trim().toLowerCase();
  if(EXACT[key])return EXACT[key];
  const [cmd,...args]=key.slice(1).split(/\s+/);
- if(!args.length)return LABEL[cmd]||title(cmd);
+ if(!args.length)return (LABEL[cmd]||cmdTitle(cmd)).slice(0,40);
  if(cmd==='story'&&/^\d+$/.test(args[0]))return `📖 Choice ${args[0]}`;
  if(cmd==='ttt')return `❌ Cell ${args[0]}`;
  if(cmd==='connect4')return `🔴 Column ${args[0]}`;
@@ -76,10 +93,10 @@ export const buttonLabel=id=>{
  if(cmd==='poll')return '📊 Sample poll';
  if(cmd==='clan')return `🏴‍☠️ Syndicate · ${title(args.join(' '))}`.slice(0,40);
  if(cmd==='careers')return `💼 Careers page ${args[0]}`;
- if(args[0]==='all')return `${LABEL[cmd]||title(cmd)} — all`.slice(0,40);
+ if(args[0]==='all')return `${LABEL[cmd]||cmdTitle(cmd)} — all`.slice(0,40);
  if(['on','off','status','accept','decline','confirm'].includes(args[0]))
-  return `${LABEL[cmd]||title(cmd)}: ${title(args[0])}`.slice(0,40);
- return `${LABEL[cmd]||title(cmd)} · ${title(args.join(' '))}`.slice(0,40)};
+  return `${LABEL[cmd]||cmdTitle(cmd)}: ${title(args[0])}`.slice(0,40);
+ return `${LABEL[cmd]||cmdTitle(cmd)} · ${title(args.join(' '))}`.slice(0,40)};
 const lab=buttonLabel;
 // Category doors: where a user naturally goes next from this reply.
 const DOORS={
@@ -200,7 +217,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  // Semantic dedupe: exact id, label core (Page 2/44 == Page 2),
  // and pagination target (.menu 3 == .menu galaxy 3).
  const keysOf=b=>{const id=(typeof b==='string'?b:b.id).toLowerCase();
-  const label=(typeof b==='string'?lab(b):(b.label||'')).toLowerCase()
+  const label=(typeof b==='string'?lab(b):(b.label||b.text||'')).toLowerCase()
     .replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim()
     .replace(/^(page \d+) \d+$/,'$1');
   const ks=['id:'+id]; if(label)ks.push('label:'+label);
@@ -213,7 +230,8 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.poll\b/.test(id)))return;
   if(!allowSelf&&id==='.'+name)return;
   if(id.toLowerCase()===current&&!GRID.has(name)&&!reply.exactButtons)return; // already here (exact = retry intended)
-  if(id==='.'+name&&!reply.exactButtons&&!['fun','games','reactions','arcade'].includes(category))return;
+  // Bare self WITH an arg is the parent door (.menu galaxy -> .menu).
+  if(id==='.'+name&&!arg&&!reply.exactButtons&&!['fun','games','reactions','arcade'].includes(category))return;
   if(!usable(id))return; // DM never gets group/admin/owner buttons
   const ks=keysOf(b); if(ks.some(k=>seen.has(k)))return;
   ks.forEach(k=>seen.add(k));btns.push(b)};
@@ -226,8 +244,8 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   // Choices first: they carry the meaning label for the same payload
   // (story choice text beats the raw '.story 1' string button).
   (reply.choices||[]).forEach(c=>add(B(c.label,c.cmd)));
-  (reply.buttons||[]).forEach(add);
-  (MOVES[name]||[]).forEach(add);
+  (reply.buttons||[]).forEach(b=>add(b));
+  (MOVES[name]||[]).forEach(b=>add(b));
   // Pagination, preserving the category arg (.menu galaxy 3).
   const words=String(arg).trim().toLowerCase().split(/\s+/).filter(Boolean);
   const base='.'+name+(words[0]&&!/^\d+$/.test(words[0])?' '+words[0]:'');
@@ -246,15 +264,15 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   // Menu listings mention hundreds of commands as rows, not next
   // actions — pagination + doors only there.
   const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');
-  if(!listing&&text.length<4000)mentioned(text,known).filter(id=>id!=='.'+name||MOVES[name]).forEach(add);
+  if(!listing&&text.length<4000)mentioned(text,known).filter(id=>id!=='.'+name||MOVES[name]).forEach(b=>add(b));
   if(!GRID.has(name)&&['fun','games','reactions','arcade'].includes(category)&&known.has(name)
      &&!/usage:/i.test(text))add(B(`🔁 ${lab('.'+name).replace(/^\S+ /,'')} again`,`.${name}`));
-  for(const d of DOORS[category]||['.menu','.house'])add(d);
+  if(!listing)for(const d of DOORS[category]||['.menu','.house'])add(d);
  }
  // Floor of three doors on every surface (census: 120 one-button
  // replies) — confirm pairs stay pure, gates already capped at 3.
  if(btns.length<3&&!GATE.test(text.trim())
-   &&!btns.some(b=>/accept|decline|confirm/i.test(typeof b==='string'?b:b.label||'')))
+   &&!btns.some(b=>/accept|decline|confirm/i.test(typeof b==='string'?b:(b.label||b.text||''))))
   for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}
  if(!btns.length){reply.buttons=[];reply.choices=[];return reply;}
  reply.text=text.replace(/\n*✦ Think Creativity · Think Peace ✦\s*$/,'');
@@ -265,7 +283,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  if(tagged.length)reply.mentions=[...new Set([...(reply.mentions||[]),...tagged])];
  // Normalize: every button leaves as {label,id} with a meaning label.
  reply.buttons=btns.map(b=>typeof b==='string'?B(lab(b),b)
-   :{label:b.label&&!String(b.label).startsWith('.')?b.label:lab(b.id),id:b.id});
+   :{label:(b.label||b.text)&&!String(b.label||b.text).startsWith('.')?(b.label||b.text):lab(b.id),id:b.id});
  reply.choices=reply.buttons.slice(0,4).map(b=>({label:b.label,cmd:b.id}));
  return reply;
 }

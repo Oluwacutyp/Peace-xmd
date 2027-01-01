@@ -2,11 +2,12 @@
 // AniList GraphQL) plus official trailer playback via the existing yt-dlp
 // downloader. Never scrapes unauthorized mirrors or bypasses bot checks.
 
+import { friendlyError } from './replyquality.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
-  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+  catch (e) { return R(friendlyError(e)); }
 };
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>

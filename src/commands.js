@@ -4,7 +4,7 @@
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { parsePollArgs } from './pollv6.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
-import { aiDownReply } from './replyquality.js';
+import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { parseAdminBadge } from './adminbadge.js';
 import { parseStatusReactCommand } from './statusreact.js';
 import { JIANGHU_COMMANDS } from './jianghu.js';
@@ -73,7 +73,7 @@ async function getJSON(ctx, url, opts) {
 }
 const guarded = fn => async ctx => {
   try { return await fn(ctx); }
-  catch (e) { return R(`⚠️ ${e.message}. Try again in a bit.`); }
+  catch (e) { return R(friendlyError(e)); }
 };
 const media = (type, url, caption) => R(caption || '', { media: { type, url, caption } });
 
@@ -335,10 +335,35 @@ cmd('joke', 'fun', 'Random joke', async ctx => {
   return R(`😂 ${setup}\n${delivery}`);
 });
 cmd('fact', 'fun', 'Random fact', ctx => R(`💡 ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}`));
-cmd('quote', 'fun', 'Inspirational quote', guarded(async ctx => {
-  const q = await getJSON(ctx, 'https://api.quotable.io/random');
-  return R(`💬 “${q.content}”\n— ${q.author}`);
-}));
+// Proverbs are their own bank (alias .proverb/.proverbs — XMD staple
+// Peace was missing): local, rotating, works when the quote API is
+// down; .quote falls back to the same bank instead of a raw error.
+const PROVERBS_BANK = [
+  ['When the roots are deep, there is no reason to fear the wind.', 'African proverb'],
+  ['A child who is not embraced by the village will burn it down to feel its warmth.', 'African proverb'],
+  ['The best time to plant a tree was twenty years ago. The second best time is now.', 'Proverb'],
+  ['Ìròrùn kì í ṣe ìbẹ̀rẹ̀ ìṣòro — ease is not the beginning of trouble; patience outlasts haste.', 'Yoruba proverb'],
+  ['A river that forgets its source will dry up.', 'Yoruba proverb'],
+  ['He who learns, teaches; he who teaches, learns twice.', 'Proverb'],
+  ['Smooth seas do not make skilful sailors.', 'African proverb'],
+  ['Until the lion learns to write, every story will glorify the hunter.', 'African proverb'],
+  ['A single bracelet does not jingle.', 'Congolese proverb'],
+  ['Knowledge is like a garden: if it is not cultivated, it cannot be harvested.', 'Guinean proverb'],
+  ['The moon moves slowly, but it crosses the town.', 'Ashanti proverb'],
+  ['What you give you get, ten times over.', 'Yoruba proverb'],
+];
+const proverbReply = ctx => { const [text, origin] =
+  drawFromPool(ctx.peace, `proverb:${ctx.chat}`, PROVERBS_BANK);
+  return R(`📜 “${text}”\n— ${origin}`, { buttons: ['.proverb', '.quote', '.advice'] }); };
+cmd('quote', 'fun', 'Inspirational quote or proverb', async ctx => {
+  if (/^proverbs?$/.test(ctx.cmd || '')) return proverbReply(ctx);
+  try {
+    const q = await getJSON(ctx, 'https://api.quotable.io/random');
+    if (q?.content) return R(`💬 “${q.content}”${q.author ? `\n— ${q.author}` : ''}`,
+      { buttons: ['.quote', '.proverb', '.advice'] });
+  } catch { /* bank below — never a raw source error */ }
+  return proverbReply(ctx);
+}, { aliases: ['proverb', 'proverbs'] });
 cmd('advice', 'fun', 'Life advice', guarded(async ctx => {
   const a = await getJSON(ctx, 'https://api.adviceslip.com/advice');
   return R(`🧭 ${a.slip.advice}`);
@@ -454,12 +479,39 @@ cmd('tts', 'makers', 'Text to voice note', ctx => ctx.arg
   : R('Usage: .tts <text>'), { usage: '.tts <text>' });
 
 // ── Search & tools ───────────────────────────────────────────────────────
-cmd('weather', 'search', 'Weather for a city', guarded(async ctx => {
-  if (!ctx.arg) return R('Usage: .weather <city>');
-  const j = await getJSON(ctx, `https://wttr.in/${encodeURIComponent(ctx.arg)}?format=j1`);
-  const c = j.current_condition[0];
-  return R(`🌤️ *${ctx.arg}*: ${c.temp_C}°C, ${c.weatherDesc[0].value}, humidity ${c.humidity}%, wind ${c.windspeedKmph} km/h`);
-}), { usage: '.weather <city>' });
+cmd('weather', 'search', 'Weather for a city', async ctx => {
+  const city = String(ctx.arg || '').trim();
+  const doors = ['.weather Lagos', '.weather Abuja', '.weather London'];
+  if (!city) return R('🌤️ *Weather* — live conditions for any city: ' +
+    'temperature, sky, humidity and wind.\nUsage: .weather <city>\n' +
+    '▶ Try: .weather Lagos · .weather Abuja · .weather London',
+    { buttons: doors, exactButtons: true });
+  let c, area;
+  try {
+    const j = await getJSON(ctx, `https://wttr.in/${encodeURIComponent(city)}?format=j1`);
+    c = j?.current_condition?.[0];
+    area = j?.nearest_area?.[0];
+  } catch { c = null; }
+  // Unknown city / source down / partial payload: one honest, useful
+  // reply — never raw JS/source errors, never undefined fields, and
+  // the retry doors are working cities, not bare .weather.
+  if (!c || c.temp_C === undefined || c.temp_C === null || c.temp_C === '')
+    return R(`🌤️ Could not get weather for *${city}* — check the spelling ` +
+      '(city name works best, e.g. Lagos, Abuja, London), or tap a city ' +
+      'below and try yours again in a bit.\nUsage: .weather <city>',
+      { buttons: doors, exactButtons: true });
+  const place = [area?.areaName?.[0]?.value, area?.country?.[0]?.value]
+    .filter(Boolean).join(', ') || city;
+  const bits = [`${c.temp_C}°C`];
+  if (c.FeelsLikeC !== undefined && c.FeelsLikeC !== c.temp_C)
+    bits.push(`feels ${c.FeelsLikeC}°C`);
+  const desc = c.weatherDesc?.[0]?.value;
+  if (desc) bits.push(desc);
+  if (c.humidity !== undefined) bits.push(`humidity ${c.humidity}%`);
+  if (c.windspeedKmph !== undefined)
+    bits.push(`wind ${c.windspeedKmph} km/h${c.winddir16Point ? ' ' + c.winddir16Point : ''}`);
+  return R(`🌤️ *${place}*: ${bits.join(', ')}`, { buttons: doors });
+}, { usage: '.weather <city>' });
 cmd('wiki', 'search', 'Wikipedia summary', guarded(async ctx => {
   if (!ctx.arg) return R('Usage: .wiki <topic>');
   const j = await getJSON(ctx, `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(ctx.arg.replace(/ /g, '_'))}`);
@@ -503,7 +555,7 @@ cmd('ai', 'search', 'Ask the AI brain', guarded(async ctx => {
       messages: [{ role: 'system', content: 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.' },
         { role: 'user', content: ctx.arg }] }),
   });
-  return R(`🤖 ${j.choices[0].message.content.slice(0, 2000)}`);
+  return R(`🤖 ${scrubEnvLeak(j.choices?.[0]?.message?.content || 'No answer.').slice(0, 2000)}`);
 }), { usage: '.ai <question>', aliases: ['gpt', 'ask'] });
 cmd('calc', 'tools', 'Calculator', ctx => {
   if (!/^[\d+\-*/(). %]+$/.test(ctx.arg)) return R('Usage: .calc 2+3*4');
@@ -813,6 +865,10 @@ for (const [alias, primary] of Object.entries(MERGED)) {
 }
 { const host = C.find(c => c.name === 'channel');
   host.aliases = [...new Set([...host.aliases, 'links', 'socials'])]; }
+// Registration seam: engine dispatch is entry.run(ctx). A pack that
+// registers handler: instead (orisha/mediavault, live snag on every
+// tap) is normalized here so the shape can never snag again.
+for (const c of C) if (typeof c.run !== 'function' && typeof c.handler === 'function') c.run = c.handler;
 export const COMMANDS = C;
 const byName = new Map();
 for (const c of C) { byName.set(c.name, c); for (const a of c.aliases) byName.set(a, c); }

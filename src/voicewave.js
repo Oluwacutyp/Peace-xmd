@@ -62,25 +62,39 @@ const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 export function parseVoiceWave(arg = '') {
   const words = String(arg || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  let eternal = true, designs = null;
+  let eternal = true; const designs = [];
+  const add = n => { if (!designs.includes(n)) designs.push(n); };
   for (const w of words) {
     if (w === 'eternal') eternal = true;
     else if (w === 'real') eternal = false;
-    else if (w === 'all' || w === 'gallery') designs = [...GALLERY];
-    else if (WAVE_DESIGNS[w]) designs = [w];
+    else if (w === 'all' || w === 'gallery') GALLERY.forEach(add);
+    else if (WAVE_DESIGNS[w]) add(w);
     else return { error: `🎙️ No waveform design "${w}". Designs: ` +
       Object.entries(WAVE_DESIGNS)
         .map(([n, d]) => `\`.voicewave ${n}\` ${d.label}`).join(' · ') +
       '\nReply to a voice note to re-wave that sound, or send bare for the Galaxy chime.' +
       '\nAdd `real` for true duration, `all` for the 5-design gallery.' };
   }
-  return { designs: designs || ['mound'], eternal };
+  return { designs: (designs.length ? designs : ['mound']).slice(0, 5), eternal };
 }
 
-export function buildAudioMessage(prepared, design = 'mound', eternal = true) {
+export function oggOpusSeconds(buf) {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || []);
+  let at = -1, i = 0;
+  while ((i = b.indexOf('OggS', i)) >= 0) { at = i; i += 4; }
+  if (at < 0 || at + 14 > b.length) return 0;
+  const granule = Number(b.readBigInt64LE(at + 6));
+  // Opus granule position always counts 48k samples/sec, whatever
+  // the encode rate (ours stays 16kHz for iPhone).
+  return granule > 0 ? Math.max(1, Math.round(granule / (48 * 1000))) : 0;
+}
+
+export function buildAudioMessage(prepared, design = 'mound', eternal = true,
+  realSeconds = 0) {
   return { ...prepared, ptt: true, mimetype: 'audio/ogg; codecs=opus',
     waveform: waveformFor(design),
-    seconds: eternal ? ETERNAL_SECONDS : (prepared.seconds || 0) };
+    seconds: eternal ? ETERNAL_SECONDS
+      : (realSeconds || prepared.seconds || 0) };
 }
 
 const runFfmpeg = (args, bin) => new Promise((resolve, reject) =>
@@ -95,7 +109,7 @@ export async function toOggOpus(buf, { ffmpegBin = process.env.FFMPEG_BIN || 'ff
   const input = path.join(dir, 'in.audio'), output = path.join(dir, 'out.ogg');
   try {
     fs.writeFileSync(input, buf);
-    await runFfmpeg(['-y', '-v', 'error', '-i', input, '-vn',
+    await runFfmpeg(['-y', '-v', 'error', '-i', input, '-vn', '-map_metadata', '-1',
       // WA voice shape: mono Ogg Opus 16kHz, 60ms packets.
       // iPhone refuses ffmpeg 48kHz / 20ms-frame files.
       '-af', 'aresample=16000', '-c:a', 'libopus', '-b:a', '32k',
@@ -120,6 +134,7 @@ export async function houseChimeOgg({ ffmpegBin = process.env.FFMPEG_BIN || 'ffm
       '[0]volume=0.25[a];[1]volume=0.18,adelay=350|350[b];' +
       '[2]volume=0.12,adelay=700|700[c];[a][b][c]amix=inputs=3,' +
       'afade=t=in:st=0:d=0.15,afade=t=out:st=2.2:d=0.8',
+      '-t', '3',
       '-c:a', 'libopus', '-b:a', '32k', '-frame_duration', '60',
       '-ac', '1', '-ar', '16000',
       '-f', 'ogg', output], ffmpegBin);
@@ -132,14 +147,16 @@ export async function houseChimeOgg({ ffmpegBin = process.env.FFMPEG_BIN || 'ffm
 export async function sendVoiceWaves({ chat, botJid, ogg, designs = ['mound'],
   eternal = true, paceMs = 1200, prepare, upload, generate, relay,
   sendFallback } = {}) {
-  const list = designs.slice(0, 5);
+  const list = [...new Set(designs)].slice(0, 5);
   let sent = 0;
   try {
+    if (!ogg?.length) throw new Error('no audio to wave');
+    const realSeconds = oggOpusSeconds(ogg);
+    const { audioMessage } = await withTimeout(
+      prepare({ audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { upload }),
+      PREPARE_TIMEOUT_MS, { label: 'voiceWave prepare' });
     for (const design of list) {
-      const { audioMessage } = await withTimeout(
-        prepare({ audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true }, { upload }),
-        PREPARE_TIMEOUT_MS, { label: 'voiceWave prepare' });
-      const am = buildAudioMessage(audioMessage, design, eternal);
+      const am = buildAudioMessage(audioMessage, design, eternal, realSeconds);
       const gen = generate(chat, { audioMessage: am }, { userJid: botJid });
       await withTimeout(relay(chat, gen.message, { messageId: gen.key.id }),
         RELAY_TIMEOUT_MS, { label: 'voiceWave relay' });
@@ -163,7 +180,7 @@ export const VOICEWAVE_COMMANDS = [{
   run: ctx => {
     const p = parseVoiceWave(ctx.arg);
     if (p.error) return R(p.error, { buttons: Object.entries(WAVE_DESIGNS)
-      .slice(0, 5).map(([n, d]) => ({ id: `.voicewave ${n}`, text: d.label })) });
+      .slice(0, 5).map(([n, d]) => ({ id: `.voicewave ${n}`, label: d.label })) });
     return R('', { action: { type: 'voiceWave', designs: p.designs, eternal: p.eternal } });
   },
 }];

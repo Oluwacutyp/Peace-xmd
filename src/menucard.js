@@ -30,7 +30,7 @@ export function variantForDay(now = new Date()) {
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
   downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷',
-  jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌' };
+  jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌', yoruba: '🪘' };
 
 export const fmtUptime = s => {
   s = Math.max(0, Math.floor(s || 0));
@@ -39,21 +39,23 @@ export const fmtUptime = s => {
 };
 
 export function menuCaption({ prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = {}) {
+  // One category per line: the old two-column rows wrapped the second
+  // column mid-word on phone-width cards (crammed/cropped), and the
+  // WhatsApp channel URL wrapped inside its label line. Long URLs get
+  // their own line; the signature lives in the button footer already.
   const cats = CATEGORIES.map(c =>
-    `${ICON[c] || '•'} ${smallCaps(c === 'jianghu' ? 'galaxy' : c)} (${monoNum(ALL_COMMANDS.filter(x => x.category === c).length)})`);
-  const rows = [];
-  for (let i = 0; i < cats.length; i += 2) rows.push(cats.slice(i, i + 2).join('   '));
+    `${ICON[c] || '•'} ${smallCaps(c === 'jianghu' ? 'galaxy' : c)} · ${monoNum(ALL_COMMANDS.filter(x => x.category === c).length)}`);
   return [
     `🥷 *${boldSans('PEACE-XMD')}* ✦ peacethefirst`,
     `👤 ${name || 'traveller'} · ⚡ ${monoNum(ALL_COMMANDS.length)} commands`,
-    `⌨️ prefix ${prefix} · ⏱️ up ${fmtUptime(uptimeSec)} · ${mode} mode`,
+    `⌨️ prefix ${prefix} · ⏱️ up ${fmtUptime(uptimeSec)} · ${mode}`,
     '',
-    ...rows,
+    ...cats,
     '',
     `▶ ${prefix}menu <category> · ${prefix}menu all`,
     `◆ ${smallCaps('Telegram')} ${HOUSE.links.telegram}`,
-    ...(HOUSE.links.whatsapp ? [`◆ ${smallCaps('WhatsApp')} ${HOUSE.links.whatsapp}`] : []),
-    HOUSE.signature,
+    ...(HOUSE.links.whatsapp
+      ? [`◆ ${smallCaps('WhatsApp channel')}`, HOUSE.links.whatsapp] : []),
   ].join('\n');
 }
 
@@ -71,7 +73,8 @@ export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 
   const cat = String(category).trim().toLowerCase();
   if (cat === 'all' || cat.startsWith('all ')) return registryMenu(cat, prefix);
   if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix);
-  const text = menuCaption({ prefix, name, uptimeSec, mode });
+  const note = cat ? `⚠️ No category “${cat.split(/\s+/)[0]}” — pick one below:\n\n` : '';
+  const text = note + menuCaption({ prefix, name, uptimeSec, mode });
   const buttons = menuDoors(prefix);
   const choices = menuChoices(prefix); // reaction fallback doors
   if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons, choices };
