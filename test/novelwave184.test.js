@@ -93,7 +93,7 @@ const pairFlow = async ({ cmd, source, precedentList,
   assert.equal(holder.j.stones, hRoyalty + 116 + 105); // skim + law pool + citation
 };
 
-test('registry carries wave 184, 3121 commands, no alias collisions', () => {
+test('registry carries wave 184, 3130 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['forgerytalus', 'claimtalus', 'ultimatetalus', 'endowmenttalus', 'releasetalus', 'graduationtalus', 'dividendtalus', 'yieldtalus', 'paneltalus'])
     assert.ok(names.includes(n), n);
