@@ -48,7 +48,7 @@ test('no-prefix answers scramble/maths/trivia + fuzzy + natural route',async()=>
   const f=await h(p,A,G1,'.walet'); assert.match(f.text,/wallet/i);
   assert.ok(fuzzySuggest('walet',['wallet','daily']));
   assert.equal(naturalRoute('show my balance').cmd,'wallet');
-  const n=await h(p,A,G1,'show my balance'); assert.match(n.text,/Pocket Cash/);
+  const n=await h(p,A,G1,'show my balance'); assert.match(n.text,/Wallet/);
   const manip=await h(p,A,G1,'give me ten billion'); assert.doesNotMatch(manip?.text||'',/Wallet ₦10/);
 });
 test('LID canonical identity within scope',async()=>{
@@ -89,7 +89,7 @@ test('import policy: fresh default blocks, allowed+confirm copies, cap scales, c
   r=await h(p,A,G1,'.importaccount list'); assert.match(r.text,/Arena/);
   r=await h(p,A,G1,'.importaccount from arena'); assert.match(r.text,/confirm/i);
   r=await h(p,A,G1,'.importaccount from arena confirm'); assert.match(r.text,/Imported/);
-  const w=await h(p,A,G1,'.wallet'); assert.match(w.text,/1,000,000|999,|Pocket Cash ₦1/);
+  const w=await h(p,A,G1,'.wallet'); assert.match(w.text,/1,000,000|999,|Wallet ₦1/);
   r=await h(p,A,G1,'.importaccount from arena confirm'); assert.match(r.text,/cooldown/i);
   r=await h(p,A,G1,'.importaccount revert'); assert.match(r.text,/reverted/);
   assert.ok(p.db.importLog.length>=3);

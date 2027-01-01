@@ -5,7 +5,7 @@ import { Peace } from '../src/engine.js';
 import { cultPower, workMult, gangTithe } from '../src/wiring.js';
 const A='a@s.whatsapp.net',B='b@s.whatsapp.net';
 const seq=v=>{let i=0;return()=>v[Math.min(i++,v.length-1)];};
-const make=rng=>new Peace({owner:A,rng,fetchImpl:async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''})});
+const make=rng=>new Peace({owner:'owner@s.whatsapp.net',rng,fetchImpl:async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''})});
 const say=(p,text,from=A)=>p.handle({from,name:'Ada',chat:'g@g.us',text,isGroup:true,isAdmin:true,botAdmin:true,mentions:[B]});
 
 test('cultivation realm/qi raises clash power and work pay', async () => {

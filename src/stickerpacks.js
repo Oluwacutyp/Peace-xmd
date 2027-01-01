@@ -189,7 +189,7 @@ export async function sendNativeStickerPack({ sock, chat, pack, files,
         fileEncSha256B64: enc.fileEncSha256.toString('base64') }),
       timeoutMs, { label: 'stickerpack-upload' });
   } finally {
-    if (enc.encFilePath) fs.unlink(enc.encFilePath, () => {});
+    if (enc.encFilePath) await fs.promises.unlink(enc.encFilePath).catch(() => {});
   }
   if (!upload?.directPath)
     throw new Error('sticker pack: upload returned no directPath');

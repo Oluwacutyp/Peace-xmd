@@ -73,7 +73,7 @@ test('engine: help <cmd>, buycar number, work cooldown lead, starter, wallet lea
   const p2 = new Peace({ rng: () => 0.5 });
   const wal = await p2.handle({ from: '9@s.whatsapp.net', name: 'New', chat: '9@s.whatsapp.net', text: '.wallet' });
   assert.doesNotMatch(wal.text, /Bounty heat 0%|Clout 0/);
-  assert.match(wal.text, /Pocket Cash/);
+  assert.match(wal.text, /Wallet/);
 });
 
 test('engine: tickets/menustyle/ledger commands exist', async () => {

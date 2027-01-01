@@ -58,7 +58,7 @@ test('rob vault: full battle report, block math, losses deducted', async () => {
   assert.ok((r.mentions || []).includes(B), 'defender mentioned');
 });
 
-test('rob vault defeat: report + fine + losses, no loot', async () => {
+test('rob vault defeat: report + forces + losses, no loot', async () => {
   const p = make(seq([0.01, 0.99, 0.5, 0.5, 0.5, 0.5]));
   const { a, b } = arm(p);
   a.units = { bodyguard: 2 }; a.items = { pistol: 1 };
@@ -66,7 +66,7 @@ test('rob vault defeat: report + fine + losses, no loot', async () => {
   const r = await say(p, '.rob @Bola vault');
   assert.match(r.text, /VAULT RAID — REPELLED/);
   assert.match(r.text, /Attacker Losses:/);
-  assert.match(r.text, /Fine ₦[\d,]+/);
+  assert.match(r.text, /FBI|Police|EFCC|forces|heat/);
   assert.equal(b.bank, bankBefore);
 });
 

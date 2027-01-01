@@ -33,8 +33,8 @@ test('wallet is a rich card with complete amount buttons', async () => {
   const u = p.user(F); u.wallet = 610000; u.bank = 200000; u.level = 3; u.xp = 250;
   const r = await run('.wallet');
   assert.match(r.text, /┌─ム/);
-  assert.match(r.text, /Pocket Cash ₦610,000/);
-  assert.match(r.text, /Bank Vault ₦200,000/);
+  assert.match(r.text, /Wallet ₦610,000/);
+  assert.match(r.text, /Bank ₦200,000/);
   assert.match(r.text, /Lv 3|Level 3/);
   assert.ok(r.buttons.some(b => /^\.deposit \d+$/.test(b.id || b)), 'deposit amount button');
   assert.ok(r.buttons.some(b => (b.id || b) === '.deposit all'));
