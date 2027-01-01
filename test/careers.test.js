@@ -7,7 +7,8 @@ import { CAREERS, TIERS, careerPassLive } from '../src/careers.js';
 const mk = (rng = () => 0.5) => new Peace({ owner: 'owner@s.whatsapp.net', rng });
 const say = (p, text, extra = {}) =>
   p.handle({ from: 'a@s.whatsapp.net', name: 'Ada', chat: 'g@g.us', text, isGroup: true, ...extra });
-const me = p => p.db.users['a@s.whatsapp.net'];
+// Group chat = its own realm scope; db.users outside scope reads Arena.
+const me = p => p.withChatScope('g@g.us', true, () => p.db.users['a@s.whatsapp.net']);
 
 test('ladder: 6 tiers, 48 careers, Nigerian+global, pay/license rise', () => {
   assert.equal(TIERS.length, 6);

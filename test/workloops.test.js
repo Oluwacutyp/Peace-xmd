@@ -107,6 +107,8 @@ test('craftsmen table ranks players; supply chain works for every profession', a
   const table = await say(p, '.craftsmen');
   assert.match(table.text, /CRAFTSMEN/);
   assert.match(table.text, /Peace/);
+  // Supply consumes inputs by design (anti-mint): seed every chain input.
+  j.mats.ore = 100; j.mats.herbs = 100; j.cores = 100; j.stones = 100;
   for (const prof of ['healer','scholar','merchant','assassin','blacksmith','alchemist',
     'arraymaster','beastmaster','talisman','chef','miner','herbalist']) {
     j.profession = prof; j.energy = 100;

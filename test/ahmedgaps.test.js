@@ -48,6 +48,7 @@ test('group/owner toggles and kickall guard', async () => {
 test('network commands fail gracefully offline', async () => {
   for (const n of ['ayat','hadith','jadwalsholat','asmaulhusna','whois','shortlink']) {
     const r = await byName[n].run(ctx(n === 'shortlink' ? 'https://example.com' : 'test'));
-    assert.match(r.text, /failed/, n);
+    assert.match(r.text, /failed|refused|try again/i, n);
+    assert.doesNotMatch(r.text, /503|fetch failed/i, n); // graceful, no raw leak
   }
 });
