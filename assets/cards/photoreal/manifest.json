@@ -594,6 +594,42 @@
    "prompt": "photorealistic aerial Ikeja Lagos commercial district at evening, office towers, golden avenue lights",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/vi.jpg": {
+   "sha256": "f045008c47b6f6573b0b017f3b57f5e872d86b4a685572341d857ebd7452beec",
+   "bytes": 123577,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic Victoria Island Lagos waterfront luxury towers at dusk, golden lagoon reflections, palms",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/camry.jpg": {
+   "sha256": "23274f500daf05d8141c342fa6128ad45f8ead998d7fa6f50e3a92d5f796bf80",
+   "bytes": 136843,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic silver Toyota Camry sedan on Lagos street at golden hour, palms",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/benz.jpg": {
+   "sha256": "6566213b17076aac5a32cf7d8deca9392b19a4d927632d9ea00feffd5e8c3552",
+   "bytes": 55522,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic black Mercedes-Benz C300 luxury sedan in dark studio, rim light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/range.jpg": {
+   "sha256": "26b5ab6f187e3a26483634a57491f9cd635ee836deac148f7be30f2af4ac6afc",
+   "bytes": 110443,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic dark green Range Rover Autobiography on coastal road at sunset, ocean spray",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
