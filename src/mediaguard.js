@@ -99,6 +99,44 @@ export async function readBoundedText(res, maxBytes = 64 * 1024) {
   return (await readBoundedBody(res, maxBytes)).toString('utf8');
 }
 
+// Quoted-media download bound: downloadMediaMessage(q,'buffer')
+// held a huge quoted video/document entire on the 96MB heap
+// before any gate saw bytes (conversion gate runs after). The
+// declared fileLength refuses BEFORE downloading; a lying or
+// absent declaration still refuses the oversize buffer after,
+// so it is never processed or re-sent.
+const MEDIA_KEYS = ['imageMessage', 'videoMessage', 'audioMessage',
+  'documentMessage', 'stickerMessage', 'ptvMessage'];
+export function mediaDeclaredBytes(msg) {
+  let m = msg?.message || msg;
+  for (let depth = 0; depth < 4 && m && typeof m === 'object'; depth++) {
+    for (const k of MEDIA_KEYS) {
+      const v = m[k]?.fileLength;
+      if (v === undefined || v === null) continue;
+      let n = null;
+      if (typeof v === 'bigint') n = v > 9007199254740991n ? Infinity : Number(v);
+      else if (typeof v === 'object')
+        n = (Number(v.high) || 0) * 4294967296 + (Number(v.low) >>> 0);
+      else n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : (n === Infinity ? Infinity : null);
+    }
+    m = m.viewOnceMessageV2?.message || m.viewOnceMessage?.message
+      || m.ephemeralMessage?.message
+      || m.documentWithCaptionMessage?.message || null;
+  }
+  return null;
+}
+export async function boundedMediaDownload(msg, fetchBuffer, maxBytes) {
+  const max = Math.max(0, Math.floor(Number(maxBytes)) || 0);
+  const declared = mediaDeclaredBytes(msg);
+  if (declared !== null && declared > max)
+    throw new Error(`media-too-large: declared ${declared} over ${max} bytes — send a smaller file`);
+  const buf = await fetchBuffer();
+  if (buf && buf.length > max)
+    throw new Error(`media-too-large: ${buf.length} over ${max} bytes — send a smaller file`);
+  return buf;
+}
+
 export function sniffMime(buf) {
   if (!buf || buf.length < 4) return null;
   const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);

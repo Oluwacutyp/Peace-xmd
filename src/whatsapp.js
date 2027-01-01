@@ -29,7 +29,7 @@ import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
 import { cardTextFallback, scrubIncoherent } from './coherence.js';
 import { ensureMedia, sniffMime, cleanupMediaFile, readBoundedBody,
-  readBoundedJson, readBoundedText } from './mediaguard.js';
+  readBoundedJson, readBoundedText, boundedMediaDownload } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
   PairingController, sanitizeUnpairedCreds } from './pairing.js';
@@ -291,6 +291,12 @@ const ffmpegPipe = (args, input) => new Promise((resolve, reject) => {
     (err, stdout) => err ? reject(err) : resolve(stdout));
   p.stdin.end(input);
 });
+// Every quoted-media buffer download goes through the declared-
+// size bound (servercap7): huge quoted video/document refuses
+// before downloading onto the 96MB heap. capMB by kind: image/
+// sticker/vision 16, video/document/vault 64 (ensureMedia MAX).
+const dlMedia = (m, capMB = 16, ctx) => boundedMediaDownload(m,
+  () => downloadMediaMessage(m, 'buffer', {}, ctx), capMB * 1024 * 1024);
 let memDegraded = false; // hysteresis state for card/media degrade
 const memNow = () => { const rss = rssMbSafe();
   memDegraded = nextDegrade(memDegraded, rss);
@@ -531,7 +537,7 @@ async function runAction(action, msg, chat, replyText = '') {
       let payload;
       if (inner?.imageMessage || inner?.videoMessage) {
         const kind = inner.imageMessage ? 'image' : 'video';
-        payload = { [kind]: await downloadMediaMessage(q, 'buffer', {}),
+        payload = { [kind]: await dlMedia(q, 64),
           caption: action.caption || '',
           interactiveAnnotations: [annotation] };
       } else {
@@ -567,7 +573,7 @@ async function runAction(action, msg, chat, replyText = '') {
       if (!vvGate.reveal) { await sendActionText(chat, '👁️ ' + vvGate.text); break; }
       await revealViewOnce({ quoted: qv, store: albumStore, chat, msg,
         vault: peace.db, waMsg: qv?.key?.id ? waMsgStore.get(qv.key.id) : null,
-        download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx),
+        download: env => dlMedia(env, 64, dlCtx),
         send: payload => sock.sendMessage(chat, payload, { quoted: msg }) });
       break; }
     case 'mediavaultResend': {
@@ -577,7 +583,7 @@ async function runAction(action, msg, chat, replyText = '') {
       try {
         const dlCtx = typeof sock.updateMediaMessage === 'function'
           ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
-        const buf = await downloadMediaMessage(env, 'buffer', {}, dlCtx);
+        const buf = await dlMedia(env, 64, dlCtx);
         const kind = { voice: 'audio', audio: 'audio', photo: 'image',
           video: 'video', gif: 'video', document: 'document',
           sticker: 'sticker' }[action.kind] || 'document';
@@ -607,7 +613,7 @@ async function runAction(action, msg, chat, replyText = '') {
       try {
         const dlCtx = typeof sock.updateMediaMessage === 'function'
           ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
-        const buf = await downloadMediaMessage(q, 'buffer', {}, dlCtx);
+        const buf = await dlMedia(q, 16, dlCtx);
         if (action.type === 'sticker')
           await sock.sendMessage(chat, { sticker: await toSticker(buf) }, { quoted: msg });
         else
@@ -625,7 +631,7 @@ async function runAction(action, msg, chat, replyText = '') {
       if (action.type === 'stickerpackAdd') {
         const q = quotedOf(msg) || msg;
         try {
-          const webp = await toSticker(await downloadMediaMessage(q, 'buffer', {}));
+          const webp = await toSticker(await dlMedia(q, 16));
           const r = userPackAdd(u, webp.toString('base64'));
           await sendActionText(chat, r.ok
             ? `🎒 Added to your pack (${r.count}/30). \`.stickerpack mine\` sends it.`
@@ -720,7 +726,7 @@ async function runAction(action, msg, chat, replyText = '') {
           { quoted: msg });
         break;
       }
-      const videoBuf = await downloadMediaMessage(src, 'buffer', {});
+      const videoBuf = await dlMedia(src, 64);
       const r = await placeFakeCall({ sock, target, videoBuf });
       if (r.ok) {
         await sock.sendMessage(chat, { text:
@@ -737,8 +743,8 @@ async function runAction(action, msg, chat, replyText = '') {
       const q = quotedOf(msg);
       const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
       let still;
-      if (inner?.imageMessage) still = await downloadMediaMessage(q, 'buffer', {});
-      else if (msg.message?.imageMessage) still = await downloadMediaMessage(msg, 'buffer', {});
+      if (inner?.imageMessage) still = await dlMedia(q, 16);
+      else if (msg.message?.imageMessage) still = await dlMedia(msg, 16);
       else still = fs.readFileSync(new URL('../assets/cards/breakthrough-lotus.jpg', import.meta.url));
       const clip = await makeZoomClip(still);
       const assoc = proto.MessageAssociation?.AssociationType?.MOTION_PHOTO;
@@ -758,7 +764,7 @@ async function runAction(action, msg, chat, replyText = '') {
         ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
       const { items, failed, quotedMedia } = await collectAlbum({
         quoted: q, store: albumStore, chat, want,
-        download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx) });
+        download: env => dlMedia(env, 64, dlCtx) });
       if (!quotedMedia) {
         await sock.sendMessage(chat, { text:
           '❄️ Send 2-10 images/videos, then reply to the last one with .voalbum\nOptional: .voalbum 3 = only last 3' },
@@ -866,7 +872,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'vision': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const key = process.env.GROQ_API_KEY;
       if (!key) { await sock.sendMessage(chat, { text: aiDownText() }); break; }
       const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -881,7 +887,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'transcribe': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const key = process.env.GROQ_API_KEY;
       if (!key) { await sock.sendMessage(chat, { text: aiDownText() }); break; }
       const form = new FormData();
@@ -895,7 +901,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'enhance': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
         'scale=iw*2:ih*2:flags=lanczos,unsharp=5:5:1.0:5:5:0.0', '-f', 'image2pipe',
         '-vcodec', 'png', 'pipe:1'], buf);
@@ -921,11 +927,11 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'fullpp': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       await sock.updateProfilePicture(sock.user.id, buf); break; }
     case 'saveMedia': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 64);
       const inner = q.message?.viewOnceMessageV2?.message || q.message;
       const kind = inner?.videoMessage ? 'video' : inner?.audioMessage ? 'audio' : 'image';
       if (peace.owner) await sock.sendMessage(peace.owner,
@@ -957,14 +963,14 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'setpp': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       await sock.updateProfilePicture(
         action.scope === 'group' ? chat : sock.user.id, buf);
       await sock.sendMessage(chat, { text: '🖼️ Profile picture updated.' }, { quoted: msg });
       break; }
     case 'imgEffect': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const vf = action.effect === 'blur' ? 'gblur=sigma=14'
         : "format=gray,eq=contrast=1.35:brightness=-0.08,vignette=PI/4," +
           "drawtext=text='WASTED':fontcolor=red:fontsize=h/8:x=(w-text_w)/2:y=h*0.78:borderw=3:bordercolor=black";
@@ -979,7 +985,7 @@ async function runAction(action, msg, chat, replyText = '') {
         { text: '🖼️ Background removal is resting on this host right now. Try .sticker or .toimg meanwhile. (owner: connect the service on the host)' },
         { quoted: msg }); break; }
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const form = new FormData();
       form.append('image_file', new Blob([buf], { type: 'image/jpeg' }), 'image.jpg');
       form.append('size', 'auto');
@@ -1000,7 +1006,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'toGif': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
         'fps=15,scale=360:-2:flags=lanczos', '-an', '-pix_fmt', 'yuv420p',
         '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'], buf);
@@ -1024,7 +1030,7 @@ async function runAction(action, msg, chat, replyText = '') {
         : inner.documentMessage ? [(inner.documentMessage.fileName || 'file.bin').split('.').pop(),
             inner.documentMessage.mimetype || 'application/octet-stream']
         : ['jpg', 'image/jpeg'];
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 64);
       const form = new FormData();
       form.append('reqtype', 'fileupload');
       form.append('fileToUpload', new Blob([buf], { type: kind[1] }), `peace.${kind[0]}`);
@@ -1076,7 +1082,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'stickerAlt': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const vf = action.variant === 'full'
         ? 'scale=512:512:force_original_aspect_ratio=increase,crop=512:512'
         : "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba," +
@@ -1112,7 +1118,7 @@ async function runAction(action, msg, chat, replyText = '') {
       let inner;
       if (inner0?.imageMessage || inner0?.videoMessage || inner0?.audioMessage) {
         const kind = inner0.imageMessage ? 'image' : inner0.videoMessage ? 'video' : 'audio';
-        const buf = await downloadMediaMessage(q, 'buffer', {});
+        const buf = await dlMedia(q, 64);
         const media = await prepareWAMessageMedia(
           { [kind]: buf, caption: action.text || inner0[kind + 'Message'].caption || '' },
           { upload: sock.waUploadToServer });
@@ -1138,7 +1144,7 @@ async function runAction(action, msg, chat, replyText = '') {
         { text: '🔤 Text-from-image (OCR) is resting on this host right now. (owner: connect the service on the host)' },
         { quoted: msg }); break; }
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const form = new FormData();
       form.append('apikey', key);
       form.append('file', new Blob([buf], { type: 'image/jpeg' }), 'image.jpg');
@@ -1152,7 +1158,7 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'imgResize': {
       const q = quotedOf(msg) || msg;
-      const buf = await downloadMediaMessage(q, 'buffer', {});
+      const buf = await dlMedia(q, 16);
       const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
         `scale=${action.width}:${action.height}`, '-frames:v', '1',
         '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'], buf);
@@ -1301,9 +1307,9 @@ async function runAction(action, msg, chat, replyText = '') {
         const q = quotedOf(msg);
         const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
         let videoBuf = null, stillBuf = null;
-        if (inner?.videoMessage) videoBuf = await downloadMediaMessage(q, 'buffer', {});
-        else if (msg.message?.videoMessage) videoBuf = await downloadMediaMessage(msg, 'buffer', {});
-        if (inner?.imageMessage) stillBuf = await downloadMediaMessage(q, 'buffer', {});
+        if (inner?.videoMessage) videoBuf = await dlMedia(q, 64);
+        else if (msg.message?.videoMessage) videoBuf = await dlMedia(msg, 64);
+        if (inner?.imageMessage) stillBuf = await dlMedia(q, 16);
         if (!videoBuf) videoBuf = fs.readFileSync(new URL('../assets/menu/menu-loop.mp4', import.meta.url));
         if (!stillBuf) stillBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
         const r = await sendAuraBanners({ chat, botJid: sock.user?.id,
@@ -1334,7 +1340,7 @@ async function runAction(action, msg, chat, replyText = '') {
         let ogg = null;
         const waveSrc = (inner?.audioMessage || inner?.videoMessage) ? q
           : (msg.message?.audioMessage || msg.message?.videoMessage) ? msg : null;
-        if (waveSrc) { const raw = await downloadMediaMessage(waveSrc, 'buffer', {});
+        if (waveSrc) { const raw = await dlMedia(waveSrc, 16);
           conversionGate('waveform', raw.length);
           ogg = await toOggOpus(raw); }
         if (!ogg) ogg = await houseChimeOgg();
@@ -1366,8 +1372,8 @@ async function runAction(action, msg, chat, replyText = '') {
         const q = quotedOf(msg);
         const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
         let imageBuf = null;
-        if (inner?.imageMessage || inner?.stickerMessage) imageBuf = await downloadMediaMessage(q, 'buffer', {});
-        else if (msg.message?.imageMessage) imageBuf = await downloadMediaMessage(msg, 'buffer', {});
+        if (inner?.imageMessage || inner?.stickerMessage) imageBuf = await dlMedia(q, 16);
+        else if (msg.message?.imageMessage) imageBuf = await dlMedia(msg, 16);
         if (!imageBuf) imageBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
         conversionGate('document', imageBuf.length);
         const r = await sendDocThumbs({ chat, botJid: sock.user?.id,
@@ -1966,7 +1972,7 @@ async function start() {
                msg.message?.audioMessage)) {
             const kind = msg.message.imageMessage ? 'image'
               : msg.message.videoMessage ? 'video' : 'audio';
-            const buf = await downloadMediaMessage(msg, 'buffer', {}).catch(() => null);
+            const buf = await dlMedia(msg, 64).catch(() => null);
             if (buf) await sock.sendMessage(peace.owner, { [kind]: buf,
               caption: `💾 Status from ${tagOf(msg.key.participant)}` +
                 `${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption
