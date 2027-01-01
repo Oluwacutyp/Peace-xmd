@@ -39,6 +39,67 @@ const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
 const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','bank','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
 const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second 8k-entry set
+
+// Economy deed-receipt narration: buy/hire/buycar receipts narrate,
+// but core economy deeds (deposit, daily, work, give, rob, rent,
+// loan, biz, tax…) were bare — no 🎙️ line, no 🎨 art door.
+// Composed once at the decorate seam: explicit deed commands with
+// a success marker narrate; cards, media, read-only views and
+// refusals/usage/cooldowns stay clean. Zero-token, bounded, art
+// rides the inspected .imagine door.
+const ECON_ALIAS = { dep: 'deposit', with: 'withdraw', pay: 'give',
+  slot: 'slots', hireall: 'trainall', gold: 'buygold',
+  goldtier: 'buygold' };
+const ECON_DEED = {
+  deposit: /🏦 Deposited ₦/, withdraw: /💸 Withdrew ₦/,
+  give: /🤝 .* → .*: ₦/, daily: /🎁 Daily ₦/, weekly: /🎁 Weekly ₦/,
+  work: /earned ₦/, rob: /STREET ROBBERY|VAULT RAID/,
+  sellcar: /💸 Sold .* for ₦/, sellall: /💸 Sold .* for ₦/,
+  rent: /🏠 Rent ₦/, trainall: /⚔️ Trained .* for ₦/,
+  armoury: /⬆️ \*Armoury Lv/, sf: /⬆️ \*Special Force Lv/,
+  shoot: /Shot fired/, clash: /CLASH —/,
+  ans: /✅ .* wins ₦/, heist: /BREACHED!|\*.* held\.\*|Go-slow!/,
+  mine: /⛏️ Mined gems/, fish: /🎣 Caught fish/,
+  drill: /🛢️ Pumped petroleum/, buygold: /GOLD TIER UNLOCKED/,
+  loan: /\*LOAN |BAIL BOND POSTED|\*REPAID ₦/,
+  biz: /OPEN in |\*Stocked |\*Staff hired|Staff let go|\*COLLECT —|Lv\d+\*.*demand|closed\* — stock/,
+  tax: /Tax arrears paid|works Lv\d+\*|tax rate set|\*Skimmed ₦|TAX REVOLT/ };
+const ECON_SUB = { armoury: ['upgrade'], sf: ['upgrade'],
+  loan: ['borrow', 'repay', 'bailbond'],
+  biz: ['open', 'stock', 'staff', 'collect', 'upgrade', 'close'],
+  tax: ['pay', 'works', 'rate', 'skim', 'revolt'] };
+const econReceiptLore = (deed, sub) => {
+  const act = String(sub && ECON_SUB[deed] ? sub : deed)
+    .replace(/[^a-z0-9-]/gi, '').slice(0, 30) || deed;
+  let h = 0; for (const c of deed + act) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const tales = [
+    `The market women of Balogun nod — ${act} done, and the ledger remembers.`,
+    `Lagos never sleeps, and neither does money: ${act}, sealed in naira.`,
+    `They say the Galaxy rewards those who move — today it reads: ${act}.`,
+    `A danfo conductor rings his bell twice: ${act}, witnessed by the street.`,
+    `In Peace Galaxy, patience compounds and the bold are crowned: ${act}.`,
+    `The city clerks enter this ${act} in the big book — your name grows.`];
+  return { story: tales[h % tales.length].slice(0, 180),
+    art: `.imagine photorealistic Lagos Nigeria street scene, ${deed} ${act}, golden hour, cinematic light, rich detail`.slice(0, 200) };
+};
+const econNarrate = (r, cmd, arg) => {
+  const deed = ECON_ALIAS[cmd] || cmd;
+  const mark = ECON_DEED[deed];
+  if (!mark || !r || typeof r.text !== 'string' || r.media || r.list
+    || r.nativeCard) return r;
+  const sub = (String(arg || '').trim().split(/\s+/)[0] || '')
+    .toLowerCase().replace(/^@.*$/, '');
+  if (ECON_SUB[deed] && !ECON_SUB[deed].includes(sub)) return r;
+  const t = r.text;
+  if (t.startsWith('┌─') || t.includes('🎙️') || !mark.test(t)) return r;
+  const lore = econReceiptLore(deed, sub);
+  const buttons = Array.isArray(r.buttons) ? [...r.buttons] : [];
+  if (!buttons.some(b => b && typeof b === 'object'
+    && b.label === '🎨 Photoreal art'))
+    buttons.splice(Math.min(2, buttons.length), 0,
+      { label: '🎨 Photoreal art', id: lore.art });
+  return { ...r, text: t + `\n🎙️ ${lore.story}`, buttons };
+};
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
 // ". list online") normalizes to ".cmd rest". ". some sentence" where
@@ -631,6 +692,7 @@ export class Peace {
           sect: mu.jianghu?.sect, lines: [`${mu.name} reached Lv ${lv}`, 'The Galaxy takes note.'],
           caption: r.text, buttons: r.buttons || [] });
       }
+      r = econNarrate(r, cmd, arg);
       const users = scopeUsers(this.db, scope);
       // Batch 2: recent (bounded, owner-only record), home cache
       // invalidation on economy/personal events, accessibility
