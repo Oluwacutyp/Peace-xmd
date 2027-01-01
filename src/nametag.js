@@ -166,3 +166,38 @@ export function renderDisplayNames(reply, users) {
     reply.mentions = [...new Set([...(reply.mentions || []), ...tagged])];
   return reply;
 }
+
+// ── Direct-send rendering (successor slice) ──────────────────────
+// Engine replies render names at the decorate boundary, but the
+// adapter's ~123 direct sock.sendMessage calls bypass it — e.g.
+// .getpp sent caption "@2348…" for a known person, tagall/listonline
+// follow-ups likewise. Every direct send funnels through the one
+// sock.sendMessage wrapper in whatsapp.js start(), so render there:
+// Baileys payload { text | caption, mentions } gets the same
+// @digits -> @DisplayName treatment, mentions intact (tagged JIDs
+// added exactly as the engine boundary does), unknown/nameless keep
+// honest @digits. Non-text payloads (delete/react/pin/sticker/poll/
+// forward) and payloads with no @digits return untouched — no scan,
+// 256MB-safe. Returns a shallow copy only when something changed;
+// the caller's object is never mutated.
+export function renderDirectSend(content, users) {
+  if (!content || typeof content !== 'object' || !users) return content;
+  const hasText = typeof content.text === 'string';
+  const hasCaption = typeof content.caption === 'string';
+  if (!hasText && !hasCaption) return content;
+  const reply = {
+    text: hasText ? content.text : undefined,
+    media: hasCaption ? { caption: content.caption } : undefined,
+    mentions: [...(content.mentions || [])],
+  };
+  renderDisplayNames(reply, users);
+  const text = hasText ? reply.text : content.text;
+  const caption = hasCaption ? reply.media.caption : content.caption;
+  if (text === content.text && caption === content.caption &&
+      reply.mentions.length === (content.mentions || []).length)
+    return content;
+  const out = { ...content, mentions: reply.mentions };
+  if (hasText) out.text = text;
+  if (hasCaption) out.caption = caption;
+  return out;
+}

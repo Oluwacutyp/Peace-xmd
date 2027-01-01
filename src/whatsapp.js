@@ -41,7 +41,9 @@ import { sendEncComments, extractQuotedTarget } from './enccomment.js';
 import { sendAuraBanner } from './aurabanner.js';
 import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
 import { sendDocThumbs } from './docthumb.js';
-import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
+import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent,
+  scopeFor, scopeUsers } from './corepack.js';
+import { renderDirectSend } from './nametag.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
 import { aiDownText, scrubEnvLeak } from './replyquality.js';
@@ -1532,6 +1534,12 @@ async function start() {
     && selfReplyEnabled(peace.db.settings);
   const origSend = sock.sendMessage.bind(sock);
   sock.sendMessage = async (chat, content, opts) => {
+    // Direct sends bypass the engine reply boundary — render known
+    // people's @digits as @Name here, scope-aware, mentions intact.
+    // Rendering must never block a send: failure = original payload.
+    try { content = renderDirectSend(content, scopeUsers(peace.db,
+      scopeFor(peace.db, chat, String(chat).endsWith('@g.us')))); }
+    catch { /* honest @digits fallback */ }
     if (trackText(chat)) {
       selfGuard.noteSentText(content?.text);
       selfGuard.noteSentText(content?.caption);
