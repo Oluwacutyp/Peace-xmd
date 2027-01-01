@@ -27707,8 +27707,41 @@ const novelHandDoor = (name, ctx) => {
     return R(`⚠️ Unknown “${String(args[0]).slice(0, 40)}” — nothing done. Usage: ${usage}`);
   if (args.length > spec[sub])
     return R(`⚠️ Extra “${args.slice(spec[sub]).join(' ').slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  // Second-level action doors: a known sub whose next word is itself an
+  // action (market list|buy, stud list|hire|close, duel challenge|...).
+  // Bogus second words fell through to the sub's status page unnamed
+  // (44 doors probed). '#' = canonical lot number also allowed.
+  const second = NOVEL_SECOND[name + ':' + sub];
+  if (second && args[1] !== undefined) {
+    const act = String(args[1]).toLowerCase();
+    if (!second.includes(act) && !(second.includes('#') && novelCanonInt(act)))
+      return R(`⚠️ Unknown “${String(args[1]).slice(0, 40)}” — nothing done. Usage: .${name} ${sub} <${second.join('|')}>`);
+  }
   return null;
 };
+const NOVEL_SECOND = {};
+for (const part of ('antiduel:immunity=advance,attempt;antiduel:quest=advance,attempt;' +
+  'betrayal:ransom=demand,pay,release;hallcapstone:report=file;hallcapstone:solvency=file;' +
+  'hallpool:pool=contribute,cover,fund,underwrite;heirfaction:memory=buy,cancel,list,sell;' +
+  'heirpact:auth=authenticate,join,stamp;heirpact:guild=authenticate,join,stamp;' +
+  'heirpact:treaty=accept,propose;heirtourney:panel=join,seat,vote;' +
+  'immortalsect:market=bid,close,consign;leagueplayoff:dowry=cancel,claim,escrow,pay,release;' +
+  'leagueplayoff:escrow=#,cancel,claim,escrow,pay,release;mayorbudget:crisis=claim,declare,open,resolve,support;' +
+  'mayorlaw:treasury=deposit,spend;mayortax:regent=appoint,resign;mountrace:household=found,train;' +
+  'nativewar:sealed=bid,close,consign;petdao:share=buy,list,sell;petfusion:market=buy,list;' +
+  'petmythic:stud=close,hire,list;petorigin:auction=bid,close,list;petprimordial:stud=close,hire,list;' +
+  'petsource:syndicate=close,hire,join,list;poisonpatent:duel=accept,challenge,decline;' +
+  'provenancetrial:auction=list,sell;provenancetrial:reserve=list,sell;' +
+  'regaliarelic:regency=dismiss;regaliarelic:regent=dismiss;regentappeal:ledger=publish;' +
+  'relicprovenance:escrow=bid,close,list,sell;relicprovenance:set=bid,close,list,sell;' +
+  'renewalratify:auth=appeal,judge,vote;sectregalia:appeal=#,vote;stablebreed:household=promote;' +
+  'stableleague:marry=accept,divorce,propose;syndicatemerger:auction=bid,close,list,sell;' +
+  'syndicatemerger:buyback=bid,close,list,sell;taxappeal:election=close,run,stand,vote;' +
+  'treatylaw:appeal=#,judge,rule;treatyratify:auth=promote,trial;treatyrenewal:auth=judge,open,panel,vote;' +
+  'treatysunset:auth=trial').split(';')) {
+  const [key, acts] = part.split('=');
+  NOVEL_SECOND[key] = acts.split(',');
+}
 
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
