@@ -35,8 +35,10 @@ test('junk titles/seeds stay safe; attach never displaces media', () => {
     assert.ok(buf.length <= 120000);
   }
   const out = { text: 'hi', buttons: [] };
-  attachComposed(out, 'stable|stablebreed', '📖 stablebreed', 'Stable Hall',
-    'novelsystems/stable.jpg');
+  // Unlisted family (all 39 real families photoreal since
+  // batch35): composed PNG path still exercised.
+  attachComposed(out, 'boguszz|bogusbreed', '📖 bogusbreed', 'Bogus Hall',
+    'novelsystems/boguszz.jpg');
   assert.equal(out.media.mimetype, 'image/png');
   assert.equal(out.media.caption, 'hi');
   assert.equal(out.nativeCard, true);

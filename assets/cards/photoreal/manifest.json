@@ -1092,17 +1092,35 @@
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese immortal sect mountain hall with completely blank unmarked wooden facade and no signs or plaques anywhere, robed disciples practicing sword forms on a misty stone terrace, glowing lanterns, pine trees and clouds below, cinematic teal and gold light, absolutely no text, no characters, no writing, no watermark, no logo",
    "sha256": "e4e13233994e31858151c726539b2902efff6d9139921e27a2da91d855f4bd25"
   },
+  "novelsystems/stable.jpg": {
+   "bytes": 115474,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect spirit-beast stable hall, a cultivator in teal robes tending a majestic white spirit horse with glowing golden mane in a lantern-lit timber stable, hay bales and carved wooden stalls, warm golden light, blank unmarked walls, absolutely no text, no characters, no writing, no watermark, no logo",
+   "sha256": "407b4675c4986e8c3331a661d89cfbbc318cc65a093b709851932d4d8b021ba9"
+  },
   "novelsystems/sunset.jpg": {
    "bytes": 124998,
    "inspected": true,
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect sunset hall on a cliff terrace at golden dusk, an elder in flowing robes closing a great bronze gate as the huge setting sun sinks behind misty mountain peaks, glowing amber lanterns, long shadows across stone steps, no readable text, no watermark, no logo",
    "sha256": "ae8e3fa1ad9e7f31f5e9f7468706a75345e3c06dacb91ba2a30f1cd3e3ef2042"
   },
+  "novelsystems/treaty.jpg": {
+   "bytes": 115268,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect treaty hall, two sect elders in embroidered robes clasping hands over a long table with a blank unmarked scroll and glowing jade seal between them, lantern-lit timber hall, warm golden light, blank unmarked walls, absolutely no text, no characters, no writing, no watermark, no logo",
+   "sha256": "a3c4fe4c439e8043953be79a14fbd8a6af5220ea91541791422bc29956eba67f"
+  },
   "novelsystems/ultimate.jpg": {
    "bytes": 132469,
    "inspected": true,
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect ultimate hall, a lone cultivator ascending glowing golden stairs toward a radiant celestial gate above the clouds, a colossal dragon statue coiled around stone pillars, rays of divine light, epic scale, no readable text, no watermark, no logo",
    "sha256": "4e6bb629475c331ef3df86822f0f23592afd70e012573edb36090fd324ef6c6a"
+  },
+  "novelsystems/vault.jpg": {
+   "bytes": 121976,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect treasure vault hall, a cultivator in dark robes opening a massive round bronze vault door revealing glowing spirit stones, jade artifacts and gold ingots on shelves inside, lantern-lit stone chamber, warm golden light, blank unmarked walls, absolutely no text, no characters, no writing, no watermark, no logo",
+   "sha256": "b93203e2d498edac6a955cbc6b3d50414698a0858a42dca429b2796ae1ce90d6"
   },
   "novelsystems/yield.jpg": {
    "bytes": 153809,
