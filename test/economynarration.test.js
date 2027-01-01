@@ -60,7 +60,7 @@ test('refusals, usage, cooldowns, read-only views stay clean', async () => {
   assert.ok(!art(again), 'daily cooldown');
 });
 
-test('already-narrated buy/hire not double-narrated; slots card untouched', async () => {
+test('already-narrated buy/hire not double-narrated; slots card narrates in sync', async () => {
   const { p } = fresh();
   const buy = await H(p, '.buy pistol');
   assert.equal((buy.text.match(/🎙️/g) || []).length, 1);
@@ -68,6 +68,7 @@ test('already-narrated buy/hire not double-narrated; slots card untouched', asyn
   assert.equal((hire.text.match(/🎙️/g) || []).length, 1);
   const slots = await H(p, '.slots 100');
   assert.ok(slots.media, 'slots keeps its visual card');
-  assert.ok(!art(slots));
-  assert.ok(!/🎙️/.test(slots.text));
+  assert.ok(art(slots));
+  assert.equal((slots.text.match(/🎙️/g) || []).length, 1);
+  assert.equal(slots.media.caption, slots.text);
 });

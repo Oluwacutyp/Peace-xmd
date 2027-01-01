@@ -44,9 +44,10 @@ const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second
 // but core economy deeds (deposit, daily, work, give, rob, rent,
 // loan, biz, tax…) were bare — no 🎙️ line, no 🎨 art door.
 // Composed once at the decorate seam: explicit deed commands with
-// a success marker narrate; cards, media, read-only views and
-// refusals/usage/cooldowns stay clean. Zero-token, bounded, art
-// rides the inspected .imagine door.
+// a success marker narrate; cards, read-only views and
+// refusals/usage/cooldowns stay clean. Slots is the one media
+// exception: its caption and text narrate in sync, card kept.
+// Zero-token, bounded, art rides the inspected .imagine door.
 const ECON_ALIAS = { dep: 'deposit', with: 'withdraw', pay: 'give',
   slot: 'slots', hireall: 'trainall', gold: 'buygold',
   goldtier: 'buygold' };
@@ -63,7 +64,10 @@ const ECON_DEED = {
   drill: /🛢️ Pumped petroleum/, buygold: /GOLD TIER UNLOCKED/,
   loan: /\*LOAN |BAIL BOND POSTED|\*REPAID ₦/,
   biz: /OPEN in |\*Stocked |\*Staff hired|Staff let go|\*COLLECT —|Lv\d+\*.*demand|closed\* — stock/,
-  tax: /Tax arrears paid|works Lv\d+\*|tax rate set|\*Skimmed ₦|TAX REVOLT/ };
+  tax: /Tax arrears paid|works Lv\d+\*|tax rate set|\*Skimmed ₦|TAX REVOLT/,
+  slots: /🎰 .*\|.*\n(?:Won|Lost) ₦/,
+  register: /✅ Registered,/,
+  joint: /JOINT CLASH INVITE|JOINT CLASH — (?:VICTORY|REPELLED)|declined the joint clash/ };
 const ECON_SUB = { armoury: ['upgrade'], sf: ['upgrade'],
   loan: ['borrow', 'repay', 'bailbond'],
   biz: ['open', 'stock', 'staff', 'collect', 'upgrade', 'close'],
@@ -85,20 +89,34 @@ const econReceiptLore = (deed, sub) => {
 const econNarrate = (r, cmd, arg) => {
   const deed = ECON_ALIAS[cmd] || cmd;
   const mark = ECON_DEED[deed];
-  if (!mark || !r || typeof r.text !== 'string' || r.media || r.list
+  if (!mark || !r || typeof r.text !== 'string' || r.list
     || r.nativeCard) return r;
+  // Media stays clean except the slots card, whose caption is its
+  // text: narrate both in sync so neither surface reads bare.
+  const slotCard = deed === 'slots' && r.media
+    && typeof r.media.caption === 'string';
+  if (r.media && !slotCard) return r;
   const sub = (String(arg || '').trim().split(/\s+/)[0] || '')
     .toLowerCase().replace(/^@.*$/, '');
   if (ECON_SUB[deed] && !ECON_SUB[deed].includes(sub)) return r;
   const t = r.text;
-  if (t.startsWith('┌─') || t.includes('🎙️') || !mark.test(t)) return r;
+  if (t.startsWith('┌─') || t.includes('🎙️') || !mark.test(t)
+    || (slotCard && r.media.caption.includes('🎙️'))) return r;
   const lore = econReceiptLore(deed, sub);
   const buttons = Array.isArray(r.buttons) ? [...r.buttons] : [];
   if (!buttons.some(b => b && typeof b === 'object'
     && b.label === '🎨 Photoreal art'))
     buttons.splice(Math.min(2, buttons.length), 0,
       { label: '🎨 Photoreal art', id: lore.art });
-  return { ...r, text: t + `\n🎙️ ${lore.story}`, buttons };
+  const text = t + `\n🎙️ ${lore.story}`;
+  // Register already carries three real doors; art must not
+  // displace one under the cap-3 decorator.
+  const exact = deed === 'register' ? { exactButtons: true } : {};
+  return slotCard
+    ? { ...r, ...exact, text, buttons,
+        media: { ...r.media, caption: r.media.caption === t
+          ? text : r.media.caption + `\n🎙️ ${lore.story}` } }
+    : { ...r, ...exact, text, buttons };
 };
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
