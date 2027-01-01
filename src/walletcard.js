@@ -34,7 +34,7 @@ ${stars}
 <text x="450" y="74" font-family="serif" font-size="42" font-weight="bold" fill="url(#gold)" text-anchor="middle">✦ ${esc(title)} ✦</text>
 <text x="450" y="112" font-family="sans-serif" font-size="24" fill="#E9E4FF" text-anchor="middle">${esc(sub)}</text>
 ${body}
-<text x="450" y="528" font-family="sans-serif" font-size="21" fill="#B9A8FF" text-anchor="middle">.deposit all · .withdraw · .galaxy · .shop · .work</text>
+<text x="450" y="528" font-family="sans-serif" font-size="21" fill="#B9A8FF" text-anchor="middle">Deposit · Withdraw · Galaxy · Shop · Work</text>
 </svg>`;
 
 const tile = (x, y, label, value, note) => `

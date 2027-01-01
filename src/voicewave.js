@@ -17,7 +17,8 @@
 //  - reply to any audio/voice note to re-wave THAT sound; bare
 //    .voicewave synthesises the house galaxy chime locally (ffmpeg
 //    lavfi) — zero network, zero bundled audio asset;
-//  - `real` keeps the true duration, default is the eternal trick;
+//  - true duration by default (Web rendered eternal as 3:14:07);
+//    `eternal` opts into the endless trick, `real` stays accepted;
 //  - `all` gallery capped at 5 paced notes, never a spam loop;
 //  - honest fallback: normal voice note + plain note on failure.
 import { execFile } from 'node:child_process';
@@ -62,7 +63,7 @@ const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 export function parseVoiceWave(arg = '') {
   const words = String(arg || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  let eternal = true; const designs = [];
+  let eternal = false; const designs = [];
   const add = n => { if (!designs.includes(n)) designs.push(n); };
   for (const w of words) {
     if (w === 'eternal') eternal = true;
@@ -73,7 +74,7 @@ export function parseVoiceWave(arg = '') {
       Object.entries(WAVE_DESIGNS)
         .map(([n, d]) => `\`.voicewave ${n}\` ${d.label}`).join(' · ') +
       '\nReply to a voice note to re-wave that sound, or send bare for the Galaxy chime.' +
-      '\nAdd `real` for true duration, `all` for the 5-design gallery.' };
+      '\nAdd `eternal` for the endless-duration trick, `all` for the 5-design gallery.' };
   }
   return { designs: (designs.length ? designs : ['mound']).slice(0, 5), eternal };
 }
@@ -89,7 +90,7 @@ export function oggOpusSeconds(buf) {
   return granule > 0 ? Math.max(1, Math.round(granule / (48 * 1000))) : 0;
 }
 
-export function buildAudioMessage(prepared, design = 'mound', eternal = true,
+export function buildAudioMessage(prepared, design = 'mound', eternal = false,
   realSeconds = 0) {
   return { ...prepared, ptt: true, mimetype: 'audio/ogg; codecs=opus',
     waveform: waveformFor(design),
@@ -145,7 +146,7 @@ export async function houseChimeOgg({ ffmpegBin = process.env.FFMPEG_BIN || 'ffm
 }
 
 export async function sendVoiceWaves({ chat, botJid, ogg, designs = ['mound'],
-  eternal = true, paceMs = 1200, prepare, upload, generate, relay,
+  eternal = false, paceMs = 1200, prepare, upload, generate, relay,
   sendFallback } = {}) {
   const list = [...new Set(designs)].slice(0, 5);
   let sent = 0;
@@ -174,8 +175,8 @@ export async function sendVoiceWaves({ chat, botJid, ogg, designs = ['mound'],
 
 export const VOICEWAVE_COMMANDS = [{
   name: 'voicewave', category: 'makers', aliases: ['waveform', 'voicedesign'],
-  desc: 'Designed voice-note waveform + eternal duration protocol',
-  usage: '.voicewave [mound|twin|ripple|crown|trident|shango|galaxy|all] [real] (reply to audio, or bare = Galaxy chime)',
+  desc: 'Designed voice-note waveform (true duration; add eternal for endless)',
+  usage: '.voicewave [mound|twin|ripple|crown|trident|shango|galaxy|all] [eternal] (reply to audio, or bare = Galaxy chime)',
   ownerOnly: false, groupOnly: false, adminOnly: false,
   run: ctx => {
     const p = parseVoiceWave(ctx.arg);

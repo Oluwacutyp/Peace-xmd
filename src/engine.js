@@ -66,7 +66,16 @@ import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
 const scopeAls = new AsyncLocalStorage();
 const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
-export const goldName = x => { const n = String(x?.name || '').trim() || 'Player';
+const PLACEHOLDER_NAMES = new Set(['', 'player', 'undefined', 'null', 'nan', 'unknown', 'traveller']);
+export const cleanName = (x, id = '') => {
+  const raw = [x?.name, x?.pushName, x?.displayName, x?.notify]
+    .map(v => String(v ?? '').trim())
+    .find(v => !PLACEHOLDER_NAMES.has(v.toLowerCase()) && !/@(s\.whatsapp\.net|lid|g\.us)$/.test(v));
+  if (raw) return raw.slice(0, 40);
+  const tail = String(id || x?.id || '').replace(/\D/g, '').slice(-4);
+  return tail ? `Galaxy traveller #${tail}` : 'Galaxy traveller';
+};
+export const goldName = (x, id = '') => { const n = cleanName(x, id);
   return x?.gold ? `👑 ${n} ✨` : n; };
 
 export const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
@@ -762,7 +771,20 @@ export class Peace {
         if (u.bank > 0) btns.push({ label: '💸 Withdraw All', id: '.withdraw all' },
           { label: `💸 Withdraw ${fmt(Math.min(withAmt, u.bank))}`, id: `.withdraw ${Math.min(withAmt, u.bank)}` });
         btns.push({ label: '🌌 Galaxy', id: '.galaxy' }, { label: '🛒 Shop', id: '.shop' });
-        const text = [
+        const isBalance = cmd !== 'wallet';
+        const liquid = (Number(u.wallet)||0) + (Number(u.bank)||0);
+        const sealed = (Number(u.safe)||0) + (Number(clanVault)||0);
+        const text = isBalance ? [
+          galaxyHeader('Galaxy Bank'),
+          '┌─ム 🏦 𝗚𝗔𝗟𝗔𝗫𝗬 𝗕𝗔𝗡𝗞 · balance',
+          `│ *${goldName(u, from)}* · Lv ${u.level} · ${tierOf(netWorth)}`,
+          `│ 🏦 Bank balance ${fmt(u.bank)} — vault, safe from robbers`,
+          `│ 💰 Pocket ${fmt(u.wallet)} — spendable, robbable (deposit to protect it)`,
+          `│ 💧 Liquid ${fmt(liquid)} (pocket + bank) · 🔐 Sealed ${fmt(sealed)} (safe + clan vault)`,
+          `│ 🏠 Assets ${fmt(assets)} · Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')}`,
+          '│ ▶ Deposit pocket cash before robbers find it · withdraw when you move',
+          '╰──────────────────╯',
+        ].join('\n') : [
           galaxyHeader('Galaxy Treasury'),
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
           `│ 🌌 Realm: ${realmName(this.db, this.currentScope(), chat)} — each realm its own wallet (.myaccounts)`,
@@ -784,7 +806,6 @@ export class Peace {
           '╰──────────────────╯',
         ].join('\n');
         const out = R(text, btns.slice(0, 6));
-        const isBalance = cmd !== 'wallet';
         out.exactButtons = true; out.nativeCard = true;
         out.cardTitle = isBalance ? '🏦 Galaxy Balance' : '🌌 Galaxy Wallet';
         const cardData = { name: u.name, level: u.level,
@@ -1509,9 +1530,11 @@ export class Peace {
             const et = earnedTitles(x, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === id });
             const dt = displayTitle(this.db.titles?.[id], et);
             const level = Math.max(1, Math.floor(Number(x.level)) || 1);
-            return { id, name: goldName(x) + (dt ? ` · ${dt}` : ''), worth, level, me: id === from, tier: tierOf(worth) }; })
+            return { id, name: goldName(x, id) + (dt ? ` · ${dt}` : ''), worth, level, me: id === from, tier: tierOf(worth) }; })
           .sort(rankCompare)
-          .map((x, i) => ({ ...x, rank: i + 1 }));
+          .map((x, i, all) => ({ ...x, rank: i + 1,
+            name: all.filter(y => y.name === x.name).length > 1
+              ? `${x.name} #${String(x.id).replace(/\D/g, '').slice(-4) || i + 1}` : x.name }));
         const snap = freezeSeasonSnapshot(this.db, ranked0, Date.now(), this.currentScope());
         const prevRank = Object.fromEntries((snap.rows || []).map(x => [x.id, x.rank]));
         const ranked = ranked0.map(x => ({ ...x,
