@@ -95,8 +95,9 @@ export const AHMED_COMMANDS = [
     return R(`☪️ *${n}. ${d.transliteration}* (${d.name})\n${d.en?.meaning || ''}`);
   })),
   cmd('doa', 'islamic', 'Daily dua .doa [topic]', (ctx) => {
-    const q = (ctx.arg || '').toLowerCase();
-    const hit = DOA.find(([k]) => q && k.includes(q)) || pick(DOA);
+    const q = (ctx.arg || '').trim().toLowerCase();
+    const hit = q ? DOA.find(([k]) => k.includes(q)) : pick(DOA);
+    if (!hit) return R(`🤲 No dua topic "${q.slice(0, 40)}" — nothing shown. Topics: ${DOA.map(d => d[0]).join(', ')}`);
     return R(`🤲 *Dua ${hit[0]}*\n\n${hit[1]}\n\nTopics: ${DOA.map(d => d[0]).join(', ')}`);
   }),
   cmd('kisahnabi', 'islamic', 'Story of a prophet .kisahnabi <name>', guarded('Kisah Nabi', async (ctx) => {
@@ -172,7 +173,7 @@ export const AHMED_COMMANDS = [
     return R(await ai(ctx, `Write a short original song (title, verse, chorus, bridge) from this brief: ${ctx.arg}`));
   })),
   cmd('aimusiclyrics', 'ai', 'Lyrics only .aimusiclyrics <topic>', guarded('AI lyrics', async (ctx) => ctx.arg ? R(await ai(ctx, `Write original song lyrics only (verse/chorus/verse/chorus) about: ${ctx.arg}`)) : R('Usage: .aimusiclyrics <topic>'))),
-  cmd('musicstyles', 'ai', 'List AI music styles', () => R(`🎵 *Music styles*\n${MUSIC_STYLES.map(s => `• ${s}`).join('\n')}\n\nUse: .aimusic <style> <topic>`)),
+  cmd('musicstyles', 'ai', 'List AI music styles', (ctx) => ctx.arg ? R(`⚠️ Extra "${ctx.arg.slice(0, 40)}" — .musicstyles takes no argument. Styles are listed by bare .musicstyles`) : R(`🎵 *Music styles*\n${MUSIC_STYLES.map(s => `• ${s}`).join('\n')}\n\nUse: .aimusic <style> <topic>`)),
   cmd('readmore', 'tools', 'Read-more text .readmore <visible>|<hidden>', (ctx) => {
     const [a, b] = (ctx.arg || '').split('|');
     if (!b) return R('Usage: .readmore <visible>|<hidden part>');
@@ -229,9 +230,10 @@ export const AHMED_COMMANDS = [
     const ev = Object.fromEntries((j.events || []).map(e => [e.eventAction, e.eventDate]));
     return R(`🌐 *${j.ldhName || q}*\nStatus: ${(j.status || []).join(', ') || '?'}\nRegistered: ${(ev.registration || '?').slice(0, 10)}\nExpires: ${(ev.expiration || '?').slice(0, 10)}`);
   })),
-  cmd('jid', 'tools', 'Chat/user JID .jid [@user]', (ctx) => R(`🆔 Chat: \`${ctx.chat}\`${ctx.mentions?.[0] ? `\nUser: \`${ctx.mentions[0]}\`` : ''}\nYou: \`${ctx.from}\``)),
+  cmd('jid', 'tools', 'Chat/user JID .jid [@user]', (ctx) => (ctx.arg && !ctx.mentions?.length) ? R(`⚠️ Unknown "${ctx.arg.slice(0, 40)}" — .jid takes a mention or nothing. Usage: .jid [@user]`) : R(`🆔 Chat: \`${ctx.chat}\`${ctx.mentions?.[0] ? `\nUser: \`${ctx.mentions[0]}\`` : ''}\nYou: \`${ctx.from}\``)),
   cmd('unit', 'tools', 'Convert units .unit <value> <from> <to>', (ctx) => {
-    const [v, from, to] = (ctx.arg || '').trim().split(/\s+/); const n = Number(v);
+    const [v, from, to, ...extra] = (ctx.arg || '').trim().split(/\s+/); const n = Number(v);
+    if (extra.length) return R(`⚠️ Extra "${extra.join(' ').slice(0, 40)}" — nothing converted. Usage: .unit 5 km mi`);
     if (!n || !from || !to) return R('Usage: .unit 5 km mi — units: km mi kg lb m ft l gal cm in, c f');
     if (from === 'c' && to === 'f') return R(`${n}°C = ${(n * 9 / 5 + 32).toFixed(1)}°F`);
     if (from === 'f' && to === 'c') return R(`${n}°F = ${((n - 32) * 5 / 9).toFixed(1)}°C`);

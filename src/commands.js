@@ -679,7 +679,12 @@ cmd('calc', 'tools', 'Calculator', ctx => {
   catch { return R('Bad expression.'); }
 }, { usage: '.calc <expr>' });
 cmd('b64', 'tools', 'Base64 encode', ctx => R(Buffer.from(ctx.arg).toString('base64') || 'Usage: .b64 <text>'));
-cmd('unb64', 'tools', 'Base64 decode', ctx => R(Buffer.from(ctx.arg, 'base64').toString() || 'Usage: .unb64 <text>'));
+cmd('unb64', 'tools', 'Base64 decode', ctx => {
+  const a = (ctx.arg || '').trim();
+  if (!a || !/^[A-Za-z0-9+/]+={0,2}$/.test(a) || a.length % 4 === 1)
+    return R('⚠️ Not valid base64 — nothing decoded. Usage: .unb64 <base64>');
+  return R(Buffer.from(a, 'base64').toString() || 'Usage: .unb64 <text>');
+});
 cmd('hash', 'tools', 'SHA-256 hash', ctx => ctx.arg
   ? R(createHash('sha256').update(ctx.arg).digest('hex'))
   : R('Usage: .hash <text> — nothing hashed.'), { usage: '.hash <text>' });
@@ -1105,6 +1110,7 @@ cmd('takemoney', 'owner', 'Take user cash', ctx => {
 }, { ownerOnly: true, usage: '.takemoney @user <amt>' });
 cmd('setprefix', 'owner', 'Change command prefix', ctx => {
   const p = ctx.args[0];
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — prefix unchanged. Usage: .setprefix <symbol>`);
   if (!p || p.length > 2) return R('Usage: .setprefix <symbol>');
   ctx.peace.db.settings.prefix = p;
   return R(`⚙️ Prefix is now *${p}* — try ${p}help`);

@@ -282,6 +282,7 @@ cmd('conversion', 'tools', 'Unit conversion: .conversion 5 km', ctx => {
   return R(`📐 ${amt} ${unit} = ${(amt * u[1]).toLocaleString(undefined, { maximumFractionDigits: 4 })} ${u[0]}`);
 }, { usage: '.conversion <amt> <unit>', aliases: ['unitconvert'] });
 cmd('agecalc', 'tools', 'Age from birthdate', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing calculated. Usage: .age <YYYY-MM-DD>`);
   const d = new Date(ctx.args[0] || '');
   if (isNaN(d)) return R('Usage: .age 2000-01-15');
   const now = new Date();

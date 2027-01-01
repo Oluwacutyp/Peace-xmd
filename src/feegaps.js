@@ -333,6 +333,7 @@ cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
 }, { ownerOnly: true, usage: '.autobio <text>|off' });
 cmd('autoreact', 'owner', 'Auto-react to messages with emoji', ctx => {
   const a = ctx.args[0];
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — auto-react unchanged. Usage: .autoreact <emoji>|off`);
   if (!a) return R(`Usage: .autoreact <emoji>|off (now: ${settings(ctx).autoreact || 'off'})`);
   settings(ctx).autoreact = a.toLowerCase() === 'off' ? null : a;
   return R(settings(ctx).autoreact ? `💟 Auto-react ${a} on.` : '⚪ Auto-react off.');
@@ -582,6 +583,7 @@ cmd('device', 'tools', 'Host/device info', () => R(
   `RAM ${rssMbSafe()}MB · PID ${process.pid}`));
 cmd('prefix', 'owner', 'Show/change prefix', ctx => {
   if (!ctx.args[0]) return R(`Prefix: *${settings(ctx).prefix}* (change: .setprefix <symbol>)`);
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — prefix unchanged. Usage: .prefix <symbol>`);
   if (ctx.args[0].length > 2) return R('Usage: .prefix <symbol>');
   settings(ctx).prefix = ctx.args[0];
   return R(`⚙️ Prefix is now *${ctx.args[0]}*`);
@@ -602,6 +604,12 @@ cmd('setvar', 'owner', 'Set a bot variable', ctx => {
   const [k, ...rest] = ctx.args;
   const key = (k || '').toLowerCase();
   if (!VAR_KEYS.includes(key) || !rest.length) return R(`Usage: .setvar <${VAR_KEYS.join('|')}> <value>`);
+  // Single-token vars must stay single-token: a joined value like
+  // prefix="on banana" locks every command behind a phrase.
+  if (key !== 'autobio' && rest.length > 1)
+    return R(`⚠️ Extra "${rest.slice(1).join(' ').slice(0, 40)}" — ${key} unchanged. Usage: .setvar ${key} <value>`);
+  if (key === 'prefix' && rest[0].length > 2)
+    return R('⚠️ Prefix must be 1-2 characters — unchanged. Usage: .setvar prefix <symbol>');
   const v = rest.join(' ');
   settings(ctx)[key] = v === 'true' ? true : v === 'false' ? false : v;
   return R(`⚙️ ${key} = ${JSON.stringify(settings(ctx)[key])}`);
@@ -612,6 +620,7 @@ cmd('leavegc', 'owner', 'Bot leaves this group', () =>
   R('👋 Leaving…', { action: act('leaveGroup') }), { ownerOnly: true, groupOnly: true });
 cmd('joingc', 'owner', 'Bot joins group by invite link/code', ctx => {
   const code = (ctx.arg.match(/chat\.whatsapp\.com\/([\w-]+)/) || [])[1] || ctx.args[0];
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — not joining. Usage: .joingc <invite link>`);
   if (!code) return R('Usage: .joingc <invite link>');
   return R('🚪 Joining…', { action: act('joinGroup', { code }) });
 }, { ownerOnly: true, usage: '.joingc <link>' });
@@ -622,6 +631,7 @@ cmd('fullpp', 'owner', 'Set bot profile pic from replied image (full size)', () 
 cmd('save', 'owner', 'Save replied media to owner DM', () =>
   R('💾 Saved to owner DM.', { action: act('saveMedia') }), { ownerOnly: true });
 cmd('getcmd', 'coding', 'Command info from registry', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing shown. Usage: .getcmd <name>`);
   const name = (ctx.args[0] || '').toLowerCase().replace(/^\./, '');
   const all = ctx.peace.allCommands?.() || [];
   const c = all.find(x => x.name === name || x.aliases?.includes(name));

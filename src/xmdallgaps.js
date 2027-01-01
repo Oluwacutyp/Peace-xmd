@@ -72,14 +72,15 @@ const ENV_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolik
   'statusReactMode', 'statusReactEmoji', 'selfreply'];
 cmd('env', 'owner', 'Bot variables (whitelisted settings, never secrets)', ctx => {
   const k = (ctx.args[0] || '').toLowerCase();
-  if (k && !ENV_KEYS.includes(k)) return R(`Variables: ${ENV_KEYS.join(', ')}`);
+  if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing shown. Usage: .env [name]`);
+  if (k && !ENV_KEYS.includes(k)) return R(`⚠️ Unknown variable "${k.slice(0, 40)}". Variables: ${ENV_KEYS.join(', ')}`);
   const keys = k ? [k] : ENV_KEYS;
   return R('⚙️ *Environment*\n' +
     keys.map(key => `${key} = ${JSON.stringify(settings(ctx)[key] ?? null)}`).join('\n') +
     '\nChange: .setvar <name> <value>');
 }, { ownerOnly: true, usage: '.env [name]' });
 cmd('clearsession', 'owner', 'Clear session junk (pre-keys etc, keeps login)', ctx =>
-  (ctx.args[0] || '').toLowerCase() === 'confirm'
+  ctx.args.length === 1 && (ctx.args[0] || '').toLowerCase() === 'confirm'
     ? R('🧹 Clearing session files (creds.json kept — no re-pair needed)…',
         { action: act('clearSession') })
     : R('⚠️ This deletes session pre-key/sender-key files (login kept, keys regenerate).\nConfirm: .clearsession confirm'),
