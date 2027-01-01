@@ -15,14 +15,14 @@ const sayAs = async (p, from, name, text, extra = {}) =>
 const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
   const u = p.user(id, name); u.wallet = 5000000;
   const j = ensureJ(u);
-  j.energy = 9999; j.cores = 500; j.stones = 500; j.mats.herbs = 200; j.mats.ore = 50; j.crystals = 50;
+  j.energy = 10015; j.cores = 500; j.stones = 500; j.mats.herbs = 200; j.mats.ore = 50; j.crystals = 50;
   const n = ensureNovel(u); n.beastCrystals = 30; n.hunger = 90;
   return { u, j, n };
 };
 // Open the gate the honest way: first ascension at Immortal Ascension.
 const openGate = async (p, j) => { j.realm = 10; await say(p, '.ascension claim'); };
 
-test('registry carries wave 3, 3649 commands with wave 8, no alias collisions', () => {
+test('registry carries wave 3, 3655 commands with wave 8, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['higherworld', 'guildboard', 'settlementbuild', 'beasttide',
     'pillpoison', 'petbreed', 'factionwar', 'reincarnate'])
@@ -95,7 +95,7 @@ test('settlement buildings spend citizen points, lifetime tier holds, effects li
   // Shared by the region: another citizen sees the building standing.
   rich(p, 'v@s.whatsapp.net', 'Neighbour');
   assert.match((await sayAs(p, 'v@s.whatsapp.net', 'Neighbour', '.settlementbuild')).text, /Spirit Market Lv1\/5/);
-  assert.ok(j.energy < 9999);
+  assert.ok(j.energy < 10015);
 });
 
 test('beast tide scaled by world-evolution stage, wall helps, pool splits', async () => {

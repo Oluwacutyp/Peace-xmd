@@ -33,9 +33,9 @@ test('surface: reaction log capped', () => {
   const db = { statusReactions: Array.from({ length: 500 },
     (_, i) => ({ from: 'a@s.whatsapp.net', emoji: 'x', at: i })) };
   recordStatusReaction(db, { from: 'b@s.whatsapp.net', emoji: '😒',
-    statusId: 'S', kind: 'sticker' }, 9999);
+    statusId: 'S', kind: 'sticker' }, 10015);
   assert.equal(db.statusReactions.length, 500);
-  assert.equal(db.statusReactions.at(-1).at, 9999);
+  assert.equal(db.statusReactions.at(-1).at, 10015);
   assert.equal(db.statusReactions[0].at, 1);
 });
 

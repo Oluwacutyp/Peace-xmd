@@ -6,7 +6,7 @@ import { ALL_COMMANDS } from '../src/registry.js';
 const mk=(rng=()=>0.5)=> { const p = new Peace({rng,owner:'owner@s.whatsapp.net'}); p.db.realmLinks['g@g.us'] = 'arena'; return p; };
 const say=async(p,text,extra={})=>p.handle({from:'u@s.whatsapp.net',name:'Peace',chat:'g@g.us',text,isGroup:true,...extra});
 test('realms beyond 9, VIP dormant',async()=>{assert.ok(REALMS.length>=16);assert.equal(VIP_LIVE,false);
- const p=mk();p.user('u@s.whatsapp.net').wallet=99999999;
+ const p=mk();p.user('u@s.whatsapp.net').wallet=1001510015;
  assert.match((await say(p,'.pass vip')).text,/dormant/);});
 test('admin worldmode gates worlds',async()=>{const p=mk();
  assert.match((await say(p,'.worldmode real')).text,/Admins only/);
@@ -22,10 +22,10 @@ test('awaken random talent, path choice, trial scales and gates',async()=>{const
  assert.match((await say(p,'.trial start')).text,/PROMOTION QUEST/);
  const need=j.trial.need; j.quests[j.trial.kind]=(j.quests[j.trial.kind]||0)+need;
  assert.match((await say(p,'.trial claim')).text,/Trial complete/);
- j.stage=9;j.qi=999999;j.trial=null;
+ j.stage=9;j.qi=1001599;j.trial=null;
  assert.match((await say(p,'.breakthrough')).text,/Promotion quest/);});
 test('novel systems: ability sublevels, cells, crystal shop, shadow, family, form, soulforge',async()=>{
- const p=mk(()=>0.5);const u=p.user('u@s.whatsapp.net');u.wallet=99999999;const j=ensureJ(u);j.stones=999;j.crystals=99;j.cores=99;
+ const p=mk(()=>0.5);const u=p.user('u@s.whatsapp.net');u.wallet=1001510015;const j=ensureJ(u);j.stones=999;j.crystals=99;j.cores=99;
  assert.match((await say(p,'.ability original shadow')).text,/ORIGINAL/);
  assert.match((await say(p,'.ability train shadow')).text,/Lv1\.2/);
  j.cells=2; assert.match((await say(p,'.cells absorb')).text,/Mutant cell/);

@@ -80,7 +80,7 @@ test('career level cap 10 free, promotion exam breaks cap free', async () => {
   const p = mk(() => 0.99);
   await say(p, '.apply okada');
   const c = me(p).career;
-  c.level = 10; c.xp = 999999;
+  c.level = 10; c.xp = 1001599;
   let r = await say(p, '.clockin');
   assert.match(r.text, /cap|exam/i, 'cap named with free unlock');
   assert.equal(me(p).career.level, 10, 'xp banked, not lost, level held');

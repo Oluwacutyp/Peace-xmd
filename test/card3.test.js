@@ -43,7 +43,7 @@ test('queue: hanging composing cannot poison the chat chain', async () => {
 test('antiban gate never drops a command reply', () => {
   assert.deepEqual(normalizeGateDecision({ allowed: false, delayMs: 5000, reason: 'rate' }),
     { allowed: true, delayMs: 5000, dropped: false, reason: 'rate' });
-  assert.equal(normalizeGateDecision({ allowed: true, delayMs: 999999 }).delayMs, 10000);
+  assert.equal(normalizeGateDecision({ allowed: true, delayMs: 1001599 }).delayMs, 10000);
   assert.equal(normalizeGateDecision(null).allowed, true);
 });
 

@@ -61,7 +61,7 @@ test('rotation: random 180s default, custom 60s same-string refresh', () => {
     PEACE_PAIR_CUSTOM_CODE: 'PEAC2026' });
   assert.equal(c.customCode, 'PEAC2026'); assert.equal(c.rotateMs, 60000);
   assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: '5000' }).rotateMs, 30000);
-  assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: '9999999' }).rotateMs, 600000);
+  assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: '10015999' }).rotateMs, 600000);
   assert.equal(resolvePairConfig({ PEACE_PAIR_ROTATE_MS: 'bogus' }).rotateMs, 180000);
 });
 test('instructions stamp expiry / stable custom', () => {
@@ -109,7 +109,7 @@ test('sanitize stale half-registration creds', () => {
     me: { id: '2348012345678@s.whatsapp.net' } };
   assert.equal(sanitizeUnpairedCreds(pending, '2348012345678'), false);
   const wrongNum = { registered: false, pairingCode: 'PEAC2026',
-    me: { id: '2349999999999@s.whatsapp.net' } };
+    me: { id: '234100151001599@s.whatsapp.net' } };
   assert.equal(sanitizeUnpairedCreds(wrongNum, '2348012345678'), true);
   const paired = { registered: true, me: { id: '2348012345678@s.whatsapp.net' } };
   assert.equal(sanitizeUnpairedCreds(paired, '2348012345678'), false);

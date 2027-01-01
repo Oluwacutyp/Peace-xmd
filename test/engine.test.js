@@ -34,7 +34,7 @@ test('shop categories, buy qty, cap-fill, land rent with tax', () => {
   assert.match(say(p, '.buy vest 3').text, /3× Kevlar Vest/);
   assert.match(say(p, '.buy yaba 2').text, /2× Yaba Plot/);
   assert.match(say(p, '.rent').text, /Rent ₦18,000 − tax ₦1,800 = ₦16,200/);
-  p.db.users['a@s.whatsapp.net'].wallet = 9999999999;
+  p.db.users['a@s.whatsapp.net'].wallet = 100151001599;
   assert.match(say(p, '.buy tsar 5').text, /1× Tsar/); // cap fills honestly
   assert.match(say(p, '.buy tsar 1').text, /at cap/);
 });

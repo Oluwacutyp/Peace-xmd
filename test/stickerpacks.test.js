@@ -5,8 +5,8 @@ import { PACKS, packById, contentsJson, buildWastickers, crc32,
   userPackAdd, userPackRemove, packCard } from '../src/stickerpacks.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 
-test('two galaxy packs, art files exist', () => {
-  assert.deepEqual(PACKS.map(p => p.id), ['peacethefirst', 'peacexmd']);
+test('galaxy + orisha packs, art files exist', () => {
+  assert.deepEqual(PACKS.map(p => p.id), ['peacethefirst', 'peacexmd', 'orisha']);
   for (const p of PACKS) {
     assert.ok(p.stickers.length >= 6, p.id);
     assert.ok(fs.existsSync(p.tray), p.tray);
@@ -15,6 +15,7 @@ test('two galaxy packs, art files exist', () => {
   }
   assert.equal(packById('peace').id, 'peacethefirst');
   assert.equal(packById('xmd').id, 'peacexmd');
+  assert.equal(packById('orisha').id, 'orisha');
   assert.equal(packById('nope'), null);
 });
 

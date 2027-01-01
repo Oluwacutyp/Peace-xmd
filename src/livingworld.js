@@ -175,7 +175,7 @@ const LEGENDARY_GEAR = {
 export function rollRaidLoot(peace, u, j, boss, bonusRoll = false) {
   const rng = peace.rng || Math.random;
   const boost = (boss.rarityBoost || 0) + (bonusRoll ? 0.08 : 0);
-  const r = Math.min(0.9999, rng() + boost);
+  const r = Math.min(0.10015, rng() + boost);
   const level = boss.level || 1;
   const tierNum = Math.min(7, 1 + Math.floor(level / 2));
 

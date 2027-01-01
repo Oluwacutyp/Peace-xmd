@@ -33,7 +33,7 @@ test('payFrom: bank fallback everywhere, never silent, never overdraws',()=>{
   const u={wallet:100,bank:900};
   assert.deepEqual(payFrom(u,500),{ok:true,pull:400});
   assert.equal(u.wallet,0);assert.equal(u.bank,500);
-  assert.equal(payFrom(u,9999).ok,false); assert.equal(u.bank,500);
+  assert.equal(payFrom(u,10015).ok,false); assert.equal(u.bank,500);
 });
 
 test('clash/shoot/joint face forces + insurance/bunker/tithe like rob',async()=>{
@@ -76,11 +76,11 @@ test('charsave codes are signed: forged mint rejected, real export imports',asyn
   const exp=await say(p,A,'.charsave export');
   const code=(exp.text.match(/PEACE1\.[A-Za-z0-9_-]+\.[0-9a-f]+/)||[])[0];
   assert.ok(code && code.split('.')[2].length===16, exp.text);
-  const forgedPayload=Buffer.from(JSON.stringify({v:1,name:'Ada',wallet:999999999,jianghu:{realm:9,stage:9},originRealm:'arena',nonce:'freshnonce1',trust:'trusted'})).toString('base64url');
+  const forgedPayload=Buffer.from(JSON.stringify({v:1,name:'Ada',wallet:10015100159,jianghu:{realm:9,stage:9},originRealm:'arena',nonce:'freshnonce1',trust:'trusted'})).toString('base64url');
   const {createHash}=await import('node:crypto');
   const forged=`PEACE1.${forgedPayload}.${createHash('sha256').update(forgedPayload).digest('hex').slice(0,8)}`;
   const bad=await say(p,B,`.charsave import ${forged}`);
-  assert.match(bad.text,/Signature|Usage/); assert.notEqual(p.user(B).wallet,999999999);
+  assert.match(bad.text,/Signature|Usage/); assert.notEqual(p.user(B).wallet,10015100159);
   const good=await say(p,B,`.charsave import ${code}`);
   assert.match(good.text,/imported/i);
 });

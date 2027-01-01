@@ -37,6 +37,21 @@ export const PACKS = [
       ['cards/land-market.jpg', ['🏦', '🏙️'], 'Lagos land market galaxy'],
       ['menu/galaxy-portrait.jpg', ['🌌', '🥷🏼'], 'galaxy portrait'],
     ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
+  // Orisha pack (owner 2027-01-01): Yoruba tradition in stickers —
+  // peacethefirst standing as Shango, god of thunder, and the pantheon
+  // over house galaxy art. Own assets only, symbols labelled honestly.
+  { id: 'orisha', name: 'Orisha 🪘', publisher: 'peacethefirst',
+    tray: A + 'house/peacethefirst-avatar-1024.png',
+    stickers: [
+      ['house/peacethefirst-avatar-1024.png', ['⚡', '🪘'], 'peacethefirst as Shango, god of thunder'],
+      ['cards/weapon.jpg', ['⚔️', '🔩'], 'Ogun, iron and the road'],
+      ['menu/galaxy-planet.jpg', ['🌻', '💛'], 'Oshun, sweet river water'],
+      ['menu/galaxy-portrait.jpg', ['🌊', '🐚'], 'Yemoja, mother of the ocean'],
+      ['cards/breakthrough-lotus.jpg', ['🕊️', '🤍'], 'Obatala, white cloth and peace'],
+      ['menu/galaxy-ridge.jpg', ['🔮', '🌿'], 'Orunmila, wisdom and Ifa'],
+      ['house/peace-xmd-square-1080.png', ['🛤️', '🔴'], 'Eshu, keeper of crossroads'],
+      ['cards/land-market.jpg', ['🌪️', '🟣'], 'Oya, storm wind and change'],
+    ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
 ];
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)

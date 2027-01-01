@@ -24,7 +24,7 @@ test('cooldown card never suggests the command just ran', async () => {
 
 test('thin refusal never suggests same bare command', async () => {
   const { run } = mk();
-  const r = await run('.withdraw 999999999');
+  const r = await run('.withdraw 10015100159');
   assert.doesNotMatch(r.text || '', /Try: \.withdraw\s*(\n|╰)/);
 });
 

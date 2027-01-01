@@ -42,9 +42,9 @@ test('pulse auto-expires scramble/maths/trivia with reveal, no command needed', 
   await say(p, '.maths easy');
   await say(p, '.trivia');
   const g = p.db.games[G];
-  g.scramble.at = Date.now() - 999999;
-  p.db.math[G].at = Date.now() - 999999;
-  g.trivia.at = Date.now() - 999999;
+  g.scramble.at = Date.now() - 1001599;
+  p.db.math[G].at = Date.now() - 1001599;
+  g.trivia.at = Date.now() - 1001599;
   const sent = [];
   await pulseTick(p, async (chat, text) => sent.push(text));
   assert.ok(sent.some(t => /Scramble expired/.test(t)), JSON.stringify(sent));

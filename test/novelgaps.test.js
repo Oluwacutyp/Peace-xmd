@@ -10,9 +10,9 @@ const mk = (rng = () => 0.1) => { const p = new Peace({ rng, owner: 'owner@s.wha
 const say = async (p, text, extra = {}) =>
   p.handle({ from: 'u@s.whatsapp.net', name: 'Peace', chat: 'g@g.us', text, isGroup: true, ...extra });
 const rich = p => { const u = p.user('u@s.whatsapp.net', 'Peace');
-  const j = ensureJ(u); j.energy = 9999; j.stones = 50000; ensureNovel(u); return { u, j }; };
+  const j = ensureJ(u); j.energy = 10015; j.stones = 50000; ensureNovel(u); return { u, j }; };
 
-test('registry 3649, gap commands present, no collisions', () => {
+test('registry 3655, gap commands present, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['pointstore','secttourney','technique9','forcedbond','scenttrack',
     'poolalloc','manasteel','resist20','soulpurity','apocalypsestage','loyalfollower',

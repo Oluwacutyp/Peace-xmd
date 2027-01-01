@@ -42,7 +42,7 @@ test('.breakthrough success replies with card media + rich caption + buttons', a
   const p = mk(seq([0])); // rng 0 < chance: success
   await say(p, '.galaxy');
   const u = p.user('a@s.whatsapp.net');
-  u.jianghu.qi = 99999; u.jianghu.sect = 'wanderer';
+  u.jianghu.qi = 100159; u.jianghu.sect = 'wanderer';
   u.jianghu.promotion = { gate: 'realm', realm: 0, stage: 1 };
   const r = await say(p, '.breakthrough');
   assert.match(r.text, /BREAKTHROUGH/);

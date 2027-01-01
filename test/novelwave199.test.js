@@ -33,7 +33,7 @@ const sayAs = async (p, from, name, text, extra = {}) =>
 const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
   const u = p.user(id, name); u.wallet = 5000000;
   const j = ensureJ(u);
-  j.energy = 9999; j.cores = 500; j.stones = 5000; j.mats.herbs = 200;
+  j.energy = 10015; j.cores = 500; j.stones = 5000; j.mats.herbs = 200;
   j.mats.ore = 50; j.crystals = 50;
   const n = ensureNovel(u); n.beastCrystals = 500; n.hunger = 90;
   return { u, j, n };
@@ -93,7 +93,7 @@ const pairFlow = async ({ cmd, source, precedentList,
   assert.equal(holder.j.stones, hRoyalty + 116 + 105); // skim + law pool + citation
 };
 
-test('registry carries wave 199, 3649 commands, no alias collisions', () => {
+test('registry carries wave 199, 3655 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['buybacktraverse', 'dissenttraverse', 'locktraverse', 'forfeittraverse', 'reprievetraverse', 'royaltytraverse', 'reuniontraverse', 'resonancetraverse', 'sunsettraverse'])
     assert.ok(names.includes(n), n);
