@@ -81,6 +81,7 @@ export const SHOP = {
     { id: 'vest', name: 'Kevlar Vest', price: 60000, atk: 0, def: 30 },
     { id: 'bunker', name: 'Bunker 🏰', price: 287500000, atk: 0, def: 900 },
     { id: 'insurance', name: 'Insurance (80%)', price: 500000, atk: 0, def: 0, consumable: true },
+    { id: 'nukeshield', name: 'Anti-Nuke Dome 🛡️', price: 75000000, atk: 0, def: 0, consumable: true },
   ],
   tools: [
     { id: 'pickaxe', name: 'Pickaxe ⛏️', price: 80000, atk: 6, def: 0 },
@@ -125,7 +126,7 @@ export const PURPOSE = {
   pistol:'sidearm for rob/clash', rifle:'heavy firepower for clash', odm:'mobility + blades',
   nichirin:'demon-slayer blade', shadow:'assassin blade', vibranium:'shield wall defence',
   plasma:'sci-fi cannon', sarmat:'strategic deterrent (cap 2)', tsar:'ultimate deterrent (cap 1)',
-  vest:'absorbs hits in rob/clash', bunker:'fortress defence', insurance:'consumable: cuts rob loot 80% once',
+  vest:'absorbs hits in rob/clash', bunker:'fortress defence + nuke shelter', insurance:'consumable: cuts rob loot 80% once, nuke cover', nukeshield:'100% nuke immunity, 7 days',
   pickaxe:'required for .mine', rod:'required for .fish', drill:'required for .drill oil income', ammo:'30 charges for .shoot and .heist',
   yaba:'rent ₦9k/day', ikeja:'rent ₦19k/day', vi:'rent ₦95k/day', banana:'rent ₦650k/day',
 };
@@ -509,6 +510,9 @@ export class Peace {
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
+    if (u.icuUntil > Date.now() && ['work','rob','clash','heist','shoot','joint'].includes(cmd))
+      return R(`🏥 *ICU* — ${u.name} is in a hospital bed (${Math.ceil((u.icuUntil - Date.now()) / 60000)}m left). No ${cmd} until discharge: \`.icu discharge\` or an ally pays \`.icu visit @you\`.`,
+        [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
     if (this.db.settings.mode === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
@@ -774,6 +778,7 @@ export class Peace {
         u.wallet -= price * qty;
         if (item.cat === 'land') u.land[item.id] = owned + qty;
         else if (item.id === 'insurance') u.insured = true;
+        else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), u.nukeshieldUntil || 0) + 7 * 864e5 * qty;
         else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
         else { u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { ammoOf(u); u.ammo += AMMO_CHARGES[item.id] * qty; } }
         this.gain(u, 20 * qty);
