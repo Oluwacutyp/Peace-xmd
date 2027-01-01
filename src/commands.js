@@ -271,6 +271,8 @@ cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
 cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
   if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing answered, question still live. Usage: .trivia [A-D]`);
   const g = games(ctx);
+  if (!g.trivia && ctx.args[0])
+    return R(`🧠 Unknown option *${ctx.args[0].slice(0, 40)}* — no question was started. Start: \`.trivia\``);
   if (!g.trivia || !ctx.args[0]) {
     g.trivia = { ...drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK), at: Date.now() };
     const cat = g.trivia.cat ? ` [${g.trivia.cat}]` : '';
@@ -348,7 +350,10 @@ cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = drawFromPool(ctx
   return R(`🤔 Would you rather *${a}* or *${b}*? Vote in the poll 👇`,
     { poll: { question: `Would you rather: ${a} or ${b}?`,
       options: [{ label: a.slice(0, 90), cmd: '.wyrvote a' }, { label: b.slice(0, 90), cmd: '.wyrvote b' }] } }); });
-cmd('wyrvote', 'games', 'WYR poll vote receipt', ctx => R(`🗳️ Vote counted: option *${(ctx.args[0] || '?').toUpperCase()}*. Majority wins the bragging rights.`));
+cmd('wyrvote', 'games', 'WYR poll vote receipt', ctx =>
+  ctx.args.length === 1 && /^[ab]$/i.test(ctx.args[0])
+    ? R(`🗳️ Vote counted: option *${ctx.args[0].toUpperCase()}*. Majority wins the bragging rights.`)
+    : R(`⚠️ Unknown option “${ctx.args.join(' ').slice(0, 40)}” — nothing counted. Usage: .wyrvote a|b`));
 cmd('8ball', 'games', 'Magic 8-ball', ctx => ctx.arg
   ? R(`🎱 ${drawFromPool(ctx.peace, `8ball:${ctx.chat}`, EIGHTBALL_BANK)}`)
   : R('Usage: .8ball <question>'));

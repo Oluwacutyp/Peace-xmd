@@ -1229,6 +1229,10 @@ cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
 cmd('worldmode', 'group', 'Admin: group world mode real|galaxy|blend', ctx => {
   const g = ctx.peace.db.groups[ctx.chat] ??= {};
   let sub = (ctx.args[0] || '').toLowerCase(); if (sub === 'galaxy') sub = 'cultivation';
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — world mode unchanged. Usage: .worldmode real|galaxy|blend`);
+  if (sub && !WORLD_MODES[sub])
+    return R(`⚠️ Unknown mode *${sub.slice(0, 40)}* — world mode unchanged. Usage: .worldmode real|galaxy|blend`);
   if (WORLD_MODES[sub]) { g.worldMode = sub;
     return R(`🌍 Group world mode: *${WORLD_MODES[sub]}*\n${sub==='real'?'Galaxy locked here; real-world economy/gang/crime/clash open in any region/country.':sub==='cultivation'?'Crime/clash locked here; Galaxy open.':'Both worlds open, balanced rewards.'}`); }
   return R(`🌍 *WORLD MODE* — this group: ${WORLD_MODES[groupMode(ctx.peace, ctx.chat)]}\nAdmin set: .worldmode real|galaxy|blend\nReal = universal real world (any region/country; Lagos is home field, not the limit) · Galaxy = sects/realms/cultivation · Blend = both, balanced (default)`,

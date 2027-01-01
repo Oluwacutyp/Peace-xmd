@@ -510,6 +510,8 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
 
 cmd('season', 'Seasons & world events rotation', ctx => {
   const w = ensureWorld(ctx.peace);
+  if (ctx.args[0] && (ctx.args[0] || '').toLowerCase() !== 'advance')
+    return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing shown or done. Usage: .event · owner: .season advance`);
   if ((ctx.args[0] || '').toLowerCase() === 'advance' && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — season not advanced, nothing done. Usage: .season advance`);
   if ((ctx.args[0] || '').toLowerCase() === 'advance' && ctx.isOwner) {

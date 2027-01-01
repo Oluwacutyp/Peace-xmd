@@ -261,6 +261,9 @@ cmd('storefront', 'economy',
         templateCaption(`Storefront open: ${lines} — order in chat with .storefront`, 'house drop'),
         [B('🏪 Storefront', '.storefront')]);
     }
+    if (!['list', 'add', 'list-item', 'restock', 'order', 'orders', 'message', 'announce'].includes(sub))
+      return R(`⚠️ Unknown “${sub.slice(0, 40)}” — nothing shown or done. Usage: .storefront [add|order|orders|announce|restock]`,
+        [B('🏪 Storefront', '.storefront')]);
     const items = allItems(db).filter(i => i.stock > 0).slice(0, 12);
     return R('🏪 *STOREFRONT — real listings only*\n' +
       (items.length ? items.map(i =>

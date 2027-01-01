@@ -1059,7 +1059,9 @@ export class Peace {
         'menu2','creator','tagme','getschedule','rest',
         // UX21: jianghu body/foundation + display doors (no argument):
         'consolidate','bodytrain','bodybreakthrough','blessing',
-        'home','totalmembers','pulse','tickets','guessflag','hintflag'];
+        'home','totalmembers','pulse','tickets','guessflag','hintflag',
+        // UX24: body constitution display door (no argument):
+        'constitution'];
       if (NO_ARG.includes(entry.name) && args.length)
         return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';

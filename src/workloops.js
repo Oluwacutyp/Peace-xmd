@@ -363,6 +363,8 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
     const s = w.activeShift; w.activeShift = null; w.activeCommission = null; j.rep -= 1;
     return R(s ? `Shift abandoned: ${s.title}. Rep -1, energy spent stays spent.` : 'Nothing active. Board: .jobs', ['.jobs']);
   }
+  if (sub)
+    return R(`⚠️ Unknown “${sub.slice(0, 40)}” — nothing done. Usage: .job [accept|choose|deliver|abandon]`, ['.jobs', '.crafts']);
   return R(`⚒️ Shift: ${w.activeShift ? `${w.activeShift.title} (${w.activeShift.stage}) — .job choose <n>` : 'none'}` +
     `\nCommission: ${w.activeCommission ? `${w.activeCommission.qty} ${GOOD_NAME[w.activeCommission.good]} — .job deliver` : 'none'}\nBoard: .jobs · hub: .crafts`,
     ['.jobs', '.crafts']);
