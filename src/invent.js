@@ -229,12 +229,16 @@ cmd('countdown', 'tools', 'Named countdowns saved per chat (.countdown 2027-01-0
   }, { usage: '.countdown YYYY-MM-DD [HH:MM] <title> · list' });
 
 // ── Adapter tick: due announces + ghost closures, each fires once ───────
+// Due-lease, not done-mark: marking done before the adapter sends/
+// deletes loses the job if the process dies in between (restart
+// never refires). Claim with claimedAt; completeDue() after the
+// send/delete lands; a stale lease (>2m) refires after restart.
 export function dueInvent(db, now = Date.now()) {
   const st = store(db), out = [];
   for (const a of st.announces)
-    if (!a.done && a.at <= now) { a.done = true; out.push({ kind: 'announce', ...a }); }
+    if (!a.done && a.at <= now && (!a.claimedAt || now - a.claimedAt > 120000)) { a.claimedAt = now; out.push({ kind: 'announce', ...a }); }
   for (const g of st.ghosts)
-    if (!g.done && g.at <= now) { g.done = true; out.push({ kind: 'ghost', ...g }); }
+    if (!g.done && g.at <= now && (!g.claimedAt || now - g.claimedAt > 120000)) { g.claimedAt = now; out.push({ kind: 'ghost', ...g }); }
   // Prune long-dead records so the save file stays lean.
   st.announces = st.announces.filter(a => !a.done || now - a.at < 864e5);
   st.ghosts = st.ghosts.filter(g => !g.done || now - g.at < 864e5);
@@ -251,8 +255,16 @@ export function requeueGhost(db, id, now = Date.now()) {
   const g = store(db).ghosts.find(x => x.id === id);
   if (!g || (g.retries || 0) >= 3) return false;
   g.retries = (g.retries || 0) + 1;
-  g.done = false; g.at = now + 60000;
+  g.done = false; g.claimedAt = 0; g.at = now + 60000;
   return true;
 }
 
 export const INVENT_COMMANDS = C;
+
+export function completeDue(db, kind, id) {
+  const st = store(db);
+  const rec = (kind === 'ghost' ? st.ghosts : st.announces).find(x => x.id === id);
+  if (!rec) return false;
+  rec.done = true; rec.claimedAt = 0;
+  return true;
+}

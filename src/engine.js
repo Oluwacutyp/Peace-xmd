@@ -56,7 +56,7 @@ import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes,
+import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
   learnIdentity, canonicalJid, RateLimiter, fuzzySuggest, naturalRoute,
   shielded, stealCap } from './corepack.js';
 const scopeAls = new AsyncLocalStorage();
@@ -659,6 +659,7 @@ export class Peace {
         const text = [
           galaxyHeader('Galaxy Treasury'),
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
+          `│ 🌌 Realm: ${realmName(this.db, this.currentScope(), chat)} — each realm its own wallet (.myaccounts)`,
           `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
           `│ 💰 Wallet ${fmt(u.wallet)} — pocket cash, spendable, robbable`,
           `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
@@ -810,7 +811,7 @@ export class Peace {
       }
       case 'shop': case 'quicktrade': {
         const ev = marketEvent();
-        const evLine = ev ? `📉 Market event: *${ev.name}* ${ev.pct > 0 ? '+' : ''}${ev.pct}% — ${ev.note}` : '📊 Market: stable today';
+        const evLine = (ev ? `📉 Market event: *${ev.name}* ${ev.pct > 0 ? '+' : ''}${ev.pct}% — ${ev.note}` : '📊 Market: stable today') + ` · 🌌 ${realmName(this.db, this.currentScope(), chat)}`;
         const cat = (args[0] || '').toLowerCase();
         if (cmd === 'quicktrade' || !SHOP[cat]) {
           const aff = allItems().filter(i => priceOf(i) <= u.wallet).sort((a, b) => priceOf(a) - priceOf(b));
@@ -844,7 +845,7 @@ export class Peace {
         else if (item.id === 'insurance') u.insured = true;
         else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), u.nukeshieldUntil || 0) + 7 * 864e5 * qty;
         else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
-        else { u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { ammoOf(u); u.ammo += AMMO_CHARGES[item.id] * qty; } }
+        else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo += AMMO_CHARGES[item.id] * qty; else ammoOf(u); } }
         this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`});
         const receipt=`✅ Bought ${qty}× ${item.name} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);

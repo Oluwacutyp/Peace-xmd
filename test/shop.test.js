@@ -23,10 +23,11 @@ test('shop: wallet + market event line, purpose/owned/affordable, copyable buy',
   assert.match(r.text, /```\.buy pistol```/);
   assert.match(r.text, /owned 0/i);
   assert.match(r.text, /✅|❌/); // affordable marking
-  // Event shown = price applied.
-  const before = p.user('a@s.whatsapp.net').wallet;
+  // Event shown = price applied, charged in the group realm
+  // (realm law: p.user() outside handle is the Arena record).
+  const before = findUser(p).wallet;
   await say(p, '.buy pistol');
-  assert.equal(before - p.user('a@s.whatsapp.net').wallet, priceOf(findItem('pistol')));
+  assert.equal(before - findUser(p).wallet, priceOf(findItem('pistol')));
 });
 
 test('quick trade + buy all/max + sellall', async () => {

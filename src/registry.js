@@ -47,7 +47,7 @@ export function menu(category = '', prefix = '.', user = '') {
     if (page < pages) nav.push({ label: `➡ Page ${page + 1}/${pages}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page + 1}` });
     if (page > 1) nav.push({ label: `⬅ Page ${page - 1}`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${page - 1}` });
     if (pages > 2) nav.push({ label: `⏭ Last (${pages})`, id: `${prefix}menu ${cat === 'jianghu' ? 'galaxy' : cat} ${pages}` });
-    return { text: `┌─ム ${ICON[cat] || '•'} *${cat === 'jianghu' ? 'GALAXY' : cat.toUpperCase()}* (${all.length}) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
+    return { text: `┌─ム ${ICON[cat] || '•'} *${cat === 'jianghu' ? 'GALAXY' : cat.toUpperCase()}* (${all.length} commands) · page ${page}/${pages}\n${rows.join('\n')}\n╰──────────────────╯`,
       buttons: [...nav, { label: '🥷 Menu', id: `${prefix}menu` }, ...menuDoors(prefix).slice(0, 4)],
       choices: [...nav.slice(0, 2).map(b => ({ label: b.label, cmd: b.id })), ...menuChoices(prefix)].slice(0, 4) };
   }
