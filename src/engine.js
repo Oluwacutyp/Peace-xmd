@@ -159,6 +159,45 @@ export const PURPOSE = {
   pickaxe:'required for .mine', rod:'required for .fish', drill:'required for .drill oil income', ammo:'30 charges for .shoot and .heist',
   yaba:'rent ₦9k/day', ikeja:'rent ₦19k/day', vi:'rent ₦95k/day', banana:'rent ₦650k/day',
 };
+
+// Narration depth (Stephanie: immersive connected zero-token
+// narration + per-item photoreal art). Every shop item and car
+// carries its own story line and its own photoreal art prompt —
+// prewritten, zero-token, inspected downstream by mediaguard
+// when the art button generates it. No generic category story.
+export const ITEM_LORE = {
+  pistol: ['Cold steel, warm pocket — the first argument every galaxy hustler learns to win.', 'photorealistic matte black pistol on dark velvet, dramatic rim light, Lagos night bokeh'],
+  rifle: ['Long reach, longer memory. The street hears it once and remembers forever.', 'photorealistic assault rifle on concrete rooftop at dusk, cinematic haze'],
+  odm: ['Blades, gas and gravity defied — you do not run from titans, you swing through them.', 'photorealistic omni-directional mobility gear with twin blades, steam jets, dynamic action'],
+  nichirin: ['A blade that changes colour with its wielder — demons check the edge before they check you.', 'photorealistic katana with glowing patterned blade, embers, dark dojo'],
+  shadow: ['Forged where light gave up. By the time they see the blade, the fight is history.', 'photorealistic black shadow blade wreathed in violet smoke, moonlit ridge'],
+  vibranium: ['The wall that walks with you. Empires broke on less than this shield.', 'photorealistic vibranium round shield with tribal engraving, sparks deflecting'],
+  plasma: ['Bottled starlight with a trigger. Cover is a suggestion; this is the reply.', 'photorealistic plasma cannon glowing cyan coils, sci-fi armoury'],
+  sarmat: ['A continent in a silo, answering to your name. Diplomacy, galaxy edition.', 'photorealistic intercontinental missile in silo, floodlights, dawn mist'],
+  tsar: ['The final punctuation mark. Nothing after it needs saying.', 'photorealistic colossal hydrogen bomb casing in hangar, warning stripes, scale figures'],
+  vest: ['Kevlar hugs tighter than family — it takes the hit so your story continues.', 'photorealistic kevlar tactical vest on mannequin, studio light'],
+  bunker: ['Concrete, steel and silence underground. When the sky falls, you sip tea below it.', 'photorealistic luxury underground bunker interior, steel door, warm lights'],
+  insurance: ['Paper armour: one bad day, cushioned. The galaxy refunds the brave who planned.', 'photorealistic insurance policy document with gold seal and fountain pen'],
+  nukeshield: ['A dome of defiance over everything you built. Let them knock.', 'photorealistic transparent energy dome over futuristic city at night'],
+  pickaxe: ['Every empire starts as a hole in the ground and someone stubborn enough to dig.', 'photorealistic steel pickaxe striking glowing ore in dark mine'],
+  rod: ['Patience with a hook. The river pays those who wait like royalty.', 'photorealistic fishing rod at golden Lagos lagoon sunrise, mist'],
+  drill: ['It bites the earth and the earth pays rent in black gold.', 'photorealistic oil drill rig at sunset, dramatic clouds'],
+  ammo: ['Thirty small thunderclaps, boxed and ready. Silence is just reloading.', 'photorealistic brass ammunition pack on worn leather, moody light'],
+  yaba: ['Yaba never sleeps — tech, traffic and rent that arrives like clockwork.', 'photorealistic Yaba Lagos street plot at golden hour, tech hub skyline'],
+  ikeja: ['Ikeja money moves in suits. Your plot sits where the capital breathes.', 'photorealistic Ikeja Lagos commercial district aerial, evening lights'],
+  vi: ['Victoria Island: where the Atlantic watches wealth compound itself.', 'photorealistic Victoria Island Lagos waterfront towers at dusk'],
+  banana: ['Banana Island — an address that introduces itself before you speak.', 'photorealistic Banana Island luxury waterfront mansion, palm trees, sunset'],
+  camry: ['The people\u2019s chariot — humble outside, undefeated in every Lagos traffic war.', 'photorealistic Toyota Camry sedan in Lagos street, golden hour'],
+  benz: ['Three-pointed star, first-class arrival. The gate opens before you knock.', 'photorealistic Mercedes-Benz C300 studio shot, black paint, rim light'],
+  range: ['A rolling throne room. Potholes apologise as you pass.', 'photorealistic Range Rover Autobiography on coastal road, dramatic sky'],
+  g63: ['Boxy, brutal, beautiful — the G-Wagon growls and the street makes way.', 'photorealistic Mercedes-AMG G63 matte black, city night neon'],
+  rolls: ['Silence engineered to perfection. Wealth so calm it whispers.', 'photorealistic Rolls-Royce Cullinan in marble showroom, soft light'],
+  bugatti: ['A hypercar that outruns gossip. 450 million reasons to stare.', 'photorealistic Bugatti Chiron hypercar, carbon fibre, studio spotlight'],
+};
+export const loreOf = id => { const k = String(id || '').toLowerCase();
+  return Object.hasOwn(ITEM_LORE, k) ? ITEM_LORE[k] : null; };
+export const artDoorOf = id => { const l = loreOf(id);
+  return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
 // Market event: deterministic per WAT day, shown price = applied price.
 const EVENTS = [
   { name:'FX deflation crash', pct:-25, note:'gear cheaper, pocket cash safe' },
@@ -908,7 +947,7 @@ export class Peace {
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
     if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
       return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
-    if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','cars','garage','quicktrade','hq','military'].includes(cmd) && args.length)
+    if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','garage','quicktrade','hq','military'].includes(cmd) && args.length)
       return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${cmd} takes no argument, nothing changed or shown. Usage: .${cmd}`);
     switch (cmd) {
       case 'ping': {
@@ -1231,6 +1270,16 @@ export class Peace {
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'shop': case 'quicktrade': {
+        if (cmd === 'shop' && args.length === 1 && findItem(args[0])) {
+          const i = findItem(args[0]), price = priceOf(i), l = loreOf(i.id);
+          const owned = i.cat === 'land' ? (u.land[i.id] || 0) : (u.items[i.id] || 0);
+          const afford = price <= u.wallet + u.bank;
+          return { text: `┌─ム 🛒 *${i.name}* · ${i.cat}\n│ 🎙️ ${l ? l[0] : PURPOSE[i.id] || ''}\n│ ${afford ? '✅' : '❌'} ${fmt(price)} · owned ${owned}${i.cap ? '/' + i.cap : ''}${i.atk ? ` · ATK ${i.atk}/DEF ${i.def}` : ''}${i.rent ? ` · rent ${fmt(i.rent)}/day` : ''}\n│ Purpose: ${PURPOSE[i.id] || ''}\n│ Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
+            buttons: [{ label: `🛒 Buy ${i.name}`, id: `.buy ${i.id}` },
+              ...(l ? [{ label: '🎨 Photoreal art', id: artDoorOf(i.id) }] : []),
+              { label: `🛒 ${i.cat}`, id: `.shop ${i.cat}` }, { label: '⚡ Quick Trade', id: '.quicktrade' }],
+            exactButtons: true };
+        }
         if (cmd === 'shop' && args.length > 1)
           return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .shop [weapons|defence|tools|land]`);
         const ev = marketEvent();
@@ -1255,7 +1304,7 @@ export class Peace {
         });
         const shopOut = R(`┌─ム 🛒 *SHOP · ${cat.toUpperCase()}* · Wallet ${fmt(u.wallet)}\n│ ${evLine}\n${lines.join('\n')}\n│ Quantity: \`\`\`.buy <id> all\`\`\` cap-fills\n╰──────────────────╯`,
           [...SHOP[cat].filter(i => priceOf(i) <= u.wallet).slice(0, 3).map(i => `.buy ${i.id}`), '.quicktrade', '.hire all']);
-        shopOut.list = { title: `🛒 Buy ${cat}`, sections: [{ title: cat, rows: SHOP[cat].slice(0, 10).map(i => ({ id: `.buy ${i.id}`, title: `${priceOf(i) <= u.wallet ? '✅' : '❌'} ${i.name}`, description: `${fmt(priceOf(i))} · owned ${cat === 'land' ? (u.land[i.id] || 0) : (u.items[i.id] || 0)}` })) }] };
+        shopOut.list = { title: `🛒 Buy ${cat}`, sections: [{ title: cat, rows: SHOP[cat].slice(0, 10).map(i => ({ id: `.buy ${i.id}`, title: `${priceOf(i) <= u.wallet ? '✅' : '❌'} ${i.name}`, description: `${fmt(priceOf(i))} · owned ${cat === 'land' ? (u.land[i.id] || 0) : (u.items[i.id] || 0)} · ${PURPOSE[i.id] || ''}` })) }] };
         return shopOut;
       }
       case 'buy': {
@@ -1284,7 +1333,7 @@ export class Peace {
         else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo += AMMO_CHARGES[item.id] * qty; else ammoOf(u); } }
         this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`});
         treasuryIn(this.db, price * qty, { kind: 'sink', from, detail: `shop buy ${qty}x ${item.id}` });
-        const receipt=`✅ Bought ${qty}× ${item.name} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const receipt=`✅ Bought ${qty}× ${item.name}${loreOf(item.id) ? `\n🎙️ ${loreOf(item.id)[0]}` : ''} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
         const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
         if(artFile&&cardArt(artFile).length){out.exactButtons=true;out.nativeCard=true;out.cardTitle=`✅ ${item.name}`;out.media={type:'image',buffer:cardArt(artFile),mimetype:'image/jpeg',caption:receipt};}
@@ -1292,6 +1341,17 @@ export class Peace {
       }
       case 'cars': case 'garage': {
         u.cars ??= {};
+        if (cmd === 'cars' && args.length === 1 && findCar(args[0])) {
+          const c = findCar(args[0]), price = priceOf(c), l = loreOf(c.id);
+          const own = qtyOf(u.cars[c.id]);
+          return { text: `┌─ム 🚗 *${c.name}*\n│ 🎙️ ${l ? l[0] : ''}\n│ ${price <= u.wallet + u.bank ? '✅' : '❌'} ${fmt(price)} · owned ${own} · clout +${c.clout} · upkeep ${fmt(c.upkeep)}/day\n│ Pocket ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n╰──────────────────╯`,
+            buttons: [{ label: `🚗 Buy ${c.name}`, id: `.buycar ${c.id}` },
+              ...(l ? [{ label: '🎨 Photoreal art', id: artDoorOf(c.id) }] : []),
+              { label: '🚗 Dealership', id: '.cars' }, { label: '🏎️ Garage', id: '.garage' }],
+            exactButtons: true };
+        }
+        if (cmd === 'cars' && args.length > 0)
+          return R(`⚠️ No car “${args.join(' ').slice(0, 40)}” — nothing shown. Cars: ${CARS.map(c => c.id).join(' · ')} — e.g. .cars bugatti`, ['.cars']);
         const ev=marketEvent();
         const rows=CARS.map(c=>{const price=priceOf(c),own=qtyOf(u.cars[c.id]);
           return `│ ${price<=u.wallet+u.bank?'✅':'❌'} *${c.name}* · ${fmt(price)}${own?` · owned ${own}`:''}\n│   upkeep ${fmt(c.upkeep)}/day · clout +${c.clout}\n│   \`\`\`.buycar ${c.id}\`\`\``;});
@@ -1319,7 +1379,7 @@ export class Peace {
         const pull=Math.max(0,price-u.wallet); if(pull>0){u.bank-=pull;u.wallet+=pull;} u.wallet-=price;
         u.cars[car.id]=(u.cars[car.id]||0)+1; this.gain(u,50); recordEvent(this.db,{type:'car.buy',from,amount:-price,detail:car.id});
         treasuryIn(this.db, price, { kind: 'sink', from, detail: `car buy ${car.id}` });
-        const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}! Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}!${loreOf(car.id) ? `\n🎙️ ${loreOf(car.id)[0]}` : ''} Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🏎️ Garage',id:'.garage'},{label:'🚗 Dealership',id:'.cars'},{label:'💰 Wallet',id:'.wallet'}]);
         out.exactButtons=true;out.nativeCard=true;out.cardTitle=`🚗 ${car.name}`;
         if(cardArt('cars-dealership.jpg').length)out.media={type:'image',buffer:cardArt('cars-dealership.jpg'),mimetype:'image/jpeg',caption:receipt};
