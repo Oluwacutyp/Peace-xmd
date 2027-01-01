@@ -22,7 +22,7 @@ import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
-const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
+const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','bank','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
 const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second 8k-entry set
 // Parser tolerance (owner live 2026-12-31: ". myaccounts" should work):
 // dot + space(s) before a KNOWN command/alias (or two-word form like
@@ -46,7 +46,7 @@ import { ownerJid } from './pairing.js';
 import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
-import { walletCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
+import { walletCardSvg, balanceCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
 import { resolveForces, forceTier } from './forces.js';
 import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
 import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
@@ -637,7 +637,7 @@ export class Peace {
         '🏠 .land .rent  ⚔️ .hire <unit> [qty|all] .trainall .hq .clash @user',
         '⛏️ .mine .fish .drill  🏆 .leaderboard .profile .level',
       ].join('\n'), ['.daily', '.shop', '.wallet', '.math']);
-      case 'wallet': case 'balance': case 'bal': {
+      case 'wallet': case 'balance': case 'bal': case 'bank': {
         // Galaxy wallet card beating the Septorch benchmark: dense
         // text + code-rendered SVG image (adapter ffmpeg PNG, caption
         // fallback). Was plain 5 lines, never wired — owner live.
@@ -677,12 +677,21 @@ export class Peace {
           '╰──────────────────╯',
         ].join('\n');
         const out = R(text, btns.slice(0, 6));
-        out.exactButtons = true; out.nativeCard = true; out.cardTitle = '🌌 Galaxy Wallet';
-        out.media = svgMedia(walletCardSvg({ name: u.name, level: u.level,
+        const isBalance = cmd !== 'wallet';
+        out.exactButtons = true; out.nativeCard = true;
+        out.cardTitle = isBalance ? '🏦 Galaxy Balance' : '🌌 Galaxy Wallet';
+        const cardData = { name: u.name, level: u.level,
           career: career ? `${career.icon} ${career.name}` : '',
-          wallet: u.wallet, bank: u.bank, assets, netWorth,
+          wallet: u.wallet, bank: u.bank, safe: u.safe || 0,
+          clanVault, clanName: clanVaultGang?.name || '', assets,
+          land: nw.land, items: nw.items, cars: nw.cars, units: nw.units,
+          galaxy: nw.galaxy, netWorth, heat, tier: tierOf(netWorth),
+          title: titleOf(netWorth) || '',
+          location: `${locationOf(u).node.name}, ${locationOf(u).node.state}`,
           stones: j.stones || 0, qi: j.qi || 0, cores: j.cores || 0,
-          realm: j.realm ?? 0, bounty: j.bounty || 0, chaos: j.chaos || 0 }), text);
+          realm: j.realm ?? 0, bounty: j.bounty || 0, chaos: j.chaos || 0 };
+        out.media = svgMedia(isBalance ? balanceCardSvg(cardData)
+          : walletCardSvg(cardData), text);
         return out;
       }
       case 'deposit': case 'dep': {

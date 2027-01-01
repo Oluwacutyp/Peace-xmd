@@ -44,19 +44,40 @@ const tile = (x, y, label, value, note) => `
 <text x="${x + 98}" y="${y + 103}" font-family="sans-serif" font-size="17" fill="#B9A8FF" text-anchor="middle">${esc(note)}</text>`;
 
 export function walletCardSvg(d) {
-  const heat = Math.max(0, Math.min(100, fin(d.bounty) * 12 + fin(d.chaos) * 4));
+  const heat = Math.max(0, Math.min(100, d.heat != null ? fin(d.heat)
+    : fin(d.bounty) * 12 + fin(d.chaos) * 4));
   const body = `
-<text x="450" y="168" font-family="sans-serif" font-size="22" letter-spacing="4" fill="#9BE8C8" text-anchor="middle">NET WORTH</text>
-<text x="450" y="228" font-family="sans-serif" font-size="64" font-weight="bold" fill="url(#gold)" text-anchor="middle">₦${n(d.netWorth)}</text>
-<text x="450" y="262" font-family="sans-serif" font-size="24" fill="#E9E4FF" text-anchor="middle">≈ $${n(fin(d.netWorth) / 1550)} · Lv ${txt(d.level)} · Galaxy realm ${txt(d.realm ?? 0)}</text>
-${tile(48, 292, 'WALLET', '₦' + n(d.wallet), 'spendable · robbable')}
-${tile(260, 292, 'BANK', '₦' + n(d.bank), 'safe from robbers')}
-${tile(472, 292, 'LAND + ASSETS', '₦' + n(d.assets), d.landNote || 'plots + items')}
-${tile(684, 292, 'GALAXY', `${n(d.stones)} stones`, `${n(d.qi)} qi · ${n(d.cores)} cores`)}
-<text x="48" y="452" font-family="sans-serif" font-size="21" fill="#FFB3A7">BOUNTY HEAT ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}</text>
-<rect x="48" y="464" width="804" height="20" rx="10" fill="#2A1B4A"/>
-<rect x="48" y="464" width="${Math.max(8, 804 * heat / 100)}" height="20" rx="10" fill="#FF6B4A"/>`;
+<text x="450" y="152" font-family="sans-serif" font-size="22" letter-spacing="4" fill="#9BE8C8" text-anchor="middle">NET WORTH</text>
+<text x="450" y="208" font-family="sans-serif" font-size="60" font-weight="bold" fill="url(#gold)" text-anchor="middle">₦${n(d.netWorth)}</text>
+<text x="450" y="240" font-family="sans-serif" font-size="23" fill="#E9E4FF" text-anchor="middle">≈ $${n(fin(d.netWorth) / 1550)} · Lv ${txt(d.level)} · ${txt(d.tier || 'Galaxy')}${d.title ? ' · ' + txt(d.title) : ''}${d.location ? ' · ' + txt(d.location) : ''}</text>
+${tile(48, 258, 'WALLET', '₦' + n(d.wallet), 'spendable · robbable')}
+${tile(260, 258, 'BANK', '₦' + n(d.bank), 'safe from robbers')}
+${tile(472, 258, 'SAFE', '₦' + n(d.safe), 'locked away')}
+${tile(684, 258, 'CLAN VAULT', '₦' + n(d.clanVault), txt(d.clanName || 'sealed'))}
+<text x="48" y="412" font-family="sans-serif" font-size="17" fill="#E9E4FF">ASSETS ₦${n(d.assets)} · LAND ₦${n(d.land)} · ITEMS ₦${n(d.items)} · CARS ₦${n(d.cars)} · UNITS ₦${n(d.units)} · GALAXY ₦${n(d.galaxy)}</text>
+<text x="48" y="442" font-family="sans-serif" font-size="20" fill="#9BE8C8">${n(d.stones)} stones · ${n(d.qi)} qi · ${n(d.cores)} cores · realm ${txt(d.realm ?? 0)}</text>
+<text x="48" y="472" font-family="sans-serif" font-size="21" fill="#FFB3A7">BOUNTY HEAT ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}</text>
+<rect x="48" y="482" width="804" height="18" rx="9" fill="#2A1B4A"/>
+<rect x="48" y="482" width="${Math.max(8, 804 * heat / 100)}" height="18" rx="9" fill="#FF6B4A"/>`;
   return shell('GALAXY WALLET', `${String(d.name ?? '').slice(0, 40)} · ${String(d.career || 'Galaxy traveller').slice(0, 40)}`, body);
+}
+
+// Balance card (Devon parity): bank-focused view — liquid money you
+// can move now vs sealed money nobody can touch, net worth anchor.
+export function balanceCardSvg(d) {
+  const liquid = fin(d.wallet) + fin(d.bank);
+  const sealed = fin(d.safe) + fin(d.clanVault);
+  const body = `
+<text x="450" y="152" font-family="sans-serif" font-size="22" letter-spacing="4" fill="#9BE8C8" text-anchor="middle">BANK BALANCE</text>
+<text x="450" y="208" font-family="sans-serif" font-size="60" font-weight="bold" fill="url(#gold)" text-anchor="middle">₦${n(d.bank)}</text>
+<text x="450" y="240" font-family="sans-serif" font-size="23" fill="#E9E4FF" text-anchor="middle">Net worth ₦${n(d.netWorth)} ≈ $${n(fin(d.netWorth) / 1550)} · Lv ${txt(d.level)}${d.tier ? ' · ' + txt(d.tier) : ''}</text>
+${tile(48, 258, 'WALLET', '₦' + n(d.wallet), 'pocket · robbable')}
+${tile(260, 258, 'BANK', '₦' + n(d.bank), 'vault · safe')}
+${tile(472, 258, 'SAFE', '₦' + n(d.safe), 'locked away')}
+${tile(684, 258, 'CLAN VAULT', '₦' + n(d.clanVault), txt(d.clanName || 'sealed'))}
+<text x="450" y="424" font-family="sans-serif" font-size="26" font-weight="bold" fill="#9BE8C8" text-anchor="middle">LIQUID ₦${n(liquid)} · SEALED ₦${n(sealed)} · ASSETS ₦${n(d.assets)}</text>
+<text x="450" y="462" font-family="sans-serif" font-size="21" fill="#E9E4FF" text-anchor="middle">Deposit pocket cash before robbers find it · withdraw when you move</text>`;
+  return shell('GALAXY BALANCE', `${String(d.name ?? '').slice(0, 40)} · ${String(d.career || 'Galaxy traveller').slice(0, 40)}`, body);
 }
 
 export function profileCardSvg(d) {
