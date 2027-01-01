@@ -927,7 +927,7 @@ export class Peace {
         return onboardingReply(this.db, u, from, arg);
       }
       case 'register': return R(`✅ Registered, ${u.name}. Starter ${fmt(100000)} in wallet. First 60 seconds: .start — then .daily, .shop, .home`, [{ label: '🌱 Start tour', id: '.start' }, { label: '🎁 Daily', id: '.daily' }, { label: '🛒 Shop', id: '.shop' }]);
-      case 'help': return R([
+      case 'help': { const helpOut = R([
         '🥷 *Peace-xmd* — economy & fun',
         '💰 .wallet .bank .deposit <amt|all> .withdraw <amt|all> .give @user <amt>',
         '🎁 .daily .weekly .work .rob @user .slots <bet> .math .heist',
@@ -935,6 +935,18 @@ export class Peace {
         '🏠 .land .rent  ⚔️ .hire <unit> [qty|all] .trainall .hq .clash @user',
         '⛏️ .mine .fish .drill  🏆 .leaderboard .profile .level',
       ].join('\n'), ['.daily', '.shop', '.wallet', '.math']);
+        helpOut.list = { title: '📋 Quick doors', sections: [
+          { title: 'Economy', rows: [
+            { id: '.wallet', title: '💰 Wallet', description: 'Pocket, bank, net worth' },
+            { id: '.daily', title: '🎁 Daily', description: 'Claim today\'s reward' },
+            { id: '.work', title: '💼 Work', description: 'Earn wages' },
+            { id: '.bank', title: '🏦 Bank', description: 'Vault balance' } ] },
+          { title: 'Shop & play', rows: [
+            { id: '.shop', title: '🛒 Shop', description: 'Weapons, defence, tools, land' },
+            { id: '.quicktrade', title: '⚡ Quick Trade', description: 'Affordable now' },
+            { id: '.inventory', title: '🎒 Inventory', description: 'What you own' },
+            { id: '.menu', title: '🥷 Menu', description: 'Every category' } ] } ] };
+        return helpOut; }
       case 'wallet': case 'balance': case 'bal': case 'bank': {
         // Galaxy wallet card beating the Septorch benchmark: dense
         // text + code-rendered SVG image (adapter ffmpeg PNG, caption
@@ -1231,15 +1243,20 @@ export class Peace {
           const rows = aff.slice(0, 6).map(i => `│ ${i.name} · ${fmt(priceOf(i))} — ${PURPOSE[i.id] || ''}\n│   \`\`\`.buy ${i.id}\`\`\``);
           return { text: shopNote + `┌─ム ⚡ *QUICK TRADE* · Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n│ ${evLine}\n${rows.join('\n') || '│ Nothing affordable yet — .daily first.'}\n│ Categories: .shop weapons · defence · tools · land\n│ \`\`\`.hire all\`\`\` · \`\`\`.trainall\`\`\` · \`\`\`.sellall\`\`\`\n╰──────────────────╯`,
             buttons: [...aff.slice(0, 3).map(i => `.buy ${i.id}`), '.hire all', '.trainall', '.wallet'],
-            choices: aff.slice(0, 4).map(i => ({ label: `Buy ${i.name}`, cmd: `.buy ${i.id}` })) };
+            choices: aff.slice(0, 4).map(i => ({ label: `Buy ${i.name}`, cmd: `.buy ${i.id}` })),
+            list: { title: '🛒 Buy / browse', sections: [
+              ...(aff.length ? [{ title: 'Affordable now', rows: aff.slice(0, 6).map(i => ({ id: `.buy ${i.id}`, title: i.name, description: `${fmt(priceOf(i))} · ${PURPOSE[i.id] || ''}` })) }] : []),
+              { title: 'Categories', rows: ['weapons','defence','tools','land'].map(c => ({ id: `.shop ${c}`, title: `🛒 ${c}`, description: `Browse ${c}` })) } ] } };
         }
         const lines = SHOP[cat].map(i => {
           const owned = cat === 'land' ? (u.land[i.id] || 0) : (u.items[i.id] || 0);
           const price = priceOf(i);
           return `│ ${price <= u.wallet ? '✅' : '❌'} *${i.name}* · ${fmt(price)}${ev ? ` (was ${fmt(i.price)})` : ''} · owned ${owned}${i.cap ? '/' + i.cap : ''}\n│   ${PURPOSE[i.id] || ''}${i.atk ? ` · ATK ${i.atk}/DEF ${i.def}` : ''}\n│   \`\`\`.buy ${i.id}\`\`\``;
         });
-        return R(`┌─ム 🛒 *SHOP · ${cat.toUpperCase()}* · Wallet ${fmt(u.wallet)}\n│ ${evLine}\n${lines.join('\n')}\n│ Quantity: \`\`\`.buy <id> all\`\`\` cap-fills\n╰──────────────────╯`,
+        const shopOut = R(`┌─ム 🛒 *SHOP · ${cat.toUpperCase()}* · Wallet ${fmt(u.wallet)}\n│ ${evLine}\n${lines.join('\n')}\n│ Quantity: \`\`\`.buy <id> all\`\`\` cap-fills\n╰──────────────────╯`,
           [...SHOP[cat].filter(i => priceOf(i) <= u.wallet).slice(0, 3).map(i => `.buy ${i.id}`), '.quicktrade', '.hire all']);
+        shopOut.list = { title: `🛒 Buy ${cat}`, sections: [{ title: cat, rows: SHOP[cat].slice(0, 10).map(i => ({ id: `.buy ${i.id}`, title: `${priceOf(i) <= u.wallet ? '✅' : '❌'} ${i.name}`, description: `${fmt(priceOf(i))} · owned ${cat === 'land' ? (u.land[i.id] || 0) : (u.items[i.id] || 0)}` })) }] };
+        return shopOut;
       }
       case 'buy': {
         { const tr = trailing(2, 'bought', '.buy <item> [n|all]'); if (tr) return tr; }
@@ -1962,7 +1979,7 @@ export class Peace {
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
         const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
         const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
-        pr.exactButtons = true;
+        pr.exactButtons = true; pr.nativeCard = true; pr.cardTitle = '👤 Galaxy Profile';
         pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,
           xp: t.xp, netWorth: tWorth, atk: p.atk,
           def: p.def, wins: t.wins, losses: t.losses, wallet: t.wallet,

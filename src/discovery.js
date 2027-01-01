@@ -398,7 +398,18 @@ export function contextualHelp(db, u, from, chat) {
     { label: '📋 All commands', id: '.menu all' }]
     .filter((b, i, a) => a.findIndex(x => x.id === b.id) === i)
     .slice(0, 3);
-  return R(lines.join('\n'), { buttons, exactButtons: true });
+  const out = R(lines.join('\n'), { buttons, exactButtons: true });
+  out.list = { title: '📋 Quick doors', sections: [
+    ...(states.length ? [{ title: 'Your state', rows: states.slice(0, 3).map(([, b]) => ({ id: b.id, title: b.label })) }] : []),
+    { title: 'Economy', rows: [
+      { id: '.wallet', title: '💰 Wallet', description: 'Pocket, bank, net worth' },
+      { id: '.daily', title: '🎁 Daily', description: 'Claim today\'s reward' },
+      { id: '.work', title: '💼 Work', description: 'Earn wages' } ] },
+    { title: 'Shop & menu', rows: [
+      { id: '.shop', title: '🛒 Shop', description: 'Weapons, defence, tools, land' },
+      { id: '.quicktrade', title: '⚡ Quick Trade', description: 'Affordable now' },
+      { id: '.menu', title: '🥷 Menu', description: 'Every category' } ] } ] };
+  return out;
 }
 
 // ── 17. Confirm + undo escrow ───────────────────────────────────────

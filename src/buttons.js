@@ -44,6 +44,14 @@ const cleanMentions = mentions => [...new Set((Array.isArray(mentions) ? mention
 const headerFor = reply => {
   const m = reply?.media;
   if (!m) return { header: undefined, claim: true };
+  // Native-card law (Stephanie directive): a card flagged nativeCard
+  // renders valid in the bubble — body + buttons — never as a
+  // tappable SVG-turned-PNG image with its buttons dropped. The
+  // dense body already carries every figure the SVG drew, so the
+  // SVG header is omitted and the card claims. Non-native SVG
+  // replies (slot/scene/moment art) keep the direct image path.
+  if (reply.nativeCard && String(m.mimetype || '').toLowerCase().split(';')[0].trim() === 'image/svg+xml')
+    return { header: undefined, claim: true };
   const mime = String(m.mimetype || '').toLowerCase().split(';')[0].trim();
   const kind = mime.startsWith('image/') && mime !== 'image/svg+xml' ? 'image'
     : mime.startsWith('video/') ? 'video' : null;
@@ -74,12 +82,43 @@ export const replyButtons = reply => normButtons(
   reply?.buttons?.length ? reply.buttons
     : (Array.isArray(reply?.choices) ? reply.choices : []).map(c => ({ label: c?.label, id: c?.cmd })));
 
+// Quick list-menu (Stephanie directive: shop/economy/help list
+// doors): reply.list {title, sections:[{title, rows:[{id,title,
+// description}]}]} rides as ONE single_select native-flow button
+// ahead of quick replies. Same payload law: ids bounded/rejected
+// oversize, titles/descriptions cleaned+capped, rows capped at
+// the WhatsApp list limit (10), junk rows dropped, never echoed.
+export const normList = list => {
+  if (!list || typeof list !== 'object' || !Array.isArray(list.sections)) return null;
+  const seen = new Set(); const sections = []; let rows = 0;
+  for (const sec of list.sections.slice(0, 10)) {
+    if (!sec || typeof sec !== 'object' || !Array.isArray(sec.rows)) continue;
+    const out = [];
+    for (const r of sec.rows) {
+      if (rows >= 10) break;
+      const id = cleanId(typeof r === 'string' ? r : r?.id, true);
+      if (!id || seen.has(id)) continue;
+      seen.add(id); rows++;
+      out.push({ id, title: cleanText(r?.title || buttonLabel(id), 60) || cleanText(buttonLabel(id), 60),
+        ...(cleanText(r?.description, 80) ? { description: cleanText(r.description, 80) } : {}) });
+    }
+    if (out.length) sections.push({ title: cleanText(sec.title, 60) || 'Options', rows: out });
+  }
+  if (!sections.length) return null;
+  return { type: 'single_select', text: cleanText(list.title, 40) || '📋 Open list', sections };
+};
+const flowButtons = reply => {
+  const list = normList(reply?.list);
+  return [...(list ? [list] : []),
+    ...replyButtons(reply).map(b => ({ type: 'quick_reply', id: b.id, text: b.label }))];
+};
+
 // sendMessage content for a reply, or null when it has no buttons.
 // Image/video media rides as the interactive header (menu art +
 // buttons in ONE message — the live .help bug was media replies
 // skipping native buttons entirely).
 export function interactivePayload(reply, mentions = []) {
-  const btns = replyButtons(reply);
+  const btns = flowButtons(reply);
   if (!btns.length || !reply?.text) return null;
   const { header, claim } = headerFor(reply);
   if (!claim) return null;
@@ -89,11 +128,7 @@ export function interactivePayload(reply, mentions = []) {
       body: truncBody(reply.text),
       footer: BUTTON_FOOTER,
       ...(header ? { header } : {}),
-      nativeFlow: {
-        buttons: btns.map(b => ({
-          type: 'quick_reply', id: b.id, text: b.label,
-        })),
-      },
+      nativeFlow: { buttons: btns },
     },
     ...(ms.length ? { mentions: ms } : {}),
   };
@@ -155,7 +190,7 @@ export function buttonTapId(message) {
 // Adapter falls back to direct image + caption if either send throws.
 export function nativeCardPayloads(reply, mentions = []) {
   if (!reply?.nativeCard || !reply.text) return null;
-  const btns = replyButtons(reply);
+  const btns = flowButtons(reply);
   if (!btns.length) return null; // no buttons = no card; direct path
   const { header, claim } = headerFor(reply);
   if (!claim) return null;
@@ -163,8 +198,7 @@ export function nativeCardPayloads(reply, mentions = []) {
   const card = { interactive: {
       header: header || { title: cleanText(reply.cardTitle, 80) || '🥷🏼 Peace-xmd', hasMediaAttachment: false },
       body: truncBody(reply.text), footer: BUTTON_FOOTER,
-      nativeFlow: { buttons: btns.map(b => ({
-        type: 'quick_reply', id: b.id, text: b.label })) } },
+      nativeFlow: { buttons: btns } },
     ...(ms.length ? { mentions: ms } : {}) };
   return [card, null];
 }

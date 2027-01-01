@@ -8,7 +8,7 @@
 // shape rendered as direct image / download prompt on phone —
 // "card still don't work" (owner live 2026-12-31).
 import { createReadStream, statSync } from 'node:fs';
-import { replyButtons, BUTTON_FOOTER } from './buttons.js';
+import { replyButtons, normList, BUTTON_FOOTER } from './buttons.js';
 import { withTimeout } from './watchdog.js';
 import { boundPayload } from './lowmem.js';
 
@@ -63,10 +63,15 @@ export function nativeCardContent(reply, mediaMsg = {}, mentions = []) {
     header,
     body: { text: truncTo(String(reply?.text ?? ''), 4096) },
     footer: { text: BUTTON_FOOTER },
-    nativeFlowMessage: { messageVersion: 1, buttons: btns.map(b => ({
-      name: 'quick_reply',
-      buttonParamsJson: JSON.stringify({ display_text: truncTo(String(b.label), 40), id: String(b.id).slice(0, 256) }),
-    })) },
+    nativeFlowMessage: { messageVersion: 1, buttons: [
+      ...(() => { const list = normList(reply?.list); return list ? [{
+        name: 'single_select',
+        buttonParamsJson: JSON.stringify({ title: list.text, sections: list.sections }),
+      }] : []; })(),
+      ...btns.map(b => ({
+        name: 'quick_reply',
+        buttonParamsJson: JSON.stringify({ display_text: truncTo(String(b.label), 40), id: String(b.id).slice(0, 256) }),
+      })) ] },
     ...(() => { const ms = [...new Set((Array.isArray(mentions) ? mentions : [])
       .map(j => typeof j === 'string' ? j.replace(/^(\d+):\d+@/, '$1@') : '')
       .filter(j => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}@s\.whatsapp\.net$/.test(j)
@@ -133,7 +138,11 @@ export async function sendNativeCard(sock, chat, reply, deps) {
   const timeoutMs = deps.timeoutMs || 12000;
   const m = reply.media;
   let mediaMsg = {};
-  if (m) {
+  // Native-card SVG law (mirrors buttons.js): body carries the
+  // figures; SVG header omitted, never a tappable PNG fallback.
+  const svgCard = reply.nativeCard && m
+    && String(m.mimetype || '').toLowerCase().split(';')[0].trim() === 'image/svg+xml';
+  if (m && !svgCard) {
     // Media the header cannot carry must throw into the direct
     // fallback, never silently vanish from a card claiming it.
     const mime = String(m.mimetype || '').toLowerCase().split(';')[0].trim();
