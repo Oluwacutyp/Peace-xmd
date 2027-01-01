@@ -23,9 +23,9 @@ test('heap cap 96 on launch surfaces', () => {
   assert.match(read('Dockerfile'), /--max-old-space-size=96/);
 });
 
-test('prewarm gated off on low-mem, pulse/save throttled, timeline on', () => {
+test('prewarm zipapp-only on low-mem, pulse/save throttled, timeline on', () => {
   const wa = read('src/whatsapp.js');
-  assert.match(wa, /prewarm skipped \(low-mem/);
+  assert.match(wa, /prewarm is zipapp-only/); // playoom2: no PyInstaller spawn on low-mem
   assert.match(wa, /lowMem\(\) \? 60000 : 15000/);
   assert.match(wa, /pulseTicks % 4/);
   assert.match(wa, /startMemTimeline\(\)/);
