@@ -240,8 +240,19 @@ export function dueInvent(db, now = Date.now()) {
   st.ghosts = st.ghosts.filter(g => !g.done || now - g.at < 864e5);
   return out;
 }
-export const ghostCloseCard = g =>
+export const ghostCloseCard = (g, deleted = true) =>
   `👻 *Ghost poll closed* — “${g.question}”\nOptions were: ${g.options.join(' · ')}\n` +
-  'The poll deleted itself as promised. New one: .ghostpoll Question? | A | B --for 10m';
+  (deleted ? 'The poll deleted itself as promised.'
+    : "I couldn't delete the poll message — it may still be visible above.") +
+  ' New one: .ghostpoll Question? | A | B --for 10m';
+// Delete failed at close: requeue for a bounded retry instead of
+// claiming deletion. Returns false once retries are exhausted.
+export function requeueGhost(db, id, now = Date.now()) {
+  const g = store(db).ghosts.find(x => x.id === id);
+  if (!g || (g.retries || 0) >= 3) return false;
+  g.retries = (g.retries || 0) + 1;
+  g.done = false; g.at = now + 60000;
+  return true;
+}
 
 export const INVENT_COMMANDS = C;

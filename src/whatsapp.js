@@ -60,7 +60,7 @@ import { registerChoices, resolveReaction, resolvePollVote } from './choices.js'
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
 import { sendPollV6 } from './pollv6.js';
-import { dueInvent, ghostCloseCard, store as inventStore } from './invent.js';
+import { dueInvent, ghostCloseCard, requeueGhost, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList } from './products.js';
@@ -230,10 +230,12 @@ setInterval(async () => {
             buttons: (d.buttons || []).map(b => ({ id: b.id, label: b.label })),
             exactButtons: true }, null, d.chat);
         else { // ghost poll close: delete itself, then closing card
-          if (d.msgId) await sock.sendMessage(d.chat,
+          let deleted = false;
+          if (d.msgId) deleted = await sock.sendMessage(d.chat,
             { delete: { remoteJid: d.chat, id: d.msgId, fromMe: true } })
-            .catch(() => {});
-          await sendActionText(d.chat, ghostCloseCard(d),
+            .then(() => true).catch(() => false);
+          if (!deleted && requeueGhost(peace.db, d.id)) continue;
+          await sendActionText(d.chat, ghostCloseCard(d, deleted),
             { buttons: [{ id: '.ghostpoll Best? | Yes | No --for 10m', label: '👻 New ghost poll' },
               { id: '.menu group', label: '👥 Group tools' }] });
         }
