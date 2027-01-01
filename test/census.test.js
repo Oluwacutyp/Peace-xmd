@@ -21,6 +21,7 @@ const RECENT_LANES = {
   playvv: ['play', 'viewonce'], // .vv is viewonce's alias, checked below
   selfreply: ['selfreply'],
   syndicate: ['clan','lawyer'],
+  nuke: ['nuke','nukeshield','icu'],
 };
 
 test('census: every recent lane registered, no duplicate names', () => {
@@ -40,6 +41,6 @@ test('census: measured pins agree with package.json description', () => {
   const pinned = Number(pkg.description.match(/\((\d+) commands\)/)?.[1]);
   assert.equal(ALL_COMMANDS.length, pinned,
     `registry ${ALL_COMMANDS.length} != package.json pin ${pinned}`);
-  assert.equal(ALL_COMMANDS.length, 3502);
-  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 9575);
+  assert.equal(ALL_COMMANDS.length, 3505);
+  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 9578);
 });

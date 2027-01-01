@@ -38,8 +38,13 @@ const LABEL={menu:'🥷 Menu',house:'🏠 House',channel:'📡 Channel',daily:'�
  territory:'🏯 Territory',trial:'⚖️ Trial',auction:'🔨 Auction',arcade:'🎰 Arcade',poll:'📊 Poll',clan:'🏴‍☠️ Syndicate',gang:'⚔️ Gang',tickets:'🛟 Tickets',support:'🛟 Support',guess:'🔢 Guess',
  armoury:'🛡️ Armoury',sf:'🚀 Sci-fi arsenal',clash:'⚔️ Clash',joint:'🤝 Joint clash',
  rob:'🥷 Rob',buy:'🛒 Buy',sellall:'💰 Sell all',adminpanel:'🛠️ Admin panel',
+ nuke:'☢️ Tactical nuke',nukeshield:'🛡️ Anti-nuke dome',icu:'🏥 ICU',
  federation:'🤝 Federation',community:'🌌 Community',next:'➡ Next'};
 const EXACT={'.deposit all':'🏦 Deposit all','.withdraw all':'💸 Withdraw all',
+ '.nuke shelter':'🚪 Run to bunker','.nuke status':'☢️ Strike status',
+ '.nuke salvage':'☢️ Salvage fallout','.nuke abort':'🕊️ Abort strike',
+ '.nukeshield buy':'🛡️ Buy dome','.icu discharge':'🏥 Pay discharge',
+ '.buy insurance':'📑 Buy insurance','.buy bunker':'🏰 Buy bunker',
  '.raid attack':'⚔️ Attack raid','.territory claim':'🏯 Claim treasury',
  '.pass claim':'🎟️ Claim pass reward','.menu galaxy':'🌌 Galaxy menu',
  '.menu economy':'💰 Economy menu','.menu games':'🎮 Games menu',

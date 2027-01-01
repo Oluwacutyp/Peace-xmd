@@ -12,6 +12,7 @@
 // quiet-hours window per group so a 3am Apex does not wake a school group.
 import { ensureWorld, seasonOf, eventOf } from './worldstate.js';
 import { webhookEvent, rssMbSafe, scopeFor } from './corepack.js';
+import { nukePulse } from './nuke.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 export const optedGroups = db =>
@@ -84,6 +85,8 @@ export async function pulseTick(peace, send, now = Date.now()) {
       }
     });
   }
+  // Nuke countdown warnings + detonation (event the group launched).
+  await nukePulse(peace, send, now);
   // Timed-game expiry is per-chat already (keyed by chat).
   for (const [chat, g] of Object.entries(db.games || {})) {
     if (g?.scramble && typeof g.scramble === 'object' &&
