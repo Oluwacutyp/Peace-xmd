@@ -46,7 +46,12 @@ export function consumeBunkerBlast(db,jid){
  return {host,charged,left:host.bunker.blast,max:blastMax(host)}; }
 const intOf=(v,lo=0,hi=Number.MAX_SAFE_INTEGER)=>(typeof v==='number'&&Number.isFinite(v))?Math.max(lo,Math.min(hi,Math.floor(v))):lo;
 export function ensureSyndicate(g){
- if(!g) return g;
+ if(!g||typeof g!=='object'||Array.isArray(g)) return g;
+ // Identity coherence: a gang name is bounded display text, never a raw
+ // JID; id is its slug; leader must be a roster member (fixed below).
+ g.name=(typeof g.name==='string'?g.name.trim().replace(/\s+/g,' '):'').slice(0,40);
+ if(!g.name||g.name.includes('@')) g.name=slug(g.id||'')||'Gang';
+ g.id=slug(typeof g.id==='string'&&g.id?g.id:g.name);
  syncTreasury(g); // diamonds derived, never drift; corrupt treasury -> 0
  g.wins=intOf(g.wins); g.losses=intOf(g.losses);
  g.fortressTier=intOf(g.fortressTier,1,100)||1; g.turrets=intOf(g.turrets); g.armory=intOf(g.armory);
@@ -66,6 +71,7 @@ export function ensureSyndicate(g){
  g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&Number.isFinite(x.until)&&x.until>Date.now()).slice(0,9);
  if(g.bunker.blast==null) g.bunker.blast=blastMax(g);
  g.bunker.blast=Math.max(0,Math.min(blastMax(g),intOf(g.bunker.blast)));
+ if(!g.members.includes(g.leader)) g.leader=g.members[0]||null;
  if(g.leader) g.ranks[g.leader]='boss';
  for(const m of g.members||[]) g.ranks[m]??=(m===g.leader?'boss':'operative');
  // heat decays 1/hr, safehouse doubles it, enforcers+ shave extra

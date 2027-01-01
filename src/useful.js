@@ -215,107 +215,209 @@ export function fedBanHit(db, chat, from) {
 // ── Gang war ─────────────────────────────────────────────────────────────
 // Discoverable join flow + leader-vs-leader war. Power = members' level
 // + units, so economy play feeds the war instead of a coin flip.
-const gangs = ctx => (ctx.peace.db.gangs ??= {});
+const gangs = ctx => {
+  const db = ctx.peace.db;
+  if (!db.gangs || typeof db.gangs !== 'object' || Array.isArray(db.gangs)) db.gangs = {};
+  // Corrupt persisted gangs never throw or render raw: drop non-objects
+  // and empty-id junk, sanitize every survivor through the syndicate
+  // ensure (members deduped/JID-shaped, numerics finite, name bounded).
+  for (const [key, g] of Object.entries(db.gangs)) {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) { delete db.gangs[key]; continue; }
+    ensureSyndicate(g);
+    if (!g.id) { delete db.gangs[key]; continue; }
+    if (key !== g.id) {
+      if (db.gangs[g.id]) { delete db.gangs[key]; continue; }
+      db.gangs[g.id] = g; delete db.gangs[key];
+    }
+  }
+  return db.gangs;
+};
 const gangOf = ctx => Object.values(gangs(ctx)).find(g => g.members.includes(ctx.from));
+const numOf = (v, hi = 1000000) =>
+  (typeof v === 'number' && Number.isFinite(v) && v > 0) ? Math.min(hi, Math.floor(v)) : 0;
 const gangPower = (ctx, g) => g.members.reduce((s, jid) => {
-  const u = ctx.peace.db.users[jid];
-  return s + 10 + (u?.level || 1) * 5 + (u?.jianghu?.realm || 0) * 25 +
-    Object.values(u?.units || {}).reduce((a, n) => a + n, 0);
+  const u = ctx.peace.db.users?.[jid];
+  const units = (u?.units && typeof u.units === 'object' && !Array.isArray(u.units))
+    ? Object.values(u.units).reduce((a, n) => a + numOf(n), 0) : 0;
+  return s + 10 + Math.max(1, numOf(u?.level, 10000)) * 5 +
+    numOf(u?.jianghu?.realm, 1000) * 25 + units;
 }, 0);
+// Resolve a gang by exact id or exact full name (multiword names work).
+// A known id followed by extra words is named as extra, never silently
+// eaten and never misreported as "no gang".
+const resolveGang = (ctx, rest) => {
+  const all = gangs(ctx);
+  const full = all[slug(rest.join(' '))];
+  if (full) return { g: full };
+  if (rest.length > 1 && all[slug(rest[0])]) return { extra: rest.slice(1).join(' ') };
+  return {};
+};
+const gangInfo = (ctx, g) => R(`⚔️ *${g.name}* — ${g.members.length} member(s) · ${g.wins}W/${g.losses}L\n` +
+  `💪 Power ${gangPower(ctx, g)} · 🏦 Treasury ₦${g.treasury.toLocaleString()} · 🏴 rep ${g.rep} · territory ${g.territoryPts}pts\n` +
+  `▶ .gangwar <gang-id> · .gang list · .gang leave`,
+  { buttons: ['.gang list', '.hq'], exactButtons: true });
 
 cmd('gang', 'group', 'Gangs: create / join / leave / list / info — then .gangwar', ctx => {
   const [sub, ...rest] = ctx.args; const s = (sub || '').toLowerCase();
   const mine = gangOf(ctx);
+  if (s && !['create', 'join', 'leave', 'list', 'info'].includes(s))
+    return R(`⚔️ Unknown gang door “${String(sub).slice(0, 40)}” — nothing changed. Doors: create · join · leave · list · info`,
+      { buttons: ['.gang list', '.gang info'], exactButtons: true });
   if (s === 'create') {
-    if (mine) return R(`⚔️ You are already in *${mine.name}*. .gang leave first.`);
-    const name = rest.join(' ') || `${ctx.u.name}'s Gang`;
+    if (mine) return R(`⚔️ You are already in *${mine.name}*. .gang leave first.`,
+      { buttons: ['.gang leave', '.gang info'], exactButtons: true });
+    const raw = rest.join(' ').trim().replace(/\s+/g, ' ');
+    const name = raw || `${String(ctx.u.name || 'Peace').slice(0, 30)}'s Gang`;
+    if (raw && (raw.length < 2 || raw.length > 40 || raw.includes('@') || !slug(raw)))
+      return R(`⚔️ Gang name refused — 2–40 characters, letters/numbers/spaces, never a phone/JID. Nothing founded. Try: .gang create Alpha Crew`,
+        { buttons: ['.gang list'], exactButtons: true });
     const id = slug(name);
-    if (gangs(ctx)[id]) return R(`⚔️ *${name}* exists — join it: .gang join ${id}`);
+    const existing = gangs(ctx)[id];
+    if (existing) return R(`⚔️ *${existing.name}* exists — join it: .gang join ${id}`,
+      { buttons: [`.gang join ${id}`, '.gang list'], exactButtons: true });
     gangs(ctx)[id] = { id, name, leader: ctx.from, members: [ctx.from],
       wins: 0, losses: 0, treasury: 0, created: Date.now() };
+    ensureSyndicate(gangs(ctx)[id]);
     return R(`⚔️ *Gang founded: ${name}*\n👑 Leader: you · members 1\n` +
       `▶ Others join: .gang join ${id}\n▶ Declare war: .gangwar <gang-id> · .gang list`,
-      { buttons: ['.gang list', '.gang info'] });
+      { buttons: ['.gang list', '.gang info'], exactButtons: true });
   }
   if (s === 'join') {
-    const g = gangs(ctx)[slug(rest.join(' '))];
-    if (!g) return R('⚔️ No gang by that name. .gang list shows gangs and join ids.');
-    if (mine && mine.id !== g.id) return R(`⚔️ Already in *${mine.name}* — .gang leave first.`);
-    if (g.closed && !g.members.includes(ctx.from)) return R(`🔒 *${g.name}* roster is CLOSED (${g.members.length}/75) — an officer must .clan invite you.`);
-    if (g.members.length >= 75 && !g.members.includes(ctx.from)) return R(`👥 *${g.name}* roster full 75/75.`);
-    if (!g.members.includes(ctx.from)) g.members.push(ctx.from);
+    if (!rest.length) return R('⚔️ Which gang? .gang join <id> — .gang list shows gangs and join ids.',
+      { buttons: ['.gang list'], exactButtons: true });
+    const { g, extra } = resolveGang(ctx, rest);
+    if (extra) return R(`⚔️ Extra words “${extra.slice(0, 40)}” — nobody joined. Join with just the id: .gang join ${slug(rest[0])}`,
+      { buttons: ['.gang list'], exactButtons: true });
+    if (!g) return R(`⚔️ No gang by that name — “${rest.join(' ').slice(0, 40)}” named, nobody joined. .gang list shows gangs and join ids.`,
+      { buttons: ['.gang list'], exactButtons: true });
+    if (mine && mine.id === g.id) return R(`⚔️ You are already in *${g.name}* — ${g.members.length} member(s), power ${gangPower(ctx, g)}.`,
+      { buttons: ['.gang info', '.gang list'], exactButtons: true });
+    if (mine) return R(`⚔️ Already in *${mine.name}* — .gang leave first.`,
+      { buttons: ['.gang leave', '.gang info'], exactButtons: true });
+    if (g.closed) return R(`🔒 *${g.name}* roster is CLOSED (${g.members.length}/75) — an officer must .clan invite you.`);
+    if (g.members.length >= 75) return R(`👥 *${g.name}* roster full 75/75.`);
+    g.members.push(ctx.from);
     return R(`⚔️ *${ctx.u.name} joined ${g.name}* — ${g.members.length} member(s), power ${gangPower(ctx, g)}.`,
-      { buttons: ['.gang info', '.gang list'] });
+      { buttons: ['.gang info', '.gang list'], exactButtons: true });
   }
   if (s === 'leave') {
-    if (!mine) return R('⚔️ You are not in a gang. .gang list to find one.');
-    const sealed = mine.personalVaults?.[ctx.from] || 0;
-    if (sealed) { delete mine.personalVaults[ctx.from]; ctx.u.bank = (ctx.u.bank || 0) + sealed; }
+    if (rest.length) return R(`⚔️ Extra words “${rest.join(' ').slice(0, 40)}” — you have not left anything. Bare .gang leave leaves your gang.`,
+      { buttons: ['.gang info'], exactButtons: true });
+    if (!mine) return R('⚔️ You are not in a gang. .gang list to find one.',
+      { buttons: ['.gang list'], exactButtons: true });
+    const sealed = numOf(mine.personalVaults?.[ctx.from], Number.MAX_SAFE_INTEGER);
+    if (sealed) {
+      delete mine.personalVaults[ctx.from];
+      ctx.u.bank = numOf(ctx.u.bank, Number.MAX_SAFE_INTEGER) + sealed;
+    }
     mine.members = mine.members.filter(m => m !== ctx.from);
-    if (mine.leader === ctx.from) mine.leader = mine.members[0] || null;
+    if (!mine.members.includes(mine.leader)) mine.leader = mine.members[0] || null;
     if (!mine.members.length) delete gangs(ctx)[mine.id];
-    return R(`⚔️ Left *${mine.name}*.` + (sealed ? ` 🔐 Your clan personal vault ${'₦' + sealed.toLocaleString()} returned to your bank — sealed money is never hostage.` : ''));
+    return R(`⚔️ Left *${mine.name}*.` + (sealed ? ` 🔐 Your clan personal vault ${'₦' + sealed.toLocaleString()} returned to your bank — sealed money is never hostage.` : ''),
+      { buttons: ['.gang list'], exactButtons: true });
   }
   if (s === 'list') {
     const all = Object.values(gangs(ctx));
-    if (!all.length) return R('⚔️ No gangs yet. Found one: .gang create <name>');
-    return R('⚔️ *Gangs*\n' + all.map(g =>
+    if (!all.length) {
+      if (rest.length) return R(`⚔️ Extra words “${rest.join(' ').slice(0, 40)}” — no gangs yet. Found one: .gang create <name>`,
+        { buttons: ['.gang create Syndicate'], exactButtons: true });
+      return R('⚔️ No gangs yet. Found one: .gang create <name>',
+        { buttons: ['.gang create Syndicate'], exactButtons: true });
+    }
+    const pages = Math.max(1, Math.ceil(all.length / 20));
+    let page = 1;
+    if (rest.length) {
+      if (rest.length > 1 || !/^[1-9][0-9]*$/.test(rest[0]))
+        return R(`⚔️ “${rest.join(' ').slice(0, 40)}” is not a page — .gang list shows page 1 of ${pages}; .gang list <page> for more.`,
+          { buttons: ['.gang list'], exactButtons: true });
+      page = Number(rest[0]);
+      if (page > pages) return R(`⚔️ Page ${page} does not exist — ${all.length} gang(s), ${pages} page(s). .gang list ${pages} is the last.`,
+        { buttons: [`.gang list ${pages}`], exactButtons: true });
+    }
+    const rows = all.slice((page - 1) * 20, page * 20);
+    return R(`⚔️ *Gangs* (page ${page}/${pages}, ${all.length} total)\n` + rows.map(g =>
       `│ *${g.name}* (${g.id}) — ${g.members.length} member(s) · ${g.wins}W/${g.losses}L · power ${gangPower(ctx, g)}`).join('\n') +
-      '\n▶ Join: .gang join <id>');
+      '\n▶ Join: .gang join <id>' + (page < pages ? `\n▶ More: .gang list ${page + 1}` : ''),
+      { buttons: page < pages ? [`.gang list ${page + 1}`] : ['.gang info'], exactButtons: true });
   }
-  if (mine) return R(`⚔️ *${mine.name}* — ${mine.members.length} member(s) · ${mine.wins}W/${mine.losses}L\n` +
-    `💪 Power ${gangPower(ctx, mine)} · 🏦 Treasury ₦${(mine.treasury || 0).toLocaleString()} · 🏴 rep ${mine.rep || 0} · territory ${mine.territoryPts || 0}pts\n` +
-    `▶ .gangwar <gang-id> · .gang list · .gang leave`,
-    { buttons: ['.gang list', '.hq'] });
+  if (s === 'info' && rest.length) {
+    const { g, extra } = resolveGang(ctx, rest);
+    if (extra) return R(`⚔️ Extra words “${extra.slice(0, 40)}” — nothing shown. Info takes one gang: .gang info ${slug(rest[0])}`,
+      { buttons: ['.gang list'], exactButtons: true });
+    if (!g) return R(`⚔️ No gang by that name — “${rest.join(' ').slice(0, 40)}” named. .gang list shows gangs and ids.`,
+      { buttons: ['.gang list'], exactButtons: true });
+    return gangInfo(ctx, g);
+  }
+  if (mine) return gangInfo(ctx, mine);
   return R('⚔️ *Gang war* — crew up, grow power, fight other gangs.\n' +
     '▶ .gang create <name> · .gang join <id> · .gang list\n' +
     '💪 Power grows with members, levels and hired units (.hire).',
-    { buttons: ['.gang list', '.hq', '.clash'] });
+    { buttons: ['.gang list', '.hq', '.clash'], exactButtons: true });
 }, { usage: '.gang create|join|leave|list|info' });
 
 cmd('gangwar', 'group', 'Declare/accept gang war (.gangwar <gang-id> | accept)', ctx => {
   const mine = gangOf(ctx);
-  if (!mine) return R('⚔️ Join or found a gang first: .gang list · .gang create <name>');
+  if (!mine) return R('⚔️ Join or found a gang first: .gang list · .gang create <name>',
+    { buttons: ['.gang list'], exactButtons: true });
   const s = (ctx.args[0] || '').toLowerCase();
-  const wars = (ctx.peace.db.gangWars ??= {});
+  const db = ctx.peace.db;
+  if (!db.gangWars || typeof db.gangWars !== 'object' || Array.isArray(db.gangWars)) db.gangWars = {};
+  const wars = db.gangWars;
+  // Corrupt war records never fight: drop non-objects and self-wars.
+  for (const [key, w] of Object.entries(wars))
+    if (!w || typeof w !== 'object' || typeof w.from !== 'string' ||
+        typeof w.to !== 'string' || w.from === w.to) delete wars[key];
   if (s === 'accept') {
+    if (ctx.args.length > 1) return R(`⚔️ Extra words “${ctx.args.slice(1).join(' ').slice(0, 40)}” — no war accepted. Bare .gangwar accept fights the waiting challenge.`,
+      { buttons: ['.gang info'], exactButtons: true });
     const w = Object.values(wars).find(x => x.to === mine.id);
-    if (!w) return R('⚔️ No war challenge waiting for your gang.');
+    if (!w) return R('⚔️ No war challenge waiting for your gang.',
+      { buttons: ['.gang list'], exactButtons: true });
     if (mine.leader !== ctx.from) return R('👑 Only your gang leader accepts war.');
     delete wars[w.from];
     const atk = gangs(ctx)[w.from], def = mine;
     if (!atk) return R('⚔️ Challenging gang disbanded. War void.');
+    ensureSyndicate(atk); ensureSyndicate(def);
     const pa = gangPower(ctx, atk) * (0.8 + ctx.peace.rng() * 0.4);
     const pd = gangPower(ctx, def) * (0.8 + ctx.peace.rng() * 0.4);
     const winner = pa === pd ? null : (pa > pd ? atk : def);
     const loser = winner === atk ? def : atk;
-    if (!winner) return R(`⚔️ *${atk.name} vs ${def.name}* — draw. Both gangs stand.`);
+    if (!winner) return R(`⚔️ *${atk.name} vs ${def.name}* — draw. Both gangs stand.`,
+      { buttons: ['.gang list', '.gang info'], exactButtons: true });
     winner.wins++; loser.losses++;
-    winner.rep = (winner.rep || 0) + 5; loser.rep = (loser.rep || 0) + 1;
-    winner.territoryPts = (winner.territoryPts || 0) + 10;
-    loser.territoryPts = Math.max(0, (loser.territoryPts || 0) - 5);
-    let loot = Math.min(loser.treasury || 0, 50000);
+    winner.rep += 5; loser.rep += 1;
+    winner.territoryPts += 10;
+    loser.territoryPts = Math.max(0, loser.territoryPts - 5);
+    let loot = Math.min(loser.treasury, 50000);
     loser.treasury -= loot;
     ensureSyndicate(loser); syncTreasury(loser);
     const breach = breachPersonalVaults(loser, winner === atk ? pa : pd, winner === atk ? pd : pa, ctx.peace.rng);
     loot += breach.total;
-    winner.treasury = (winner.treasury || 0) + loot; syncTreasury(winner);
+    winner.treasury += loot; syncTreasury(winner);
     return R(militaryHeader('Galaxy Syndicate Command') + `\n⚔️ *${atk.name} vs ${def.name}*\n🏆 *${winner.name} wins the gang war!*` +
       (breach.total ? ` 🔐 Personal vaults breached: ₦${breach.total.toLocaleString()} cracked (${Math.round(breach.pct * 100)}% each).` : breach.sealed ? ` 🔐 ${loser.name} personal vaults held.` : '') +
       (loot ? ` Loot ₦${loot.toLocaleString()} from the treasury.` : '') +
       `\n🏴 Territory ${winner.name} ${winner.territoryPts}pts · ${loser.name} ${loser.territoryPts}pts · rep ${winner.rep}/${loser.rep}` +
       `\n📊 ${winner.name} ${winner.wins}W/${winner.losses}L · ${loser.name} ${loser.wins}W/${loser.losses}L`,
-      { buttons: ['.gang list', '.gang info'] });
+      { buttons: ['.gang list', '.gang info'], exactButtons: true });
   }
-  const target = gangs(ctx)[slug(ctx.arg)];
-  if (!target) return R('Usage: .gangwar <gang-id> — .gang list shows ids. Accept with .gangwar accept');
+  if (!ctx.args.length) return R('⚔️ Declare on whom? .gangwar <gang-id> — .gang list shows ids. Accept a challenge with .gangwar accept',
+    { buttons: ['.gang list'], exactButtons: true });
+  const { g: target, extra } = resolveGang(ctx, ctx.args);
+  if (extra) return R(`⚔️ Extra words “${extra.slice(0, 40)}” — no war declared. Declare with just the id: .gangwar ${slug(ctx.args[0])}`,
+    { buttons: ['.gang list'], exactButtons: true });
+  if (!target) return R(`⚔️ No gang by that name — “${ctx.arg.slice(0, 40)}” named, no war declared. .gang list shows ids; accept with .gangwar accept`,
+    { buttons: ['.gang list'], exactButtons: true });
   if (target.id === mine.id) return R('⚔️ You cannot declare war on your own gang.');
   if (mine.leader !== ctx.from) return R('👑 Only your gang leader declares war.');
+  const pending = wars[mine.id];
+  if (pending) return R(`⚔️ *${mine.name}* already has a challenge waiting on *${gangs(ctx)[pending.to]?.name || pending.to}* — it stands until they accept. Nothing overwritten.`,
+    { buttons: ['.gang info'], exactButtons: true });
   wars[mine.id] = { from: mine.id, to: target.id, at: Date.now() };
   return R(`⚔️ *${mine.name} declares war on ${target.name}!*\n` +
     `💪 Power ${gangPower(ctx, mine)} vs ${gangPower(ctx, target)}\n` +
     `👑 ${tag(target.leader)} — accept: .gangwar accept`,
-    { mentions: [target.leader] });
+    { mentions: target.leader ? [target.leader] : [], buttons: ['.gang list'], exactButtons: true });
 }, { usage: '.gangwar <gang-id>|accept' });
 
 // ── Admin dashboard ──────────────────────────────────────────────────────
