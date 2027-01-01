@@ -28,8 +28,35 @@ const door = (ctx, usage, subs) => {
 const plain = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const int = (v, lo, hi, dflt) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : dflt;
 const C = [];
+export const NOVEL2_LORE = {
+  doppelganger: ['Your exact copy, your exact strength — only a swapped opponent breaks the mirror.', 'photorealistic doppelganger beast mirroring warrior in misty swamp duel'],
+  energyshare: ['Energy given is given forever; influence fades as they grow stronger.', 'photorealistic vampire sharing glowing energy with ally under moonlight'],
+  nestcrystal: ['An indestructible crystal drinks slowly while celestials watch the balance.', 'photorealistic nest crystal glowing in celestial cavern with energy streams'],
+  celestialmark: ['Black sparks on skin — heaven marks what grows too fast.', 'photorealistic celestial marking black sparks on warrior arm, cosmic light'],
+  gluttonraise: ['Feast and regenerate, hunger and thin judgement — strongest kind, at a price.', 'photorealistic glutton werewolf feasting in dark hall, red eyes, cinematic'],
+  alphavow: ['Two packs swore and the moon looked away; new packs still pay.', 'photorealistic alpha werewolf pack vowing under full moon in pine forest'],
+  sectbuyback: ['Months of grinding become one number at the clerk window.', 'photorealistic sect buyback clerk weighing monster materials and cores, ledger open'],
+  contributionexchange: ['Points buy contribution, audiences cost fortunes, answers are never free.', 'photorealistic sect contribution exchange hall with points ledger and leader throne'],
+  manaki: ['Mana outside, ki inside — two sides of one coin, rarely one body.', 'photorealistic cultivator holding blue mana orb and golden ki flame in balance'],
+  crystaloverfill: ['Channel precisely or shards — gathered too much breaks the crystal.', 'photorealistic beast crystal cracking with overfilled mana energy in hand'],
+};
+export const novel2LoreOf = id => { const k = String(id || '').toLowerCase();
+  return Object.hasOwn(NOVEL2_LORE, k) ? NOVEL2_LORE[k] : null; };
+export const novel2ArtDoorOf = id => { const l = novel2LoreOf(id);
+  return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
 const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
-  run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel; return run(ctx); },
+  run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel;
+    const l = novel2LoreOf(name);
+    if (l && ctx.args.length === 1 && String(ctx.args[0]).toLowerCase() === 'info')
+      return R(`🎙️ *${name}* — ${l[0]}\n${desc}`,
+        [{ label: `▶ Open .${name}`, id: `.${name}` },
+         { label: '🎨 Photoreal art', id: novel2ArtDoorOf(name) }]);
+    const out = await run(ctx);
+    if (l && !ctx.args.length && out && typeof out.text === 'string' && !out.text.includes('🎙️')) {
+      out.text += `\n🎙️ ${l[0]}`;
+      out.buttons = [...(out.buttons || []), { label: '🎨 Photoreal art', id: novel2ArtDoorOf(name) }];
+    }
+    return out; },
   usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });
 
 function deep(u) {

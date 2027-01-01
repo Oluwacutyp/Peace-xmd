@@ -26,8 +26,38 @@ const plain = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const int = (v, lo, hi, dflt) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : dflt;
 const str = (v, cap) => typeof v === 'string' && v.trim() ? v.slice(0, cap) : null;
 const C = [];
+export const NOVEL_LORE = {
+  pointstore: ['Hidden shelves, honest prices — when the last pill goes, the clerk just shrugs.', 'photorealistic secret sect point store with golden pills and spirit blades behind glass, lantern light'],
+  secttourney: ['Eight thousand juniors, one rule carved in stone: win, but never kill.', 'photorealistic vast sect tournament arena with thousands of cultivators and stone rule tablet'],
+  technique9: ['Nine levels, one founder — every generation measures itself against that shadow.', 'photorealistic ancient technique manual glowing with nine levels of light in sect library'],
+  forcedbond: ['Bloodlust writes a name in the dark; five slots, and the moon keeps the list.', 'photorealistic werewolf marking hunting target under blood moon in dark forest'],
+  scenttrack: ['Red thread on the wind — a marked scent never truly leaves the city.', 'photorealistic tracker following glowing red scent trail through night market streets'],
+  poolalloc: ['Mana borrowed, ki owned — spend the loan wrong and transformation starves.', 'photorealistic cultivator meditating with blue mana pool and golden ki streams balanced'],
+  manasteel: ['Cold steel drinks warm ki through the palm; the body sets the final limit.', 'photorealistic hand gripping mana steel blade absorbing glowing ki energy'],
+  resist20: ['A fifth of your strength stands guard even while you sleep.', 'photorealistic warrior with translucent resistance shield deflecting fire and lightning'],
+  soulpurity: ['Levels lie politely; a pure soul hits like a realm above its label.', 'photorealistic pure soul flame rising above cultivator in dark training hall'],
+  apocalypsestage: ['The world levels up whether settlements are ready or not.', 'photorealistic evolving apocalypse world with stronger beasts approaching walled settlement at dawn'],
+  loyalfollower: ['Loyalty earned in battle, never bought — feed them, fight beside them.', 'photorealistic loyal ant queen follower beside warrior in cavern kingdom'],
+  blueprintpact: ['Sign in earnest stones; the kingdom hands you secrets and its problems.', 'photorealistic blueprint pact scroll with beast taming formulas and royal seal'],
+  evoltier: ['Hunt, absorb, evolve — the body is the first and final weapon.', 'photorealistic dragon evolution tier transformation with wings emerging in storm'],
+};
+export const novelLoreOf = id => { const k = String(id || '').toLowerCase();
+  return Object.hasOwn(NOVEL_LORE, k) ? NOVEL_LORE[k] : null; };
+export const novelArtDoorOf = id => { const l = novelLoreOf(id);
+  return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
 const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
-  run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel; return run(ctx); },
+  run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel;
+    const l = novelLoreOf(name);
+    if (l && ctx.args.length === 1 && String(ctx.args[0]).toLowerCase() === 'info')
+      return R(`🎙️ *${name}* — ${l[0]}\n${desc}`,
+        [{ label: `▶ Open .${name}`, id: `.${name}` },
+         { label: '🎨 Photoreal art', id: novelArtDoorOf(name) }]);
+    const out = await run(ctx);
+    if (l && !ctx.args.length && out && typeof out.text === 'string' && !out.text.includes('🎙️')) {
+      out.text += `\n🎙️ ${l[0]}`;
+      out.buttons = [...(out.buttons || []), { label: '🎨 Photoreal art', id: novelArtDoorOf(name) }];
+    }
+    return out; },
   usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });
 
 function gaps(u) {
@@ -81,21 +111,39 @@ const STORE = {
   spiritblade: ['Spirit-grade Blade', 800],
   jadeslip: ['Jade Slip', 60],
 };
+export const STORE_LORE = {
+  goldenpill: ['One golden pill, a realm of patience condensed — swallow only when ready.', 'photorealistic golden spirit pill glowing in jade box, sect store lantern light'],
+  spiritblade: ['Spirit-grade steel hums before it cuts; the shelf never says how many remain.', 'photorealistic spirit grade blade glowing on dark wood rack, cinematic light'],
+  jadeslip: ['A slip of jade, a technique waiting — cheap, and gone first every time.', 'photorealistic jade slip with glowing technique characters on silk cloth'],
+};
 cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.pointstore buy <item>)', ctx => {
-  const _d = door(ctx, '.pointstore [buy <item>]', { buy: 2 }); if (_d) return _d;
+  const _d = door(ctx, '.pointstore [buy <item>|<item> info]', { buy: 2, goldenpill: 2, spiritblade: 2, jadeslip: 2 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase(), item = (ctx.args[1] || '').toLowerCase();
+  if (Object.hasOwn(STORE, sub) && item === 'info') {
+    const l = STORE_LORE[sub];
+    return R(`🛒 *${STORE[sub][0]}* — ${STORE[sub][1]} stones · ${g.store[sub] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[sub] || 0}\n🎙️ ${l[0]}`,
+      [{ label: `🛒 Buy ${STORE[sub][0]}`, id: `.pointstore buy ${sub}` },
+       { label: '🎨 Photoreal art', id: `.imagine ${l[1]}`.slice(0, 200) },
+       { label: '🛒 Point store', id: '.pointstore' }]);
+  }
+  if (Object.hasOwn(STORE, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[1] || '').slice(0, 40)}” — nothing bought. Usage: .pointstore ${sub} info`);
   if (sub === 'buy') {
-    if (!STORE[item]) return R(`Unknown item. Stock: ${Object.keys(STORE).join(', ')}`);
+    if (!Object.hasOwn(STORE, item)) return R(`Unknown item “${String(ctx.args[1] || '').slice(0, 40)}” — nothing bought. Stock: ${Object.keys(STORE).join(', ')}`);
     if (g.store[item] <= 0) return R(`🚫 *${STORE[item][0]} SOLD OUT* — the store never reveals stock limits; when it is gone, it is gone.`);
     const price = STORE[item][1];
     if (j.stones < price) return R(`Need ${price} spirit stones (have ${j.stones}).`);
     j.stones -= price; g.store[item]--; g.bought[item] = (g.bought[item] || 0) + 1;
-    return R(`🛒 Bought *${STORE[item][0]}* for ${price} stones. Owned: ${g.bought[item]}. Remaining stock: the store does not say.`, ['.pointstore']);
+    return R(`🛒 Bought *${STORE[item][0]}* for ${price} stones. Owned: ${g.bought[item]}. Remaining stock: the store does not say.\n🎙️ ${STORE_LORE[item][0]}`, ['.pointstore']);
   }
   const rows = Object.entries(STORE).map(([k, [label, price]]) =>
-    `│ ${label} — ${price} stones · ${g.store[k] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[k] || 0}`);
-  return R(`🛒 *POINT STORE* — hidden stock, panic buys are real\n${rows.join('\n')}\nBuy: .pointstore buy <${Object.keys(STORE).join('|')}>`, ['.secttourney']);
+    `│ ${label} — ${price} stones · ${g.store[k] > 0 ? 'in stock' : '*SOLD OUT*'} · owned ${g.bought[k] || 0} (.pointstore ${k} info)\n│   🎙️ ${STORE_LORE[k][0]}`);
+  const out = R(`🛒 *POINT STORE* — hidden stock, panic buys are real\n${rows.join('\n')}\nBuy: .pointstore buy <${Object.keys(STORE).join('|')}>`, ['.secttourney']);
+  out.list = { title: '🛒 Point Store', sections: [
+    { title: 'Hidden stock', rows: Object.entries(STORE).map(([k, [label, price]]) => ({ id: `.pointstore ${k} info`, title: label, description: `${price} stones · ${STORE_LORE[k][0]}` })) },
+  ] };
+  return out;
 });
 
 cmd('secttourney', 'Sect tournament: 1 contribution a win, +10 champion, killing = forfeit (.secttourney fight [lethal])', ctx => {
