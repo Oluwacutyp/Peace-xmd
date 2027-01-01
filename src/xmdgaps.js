@@ -151,7 +151,13 @@ cmd('delschedule', 'tools', 'Delete scheduled message by number', ctx => {
   const n = parseInt(ctx.args[0]) - 1;
   const all = ctx.peace.db.schedules || [];
   const mine = all.filter(s => s.chat === ctx.chat);
-  if (!mine[n]) return R('Usage: .delschedule <number from .getschedule>');
+  // Empty/out-of-range is a state, not a usage loop: the Try button
+  // (.delschedule 1) landed back on the same Usage forever.
+  if (!mine.length) return R('🗓️ Nothing scheduled here — nothing to delete. Schedule one: .setschedule 30m hello',
+    { buttons: [{ id: '.setschedule 30m hello', text: '🗓️ Schedule hello' },
+      { id: '.getschedule', text: '🗓️ My schedules' }] });
+  if (!mine[n]) return R(`🗓️ No schedule #${String(ctx.args[0] ?? '').slice(0, 20) || '?'} here — you have ${mine.length} (1–${mine.length}). List: .getschedule`,
+    { buttons: [{ id: '.getschedule', text: '🗓️ My schedules' }] });
   ctx.peace.db.schedules = all.filter(s => s !== mine[n]);
   return R('🗑️ Schedule deleted.');
 }, { usage: '.delschedule <n>' });

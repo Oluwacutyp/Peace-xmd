@@ -736,7 +736,7 @@ export class Peace {
       // state + tappable examples before buttons are decorated.
       scopeAls.run(scope, () => {
         const u = this.db.users?.[from];
-        enrichReply(r, { cmd, meta, metaMap: META_ALL,
+        enrichReply(r, { cmd, meta, metaMap: META_ALL, isGroup,
           state: u ? { wallet: u.wallet, bank: u.bank, safe: u.safe,
             level: u.level, jianghu: u.jianghu || null,
             // Wallet-speed: catalogue scan only when enrich can use
@@ -1229,8 +1229,9 @@ export class Peace {
             [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
         if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .deposit <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing deposited.`);
         const amt = args[0] === 'all' ? u.wallet : parseInt(args[0]);
-        if (amt <= 0) return R('Usage: .deposit <amount|all>');
-        if (amt > u.wallet) return R(`That is more than your wallet (${fmt(u.wallet)}). Nothing deposited — try .deposit all.`);
+        if (amt <= 0) return R('🏦 Wallet empty — nothing to deposit. Earn first: .daily · .work',
+          [{ label: '🎁 Daily reward', id: '.daily' }, { label: '💼 Work', id: '.work' }]);
+        if (amt > u.wallet) return R(`That is more than your wallet (${fmt(u.wallet)}). Nothing deposited${u.wallet > 0 ? ' — try .deposit all' : ' — wallet is empty, earn first: .daily'}.`);
         u.wallet -= amt; u.bank += amt;
         recordLedger(this.db, { kind: 'transfer', from: from + ':wallet',
           to: from + ':bank', amount: amt, detail: 'deposit' });
@@ -1241,8 +1242,11 @@ export class Peace {
         if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .withdraw <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing withdrawn.`);
         const freeBank = Math.max(0, u.bank - (u.bankLocked || 0));
         const amt = args[0] === 'all' ? freeBank : parseInt(args[0]);
-        if (amt <= 0) return R(u.bankLocked ? `🏦 Bank ${fmt(u.bank)} is locked as loan collateral (${fmt(u.bankLocked)}) — repay to unlock: .loan repay all` : 'Usage: .withdraw <amount|all>');
-        if (amt > freeBank) return R(`That is more than your free bank (${fmt(freeBank)}${u.bankLocked ? `, ${fmt(u.bankLocked)} locked as loan collateral` : ''}). Nothing withdrawn — try .withdraw all.`);
+        if (amt <= 0) return R(u.bankLocked ? `🏦 Bank ${fmt(u.bank)} is locked as loan collateral (${fmt(u.bankLocked)}) — repay to unlock: .loan repay all`
+          : '🏦 Bank empty — nothing to withdraw. Deposit first: .deposit all',
+          u.bankLocked ? [{ label: '🏦 Wallet', id: '.wallet' }]
+            : [{ label: '🏦 Deposit all', id: '.deposit all' }, { label: '🏦 Wallet', id: '.wallet' }]);
+        if (amt > freeBank) return R(`That is more than your free bank (${fmt(freeBank)}${u.bankLocked ? `, ${fmt(u.bankLocked)} locked as loan collateral` : ''}). Nothing withdrawn${freeBank > 0 ? ' — try .withdraw all' : ' — bank is empty, deposit first: .deposit all'}.`);
         u.bank -= amt; u.wallet += amt;
         recordLedger(this.db, { kind: 'transfer', from: from + ':bank',
           to: from + ':wallet', amount: amt, detail: 'withdraw' });

@@ -38,12 +38,13 @@ const SAMPLE_CMD = {
   gfilter: '234', exif: 'Peace|Galaxy', readmore: 'Peace|hidden part',
   support: 'the wallet button did nothing', suggest: 'a daily quiz',
   statusreact: '🔥 Galaxy rising', enccomment: 'Galaxy thread | first comment',
-  groupstatus: 'Galaxy rising purple',
+  groupstatus: 'Galaxy rising purple', delschedule: '1',
 };
 const SAMPLE_PH = [
   // Specific shapes first: "country code" must not fall into the
   // code->console.log(1) fill (.gfilter console.log(1) tapped to
   // "No members with +1"), "language" in a build request is not yo.
+  [/base64/, 'UGVhY2U='], [/colou?r/, 'purple'],
   [/country code/, '234'], [/domain|host/, 'example.com'],
   [/owner\/repo|repo/, 'Oluwacutyp/Peace-xmd'],
   [/visible|hidden|pack|author/, 'Peace'],
@@ -88,10 +89,16 @@ const altSample = () => {
 };
 const amt = (state, cap = 100000) =>
   String(Math.max(1000, Math.min(cap, Math.floor((state?.wallet || 0) / 5) || cap)));
+// Withdraw examples must fit the BANK, not the wallet: a ₦20,000 Try
+// against a ₦0/₦5,000 bank bounced "more than your free bank — try
+// .withdraw all" (itself dead at ₦0). Next40 census probe.
+const amtFor = (cmd, state, cap = 100000) => cmd === 'withdraw' && state
+  ? String(Math.max(1, Math.min(cap, state.bank || 0)))
+  : amt(state, cap);
 
 // Derive concrete examples from a usage string. Returns [{cmd,button}]
 // — button:false when a mention/link is required (never fake a tap).
-function examplesFor(cmd, usage, state, retry = false) {
+function examplesFor(cmd, usage, state, retry = false, isGroup = false) {
   const out = [], seen = new Set();
   const push = (c, button = true) => {
     c = c.trim(); if (!c || seen.has(c) || out.length >= 3) return;
@@ -99,7 +106,26 @@ function examplesFor(cmd, usage, state, retry = false) {
   };
   // Fetch failed: tap to retry — with the working sample when the
   // command needs an argument (.weather alone just re-asks usage).
-  if (retry) push(SAMPLE_CMD[cmd] ? `.${cmd} ${SAMPLE_CMD[cmd]}` : '.' + cmd);
+  // ⚠️ also heads usage/invalid refusals (.wyrvote/.unb64/.addmoney):
+  // a bare retry there is a button that loops to the same usage.
+  // Only a real sample earns the retry slot (next40 census: 12 loop
+  // Try buttons across 161 usage replies).
+  if (retry && SAMPLE_CMD[cmd]) push(`.${cmd} ${SAMPLE_CMD[cmd]}`);
+  // DM groupstatus needs a group JID no sample can invent: text-only
+  // DM form, never a tap that bounces to usage. In-group it taps.
+  if (cmd === 'groupstatus' && !isGroup) {
+    push('.groupstatus <groupJid> Galaxy rising purple', false);
+    return out;
+  }
+  // Empty-balance doors: withdraw Try against ₦0 bank (and deposit
+  // against ₦0 wallet) can only bounce; offer the earning/funding
+  // door that actually moves.
+  if (cmd === 'withdraw' && state && !(state.bank > 0)) {
+    push(`.deposit ${amt(state)}`); push('.wallet'); return out;
+  }
+  if (cmd === 'deposit' && state && !(state.wallet > 0)) {
+    push('.daily'); push('.work'); return out;
+  }
   if (cmd === 'buy' && state?.affordable?.length) {
     for (const i of state.affordable.slice(0, 3)) push(`.buy ${i.id}`);
     return out;
@@ -125,6 +151,9 @@ function examplesFor(cmd, usage, state, retry = false) {
     // ".autosticker on|off (this group: off)" and ".stickeralt
     // circle|full (reply to image/video)" tapped as literal Try.
     let rest = m[1].replace(/\s*e\.g\..*$/i, '')
+      // "(or DD/MM/YYYY)" names an alternative FORMAT, not words to
+      // tap: ".agecalculator 2000-01-01 (or DD/MM/YYYY)" bounced.
+      .replace(/\s*\(or\s+[^)]*\)/gi, '')
       .replace(/\s*\((?:now:|this group:|DMs:|reply to)[^)]*\)/gi, '')
       .replace(/\s+[—–]\s+.*$/, '').trim();
     // Bare date shape ".age YYYY-MM-DD" is a placeholder, not a tap.
@@ -134,7 +163,7 @@ function examplesFor(cmd, usage, state, retry = false) {
     const alt = rest.match(/^<?([a-z0-9_-]+(?:\|[a-z0-9_-]+)+)>?$/i);
     if (alt) {
       for (const a of alt[1].split('|').slice(0, 3))
-        push(`.${cmd} ${/amount|bet/.test(a) ? amt(state) : (altSample()[a.toLowerCase()] || a)}`,
+        push(`.${cmd} ${/amount|bet/.test(a) ? amtFor(cmd, state) : (altSample()[a.toLowerCase()] || a)}`,
           !altSample()[a.toLowerCase()]?.includes('<'));
       continue;
     }
@@ -150,7 +179,7 @@ function examplesFor(cmd, usage, state, retry = false) {
         if (s) { if (s.includes('<')) button = false; return s; }
         return opts[0];
       }
-      if (/amount|bet|price|money/.test(p)) return amt(state);
+      if (/amount|bet|price|money/.test(p)) return amtFor(cmd, state);
       if (/link|url/.test(p)) { button = false; return '<link>'; }
       const s = SAMPLE_PH.find(([re]) => re.test(p));
       if (s) return s[1];
@@ -158,19 +187,22 @@ function examplesFor(cmd, usage, state, retry = false) {
     });
     filled = filled.replace(/\[([^\]]+)\]/g, (_, ph) => {
       const p = ph.toLowerCase();
-      if (/bet|amount/.test(p)) return amt(state, 10000);
+      if (/bet|amount/.test(p)) return amtFor(cmd, state, 10000);
       // "[mines 1-20]" is a count range, not literal words:
       // ".mines 20000 mines 1-20" tapped back into Usage.
       const range = p.match(/(\d+)\s*-\s*(\d+)/);
       if (range) return String(Math.min(+range[2], Math.max(+range[1], 3)));
       if (/qty|number|count/.test(p)) return '2';
+      // "[colour]" tapped literally as ".groupstatus Peace colour"
+      // — colour is not a status colour; purple is.
+      if (/^colou?r$/.test(p)) return 'purple';
       // "[year winter|spring|…]" / "[monday|…]" meta alternatives.
       const first = ph.split('|')[0].trim();
       return first.split(/\s+/).map(w => altSample()[w.toLowerCase()] || w).join(' ');
     });
     if (filled && !/^(<|\[)/.test(filled)) push(`.${cmd} ${filled}`, button);
     // Second variant for amount|all shapes: the numeric twin.
-    if (/<amount\|all>|<all\|amount>/i.test(rest)) push(`.${cmd} ${amt(state)}`);
+    if (/<amount\|all>|<all\|amount>/i.test(rest)) push(`.${cmd} ${amtFor(cmd, state)}`);
   }
   return out;
 }
@@ -241,7 +273,7 @@ const lev = (a, b) => {
 };
 
 export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
-  state = null, siblings = [] } = {}) {
+  state = null, siblings = [], isGroup = false } = {}) {
   if (!reply || typeof reply !== 'object' || !reply.text) return reply;
   if (reply.media || reply.action || reply.actions?.length) return reply;
   const text = String(reply.text).trim();
@@ -306,7 +338,7 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
   const clock0 = text.startsWith('⏳') ? readyClock(text) : '';
   const meanwhile = ['.work', '.shop', '.galaxy', '.nextmove']
     .filter(d => d !== '.' + cmd);
-  let examples = examplesFor(cmd, usageSrc, state, retry);
+  let examples = examplesFor(cmd, usageSrc, state, retry, isGroup);
   if (!isUsage && !retry)
     examples = examples.filter(e => e.cmd !== '.' + cmd);
   if (clock0) examples = meanwhile.map(c => ({ cmd: c, button: true }));
