@@ -8,7 +8,7 @@
 // chess grades, companion contracts, recipe crafting, knight cap.
 // Original text/world; genre mechanics. VIP dormant, gear combat-only.
 import { ensureJ, gainQi, qiNeed, jPower, bodyPower, attributes, REALMS, SECTS, REGIONS, SYSTEMS, statCapFor, expYield } from './jianghu.js';
-import { attachCard } from './cardart.js';
+import { attachComposed } from './cardart.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -15091,10 +15091,17 @@ export const novelCardFile = input => {
   if (!fam) fam = NOVEL_ROOTS.find(r => t.includes(r)) || 'jianghu';
   return `novelsystems/${fam}.jpg`;
 };
-const attachNovelCard = (out, input) => attachCard(out,
-  novelCardFile(input),
-  `📖 ${novelCardFile(input).split('/')[1].replace('.jpg', '')
-    .replace(/^./, c => c.toUpperCase())} Hall`);
+// Per-command composed card (own name + seeded scene, family
+// palette); the family-hall JPEG is only the fallback now.
+const attachNovelCard = (out, input, display) => {
+  const file = novelCardFile(input);
+  const fam = file.split('/')[1].replace('.jpg', '');
+  const name = String(display || input || fam)
+    .replace(/[^a-zA-Z0-9 '&\/-]/g, ' ').replace(/\s+/g, ' ')
+    .trim().slice(0, 60) || fam;
+  return attachComposed(out, `${fam}|${name.toLowerCase()}`, `📖 ${name}`,
+    `${fam.replace(/^./, c => c.toUpperCase())} Hall`, file);
+};
 const novelSysLore = o => {
   const name = String(o.cmdName || 'novel').slice(0, 40);
   const title = String(o.title || name).toLowerCase().slice(0, 90);
@@ -15131,12 +15138,12 @@ const novelReceipt = (text, buttons, label, deed) => {
     && b.label === '🎨 Photoreal art'))
     btns.splice(Math.min(2, btns.length), 0, { label: '🎨 Photoreal art',
       id: `.imagine photorealistic ${clean} ${deed} scene, ancient sect auction hall, glowing spirit stones, cinematic lantern light`.slice(0, 200) });
-  return attachNovelCard(R(text + `\n🎙️ ${tales[h % tales.length].slice(0, 180)}`, btns), label);
+  return attachNovelCard(R(text + `\n🎙️ ${tales[h % tales.length].slice(0, 180)}`, btns), label, label);
 };
 const novelSysInfo = o => { const l = novelSysLore(o);
   return attachNovelCard(R(`${o.icon} 🎙️ *${String(o.title || o.cmdName).slice(0, 110)}* — ${l.story}\nOpen it: .${o.cmdName}`,
     [{ label: `▶ Open .${o.cmdName}`, id: `.${o.cmdName}` },
-     { label: '🎨 Photoreal art', id: l.art }]), o.title || o.cmdName); };
+     { label: '🎨 Photoreal art', id: l.art }]), o.title || o.cmdName, o.cmdName); };
 
 const world = ctx => {
   let w = (ctx.peace.db.novelWorld ??= { missions: [], lots: [], library: {}, seq: 1 });
@@ -28084,7 +28091,7 @@ const novelHandInfo = (name, desc) => { const l = novelHandLore(name, desc);
   return attachNovelCard(R(`🎙️ *.${name}* — ${String(desc || name).slice(0, 110)}\n${l.story}\nOpen it: .${name}` +
     (doors.length ? `\nDoors: ${doors.map(d => '.' + name + ' ' + d).join(' · ').slice(0, 300)}` : ''),
     [{ label: `▶ Open .${name}`, id: `.${name}` },
-     { label: '🎨 Photoreal art', id: l.art }]), `${name} ${desc || ''}`); };
+     { label: '🎨 Photoreal art', id: l.art }]), `${name} ${desc || ''}`, name); };
 
 // Inline receipt narration: bare status/info narrated, but every
 // hand-written sub-door deed receipt (pet adopt/feed, disciple
@@ -28152,7 +28159,7 @@ const cmd = (name, desc, run, aliases = []) =>
           && b.label === '🎨 Photoreal art'))
           buttons.splice(Math.min(2, buttons.length), 0,
             { label: '🎨 Photoreal art', id: lore.art });
-        return attachNovelCard({ ...out, text: out.text + `\n🎙️ ${lore.story}`, buttons }, `${name} ${desc || ''}`);
+        return attachNovelCard({ ...out, text: out.text + `\n🎙️ ${lore.story}`, buttons }, `${name} ${desc || ''}`, name);
       }
       return out;
     } });
@@ -42237,7 +42244,7 @@ const compoundPrecedentCmd = (ctx, w, o) => {
   return attachNovelCard(R(`${o.icon} *${o.title}* — skim pools compounded by you ${n[o.compoundCounter]} · royalties collected ${n[o.royaltyCounter]} stones · ${o.precedentLabel.toLowerCase()} precedents on record ${w[o.precedentList].length} · cited by you ${n[o.precedentCounter]}\n` +
     `Compound your skim pool: .${o.cmdName} compound · cite ${o.precedentLabel.toLowerCase()} precedent (+15% claim): .${o.cmdName} precedent cite · claim royalties: .${o.cmdName} royalty\n🎙️ ${lore.story}`,
     [`.${o.cmdName} compound`, `.${o.cmdName} precedent cite`,
-     { label: '🎨 Photoreal art', id: lore.art }]), o.title || o.cmdName);
+     { label: '🎨 Photoreal art', id: lore.art }]), o.title || o.cmdName, o.cmdName);
 };
 
 cmd('forgerymark', 'Provenance forgery-auction compounding + buyback-compound precedents', ctx => compoundPrecedentCmd(ctx, world(ctx), {
@@ -42480,7 +42487,7 @@ const compoundAuctionCmd = (ctx, w, o) => {
   return attachNovelCard(R(`${o.icon} *${o.title}* — compound auctions opened by you ${n[o.auctionCounter]} · skim pools compounded by you ${n[o.compoundCounter]} · royalties collected ${n[o.royaltyCounter]} stones · ${o.recordLabel || 'compound precedents'} on record ${w[o.precedentList].length}\n` +
     `Auction your ${o.poolPhrase || 'compound-precedent pool'}: .${o.cmdName} auction open · compound your skim pool: .${o.cmdName} compound · claim royalties: .${o.cmdName} royalty\n🎙️ ${lore.story}`,
     [`.${o.cmdName} auction open`, `.${o.cmdName} compound`,
-     { label: '🎨 Photoreal art', id: lore.art }]), o.title || o.cmdName);
+     { label: '🎨 Photoreal art', id: lore.art }]), o.title || o.cmdName, o.cmdName);
 };
 
 cmd('buybackmark', 'Provenance buyback-compound-auction royalties + forgery compounding', ctx => compoundAuctionCmd(ctx, world(ctx), {

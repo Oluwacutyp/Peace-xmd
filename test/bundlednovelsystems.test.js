@@ -58,33 +58,43 @@ test('39 unique inspected family cards, bounded; all 3049 map', () => {
   assert.equal(cardArt('novelsystems/../items/pistol.jpg').length, 0);
 });
 
-test('generated status/info attach family card, photoreal kept', async () => {
-  const p = mk();
+test('generated status/info attach own composed card, photoreal kept', async () => {
+  const p = mk(); const seen = new Set();
   for (const [cmd, fam] of [['.forgerymark', 'forgery'],
       ['.forgerymark info', 'forgery'], ['.buybackmark info', 'buyback'],
       ['.sunsetkeepwall', 'sunset'], ['.dissentcite info', 'dissent']]) {
     const r = await say(p, cmd);
-    assert.ok(r.media?.buffer?.equals(
+    // own runtime-composed card, not the shared family-hall JPEG
+    assert.equal(r.media.mimetype, 'image/png', cmd);
+    assert.ok(!r.media.buffer.equals(
       cardArt(`novelsystems/${fam}.jpg`)), cmd);
-    assert.equal(r.media.mimetype, 'image/jpeg', cmd);
+    const info = inspectArt(r.media.buffer);
+    assert.ok(info.ok && info.width === 1024 && info.height === 640, cmd);
+    assert.ok(r.media.buffer.length <= 90000, cmd);
+    seen.add(crypto.createHash('sha256').update(r.media.buffer).digest('hex'));
     assert.equal(r.media.caption, r.text, cmd);
     assert.ok(r.buttons.some(b => b.label === '🎨 Photoreal art'), cmd);
   }
+  assert.equal(seen.size, 4, 'own card per command; status==info');
   const bogus = await say(p, '.forgerymark bogus');
   assert.equal(bogus.media, undefined);
   assert.match(bogus.text, /Unknown/);
 });
 
 test('hand status/info/receipt attach; refusals + amounts clean', async () => {
-  const p = mk();
+  const p = mk(); const seen = new Set();
   for (const [cmd, fam] of [['.disciple', 'sect'],
       ['.sectexam info', 'sect'], ['.pet info', 'pet'],
       ['.ladders', 'fame'], ['.panelbid info', 'panel']]) {
     const r = await say(p, cmd);
-    assert.ok(r.media?.buffer?.equals(
+    assert.equal(r.media.mimetype, 'image/png', cmd);
+    assert.ok(!r.media.buffer.equals(
       cardArt(`novelsystems/${fam}.jpg`)), cmd);
+    assert.ok(inspectArt(r.media.buffer).ok, cmd);
+    seen.add(crypto.createHash('sha256').update(r.media.buffer).digest('hex'));
     assert.ok(r.buttons.some(b => b.label === '🎨 Photoreal art'), cmd);
   }
+  assert.equal(seen.size, 5, 'every command its own card');
   const bogus = await say(p, '.disciple bogus');
   assert.equal(bogus.media, undefined);
   const extra = await say(p, '.sectexam info extra');
@@ -95,6 +105,7 @@ test('hand status/info/receipt attach; refusals + amounts clean', async () => {
   ensureJ(p.user('u@s.whatsapp.net', 'Peace')).cores = 50;
   const adopt = await say(p, '.pet adopt Shadow');
   assert.match(adopt.text, /🎙️/);
-  assert.ok(adopt.media?.buffer?.equals(
-    cardArt('novelsystems/pet.jpg')), adopt.text.slice(0, 80));
+  assert.equal(adopt.media.mimetype, 'image/png');
+  assert.ok(inspectArt(adopt.media.buffer).ok,
+    adopt.text.slice(0, 80));
 });
