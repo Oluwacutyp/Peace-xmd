@@ -47,6 +47,8 @@ import { MEDIAVAULT_COMMANDS } from './mediavault.js';
 import { ENCCOMMENT_COMMANDS } from './enccomment.js';
 import { AURABANNER_COMMANDS } from './aurabanner.js';
 import { ORISHA_COMMANDS } from './orisha.js';
+import { VOICEWAVE_COMMANDS } from './voicewave.js';
+import { DOCTHUMB_COMMANDS } from './docthumb.js';
 import { resolveGroupTargets } from './grouptargets.js';
 
 
@@ -789,7 +791,7 @@ cmd('house', 'tools', 'peacethefirst house — every product + links', ctx => ho
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
 cmd('products', 'tools', 'Native product list — bot catalog if set up, else Peace showcase (pass/bot/credits)', () =>
   R('', { action: { type: 'products' } }), { aliases: ['catalog', 'productlist'], usage: '.products' });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a

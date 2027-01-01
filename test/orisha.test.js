@@ -72,8 +72,8 @@ test('registry: yoruba category beside islamic, counts pinned, menu door', () =>
   assert.equal(new Set(names).size, names.length, 'duplicate primaries');
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length, 'duplicate names+aliases');
-  assert.equal(ALL_COMMANDS.length, 3664);
-  assert.equal(all.length, 10042);
+  assert.equal(ALL_COMMANDS.length, 3666);
+  assert.equal(all.length, 10048);
   assert.match(menu('yoruba').text, /YORUBA/);
   assert.match(menu('yoruba').text, /\.orisha/);
 });

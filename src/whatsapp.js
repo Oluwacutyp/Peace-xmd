@@ -39,6 +39,8 @@ import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
 import { sendAuraBanner } from './aurabanner.js';
+import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
+import { sendDocThumbs } from './docthumb.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
@@ -1168,6 +1170,66 @@ async function runAction(action, msg, chat, replyText = '') {
       } catch (e) {
         await sock.sendMessage(chat, { text:
           friendlyActionError('auraBanner', e) }, { quoted: msg });
+      }
+      break; }
+    case 'voiceWave': {
+      // Designed waveform voice note (src/voicewave.js): reply to
+      // audio to re-wave that sound, bare = house Galaxy chime.
+      try {
+        const q = quotedOf(msg);
+        const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
+        let ogg = null;
+        if (inner?.audioMessage)
+          ogg = await toOggOpus(await downloadMediaMessage(q, 'buffer', {}));
+        else if (msg.message?.audioMessage)
+          ogg = await toOggOpus(await downloadMediaMessage(msg, 'buffer', {}));
+        if (!ogg) ogg = await houseChimeOgg();
+        const r = await sendVoiceWaves({ chat, botJid: sock.user?.id,
+          ogg, designs: action.designs, eternal: action.eternal,
+          prepare: prepareWAMessageMedia, upload: sock.waUploadToServer,
+          generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o),
+          sendFallback: async why => {
+            await sock.sendMessage(chat, { audio: ogg, ptt: true,
+              mimetype: 'audio/ogg; codecs=opus' }, { quoted: msg });
+            await sock.sendMessage(chat, { text:
+              `🎙️ Waveform shape could not relay (${why}) — normal voice note instead. ` +
+              'Reply to a voice note with `.voicewave` to retry.' }, { quoted: msg });
+          } });
+        if (r.mode === 'wave')
+          console.log(`voiceWave ${r.designs.join(',')} eternal=${r.eternal} sent=${r.sent}`);
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          friendlyActionError('voiceWave', e) }, { quoted: msg });
+      }
+      break; }
+    case 'docThumb': {
+      // Document thumbnail designs (src/docthumb.js): reply to an
+      // image to document that image, bare = bundled Galaxy art.
+      try {
+        const q = quotedOf(msg);
+        const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
+        let imageBuf = null;
+        if (inner?.imageMessage) imageBuf = await downloadMediaMessage(q, 'buffer', {});
+        else if (msg.message?.imageMessage) imageBuf = await downloadMediaMessage(msg, 'buffer', {});
+        if (!imageBuf) imageBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
+        const r = await sendDocThumbs({ chat, botJid: sock.user?.id,
+          imageBuf, variants: action.variants, geometry: action.geometry,
+          title: action.title,
+          prepare: prepareWAMessageMedia, upload: sock.waUploadToServer,
+          generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o),
+          sendFallback: async why => {
+            await sock.sendMessage(chat, { document: imageBuf,
+              mimetype: 'image/jpeg', fileName: 'PEACE.jpg',
+              caption: `📄 Document design could not relay (${why}) — normal document instead. ` +
+                'Reply to an image with `.docthumb` to retry.' }, { quoted: msg });
+          } });
+        if (r.mode === 'doc')
+          console.log(`docThumb ${r.variants.join(',')} ${r.geometry} thumb=${r.thumb} sent=${r.sent}`);
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          friendlyActionError('docThumb', e) }, { quoted: msg });
       }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
