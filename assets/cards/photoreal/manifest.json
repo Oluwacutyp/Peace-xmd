@@ -897,6 +897,12 @@
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
   },
+  "novelsystems/dividend.jpg": {
+   "bytes": 165427,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect dividend hall, streams of glowing spirit stones flowing from a great bronze treasury vessel into rows of ornate offering bowls, elders overseeing the distribution, warm lantern light and golden motes, no readable text, no watermark, no logo",
+   "sha256": "57bd99aa4e212b98aa1a4a97fb2ca6d58064759e40dab2ea80165e4ed8064b07"
+  },
   "novelsystems/endowment.jpg": {
    "bytes": 141837,
    "inspected": true,
@@ -921,6 +927,12 @@
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
   },
+  "novelsystems/graduation.jpg": {
+   "bytes": 137311,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect graduation hall, a young disciple in ceremonial robes receiving a glowing jade medallion from an elder on a lantern-lit dais, fellow disciples celebrating, petals drifting through golden light, no readable text, no watermark, no logo",
+   "sha256": "c3cfe19ab7a0f5ca598ee0b7dc95764e2d5a4e70161e9fc44c18631b00fd2521"
+  },
   "novelsystems/lock.jpg": {
    "bytes": 135557,
    "height": 640,
@@ -929,6 +941,12 @@
    "sha256": "90d2a7f006312b98ae77098d5606aa2a7a543f19e11110b772daed01483dc7a6",
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
+  },
+  "novelsystems/release.jpg": {
+   "bytes": 127475,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect release hall, an elder in flowing robes opening a great bronze gate as a disciple steps free into dawn light, broken glowing chains falling away, misty mountain courtyard with lanterns, no readable text, no watermark, no logo",
+   "sha256": "fc7cea98e3acde3fac8a1a95a32b98fb97f0e146e6a40e9a9309a07d3beecc0c"
   },
   "novelsystems/reprieve.jpg": {
    "bytes": 114692,
@@ -965,6 +983,12 @@
    "inspected": true,
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect ultimate hall, a lone cultivator ascending glowing golden stairs toward a radiant celestial gate above the clouds, a colossal dragon statue coiled around stone pillars, rays of divine light, epic scale, no readable text, no watermark, no logo",
    "sha256": "4e6bb629475c331ef3df86822f0f23592afd70e012573edb36090fd324ef6c6a"
+  },
+  "novelsystems/yield.jpg": {
+   "bytes": 153809,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect yield hall, a cultivator harvesting glowing golden spirit grain from terraced fields beneath a mountain temple at sunrise, baskets overflowing with radiant harvest, mist and warm light, no readable text, no watermark, no logo",
+   "sha256": "e7929254b2445de1a86535a21f8549e2424cfecfe7193e1d8ec212b121adad25"
   },
   "weapon.jpg": {
    "bytes": 125817,
