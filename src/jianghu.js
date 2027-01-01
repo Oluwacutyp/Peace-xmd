@@ -95,6 +95,98 @@ export const STORY = [
 ];
 const storyNode = id => STORY.find(s => s.id === id) || STORY[0];
 
+
+// Corrupt-state coherence: persisted/imported junk must not throw or
+// render NaN/undefined. Sanitize on first sight of a jianghu object
+// (load/import/clone replaces it; in-session mutations trusted, doors
+// still guard inputs). Near-zero steady-state cost on 256MB host.
+const _jSeen = new WeakSet();
+const _plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const _num = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(hi, Math.max(lo, Math.floor(v))) : d;
+const _str = (v, cap) => typeof v === 'string' ? v.slice(0, cap) : null;
+function _bounded(v, depth = 0) {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.max(-1e12, Math.min(1e12, v)) : 0;
+  if (typeof v === 'string') return v.slice(0, 500);
+  if (typeof v === 'boolean' || v === null) return v;
+  if (Array.isArray(v)) return depth > 3 ? [] : v.slice(0, 200).map(x => _bounded(x, depth + 1));
+  if (_plain(v)) { if (depth > 3) return {}; const o = {}; for (const k of Object.keys(v).slice(0, 200)) o[k.slice(0, 80)] = _bounded(v[k], depth + 1); return o; }
+  return null;
+}
+function sanitizeJ(j) {
+  if (_jSeen.has(j)) return;
+  _jSeen.add(j);
+  const BIG = 1e12, now = Date.now();
+  j.realm = _num(j.realm, 0, 0, REALMS.length - 1);
+  j.stage = _num(j.stage, 1, 1, 9);
+  for (const k of ['qi','stones','cores','contribution','pills','profXp','passXp','passClaimed','duels','aura','deaths','food','sysXp','statPoints','questStreak','questsDone','questsFailed','shifts','bankedQi','bankedSysXp','trialsDone','cells','crystals','shadowPts','bounty','chaos'])
+    if (k in j) j[k] = _num(j[k], 0, 0, BIG);
+  if ('rep' in j) j.rep = _num(j.rep, 0, -BIG, BIG);
+  if ('energy' in j) j.energy = _num(j.energy, 100, 0, 100000);
+  if ('blood' in j) j.blood = _num(j.blood, 50, 0, 100);
+  if ('injury' in j) j.injury = _num(j.injury, 0, 0, 100000);
+  if ('vip' in j) j.vip = _num(j.vip, 0, 0, 100);
+  if ('evolution' in j) j.evolution = _num(j.evolution, 0, 0, 3);
+  if ('sysLevel' in j) j.sysLevel = _num(j.sysLevel, 1, 1, 9999);
+  for (const k of ['energyAt','transformUntil']) if (k in j) j[k] = _num(j[k], 0, 0, now + 10 * 365 * 864e5);
+  if (!SECTS[j.sect]) j.sect = null;
+  if (!REGIONS[j.region]) j.region = 'qinghe';
+  if (!STORY.some(x => x.id === j.story)) j.story = 'prologue';
+  if (!WORLD_MODES[j.world]) j.world = 'real';
+  if ('profession' in j && j.profession !== null && !PROFS[j.profession]) j.profession = null;
+  if ('system' in j && j.system !== null && !['vampire','werewolf','dragon','warlock'].includes(j.system)) j.system = null;
+  if ('path' in j && j.path !== null && !PATHS[j.path]) j.path = null;
+  if ('form' in j) j.form = _str(j.form, 80);
+  if ('family' in j) j.family = _str(j.family, 80);
+  if ('knightOf' in j) j.knightOf = _str(j.knightOf, 80);
+  if ('dailyDay' in j) j.dailyDay = _str(j.dailyDay, 20) ?? '';
+  {
+    const sk = {};
+    if (_plain(j.skills)) for (const k of Object.keys(j.skills)) if (SKILLS[k]) sk[k] = _num(j.skills[k], 1, 1, 9999);
+    j.skills = Object.keys(sk).length ? sk : { flowing: 1, breath: 1 };
+  }
+   j.equipped = Array.isArray(j.equipped) ? [...new Set(j.equipped.filter(x => SKILLS[x]))].slice(0, 20) : ['flowing'];
+  {
+    if (!_plain(j.stats)) j.stats = {};
+    for (const k of ['str','agi','vit','int','luck','per','cha','wil']) j.stats[k] = _num(j.stats[k], 5, 0, 100000);
+  }
+  for (const k of ['quests','ach','flags','hidden','daily','jobs','books']) j[k] = _plain(j[k]) ? _bounded(j[k]) : {};
+  {
+    const ab = {};
+    if (_plain(j.abilities)) for (const k of Object.keys(j.abilities).slice(0, 200)) {
+      const a = j.abilities[k];
+      if (_plain(a)) ab[k.slice(0, 80)] = { ..._bounded(a), level: _num(a.level, 0, 0, 9999), sub: _num(a.sub, 0, 0, 9999) };
+    }
+    j.abilities = ab;
+  }
+  {
+    const sh = {};
+    if (_plain(j.shadow)) for (const k of Object.keys(j.shadow).slice(0, 200)) sh[k.slice(0, 80)] = _num(j.shadow[k], 0, 0, BIG);
+    j.shadow = sh;
+  }
+   j.servants = Array.isArray(j.servants)
+    ? j.servants.filter(_plain).slice(0, 100).map(x => ({ ..._bounded(x), power: _num(x.power, 0, 0, BIG) })) : [];
+   j.questLog = Array.isArray(j.questLog) ? j.questLog.slice(0, 200).map(x => _bounded(x)) : [];
+  for (const k of ['weapon','armor','soulbound']) if (k in j)
+    j[k] = _plain(j[k]) ? { ..._bounded(j[k]), name: _str(j[k].name, 80) ?? 'Gear', power: _num(j[k].power, 0, 0, BIG) } : null;
+  if ('talent' in j) j.talent = _plain(j.talent)
+    ? { name: _str(j.talent.name, 80) ?? 'Mortal', mult: (typeof j.talent.mult === 'number' && Number.isFinite(j.talent.mult)) ? Math.min(3, Math.max(1, j.talent.mult)) : 1 } : null;
+  for (const k of ['contract','activeQuest','board','job','promotion','trial']) if (k in j)
+    j[k] = _plain(j[k]) ? _bounded(j[k]) : null;
+  if ('constitution' in j) {
+    if (!_plain(j.constitution)) j.constitution = {};
+    const c = j.constitution;
+    for (const k of ['foundation','strain','heartDemon','daoHeart','soul']) if (k in c) c[k] = _num(c[k], 50, 0, 200);
+    if ('karma' in c) c.karma = _num(c.karma, 0, -100, 100);
+    for (const k of ['bodyRealm','bodyExp','insight','clock']) if (k in c) c[k] = _num(c[k], 0, 0, BIG);
+    if ('bodyStage' in c) c.bodyStage = _num(c.bodyStage, 1, 1, 9);
+    if ('cultType' in c && !['qi','body','dual'].includes(c.cultType)) c.cultType = 'qi';
+    if ('blessed' in c) c.blessed = c.blessed === true;
+    for (const k of ['decisions','pending']) if (k in c) c[k] = Array.isArray(c[k]) ? c[k].slice(0, 200).map(x => _bounded(x)) : [];
+    for (const k of ['stuck','favor','dilemma']) if (k in c && c[k] !== null && !_plain(c[k]) && typeof c[k] !== 'string') c[k] = null;
+    if ('restedDay' in c) c.restedDay = _str(c.restedDay, 20) ?? '';
+  }
+}
+
 export function ensureJ(u) {
   u.jianghu ??= { realm:0, stage:1, qi:0, stones:10, sect:null, contribution:0,
     skills:{ flowing:1, breath:1 }, equipped:['flowing'], weapon:null, armor:null,
@@ -104,7 +196,9 @@ export function ensureJ(u) {
     cores:0, servants:[], aura:0, world:'real', deaths:0, hidden:{}, food:0,
     system:null, sysLevel:1, sysXp:0, statPoints:0, stats:{str:5,agi:5,vit:5,int:5,luck:5,per:5,cha:5,wil:5}, injury:0, activeQuest:null, board:null, questLog:[], questStreak:0, questsDone:0, questsFailed:0,
     jobs:{}, job:null, shifts:0, bankedQi:0, bankedSysXp:0, promotion:null, blood:50, transformUntil:0, evolution:0, daily:{}, dailyDay:'', path:null, talent:null, trial:null, trialsDone:0, abilities:{}, books:{}, cells:0, crystals:0, shadowPts:0, shadow:{}, family:null, knightOf:null, form:null, soulbound:null };
+  if (!_plain(u.jianghu)) u.jianghu = {};
   const j = u.jianghu;
+  sanitizeJ(j);
   // Partial jianghu (e.g. an empty {} written by another door) must
   // not poison market/supply: mats + numeric stores always exist.
   if (!j.mats || typeof j.mats !== 'object') j.mats = { ore: 0, herbs: 0 };
