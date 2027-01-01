@@ -36,6 +36,7 @@ import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
+import { sendEncComments, extractQuotedTarget } from './enccomment.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
@@ -1070,6 +1071,34 @@ async function runAction(action, msg, chat, replyText = '') {
       } catch (e) {
         await sock.sendMessage(chat, { text:
           `🗳️ Channel poll ${action.op} refused: ${e.message}` }, { quoted: msg });
+      }
+      break; }
+    case 'encComment': {
+      // Encrypted comment replies (src/enccomment.js): parent mode
+      // creates the secret-bearing parent; quoted mode threads onto
+      // the replied-to message when it exposes its messageSecret.
+      try {
+        const target = action.mode === 'quoted'
+          ? extractQuotedTarget(msg, chat) : null;
+        if (action.mode === 'quoted' && !target) {
+          await sock.sendMessage(chat, { text:
+            '💬 That quoted message does not expose its secret to this ' +
+            'account, so a threaded comment cannot be encrypted for its ' +
+            'readers. Start a thread instead: ' +
+            '`.enccomment <parent text> | <comment>`' }, { quoted: msg });
+          break;
+        }
+        const r = await sendEncComments({ chat, botJid: sock.user?.id,
+          parent: action.parent, comments: action.comments, target,
+          proto, generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o) });
+        await sock.sendMessage(chat, { text:
+          `💬 ${r.sent} encrypted comment${r.sent > 1 ? 's' : ''} threaded ` +
+          (r.mode === 'quoted' ? 'onto the quoted message.' : 'under the new parent.') },
+          { quoted: msg });
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          `💬 Encrypted comment refused: ${e.message}` }, { quoted: msg });
       }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
