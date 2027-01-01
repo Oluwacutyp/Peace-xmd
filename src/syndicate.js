@@ -9,6 +9,7 @@ import { militaryHeader } from './brand.js';
 import { syncTreasury } from './coherence.js';
 import { regroupRefusal, recordRegroup, travelPlan } from './regroup.js';
 import { resolveForces } from './forces.js';
+import { recordLedger, treasuryIn } from './groupfocus.js';
 const R=(text,extra={})=>({text,buttons:[],...extra});
 const C=[]; const cmd=(name,cat,desc,run,opts={})=>C.push({name,category:cat,desc,run,usage:opts.usage||`.${name}`,aliases:opts.aliases||[],ownerOnly:!!opts.ownerOnly,groupOnly:!!opts.groupOnly,adminOnly:!!opts.adminOnly});
 export const RANKS=[
@@ -282,11 +283,13 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
      if(action==='deposit'){ if(ctx.u.wallet+ctx.u.bank<n) return R(`🔐 You hold ${fmt(ctx.u.wallet+ctx.u.bank)} (wallet+bank) — short ${fmt(n-ctx.u.wallet-ctx.u.bank)}. Earn: .work · .heist lagos · .daily`,{buttons:['.wallet','.work']});
        const fromPocket=Math.min(ctx.u.wallet,n); ctx.u.wallet-=fromPocket; ctx.u.bank-=n-fromPocket;
        g.personalVaults[ctx.from]=mine+n; log(g,'pvault-deposit',ctx.from,fmt(n));
+       recordLedger(ctx.peace.db,{kind:'transfer',from:ctx.from,to:'clanvault:'+g.id,amount:n,detail:'personal vault deposit'});
        const sanctioned=ctx.u.depositSanctionUntil>Date.now();
        if(sanctioned){ g.heat=Math.min(100,(g.heat||0)+5); log(g,'sanctioned-deposit',ctx.from,fmt(n)); }
        return R(`🔐 *Sealed ${fmt(n)} in your clan personal vault* (${g.name}).\nBalance: ${fmt(g.personalVaults[ctx.from])} · clan strength ${strength.toLocaleString()} guards it.\n🛡️ Immune to nukes, rob, clash and assassination — only a clan war / direct clan raid by a stronger or lucky clan can breach it (max 25% per breach).${sanctioned?`\n👁️ *Sanction loophole:* the bank door was shut, the clan door was not — but the tail watched it happen. Syndicate heat +5 (now ${g.heat}/100).`:''}`,{buttons:['.clan vault','.clan','.wallet']}); }
      if(mine<n) return R(`🔐 Your personal vault holds ${fmt(mine)} — cannot withdraw ${fmt(n)}. Only you can withdraw your own vault; no officer can touch it.`,{buttons:['.clan vault','.wallet']});
      g.personalVaults[ctx.from]=mine-n; ctx.u.wallet+=n; log(g,'pvault-withdraw',ctx.from,fmt(n));
+     recordLedger(ctx.peace.db,{kind:'transfer',from:'clanvault:'+g.id,to:ctx.from,amount:n,detail:'personal vault withdraw'});
      return R(`🔐 *Withdrew ${fmt(n)} from your clan personal vault* → wallet ${fmt(ctx.u.wallet)}.\nVault balance: ${fmt(g.personalVaults[ctx.from])} still sealed behind ${g.name}.`,{buttons:['.clan vault','.wallet']}); }
    if(action&&action!=='status'&&action!=='info')
      return R(`🔐 Unknown vault door “${String(rest[0]).slice(0,40)}” — nothing sealed or withdrawn. Usage: \`.clan vault deposit|withdraw <amount|all>\``,{buttons:['.clan vault','.clan']});
@@ -303,6 +306,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
  if(s==='deposit'){ const n=amt(rest[0]); if(!(n>0)) return R('🏦 Usage: `.clan deposit <amount>` — from your wallet into the vault (₦1,000 = 1💎). Example: .clan deposit 500k');
    if(ctx.u.wallet<n) return R(`🏦 Wallet ${fmt(ctx.u.wallet)} — short ${fmt(n-ctx.u.wallet)}. Earn: .work · .heist lagos · .daily`);
    ctx.u.wallet-=n; const diaBefore=g.vaultDiamonds; g.treasury+=n; syncTreasury(g); const dia=g.vaultDiamonds-diaBefore; log(g,'deposit',ctx.from,fmt(n));
+   recordLedger(ctx.peace.db,{kind:'transfer',from:ctx.from,to:'treasury:clan',amount:n,detail:'clan deposit'});
    return R(`🏦 *Deposited ${fmt(n)}* → vault +${dia.toLocaleString()}💎\nWar chest: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)} · wallet ${fmt(ctx.u.wallet)}`,{buttons:['.clan','.clan share 100k']}); }
  if(s==='withdraw'){ if(!bossTier) return R('👑 Withdraw is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. Earn promotion: .clan ranks');
    const n=Math.min(amt(rest[0]),g.treasury); if(!(n>0)) return R('🏦 Usage: `.clan withdraw <amount> [@member]` — Boss/Co-Boss only.');
@@ -310,6 +314,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    if(!g.members.includes(target)) return R(`🏦 ${nameOf(ctx,target)} is not on the ${g.name} roster — war chest pays operatives only. Nothing withdrawn.`,{buttons:['.clan roster','.clan'],mentions:[target]});
    const tu=ctx.peace.db.users[target]??={wallet:0,bank:0,name:nameOf(ctx,target)};
    tu.wallet=(tu.wallet||0)+n; g.treasury-=n; syncTreasury(g); log(g,'withdraw',ctx.from,fmt(n));
+   recordLedger(ctx.peace.db,{kind:'transfer',from:'treasury:clan',to:target,amount:n,detail:'clan withdraw'});
    return R(`🏦 *Withdrawn ${fmt(n)}* → ${nameOf(ctx,target)} wallet.\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan']}); }
  if(s==='share'){ if(!bossTier) return R('👑 Share is Boss/Co-Boss rank only. Your rank: '+myRank.label);
    let n=rest[0]?Math.min(amt(rest[0]),g.treasury):Math.floor(g.treasury*0.1);
@@ -317,6 +322,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    const each=Math.floor(n/g.members.length); const total=each*g.members.length;
    for(const j of g.members){ const u=ctx.peace.db.users[j]??={wallet:0,bank:0}; u.wallet=(u.wallet||0)+each; }
    g.treasury-=total; syncTreasury(g); log(g,'share',ctx.from,fmt(total));
+   recordLedger(ctx.peace.db,{kind:'transfer',from:'treasury:clan',to:'clan:members',amount:total,detail:`clan share ${fmt(each)} each`});
    return R(`💎 *Loot shared:* ${fmt(total)} split equally — ${fmt(each)} each to ${g.members.length} operative(s).\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan','.wallet']}); }
  if(s==='promote'||s==='demote'){ if(!bossTier) return R('🎖️ Promote/demote is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. .clan ranks');
    const target=ctx.mentions[0]; if(!target||!g.members.includes(target)) return R(`🎖️ Usage: \`.clan ${s} @member\` — steps ONE rank ${s==='promote'?'up':'down'}. .clan roster`);
@@ -335,6 +341,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    const cost=Math.min(50000000,2000000+Math.floor(lvl*lvl*50000));
    if(g.treasury<cost) return R(`🏛️ ${kind} upgrade costs ${fmt(cost)} from treasury (have ${fmt(g.treasury)}). Deposit: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k · heist together: .heist lagos`);
    g.treasury-=cost; syncTreasury(g);
+   treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:`clan upgrade ${kind}`});
    if(kind==='turrets')g.turrets+=200; else if(kind==='armory')g.armory+=200; else { g.fortressTier++; g.bunker.blast=Math.min(blastMax(g),g.bunker.blast+1); }
    log(g,'upgrade',ctx.from,kind);
    return R(`🏛️ *${kind==='fortress'?`Fortress Tier-${g.fortressTier}`:kind==='turrets'?`Turret Defense +${g.turrets} Power`:`Heavy Armory +${g.armory} Power`}* — paid ${fmt(cost)}.\n💪 Syndicate power ${syndicatePower(ctx,g).toLocaleString()} · vault ${g.vaultDiamonds.toLocaleString()}💎`,{buttons:['.clan','.clan upgrade armory']}); }
@@ -342,6 +349,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    const cost=1000000; if(g.shieldUntil>Date.now()) return R(`🛡️ Vault shield already ACTIVE (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left) — raids bounce off.`);
    if(g.treasury<cost) return R(`🛡️ 12h vault shield costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). .clan deposit`);
    g.treasury-=cost; syncTreasury(g); g.shieldUntil=Date.now()+12*3600e3; log(g,'shield',ctx.from,'12h');
+   treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:'clan shield'});
    return R(`🛡️ *12h Vault Shield ACTIVE* — rival raids cannot loot the war chest until it drops. Paid ${fmt(cost)}.`,{buttons:['.clan','.clan heat']}); }
  if(s==='safehouse'){ if(rankIdx(myRank.id)>2) return R('🏠 Safehouse needs Lieutenant rank or above.');
    g.safehouse=!g.safehouse; return R(`🏠 *Safehouse ${g.safehouse?'ON ✅':'OFF'}* — ${g.safehouse?'heat decays twice as fast, raid loot taken -25%':'heat decays at normal rate'}.`,{buttons:['.clan heat','.clan']}); }
@@ -350,6 +358,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
  if(s==='lowkey'){ const cost=500000; if(g.heat<=0) return R('🌑 Already ice cold — heat 0/100.');
    if(g.treasury<cost) return R(`🌑 Lowkey costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}).`);
    g.treasury-=cost; syncTreasury(g); g.heat=Math.max(0,g.heat-15); log(g,'lowkey',ctx.from,'-15');
+   treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:'clan lowkey'});
    return R(`🌑 *Lowkey.* Heat burned down to ${g.heat}/100. Paid ${fmt(cost)} — routes changed, phones swapped.`,{buttons:['.clan heat','.clan']}); }
  if(s==='close'||s==='open'){ if(!bossTier) return R('🔒 Closing/opening roster is Boss/Co-Boss rank only.');
    g.closed=s==='close'; return R(g.closed?`🔒 *${g.name} roster CLOSED* — ${g.members.length}/${MAX_OPERATIVES}. New operatives need .clan invite @member.`:`🟢 *${g.name} roster OPEN* — anyone can .gang join ${g.id} until ${MAX_OPERATIVES}.`,{buttons:['.clan roster','.clan']}); }
@@ -379,6 +388,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    target.calmStreak=(target.calmUntil&&Date.now()>target.calmUntil+45*60e3)?1:(target.calmStreak||0)+1;
    target.calmUntil=Date.now()+[4,5,16][Math.min(target.calmStreak-1,2)]*60e3;
    const raidForces=resolveForces({u:ctx.u,heat:g.heat,stakes:Math.min(target.treasury,5000000),rng:ctx.peace.rng,fmt,success:pa>pd});
+   if(raidForces.fine+raidForces.seized>0) treasuryIn(ctx.peace.db,raidForces.fine+raidForces.seized,{kind:'seizure',from:ctx.from,detail:'clan raid forces'});
    if(raidForces.heatAfter!=null) g.heat=raidForces.heatAfter;
    const raidTail=`\n${raidForces.text}\n${raidTravel.text} · ${raidRegroup.text}\n🕊️ ${target.name} calm window ${[4,5,16][Math.min(target.calmStreak-1,2)]}m (cannot be farmed)`;
    if(pa<=pd){ g.losses++; target.wins++; log(g,'raid-loss',ctx.from,target.name);
@@ -402,7 +412,8 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    const dia=Math.floor(loot/1000);
    target.treasury=Math.max(0,target.treasury-treasuryLoot);
    
-   g.treasury+=loot; syncTreasury(g); syncTreasury(target); const dia2=g.vaultDiamonds; g.wins++; target.losses++;
+   g.treasury+=loot; syncTreasury(g); syncTreasury(target);
+   recordLedger(ctx.peace.db,{kind:'loot',from:'treasury:clan:'+target.id,to:'treasury:clan:'+g.id,amount:loot,detail:'clan raid loot (treasury+personal vault breach)'}); const dia2=g.vaultDiamonds; g.wins++; target.losses++;
    g.rep=(g.rep||0)+5; g.territoryPts=(g.territoryPts||0)+10;
    target.territoryPts=Math.max(0,(target.territoryPts||0)-5);
    log(g,'raid-win',ctx.from,target.name); if(blast)log(blast.host,'bunker-blast',ctx.from,target.name);
@@ -465,6 +476,7 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    const cost=missing*500000;
    if(g.treasury<cost) return R(`🛡️ Repairing ${missing} blast charge(s) costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). Deposit: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k`,{buttons:['.clan deposit 500k','.bunker']});
    g.treasury-=cost; syncTreasury(g);
+   treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:'bunker repair'});
    g.bunker.blast=max; log(g,'bunker-repair',ctx.from,missing+' charge(s)');
    return R(`🛡️ *Blast Defenses repaired to ${max}/${max}* — paid ${fmt(cost)} from treasury. Guests sheltered: ${g.bunker.guests.length}/${bunkerSlots(g)}.`,{buttons:['.bunker','.clan']}); }
  if(sub==='eject'){
@@ -505,6 +517,7 @@ cmd('lawyer','economy','Lawyer: burn personal + syndicate heat/bounty for a fee 
  if(ctx.u.wallet+ctx.u.bank<cost) return R(`⚖️ Lawyer wants ${fmt(cost)} (heat ${heat}, personal ${pHeat}, bounty ${bounty}). Pocket ${fmt(ctx.u.wallet)} + bank ${fmt(ctx.u.bank)} — .work · .daily · ask Boss .clan share`);
  ctx.u.wallet=intOf(ctx.u.wallet); ctx.u.bank=intOf(ctx.u.bank);
  const pull=Math.max(0,cost-ctx.u.wallet); ctx.u.bank-=pull; ctx.u.wallet+=pull-cost;
+ treasuryIn(ctx.peace.db,cost,{kind:'sink',from:ctx.from,detail:'lawyer fee'});
  if(g)g.heat=Math.max(0,heat-20);
  if(ctx.u.jianghu&&typeof ctx.u.jianghu==='object'){ ctx.u.jianghu.bounty=0; ctx.u.jianghu.chaos=Math.max(0,chaos-2); }
  ctx.u.heat=Math.max(0,pHeat-25); ctx.u.lawyer=true; ctx.u.lawyerUntil=Date.now()+7*864e5;

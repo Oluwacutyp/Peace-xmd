@@ -26,14 +26,21 @@ test('daily/work cooldowns and amounts', () => {
   assert.match(say(p, '.work').text, /⏳/);
 });
 
-test('shop categories, buy qty, cap-fill, land rent with tax', () => {
+test('shop categories, buy qty, cap-fill, land rent with tax', async () => {
   const p = new Peace({ rng: seq([0.5]) });
   assert.match(say(p, '.shop').text, /weapons/);
   assert.match(say(p, '.shop weapons').text, /sarmat/);
   say(p, '.daily'); p.db.users['a@s.whatsapp.net'].wallet = 10000000;
   assert.match(say(p, '.buy vest 3').text, /3× Kevlar Vest/);
   assert.match(say(p, '.buy yaba 2').text, /2× Yaba Plot/);
-  assert.match(say(p, '.rent').text, /Rent ₦18,000 − tax ₦1,800 = ₦16,200/);
+  { // rent = 2 plots × ₦9,000 × economic-season rent, 10% tax to city
+    const { econSeasonOf } = await import('../src/groupfocus.js');
+    const gross = Math.round(18000 * econSeasonOf(p.db).rent);
+    const tax = Math.round(gross * 0.1);
+    const rentText = say(p, '.rent').text;
+    assert.ok(rentText.includes(`Rent ₦${gross.toLocaleString()} − tax ₦${tax.toLocaleString()}`), rentText);
+    assert.ok(rentText.includes(`= ₦${(gross - tax).toLocaleString()}`), rentText);
+  }
   p.db.users['a@s.whatsapp.net'].wallet = 100151001599;
   assert.match(say(p, '.buy tsar 5').text, /1× Tsar/); // cap fills honestly
   assert.match(say(p, '.buy tsar 1').text, /at cap/);

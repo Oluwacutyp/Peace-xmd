@@ -13,6 +13,7 @@
 import { ensureWorld, seasonOf, eventOf } from './worldstate.js';
 import { webhookEvent, rssMbSafe, scopeFor } from './corepack.js';
 import { nukePulse } from './nuke.js';
+import { econSeasonOf } from './groupfocus.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 export const optedGroups = db =>
@@ -74,6 +75,17 @@ export async function pulseTick(peace, send, now = Date.now()) {
             webhookEvent(db, 'boss_spawn', { boss: w.raid.name, tier: w.raid.tier, level: w.raid.level }).catch(() => {});
         }
       }
+      // Economic season phase change (item 30): announce once per
+      // phase per realm, opted-in groups only via announce().
+      const es = econSeasonOf(db, now);
+      if (rp.econSeason !== es.id) {
+        const first = rp.econSeason === undefined;
+        rp.econSeason = es.id;
+        if (!first) await announce(
+          `🍂 *ECONOMIC SEASON — ${es.name}*\n${es.note}\n` +
+          `Prices ×${es.price} · wages ×${es.work} · market sell ×${es.marketSell}/buy ×${es.marketBuy} · rent ×${es.rent}\n.season econ · .market · .biz`,
+          `econ:${scope}:${es.id}:${Math.floor(now / (7 * 864e5))}`);
+      }
       const day = watDay(now);
       if (rp.lastRecapDay !== day) {
         rp.lastRecapDay = day;
@@ -81,7 +93,7 @@ export async function pulseTick(peace, send, now = Date.now()) {
           .map(([k, v]) => `${k} ₦${Math.round(v).toLocaleString()}`).join(' · ');
         await announce(`📜 *CHRONICLE RECAP* — ${seasonOf(w).name} · ${eventOf(w).name}\n` +
           (w.chronicle.slice(0, 5).join('\n') || 'The world is young. Make history.') +
-          `\n📈 ${prices}\n.nextmove · .world · .raid`, `recap:${scope}:${day}`);
+          `\n📈 ${prices}\n🍂 ${econSeasonOf(db, now).name} — ${econSeasonOf(db, now).note}\n.nextmove · .world · .raid`, `recap:${scope}:${day}`);
       }
     });
   }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Peace, GOLD_PRICE } from '../src/engine.js';
+import { Peace, GOLD_PRICE , priceOf, findCar } from '../src/engine.js';
 // Pristine fails root cause: starter is ₦100k (not ₦500k) so a Camry
 // (₦350k) is honestly unaffordable unfunded; group wallets are realm-
 // scoped, so funding via bare p.user() (Arena) never reaches a group.
@@ -9,7 +9,7 @@ test('cars: unfunded buycar short honestly, funded buy + daily upkeep', async ()
   const say = t => p.handle({ from: 'a@s.whatsapp.net', name: 'Ada', chat: '', text: t });
   await say('.register');
   const short = await say('.buycar camry');
-  assert.match(short.text, /Need ₦350,000/);
+  assert.ok(short.text.includes(`Need ₦${priceOf(findCar('camry')).toLocaleString()}`), short.text); // season-priced
   assert.equal(p.user('a@s.whatsapp.net').wallet, 100000);
   p.user('a@s.whatsapp.net').wallet = 1000000;
   const b = await say('.buycar camry');

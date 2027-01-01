@@ -10,6 +10,7 @@ import { resolveForces } from './forces.js';
 import { travelPlan, recordRegroup, regroupRefusal } from './regroup.js';
 import { addFatigue, fatiguePenalty } from './geography.js';
 import { addHeat, heatOf } from './connections.js';
+import { recordLedger, treasuryPay } from './groupfocus.js';
 const VAULT_NODE = { lagos: 'ikoyi', ibadan: 'ibadan', ph: 'ph', enugu: 'enugu', kano: 'kano', abuja: 'abuja' };
 export const WEEK = 7 * 86400e3;
 export const PASS_PRICE = 25_000_000; // in-game ₦, never real money
@@ -183,6 +184,9 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
     const f = resolveForces({ u, heat: heatBox.heat, stakes: vault.loot[0], rng, fmt, success: false, node: VAULT_NODE[vault.id] });
     if (f.heatAfter != null) heatBox.heat = f.heatAfter;
     db.seasonLocker = lockerOf(db) + f.fine + f.seized;
+    if (f.fine + f.seized > 0) recordLedger(db, { kind: 'seizure',
+      from: u.id || 'heist', to: 'treasury:locker',
+      amount: f.fine + f.seized, detail: 'heist fine/seizure to locker' });
     return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance).\n${f.text}${watched ? '\n👁️ *Watchlist tail:* SWAT was pre-positioned — intercept included your surveillance.' : ''}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo} · Evidence Locker ${fmt(db.seasonLocker)}. \n${heistTravel.text}\n${heistRegroup.text}\nTrain: .trainall · gear: .quicktrade`);
   }
   if (vault.id === 'lagos' && rng() < 0.10) {
@@ -206,6 +210,17 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   else if (lockerShare) { db.seasonLocker -= lockerShare;
     notes.push(`Evidence Locker breached +${fmt(lockerShare)} (pool now ${fmt(db.seasonLocker)})`); }
   if (f.fine + f.seized) db.seasonLocker = lockerOf(db) + f.fine + f.seized;
+  // Vault loot debits the system reserve — solvency-honest, no mint.
+  const lootPay = treasuryPay(db, loot, { kind: 'loot', to: u.id || 'heist',
+    detail: `vault heist ${vault.id}` });
+  loot = lootPay.paid;
+  if (lootPay.reduced) notes.push(`treasury reduced loot to ${fmt(loot)}`);
+  if (lockerShare > 0) recordLedger(db, { kind: 'loot',
+    from: 'treasury:locker', to: u.id || 'heist', amount: lockerShare,
+    detail: 'evidence locker breach' });
+  if (f.fine + f.seized > 0) recordLedger(db, { kind: 'seizure',
+    from: u.id || 'heist', to: 'treasury:locker',
+    amount: f.fine + f.seized, detail: 'heist escape fine/seizure' });
   const walletShare = Math.round(loot * 0.7), vaultShare = loot - walletShare;
   u.wallet += walletShare + lockerShare; u.bank += vaultShare; u.wins++;
   u.shards ??= {};

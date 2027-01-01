@@ -96,7 +96,8 @@ cmd('bring', 'group', 'Bring an account here: dry-run, confirm, approval where r
     const n = listAccounts(db, ctx.from).findIndex(r => r.scope === source) + 1;
     return R(`🌌 Preview: bring *${realmName(db, source)}* (₦${(src.wallet||0).toLocaleString()}, Lv ${src.level||1}) here via ${gate.pol.transfer}` +
       `${gate.pol.cap ? ` capped ₦${gate.pol.cap.toLocaleString()}` : ''}.\n` +
-      `${trustWords(isTrustedScope(db, source))}. Land/units stay in their realm. Nothing moves until you confirm.`,
+      `${trustWords(isTrustedScope(db, source))}. Land/units stay in their realm. ` +
+      `Debts ₦${((src.debts || []).reduce((a, d) => a + (d.owed || 0), 0) + (src.taxArrears || 0)).toLocaleString()} and ${(src.businesses || []).length} business(es) travel WITH the account — no tax/debt escape via import. Nothing moves until you confirm.`,
       { buttons: [{ label: '✅ Confirm bring', id: `.bring ${n} confirm` },
                   ...(merge ? [] : [{ label: '🔀 Merge instead', id: `.bring ${n} merge` }]),
                   { label: '🪪 My accounts', id: '.myaccounts' }] });

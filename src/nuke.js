@@ -12,6 +12,7 @@
 // tick drives T-60/T-30 warnings + detonation announce; lazy
 // resolution on .nuke status covers restarts.
 import { recordEvent } from './smdpack.js';
+import { recordLedger } from './groupfocus.js';
 
 const R = (text, extra = {}) => Array.isArray(extra)
   ? { text, buttons: extra }
@@ -146,6 +147,12 @@ export function resolveNuke(peace, chat, now = Date.now()) {
     recordEvent(db, { type: 'nuke.casualty', from: jid, amount: -loss, detail: chat });
   }
   n.falloutPool = Math.round(burned * 0.25);
+  if (burned > 0) recordLedger(db, { kind: 'burn', from: 'nuke:blast',
+    to: 'treasury:burn', amount: burned - n.falloutPool,
+    detail: `nuke burn ${chat}`,
+    legs: [{ account: 'nuke:blast', delta: -burned },
+      { account: 'treasury:burn', delta: burned - n.falloutPool },
+      { account: 'fallout:pool', delta: n.falloutPool }] });
   n.falloutUntil = now + 24 * 3600e3;
   n.casualties = casualties.length;
   // Launcher consequences: heat + bounty, never loot (no printer).
@@ -276,6 +283,8 @@ cmd('nuke', 'economy',
       const take = Math.max(1000, Math.floor(last.falloutPool * 0.10));
       const paid = Math.min(take, last.falloutPool);
       last.falloutPool -= paid; ctx.u.wallet += paid;
+      recordLedger(db, { kind: 'loot', from: 'fallout:pool',
+        to: ctx.from, amount: paid, detail: 'fallout salvage' });
       (ctx.u.last ??= {}).salvage = Date.now();
       const rad = ctx.peace.rng() < 0.2;
       if (rad) ctx.u.icuUntil = Date.now() + 30 * 60000;

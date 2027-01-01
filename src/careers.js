@@ -8,6 +8,9 @@
 // exam) free. If the owner ever flips the pass live, it only speeds the
 // road (+15% shift bonus) — the merit road stays open beside it.
 // Realm-scoped by construction: career state lives on the realm user.
+import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
+  from './groupfocus.js';
+import { locationOf } from './geography.js';
 const R = (text, buttons = []) => ({ text, buttons });
 const B = (label, id) => ({ label, id });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString('en-NG');
@@ -141,6 +144,8 @@ cmd('apply', 'Apply for a career (license = economy sink, owned forever)', ctx =
       return refusal(`🪪 *${job.name}* license is ${fmt(job.license)} (wallet ${fmt(u.wallet)}).`,
         `License is a one-time sink, owned forever. Earn it on Tier ${Math.max(1, job.tier - 1)} shifts.`);
     u.wallet -= job.license; c.licenses[job.id] = Date.now();
+    treasuryIn(ctx.peace.db, job.license, { kind: 'sink', from: ctx.from,
+      detail: `career license ${job.id}` });
   }
   c.id = job.id; c.startedAt = Date.now();
   return R(`🎉 *HIRED — ${job.icon} ${job.name}* (Tier ${job.tier} ${t.name})\n` +
@@ -183,7 +188,8 @@ cmd('clockin', 'Work a career shift — graded pay accrues to paycheck', ctx => 
   const roll = rng() + Math.min(0.12, c.streak * 0.015) + Math.min(0.08, c.level * 0.004);
   const grade = roll >= 0.92 ? 'S' : roll >= 0.72 ? 'A' : roll >= 0.45 ? 'B' : 'C';
   const gMult = { S: 1.35, A: 1.15, B: 1, C: 0.82 }[grade];
-  let pay = Math.round((job.pay[0] + rng() * (job.pay[1] - job.pay[0])) * gMult);
+  const season = econSeasonOf(ctx.peace.db);
+  let pay = Math.round((job.pay[0] + rng() * (job.pay[1] - job.pay[0])) * gMult * season.work);
   if (c.pass && careerPassLive(ctx.peace)) pay = Math.round(pay * 1.15);
   const tip = grade === 'S' ? Math.round(pay * 0.2) : 0;
   pay += tip;
@@ -203,7 +209,7 @@ cmd('clockin', 'Work a career shift — graded pay accrues to paycheck', ctx => 
   }
   c.log.unshift({ job: job.id, grade, pay, at: Date.now() }); c.log = c.log.slice(0, 20);
   return R(`💼 *SHIFT DONE — ${job.icon} ${job.name}* · grade *${grade}*${tip ? ` · tip ${fmt(tip)}` : ''}\n` +
-    `Paycheck +${fmt(pay)} → pending ${fmt(c.pendingPay)} (${c.pendingShifts} shifts)\n` +
+    `Paycheck +${fmt(pay)} → pending ${fmt(c.pendingPay)} (${c.pendingShifts} shifts) · 🍂 ${season.name} wages ×${season.work}\n` +
     `🔥 Streak ${c.streak}d · merit ${c.merit} · level ${c.level}${levelNote}`,
     [B('💸 Paycheck', '.paycheck'), B('🏦 Deposit all', '.depositall'),
      B('🍾 Club', '.club'), B('🎲 Slots', '.slots 10000')]);
@@ -218,11 +224,23 @@ cmd('paycheck', 'Collect paycheck — payslip: gross, tax, pension to safe, net'
   const taxRate = job && job.tier >= 4 ? 0.08 : job && job.tier >= 3 ? 0.05 : 0.02;
   const tax = Math.round(gross * taxRate), pension = Math.round(gross * 0.03);
   const net = gross - tax - pension;
-  u.wallet = intOf(u.wallet) + net; u.safe = intOf(u.safe) + pension;
+  // Paycheck pays from the system reserve (solvency-honest); tax
+  // funds the player's city public works.
+  const pay = treasuryPay(ctx.peace.db, gross, { kind: 'wage',
+    to: ctx.from, detail: `paycheck ${job?.id || 'career'}` });
+  const scale = gross ? pay.paid / gross : 0;
+  const netPaid = Math.round(net * scale);
+  const pensionPaid = Math.round(pension * scale);
+  const taxPaid = Math.max(0, pay.paid - netPaid - pensionPaid);
+  u.wallet = intOf(u.wallet) + netPaid;
+  u.safe = intOf(u.safe) + pensionPaid;
+  if (taxPaid > 0) treasuryIn(ctx.peace.db, taxPaid,
+    { to: `city:${locationOf(u).node.id}`, kind: 'tax', from: ctx.from,
+      detail: 'paycheck tax' });
   c.earned += gross; c.pendingPay = 0; c.pendingShifts = 0;
   return R(`🧾 *PAYSLIP — ${job ? job.icon + ' ' + job.name : 'Career'}* (${shifts} shifts)\n` +
-    `Gross ${fmt(gross)}\n− Tax ${fmt(tax)} (${Math.round(taxRate * 100)}%)\n` +
-    `− Pension ${fmt(pension)} → safe (forced savings, yours)\n= *Net ${fmt(net)}* → wallet ${fmt(u.wallet)}`,
+    `Gross ${fmt(gross)}${pay.reduced ? ` (treasury reduced to ${fmt(pay.paid)})` : ''}\n− Tax ${fmt(taxPaid)} (${Math.round(taxRate * 100)}% → ${locationOf(u).node.name} city fund)\n` +
+    `− Pension ${fmt(pensionPaid)} → safe (forced savings, yours)\n= *Net ${fmt(netPaid)}* → wallet ${fmt(u.wallet)}`,
     [B('🏦 Deposit all', '.depositall'), B('▶ Clock in', '.clockin'),
      B('🍾 Club', '.club'), B('🛒 Shop', '.shop')]);
 }, ['payslip', 'salary']);
@@ -283,6 +301,7 @@ cmd('careerpass', 'Career pass — dormant by law; merit road always open', ctx 
   if (u.wallet < PASS_PRICE)
     return refusal(`👑 Pass is ${fmt(PASS_PRICE)} (wallet ${fmt(u.wallet)}).`, 'Merit road is free meanwhile.');
   u.wallet -= PASS_PRICE; c.pass = true; c.capUnlocked = true;
+  treasuryIn(ctx.peace.db, PASS_PRICE, { kind: 'sink', from: ctx.from, detail: 'career pass' });
   return R('👑 *PASS ACTIVE* — +15% shift bonus, level cap + empire tiers unlocked.',
     [B('▶ Clock in', '.clockin'), B('👑 Tier 5', '.careers 5')]);
 });
@@ -310,8 +329,13 @@ cmd('activeworks', 'Active works: pending paycheck, shift timer, exam readiness'
 
 cmd('depositall', 'Deposit whole wallet to bank', ctx => {
   const u = ctx.u, amt = intOf(u.wallet); u.bank = intOf(u.bank);
+  if (u.depositSanctionUntil > Date.now())
+    return R(`⛔ *DEPOSIT SANCTION* — bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h, deposit-all included. Clan vault seals but heats your syndicate; transfers get graph-priced.`,
+      [B('🔐 Clan vault', '.clan vault'), B('👁️ Sanction file', '.sanction')]);
   if (amt <= 0) return R('🏦 Wallet empty — nothing to deposit.', [B('▶ Clock in', '.clockin')]);
   u.wallet = 0; u.bank += amt;
+  recordLedger(ctx.peace.db, { kind: 'transfer', from: ctx.from + ':wallet',
+    to: ctx.from + ':bank', amount: amt, detail: 'depositall' });
   return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)} — robbers eat dust.`,
     [B('💼 My career', '.career'), B('▶ Clock in', '.clockin')]);
 }, ['depall']);
@@ -336,6 +360,7 @@ cmd('popbottle', 'Pop a bottle in the club (flex sink)', ctx => {
     return refusal(`🍾 ${gold ? 'Gold bottle' : 'Bottle'} is ${fmt(price)} (wallet ${fmt(u.wallet)}).`,
       'Paycheck first, flex after.');
   u.wallet = intOf(u.wallet) - price; u.flex = intOf(u.flex) + price;
+  treasuryIn(ctx.peace.db, price, { kind: 'sink', from: ctx.from, detail: 'club bottle' });
   const title = u.flex >= 10000000 ? 'Club Legend' : u.flex >= 2000000 ? 'Big Spender' : 'Club Regular';
   return R(`🍾💥 *${u.name} popped ${gold ? 'a GOLD bottle' : 'a bottle'}!* −${fmt(price)}\n` +
     `Flex total ${fmt(u.flex)} · title: *${title}* · wallet ${fmt(u.wallet)}`,

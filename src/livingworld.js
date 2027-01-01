@@ -11,6 +11,9 @@ import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
 import { energyGate, burnForEnergy, tiredScale, maxEnergy } from './energy.js';
 import { momentReply } from './momentcard.js';
 import { rankCompare } from './coherence.js';
+import { recordLedger, econSeasonOf, washFeePct, recordMarketTrade }
+  from './groupfocus.js';
+import { locationOf } from './geography.js';
 import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
   chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
   sectFaction, territoryHeld, territoryMarketMult } from './worldstate.js';
@@ -38,51 +41,111 @@ cmd('world', 'Living world: market, factions, territory, season, chronicle', ctx
     ['.market', '.raid', '.gm', '.territory']);
 }, ['livingworld', 'chronicle']);
 
-cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
+cmd('market', 'Player-driven market: buy/sell/quote goods, slippage, wash guard, season/city prices', ctx => {
   const w = ensureWorld(ctx.peace), j = ensureJ(ctx.u);
-  const sub = (ctx.args[0] || '').toLowerCase(), good = (ctx.args[1] || '').toLowerCase();
-  if ((sub === 'buy' || sub === 'sell') && GOODS[good]) { const tr = trailing(ctx, 3, 'traded', `.market ${sub} ${good} [qty]`); if (tr) return tr; }
-  if ((sub === 'buy' || sub === 'sell') && GOODS[good] && ctx.args[2] !== undefined && !/^[1-9]\d{0,3}$/.test(ctx.args[2]))
-    return R(`Usage: .market ${sub} ${good} <qty 1-1000> — '${String(ctx.args[2]).slice(0, 40)}' is not a quantity. Nothing traded.`);
-  const qty = ctx.args[2] === undefined ? 1 : parseInt(ctx.args[2]);
-  if ((sub === 'buy' || sub === 'sell') && GOODS[good] && (qty < 1 || qty > 1000))
-    return R(`Usage: .market ${sub} ${good} <qty 1-1000> — ${qty} is outside the per-trade cap. Nothing traded.`);
+  const db = ctx.peace.db;
+  const season = econSeasonOf(db);
+  const node = locationOf(ctx.u).node;
+  let sub = (ctx.args[0] || '').toLowerCase();
+  let good = (ctx.args[1] || '').toLowerCase();
+  let qtyArg = ctx.args[2];
+  const quoting = sub === 'quote';
+  if (quoting) { sub = (ctx.args[1] || '').toLowerCase();
+    good = (ctx.args[2] || '').toLowerCase(); qtyArg = ctx.args[3]; }
+  const maxArgs = quoting ? 4 : 3;
   if ((sub === 'buy' || sub === 'sell') && GOODS[good]) {
-    const price = w.prices[good];
-    const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : j.mats[good];
+    const tr = trailing(ctx, maxArgs, 'traded',
+      `.market ${quoting ? 'quote ' : ''}${sub} ${good} [qty]`);
+    if (tr) return tr;
+  }
+  if ((sub === 'buy' || sub === 'sell') && GOODS[good] &&
+      qtyArg !== undefined && !/^[1-9]\d{0,3}$/.test(qtyArg))
+    return R(`Usage: .market ${sub} ${good} <qty 1-1000> — '${String(qtyArg).slice(0, 40)}' is not a quantity. Nothing traded.`);
+  const qty = qtyArg === undefined ? 1 : parseInt(qtyArg);
+  if ((sub === 'buy' || sub === 'sell') && GOODS[good] &&
+      (qty < 1 || qty > 1000))
+    return R(`Usage: .market ${sub} ${good} <qty 1-1000> — ${qty} is outside the per-trade cap. Nothing traded.`);
+  // ONE quote calculation for quote + execution: shown = applied.
+  // Price = supply/demand curve (slippage per unit) × merchant mood
+  // × territory × city price index × economic season, +2% fee,
+  // + escalating wash-trade guard fee on round-trips.
+  const quote = (side, q) => {
+    const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
+    const sim = { supply: { ...w.supply }, prices: { ...w.prices } };
+    let gross = 0;
+    for (let k = 0; k < q; k++)
+      gross += movePrice(sim, good, side === 'sell' ? 2 : -2);
+    const wash = washFeePct(ctx.u, good, side);
+    const fee = Math.round(gross * 0.02);
+    const washAmt = Math.round(gross * wash);
+    let total;
+    if (side === 'sell') {
+      total = Math.max(0, Math.round(gross * mods.sellMult * tMult *
+        season.marketSell * node.price) - fee - washAmt);
+      total = Math.min(w.factions.merchants.treasury, total);
+    } else {
+      total = Math.round(gross * mods.buyMult / tMult *
+        season.marketBuy * node.price * 1.02) + washAmt;
+    }
+    return { gross, fee, wash, washAmt, total, sim, mods, tMult,
+      avg: Math.round(gross / q), newPrice: sim.prices[good] };
+  };
+  if ((sub === 'buy' || sub === 'sell') && GOODS[good]) {
+    const hold = good === 'cores' ? j.cores : good === 'stones'
+      ? j.stones : (j.mats[good] || 0);
+    const q = quote(sub, qty);
+    const lines = `slippage avg ${fmt(q.avg)}/unit (spot ${fmt(w.prices[good])} → ${fmt(q.newPrice)}) · fee ${fmt(q.fee)}` +
+      (q.wash ? ` · wash-trade guard fee ${fmt(q.washAmt)} (${Math.round(q.wash * 100)}% round-trip)` : '') +
+      ` · ${node.name} city ×${node.price} · ${season.name} ×${sub === 'sell' ? season.marketSell : season.marketBuy}` +
+      ` · merchant mood ${w.factions.merchants.mood} · news: ${event(w).name}`;
+    if (quoting)
+      return R(`⚖️ *MARKET QUOTE — ${sub} ${qty} ${GOODS[good].name}*\n` +
+        `${lines}\nTotal ${sub === 'sell' ? 'you receive' : 'you pay'}: ${fmt(q.total)}\n` +
+        `Quote = applied: execute now with .market ${sub} ${good} ${qty} for exactly this total.`,
+        [`.market ${sub} ${good} ${qty}`, '.market']);
     if (sub === 'sell') {
       if (hold < qty) return R(`You hold ${hold} ${GOODS[good].name}. Gather: .explore .contracts`);
-      const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
-      // Slippage: every unit executes through the supply curve —
-      // flooding crashes your own average price (no round-trip mint).
-      let gross = 0; for (let i = 0; i < qty; i++) gross += movePrice(w, good, 2);
-      const fee = Math.round(gross * 0.02);
-      const total = Math.min(w.factions.merchants.treasury,
-        Math.round(gross * mods.sellMult * tMult) - fee);
-      if (good === 'cores') j.cores -= qty; else if (good === 'stones') j.stones -= qty; else j.mats[good] -= qty;
-      ctx.u.wallet += total; w.factions.merchants.treasury -= total;
-      const newPrice = w.prices[good];
+      if (q.total <= 0)
+        return R(`⚖️ *Merchant treasury insolvent* — it holds ${fmt(w.factions.merchants.treasury)} and cannot pay for ${qty} ${GOODS[good].name}. Goods kept, nothing sold. Buyers refill it: .market buy, or sell smaller.`,
+          ['.market', '.world']);
+      w.supply = q.sim.supply; w.prices = q.sim.prices;
+      if (good === 'cores') j.cores -= qty;
+      else if (good === 'stones') j.stones -= qty;
+      else j.mats[good] -= qty;
+      ctx.u.wallet += q.total;
+      w.factions.merchants.treasury -= q.total;
+      recordMarketTrade(ctx.u, good, 'sell', qty);
+      recordLedger(db, { kind: 'market', from: 'treasury:merchants',
+        to: ctx.from, amount: q.total,
+        detail: `sell ${qty} ${good} fee ${q.fee}${q.washAmt ? ` wash ${q.washAmt}` : ''}` });
       factionRemember(w, 'merchants', ctx.u.name, `sold ${qty} ${good}`, 1);
-      chronicle(w, `📈 ${ctx.u.name} sold ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
-      return R(`⚖️ Sold ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood} ${mods.sellMult >= 1 ? '+' : ''}${Math.round((mods.sellMult-1)*100)}%${tMult > 1 ? `, territory bonus +${Math.round((tMult-1)*100)}%` : ''}). Your supply moved the market: now ${fmt(newPrice)}. Wallet ${fmt(ctx.u.wallet)}`, ['.market', '.world']);
+      chronicle(w, `📈 ${ctx.u.name} sold ${qty} ${GOODS[good].name}; price → ${fmt(q.newPrice)}`);
+      return R(`⚖️ Sold ${qty} ${GOODS[good].name} for ${fmt(q.total)} (${lines}). Your supply moved the market: now ${fmt(q.newPrice)}. Wallet ${fmt(ctx.u.wallet)}`,
+        ['.market', '.world']);
     }
-    const mods = worldMods(w), tMult = territoryMarketMult(w, j.sect);
-    // Slippage up the curve + 2% merchant fee: buy-then-sell loses.
-    let gross = 0; const sim = { supply: { ...w.supply }, prices: { ...w.prices } };
-    for (let i = 0; i < qty; i++) gross += movePrice(sim, good, -2);
-    const total = Math.round(gross * mods.buyMult / tMult * 1.02);
-    if (ctx.u.wallet < total) return R(`Need ${fmt(total)} (slippage incl.). Wallet ${fmt(ctx.u.wallet)}.`);
-    ctx.u.wallet -= total; w.factions.merchants.treasury += total;
-    w.supply = sim.supply; w.prices = sim.prices;
-    if (good === 'cores') j.cores += qty; else if (good === 'stones') j.stones += qty; else j.mats[good] += qty;
-    const newPrice = w.prices[good];
-    chronicle(w, `📈 ${ctx.u.name} bought ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
-    return R(`⚖️ Bought ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood}${tMult > 1 ? `, territory bonus` : ''}). Demand moved price to ${fmt(newPrice)}.`, ['.market', '.forge']);
+    if (ctx.u.wallet < q.total)
+      return R(`Need ${fmt(q.total)} (slippage incl.). Wallet ${fmt(ctx.u.wallet)}. Quote first: .market quote buy ${good} ${qty}`);
+    ctx.u.wallet -= q.total;
+    w.factions.merchants.treasury += q.total;
+    w.supply = q.sim.supply; w.prices = q.sim.prices;
+    if (good === 'cores') j.cores += qty;
+    else if (good === 'stones') j.stones += qty;
+    else j.mats[good] = (j.mats[good] || 0) + qty;
+    recordMarketTrade(ctx.u, good, 'buy', qty);
+    recordLedger(db, { kind: 'market', from: ctx.from,
+      to: 'treasury:merchants', amount: q.total,
+      detail: `buy ${qty} ${good} fee ${q.fee}${q.washAmt ? ` wash ${q.washAmt}` : ''}` });
+    chronicle(w, `📈 ${ctx.u.name} bought ${qty} ${GOODS[good].name}; price → ${fmt(q.newPrice)}`);
+    return R(`⚖️ Bought ${qty} ${GOODS[good].name} for ${fmt(q.total)} (${lines}). Demand moved the market: now ${fmt(q.newPrice)}. Wallet ${fmt(ctx.u.wallet)}`,
+      ['.market', '.forge']);
   }
-  if (ctx.args.length) return R(`🤔 Unknown market target *${ctx.args.join(' ')}* — Nothing traded. Usage: \`.market\` (board) · \`.market buy <good> [qty]\` · \`.market sell <good> [qty]\` · goods: ${Object.keys(GOODS).join(', ')}`, ['.market']);
-  return R('📈 *MARKET* — prices are player-made. Selling floods supply and crashes price; buying spikes it.\n' +
-    Object.entries(GOODS).map(([k, g]) => `${k} — ${g.name} ${fmt(w.prices[k])} (supply ${w.supply[k]}, base ${fmt(g.base)})`).join('\n') +
-    `\n.market sell ore 5 · .market buy herbs 3`, ['.market sell ore 5', '.world']);
+  if (ctx.args.length) return R(`🤔 Unknown market target *${ctx.args.join(' ')}* — Nothing traded. Usage: \`.market\` (board) · \`.market buy|sell <good> [qty]\` · \`.market quote buy|sell <good> [qty]\` · goods: ${Object.keys(GOODS).join(', ')}`, ['.market']);
+  return R(`📈 *MARKET* — supply/demand prices, player-made. Selling floods supply and crashes price; buying spikes it (slippage).\n` +
+    `📍 ${node.name} city ×${node.price} · 🍂 ${season.name} (sell ×${season.marketSell} / buy ×${season.marketBuy}) · 📰 News: ${event(w).name} — ${event(w).desc}\n` +
+    `Merchant treasury ${fmt(w.factions.merchants.treasury)} pays sellers (solvency-capped) · 2% fee · wash round-trips pay escalating guard fee.\n` +
+    Object.entries(GOODS).map(([k, g]) => `${k} — ${g.name} ${fmt(w.prices[k])} (supply ${w.supply[k]}, demand ${Math.max(0, 100 - w.supply[k])}, base ${fmt(g.base)})`).join('\n') +
+    `\n.market quote sell ore 5 · .market sell ore 5 · .market buy herbs 3`,
+    ['.market quote sell ore 5', '.world']);
 }, ['prices', 'trade']);
 
 cmd('faction', 'NPC factions with memory and mood', ctx => {
@@ -122,6 +185,8 @@ cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx =
     const pay = Math.min(faction.treasury, held.length * 5000 * days);
     faction.treasury -= pay; // trickle is paid FROM the faction, not minted
     j.territoryClaimAt = Date.now(); ctx.u.wallet += pay;
+    recordLedger(ctx.peace.db, { kind: 'wage', from: 'treasury:faction',
+      to: ctx.from, amount: pay, detail: 'territory trickle' });
     return R(`🏯 *Treasury trickle:* ${held.length} region(s) × ${days} day(s) = +${fmt(pay)}. Wallet ${fmt(ctx.u.wallet)}`, ['.territory', '.market']);
   }
   if ((ctx.args[0] || '').toLowerCase() === 'war') {
@@ -174,6 +239,8 @@ cmd('supply', 'Profession supply chains feed the market', ctx => {
   const pay = Math.min(w.factions.merchants.treasury, Math.round(price * qty * 0.6));
   w.factions.merchants.treasury -= pay;
   ctx.u.wallet += pay; j.profXp += 25;
+  recordLedger(ctx.peace.db, { kind: 'wage', from: 'treasury:merchants',
+    to: ctx.from, amount: pay, detail: 'supply chain wage' });
   factionRemember(w, 'merchants', ctx.u.name, `supplied ${product}`, 2);
   chronicle(w, `🔗 ${ctx.u.name} (${j.profession}) supplied ${qty} ${good} → ${product}; ${good} price ${fmt(price)}`);
   return R(`🔗 *Supply chain:* your ${j.profession} work produced ${qty} ${GOODS[good].name} → ${product}. Market paid ${fmt(pay)}, ${good} price now ${fmt(price)}.\nOther players' forging/alchemy just got cheaper — or dearer when you stop.`, ['.market', '.supply']);

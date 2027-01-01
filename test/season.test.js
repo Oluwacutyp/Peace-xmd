@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Peace } from '../src/engine.js';
+import { Peace, priceOf, findItem } from '../src/engine.js';
 import { ALL_COMMANDS } from '../src/registry.js';
 import { riddleFor } from '../src/season.js';
 const W = 7 * 86400e3;
@@ -43,7 +43,7 @@ test('heist lagos: success loot + shard, NO timer; traffic can kill getaway', as
   const p2 = mk(seq(0, 0)); await say(p2, '.register'); await say(p2, '.buy pistol');
   const t = await say(p2, '.heist lagos');
   assert.match(t.text, /traffic|go-slow/i);
-  assert.equal(p2.user('a@s.whatsapp.net').wallet, 55000, 'traffic fail = no loot kept (100k starter - pistol)');
+  assert.equal(p2.user('a@s.whatsapp.net').wallet, 100000 - priceOf(findItem('pistol')), 'traffic fail = no loot kept (100k starter - season-priced pistol)');
 });
 
 test('locked city + intl level gate refused honestly', async () => {
@@ -107,7 +107,7 @@ test('galaxy pass: buy in-game, abuja +25% and locker breach; shards claim set b
 test('registry: lore/shards primaries, count honest', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['season', 'lore', 'shards', 'pass', 'heist']) assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 3675);
+  assert.equal(ALL_COMMANDS.length, 3681);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

@@ -24,7 +24,8 @@ import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
-import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, PROFILES } from './groupfocus.js';
+import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, transferRisk, recordSanctionFlag, treasuryPay, treasuryIn, econSeasonOf, PROFILES } from './groupfocus.js';
+import { settleDefaults, worksOf } from './economy.js';
 import { recordRecent, personalMenu, onboardingReply, contextualHelp,
   accessPrefsOf, applyAccess, invalidateHome, recordUndo,
   CONFIRM_THRESHOLD, favsOf, bestNext } from './discovery.js';
@@ -170,9 +171,11 @@ export function marketEvent(nowMs = Date.now()) {
   const day = Math.floor((nowMs + 3600e3) / 864e5); // WAT
   return EVENTS[day % EVENTS.length];
 }
-export const priceOf = item => {
-  const ev = marketEvent();
-  return ev ? Math.round(item.price * (100 + ev.pct) / 100) : item.price;
+export const priceOf = (item, nowMs = Date.now()) => {
+  const ev = marketEvent(nowMs);
+  const season = econSeasonOf(null, nowMs);
+  return Math.round(item.price * (ev ? (100 + ev.pct) / 100 : 1) *
+    season.price);
 };
 export const ARMOURY_TIERS = ['Street Armoury','Iron Armoury','Steel Armoury','Galaxy Armoury','Void Armoury'];
 export const SF_TIERS = ['Recruit','Operator','Ghost Unit','Galaxy Special Force','Void Squadron'];
@@ -826,7 +829,7 @@ export class Peace {
       return R(`🐢 *Rate limit* — heavy commands (AI/media/downloads) are capped at 6/min so the bot stays alive for everyone. Retry in ${retryS}s. Light doors stay open meanwhile:`,
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🧭 Best next move', id: '.nextmove' }, { label: '🥷 Menu', id: '.menu' }]);
     }
-    if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || (cmd === 'heist' && findVault(args[0]) && (args.length === 1 || (findVault(args[0]).id === 'enugu' && args.length === 2))) || (cmd === 'rob' && (args.length === 0 || (args.length === 1 && /^vault$/i.test(args[0])) || (args.length === 2 && /^@/.test(args[0]) && /^vault$/i.test(args[1]))))) u.attackedFirst = true;
+    if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || (cmd === 'heist' && findVault(args[0]) && (args.length === 1 || (findVault(args[0]).id === 'enugu' && args.length === 2))) || (cmd === 'rob' && args.every(a => /^@/.test(a) || /^vault$/i.test(a)))) u.attackedFirst = true;
     if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
         [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -861,7 +864,7 @@ export class Peace {
         // Careers/workloops/living display/action doors (handlers take no argument):
         'career','clockin','paycheck','resign','activeworks','depositall','club',
         'crafts','mastery','craftsmen','world','supply','nextmove',
-        'grouplock','groupunlock','groupunmute','moneyledger',
+        'grouplock','groupunlock','groupunmute',
         // Remaining pack no-arg action/display doors (handlers take no argument):
         'vcf','squidjoin','lawyer','breakup','acceptpartner','rejectpartner',
         'gamestats','topgames','myaccounts','fbanlist','fedlog','community',
@@ -980,6 +983,8 @@ export class Peace {
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
           ...(u.watchlist?.until > Date.now() ? [`│ 👁️ WATCHLIST tail strike ${u.watchlist.strikes || 1} · ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d${u.depositSanctionUntil > Date.now() ? ` · ⛔ deposit sanction ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h` : ''}${u.jailUntil > Date.now() ? ` · 🚔 jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m` : ''} — \`.court watchlist\``] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
+          ...(nw.debts ? [`│ 🏦 Debts/arrears ${fmt(nw.debts)} — .loan · .tax`] : []),
+          ...(nw.business ? [`│ 🏪 Business value ${fmt(nw.business)} — .biz collect`] : []),
           '│ ▶ .work .daily .galaxy .shop .rent .cars .nextmove',
           '╰──────────────────╯',
         ].join('\n');
@@ -1009,15 +1014,22 @@ export class Peace {
         const amt = args[0] === 'all' ? u.wallet : parseInt(args[0]);
         if (amt <= 0) return R('Usage: .deposit <amount|all>');
         if (amt > u.wallet) return R(`That is more than your wallet (${fmt(u.wallet)}). Nothing deposited — try .deposit all.`);
-        u.wallet -= amt; u.bank += amt; return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)}`);
+        u.wallet -= amt; u.bank += amt;
+        recordLedger(this.db, { kind: 'transfer', from: from + ':wallet',
+          to: from + ':bank', amount: amt, detail: 'deposit' });
+        return R(`🏦 Deposited ${fmt(amt)}. Bank: ${fmt(u.bank)}`);
       }
       case 'withdraw': case 'with': {
         { const tr = trailing(1, 'withdrawn', '.withdraw <amount|all>'); if (tr) return tr; }
         if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .withdraw <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing withdrawn.`);
-        const amt = args[0] === 'all' ? u.bank : parseInt(args[0]);
-        if (amt <= 0) return R('Usage: .withdraw <amount|all>');
-        if (amt > u.bank) return R(`That is more than your bank (${fmt(u.bank)}). Nothing withdrawn — try .withdraw all.`);
-        u.bank -= amt; u.wallet += amt; return R(`💸 Withdrew ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
+        const freeBank = Math.max(0, u.bank - (u.bankLocked || 0));
+        const amt = args[0] === 'all' ? freeBank : parseInt(args[0]);
+        if (amt <= 0) return R(u.bankLocked ? `🏦 Bank ${fmt(u.bank)} is locked as loan collateral (${fmt(u.bankLocked)}) — repay to unlock: .loan repay all` : 'Usage: .withdraw <amount|all>');
+        if (amt > freeBank) return R(`That is more than your free bank (${fmt(freeBank)}${u.bankLocked ? `, ${fmt(u.bankLocked)} locked as loan collateral` : ''}). Nothing withdrawn — try .withdraw all.`);
+        u.bank -= amt; u.wallet += amt;
+        recordLedger(this.db, { kind: 'transfer', from: from + ':bank',
+          to: from + ':wallet', amount: amt, detail: 'withdraw' });
+        return R(`💸 Withdrew ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'give': case 'pay': {
         const rest = args.filter(a => !/^@/.test(a));
@@ -1047,11 +1059,37 @@ export class Peace {
             [{ label: `✅ Confirm ${fmt(amt)}`, id: `.undo confirm ${code}` },
              { label: '💰 Wallet', id: '.wallet' }]);
         }
+        // Sanction graph (item 22): circular/funnel transfers are
+        // allowed but priced — fee to system treasury + heat, shown,
+        // flagged for appeal. Freedom with consequences, no lock.
+        const risk = this.db.settings?.sanctionfee === false
+          ? { score: 0, reasons: [], feePct: 0, heat: 0 }
+          : transferRisk(this.db, from, mentions[0], amt, {
+              sanctioned: u.depositSanctionUntil > now(),
+              receiverSanctioned: t.depositSanctionUntil > now(),
+              established: now() - (u.created || 0) > 30 * D &&
+                now() - (t.created || 0) > 30 * D });
+        const fee = Math.round(amt * risk.feePct);
         u.givenToday = (u.givenToday || 0) + amt;
-        u.wallet -= amt; t.wallet += amt;
-        recordUndo(this.db, { from, to: mentions[0], amount: amt,
+        u.wallet -= amt; t.wallet += amt - fee;
+        if (fee > 0) {
+          treasuryIn(this.db, fee, { kind: 'fee', from,
+            detail: `graph fee: ${risk.reasons.join(', ')}` });
+          addHeat(u, risk.heat);
+          recordSanctionFlag(this.db, { from, to: mentions[0],
+            amount: amt, fee, heat: risk.heat, reasons: risk.reasons });
+        }
+        recordUndo(this.db, { from, to: mentions[0], amount: amt - fee,
           toName: t.name, kind: 'transfer' });
-        recordLedger(this.db, { kind: 'transfer', from, to: mentions[0], amount: amt });
+        recordLedger(this.db, { kind: 'transfer', from, to: mentions[0],
+          amount: amt,
+          detail: fee ? `graph fee ${fee}: ${risk.reasons.join(', ')}` : '',
+          legs: fee ? [{ account: from, delta: -amt },
+            { account: mentions[0], delta: amt - fee },
+            { account: 'treasury:system', delta: fee }] : null });
+        const feeNote = fee > 0
+          ? `\n👁️ *Graph fee ${fmt(fee)}* (${risk.reasons.join(', ')}) → system treasury, heat +${risk.heat}. Circular money is priced, not locked — appeal a false positive: .sanction`
+          : '';
         // Sanction alt-funnel: moving sanctioned pocket cash to
         // another account is allowed (freedom) but watched (balance)
         // — heat + announced, same law as the clan-vault door.
@@ -1059,12 +1097,12 @@ export class Peace {
           addHeat(u, 5);
           recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
           recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
-          return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}\n👁️ *Deposit sanction tail:* the bank door was shut, the transfer door was not — but the tail watched it move. Heat +5 (now ${u.heat}/100). Watchlist: \`.court watchlist\``,
+          return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt - fee)}\n👁️ *Deposit sanction tail:* the bank door was shut, the transfer door was not — but the tail watched it move. Heat +5 (now ${u.heat}/100). Watchlist: \`.court watchlist\``,
             [{ label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
         }
         recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
         recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
-        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}\n↩️ Changed your mind? .undo reverses it for 5 minutes (escrow window).`,
+        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt - fee)}${feeNote}\n↩️ Changed your mind? .undo reverses it for 5 minutes (escrow window).`,
           [{ label: '↩️ Undo transfer', id: '.undo' },
            { label: '💰 Wallet', id: '.wallet' }]);
       }
@@ -1072,19 +1110,24 @@ export class Peace {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'daily', 20 * H);
         if (left) return R(`⏳ Daily in ${Peace.wait(left)}.`);
-        const amt = 100000 + u.level * 10000; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt});
+        const want = 100000 + u.level * 10000;
+        const pay = treasuryPay(this.db, want, { kind: 'reward', to: from, detail: 'daily' });
+        const amt = pay.paid; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt});
+        const defaultNotes = settleDefaults(this.db, from, u);
         const up = upkeepOf(u); let upNote='';
         if (up>0){ const paid=Math.min(up,u.wallet+u.bank); const fromPocket=Math.min(paid,u.wallet); u.wallet-=fromPocket; u.bank-=paid-fromPocket;
           upNote=` 🚗 Car upkeep ${fmt(up)} — paid ${fmt(paid)}${paid<up?` · unpaid ${fmt(up-paid)} (clout at risk, sell a car: .sellcar)`:''}.`; }
         const prof = PROFILES[emphasisOf(this.db, chat, from)];
-        return R(`🎁 Daily ${fmt(amt)}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}\n${prof.icon} ${prof.label} focus — ${prof.home}`, prof.doors.map(([label,id])=>({label,id})));
+        return R(`🎁 Daily ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)} — reserve solvency, no phantom pay)` : ''}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}${defaultNotes.length ? '\n' + defaultNotes.join('\n') : ''}\n${prof.icon} ${prof.label} focus — ${prof.home}`, prof.doors.map(([label,id])=>({label,id})));
       }
       case 'weekly': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'weekly', 7 * D);
         if (left) return R(`⏳ Weekly in ${Peace.wait(left)}.`);
-        const amt = 750000 + u.level * 50000; u.wallet += amt; u.last.weekly = now(); this.gain(u, 500); recordEvent(this.db,{type:'weekly.claimed',from,amount:amt});
-        return R(`🎁 Weekly ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
+        const want = 750000 + u.level * 50000;
+        const pay = treasuryPay(this.db, want, { kind: 'reward', to: from, detail: 'weekly' });
+        u.wallet += pay.paid; u.last.weekly = now(); this.gain(u, 500); recordEvent(this.db,{type:'weekly.claimed',from,amount:pay.paid});
+        return R(`🎁 Weekly ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(want)})` : ''}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'work': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing earned. Bare .${cmd} to proceed.`);
@@ -1093,9 +1136,13 @@ export class Peace {
           [{ label: '🛒 Shop', id: '.shop' }, { label: '📖 Story', id: '.story' }, { label: '🎁 Daily', id: '.daily' }]);
         const [job, base] = JOBS[Math.floor(this.rng() * JOBS.length)];
         const wm = workMult(u), lab = labourMult(u);
-        const amt = Math.round(base * (0.7 + this.rng() * 0.8) * wm * lab.mult);
+        const season = econSeasonOf(this.db);
+        const eventsBonus = 1 + worksOf(this.db, lab.node.id).events * 0.03;
+        const want = Math.round(base * (0.7 + this.rng() * 0.8) * wm * lab.mult * season.work * eventsBonus);
+        const pay = treasuryPay(this.db, want, { kind: 'wage', to: from, detail: `work ${job}` });
+        const amt = pay.paid;
         u.wallet += amt; u.last.work = now(); addFatigue(u, 6); this.gain(u, 40); recordEvent(this.db,{type:'work.done',from,amount:amt,detail:job});
-        return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. ${lab.text}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
+        return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)})` : ''}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. ${lab.text}. 🍂 ${season.name} wages ×${season.work}${eventsBonus > 1 ? ` · 🎉 city events +${Math.round((eventsBonus - 1) * 100)}%` : ''}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
       }
       case 'rob': {
         const robRest = args.filter(a => !/^@/.test(a));
@@ -1134,12 +1181,18 @@ export class Peace {
           net = Math.min(pool, net);
           addHeat(u, 3); addFatigue(u, 10);
           const fWin = resolveForces({ u, heat: u.heat, stakes: net, rng: this.rng, fmt, success: true });
+          if (fWin.fine + fWin.seized > 0) treasuryIn(this.db, fWin.fine + fWin.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
           if (fWin.heatAfter != null) u.heat = fWin.heatAfter;
           net = Math.round(net * fWin.lootKeptPct / 100);
           if (vault) t.bank -= net; else t.wallet -= net;
           const tithe = gangTithe(this.db, from, net);
           u.wallet += tithe.keep; u.wins++; t.losses++;
           u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
+          recordLedger(this.db, { kind: 'loot', from: mentions[0], to: from,
+            amount: net, detail: vault ? 'vault rob' : 'street rob',
+            legs: [{ account: mentions[0], delta: -net },
+              { account: from, delta: tithe.keep },
+              ...(tithe.tithe ? [{ account: 'treasury:clan', delta: tithe.tithe }] : [])] });
           this.gain(u, 60);
           const text = battleReport({ ...base,
             title: vault ? '🏝️⚔️ *OFFSHORE VAULT RAID — VICTORY!* ⚔️🏝️' : '🦹⚔️ *STREET ROBBERY — VICTORY!* ⚔️🦹',
@@ -1152,6 +1205,7 @@ export class Peace {
         }
         u.losses++; t.wins++; addHeat(u, 4); addFatigue(u, 16);
         const f = resolveForces({ u, heat: u.heat, stakes: pool, rng: this.rng, fmt, success: false });
+          if (f.fine + f.seized > 0) treasuryIn(this.db, f.fine + f.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
         if (f.heatAfter != null) u.heat = f.heatAfter; const fine = f.fine + f.seized;
         const text = battleReport({ ...base,
           title: vault ? '🏝️🛡️ *OFFSHORE VAULT RAID — REPELLED!* 🛡️🏝️' : '🚔🛡️ *STREET ROBBERY — REPELLED!* 🛡️🚔',
@@ -1165,7 +1219,7 @@ export class Peace {
         if (cmd === 'shop' && args.length > 1)
           return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .shop [weapons|defence|tools|land]`);
         const ev = marketEvent();
-        const evLine = (ev ? `📉 Market event: *${ev.name}* ${ev.pct > 0 ? '+' : ''}${ev.pct}% — ${ev.note}` : '📊 Market: stable today') + ` · 🌌 ${realmName(this.db, this.currentScope(), chat)}`;
+        const evLine = (ev ? `📉 Market event: *${ev.name}* ${ev.pct > 0 ? '+' : ''}${ev.pct}% — ${ev.note}` : '📊 Market: stable today') + ` · 🍂 ${econSeasonOf(this.db).name} prices ×${econSeasonOf(this.db).price} · 🌌 ${realmName(this.db, this.currentScope(), chat)}`;
         const cat = (args[0] || '').toLowerCase();
         const shopNote = cmd === 'shop' && cat && !SHOP[cat]
           ? `⚠️ No shop category “${cat}” — categories: weapons · defence · tools · land. Quick Trade instead:\n` : '';
@@ -1209,6 +1263,7 @@ export class Peace {
         else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
         else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo += AMMO_CHARGES[item.id] * qty; else ammoOf(u); } }
         this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`});
+        treasuryIn(this.db, price * qty, { kind: 'sink', from, detail: `shop buy ${qty}x ${item.id}` });
         const receipt=`✅ Bought ${qty}× ${item.name} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
         const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
@@ -1243,6 +1298,7 @@ export class Peace {
         if(price>u.wallet+u.bank) return R(`Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`,['.cars','.daily','.wallet']);
         const pull=Math.max(0,price-u.wallet); if(pull>0){u.bank-=pull;u.wallet+=pull;} u.wallet-=price;
         u.cars[car.id]=(u.cars[car.id]||0)+1; this.gain(u,50); recordEvent(this.db,{type:'car.buy',from,amount:-price,detail:car.id});
+        treasuryIn(this.db, price, { kind: 'sink', from, detail: `car buy ${car.id}` });
         const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}! Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🏎️ Garage',id:'.garage'},{label:'🚗 Dealership',id:'.cars'},{label:'💰 Wallet',id:'.wallet'}]);
         out.exactButtons=true;out.nativeCard=true;out.cardTitle=`🚗 ${car.name}`;
@@ -1253,7 +1309,9 @@ export class Peace {
         { const tr = trailing(1, 'sold', '.sellcar <id|number>'); if (tr) return tr; }
         u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
-        const val=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
+        const want=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id];
+        const val=treasuryPay(this.db,want,{kind:'sink',to:from,detail:`car sellback ${car.id}`}).paid;
+        u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
         return R(`💸 Sold ${car.name} for ${fmt(val)} (60% market). Clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day. Wallet: ${fmt(u.wallet)}`,['.garage','.cars','.wallet']);
       }
       case 'sellall': {
@@ -1271,8 +1329,9 @@ export class Peace {
         // too (kept ammo + rebuy = free charges exploit).
         const soldWeapons = sold.some(x => /Pistol|Rifle|ODM|Nichirin|Shadow|Plasma|Sarmat|Tsar/.test(x));
         if (soldWeapons && !hasWeapon(u)) u.ammo = 0;
-        u.wallet += total; recordEvent(this.db,{type:'shop.sell',from,amount:total,detail:sold.join(',')});
-        return R(`💸 Sold ${sold.join(', ')} for ${fmt(total)} (60% market).${corruptNote} Wallet: ${fmt(u.wallet)}`, ['.quicktrade', '.wallet']);
+        const paidTotal = treasuryPay(this.db, total, { kind: 'sink', to: from, detail: 'sellall buyback' }).paid;
+        u.wallet += paidTotal; recordEvent(this.db,{type:'shop.sell',from,amount:paidTotal,detail:sold.join(',')});
+        return R(`💸 Sold ${sold.join(', ')} for ${fmt(paidTotal)} (60% market${paidTotal < total ? ', treasury reduced' : ''}).${corruptNote} Wallet: ${fmt(u.wallet)}`, ['.quicktrade', '.wallet']);
       }
       case 'inventory': case 'inv': {
         const rowOf = ([id, rawQ]) => { const q = qtyOf(rawQ), i = findItem(id);
@@ -1310,11 +1369,21 @@ export class Peace {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing collected. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'rent', 20 * H);
         if (left) return R(`⏳ Rent again in ${Peace.wait(left)}.`);
-        let total = 0;
-        for (const [id, q] of Object.entries(u.land || {})) total += (findItem(id)?.rent || 0) * qtyOf(q);
-        if (!total) return R('No land paying rent. .shop land');
-        const tax = Math.round(total * 0.1); u.wallet += total - tax; u.last.rent = now(); recordEvent(this.db,{type:'land.rent',from,amount:total-tax,detail:`tax ${tax}`});
-        return R(`🏠 Rent ${fmt(total)} − tax ${fmt(tax)} = ${fmt(total - tax)}. Wallet: ${fmt(u.wallet)}`);
+        let gross = 0;
+        for (const [id, q] of Object.entries(u.land || {})) gross += (findItem(id)?.rent || 0) * qtyOf(q);
+        if (!gross) return R('No land paying rent. .shop land');
+        const season = econSeasonOf(this.db);
+        const total = Math.round(gross * season.rent);
+        // Tenants pay from the city/market reserve; 10% tax funds
+        // the land's city (public works), solvency-honest.
+        const landNode = { yaba: 'yaba', ikeja: 'ikeja', vi: 'ikoyi', banana: 'lekki' }[
+          Object.keys(u.land || {}).find(id => qtyOf(u.land[id]))] || 'yaba';
+        const pay = treasuryPay(this.db, total, { kind: 'rent', to: from, detail: 'land rent' });
+        const tax = Math.round(pay.paid * 0.1);
+        u.wallet += pay.paid - tax; u.last.rent = now();
+        if (tax > 0) treasuryIn(this.db, tax, { to: `city:${landNode}`, kind: 'tax', from, detail: 'rent tax' });
+        recordEvent(this.db,{type:'land.rent',from,amount:pay.paid-tax,detail:`tax ${tax}`});
+        return R(`🏠 Rent ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''} − tax ${fmt(tax)} → ${landNode} city fund = ${fmt(pay.paid - tax)}. 🍂 ${season.name} rent ×${season.rent}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'hire': {
         { const tr = trailing(2, 'hired', '.hire <unit> [n|all]'); if (tr) return tr; }
@@ -1337,6 +1406,7 @@ export class Peace {
         if (qty <= 0) return R(owned >= unit.cap ? `${unit.name} at cap ${unit.cap}.` : `Need ${fmt(unit.price)} each, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
         const pay = payFrom(u, unit.price * qty); u.units[args[0].toLowerCase()] = owned + qty;
         recordEvent(this.db,{type:'hire',from,amount:-unit.price*qty,detail:`${qty}x ${args[0].toLowerCase()}`});
+        treasuryIn(this.db, unit.price * qty, { kind: 'sink', from, detail: `hire ${qty}x ${args[0].toLowerCase()}` });
         const p = this.power(u);
         return R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}). Power ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']);
       }
@@ -1351,6 +1421,7 @@ export class Peace {
         if (!hired.length) return R('Nothing to train — caps full or wallet empty. .daily · .work earn first.', ['.daily', '.work', '.hq']);
         const p = this.power(u);
         recordEvent(this.db,{type:'hire.all',from,amount:-spent,detail:hired.join(',')});
+        treasuryIn(this.db, spent, { kind: 'sink', from, detail: 'trainall' });
         return R(`⚔️ Trained ${hired.join(', ')} for ${fmt(spent)} (pocket+bank). Power ATK ${p.atk} DEF ${p.def}. Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.hq', '.clash', '.quicktrade']);
       }
       case 'armoury': case 'sf': {
@@ -1367,6 +1438,7 @@ export class Peace {
           if (u.wallet + u.bank < cost) return R(`Need ${fmt(cost)} to upgrade ${label} to Lv ${lv + 1}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
           const pay = payFrom(u, cost); u[key] = lv + 1;
           recordEvent(this.db,{type:'upgrade',from,amount:-cost,detail:`${cmd} lv${lv+1}`});
+          treasuryIn(this.db, cost, { kind: 'sink', from, detail: `${cmd} upgrade lv${lv+1}` });
           const p = this.power(u);
           return R(`⬆️ *${label} Lv ${lv + 1} — ${tiers[lv + 1]}* · power ×${p.mult.toFixed(2)} · ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`,
             ['.hq', isSf ? '.armoury' : '.sf', '.clash']);
@@ -1413,6 +1485,7 @@ export class Peace {
             const shield = lootShield(this.db, inv.foe, foe, net); net = shield.net;
             addHeat(leader, 3); addHeat(ally, 2);
             const jf = resolveForces({ u: leader, heat: heatOf(leader), stakes: net, rng: this.rng, fmt, success: true });
+          if (jf.fine + jf.seized > 0) treasuryIn(this.db, jf.fine + jf.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
             if (jf.heatAfter != null) leader.heat = jf.heatAfter;
             net = Math.round(net * jf.lootKeptPct / 100);
             const shareLeader0 = Math.round(net * a1.atk / Math.max(1, a1.atk + a2.atk));
@@ -1426,6 +1499,12 @@ export class Peace {
             leader.looted = (leader.looted || 0) + shareLeader;
             ally.looted = (ally.looted || 0) + shareAlly;
             foe.lostLoot = (foe.lostLoot || 0) + net;
+            recordLedger(this.db, { kind: 'loot', from: inv.foe, to: inv.from,
+              amount: net, detail: 'joint clash loot',
+              legs: [{ account: inv.foe, delta: -net },
+                { account: inv.from, delta: shareLeader },
+                { account: from, delta: shareAlly },
+                ...(tL.tithe + tA.tithe ? [{ account: 'treasury:clan', delta: tL.tithe + tA.tithe }] : [])] });
             const text = battleReport({ ...base, title: '⚔️ *JOINT CLASH — VICTORY!* ⚔️',
               loot: { label: 'Loot', gross, net, block },
               lossesA: [...applyLosses(leader, 0.04, this.rng, UNITS), ...applyLosses(ally, 0.04, this.rng, UNITS)],
@@ -1436,6 +1515,7 @@ export class Peace {
           }
           leader.losses++; ally.losses++; foe.wins++; addHeat(leader, 4); addHeat(ally, 3);
           const jf2 = resolveForces({ u: leader, heat: heatOf(leader), stakes: foe.wallet, rng: this.rng, fmt, success: false });
+          if (jf2.fine + jf2.seized > 0) treasuryIn(this.db, jf2.fine + jf2.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
           if (jf2.heatAfter != null) leader.heat = jf2.heatAfter;
           const text = battleReport({ ...base, title: '💀 *JOINT CLASH — REPELLED!* 💀',
             lossesA: [...applyLosses(leader, 0.12, this.rng, UNITS, { minOne: true }), ...applyLosses(ally, 0.08, this.rng, UNITS)],
@@ -1485,17 +1565,24 @@ export class Peace {
           let loot = Math.min(t.wallet, Math.round(t.wallet * 0.05) + 5000);
           const shield = lootShield(this.db, mentions[0], t, loot); loot = shield.net;
           const sf2 = resolveForces({ u, heat: heatOf(u), stakes: loot, rng: this.rng, fmt, success: true });
+          if (sf2.fine + sf2.seized > 0) treasuryIn(this.db, sf2.fine + sf2.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
           if (sf2.heatAfter != null) u.heat = sf2.heatAfter;
           loot = Math.round(loot * sf2.lootKeptPct / 100);
           const tithe = gangTithe(this.db, from, loot);
           t.wallet -= loot; u.wallet += tithe.keep; u.wins++; t.losses++; this.gain(u, 40);
           recordEvent(this.db,{type:'shoot.loot',from,amount:tithe.keep,detail:t.name});
           u.looted = (u.looted || 0) + loot; t.lostLoot = (t.lostLoot || 0) + loot;
+          recordLedger(this.db, { kind: 'loot', from: mentions[0], to: from,
+            amount: loot, detail: 'shoot loot',
+            legs: [{ account: mentions[0], delta: -loot },
+              { account: from, delta: tithe.keep },
+              ...(tithe.tithe ? [{ account: 'treasury:clan', delta: tithe.tithe }] : [])] });
           return R(`🔫💥 *Shot fired — HIT!* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. Looted ${fmt(loot)}${tithe.tithe ? ` (tithe ${fmt(tithe.tithe)} to ${tithe.gang.name})` : ''}. 🧨 Ammo left: ${u.ammo}. Wallet: ${fmt(u.wallet)} · 🔥 heat ${heatOf(u)}/100\n${sf2.text}${shield.notes.length ? '\n' + shield.notes.join('\n') : ''}\n${shootTravel.text}\n${shootRegroup.text}\n${shootCalm.text}`,
             [{ label: '🔫 Shoot Again', id: '.shoot' }, { label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '💰 Wallet', id: '.wallet' }]);
         }
         u.losses++; t.wins++; addHeat(u, 2);
         const sf3 = resolveForces({ u, heat: heatOf(u), stakes: t.wallet, rng: this.rng, fmt, success: false });
+          if (sf3.fine + sf3.seized > 0) treasuryIn(this.db, sf3.fine + sf3.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
         if (sf3.heatAfter != null) u.heat = sf3.heatAfter;
         return R(`🔫 *Shot fired — MISSED.* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. 🧨 Ammo left: ${u.ammo}.\n${sf3.text}\n${shootTravel.text}\n${shootRegroup.text}\n${shootCalm.text}\nTrain: .trainall · gear: .quicktrade`,
           ['.trainall', '.quicktrade', '.buy ammo']);
@@ -1552,12 +1639,18 @@ export class Peace {
           const shield = lootShield(this.db, mentions[0], t, net); net = shield.net;
           addHeat(u, 3);
           const cf = resolveForces({ u, heat: heatOf(u), stakes: net, rng: this.rng, fmt, success: true });
+          if (cf.fine + cf.seized > 0) treasuryIn(this.db, cf.fine + cf.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
           if (cf.heatAfter != null) u.heat = cf.heatAfter;
           net = Math.round(net * cf.lootKeptPct / 100);
           t.wallet -= net; const tithe = gangTithe(this.db, from, net);
           recordEvent(this.db,{type:'clash.loot',from,amount:tithe.keep,detail:t.name});
           u.wallet += tithe.keep; u.wins++; t.losses++; this.gain(u, 120);
           u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
+          recordLedger(this.db, { kind: 'loot', from: mentions[0], to: from,
+            amount: net, detail: 'clash loot',
+            legs: [{ account: mentions[0], delta: -net },
+              { account: from, delta: tithe.keep },
+              ...(tithe.tithe ? [{ account: 'treasury:clan', delta: tithe.tithe }] : [])] });
           const text = battleReport({ ...base, title: '⚔️ *CLASH — VICTORY!* ⚔️',
             loot: { label: 'Loot', gross, net, block },
             lossesA: applyLosses(u, 0.04, this.rng, UNITS),
@@ -1572,6 +1665,7 @@ export class Peace {
         }
         const loss = Math.min(u.wallet, 30000); u.wallet -= loss; u.losses++; t.wins++; addHeat(u, 4);
         const cf2 = resolveForces({ u, heat: heatOf(u), stakes: t.wallet, rng: this.rng, fmt, success: false });
+          if (cf2.fine + cf2.seized > 0) treasuryIn(this.db, cf2.fine + cf2.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
         if (cf2.heatAfter != null) u.heat = cf2.heatAfter;
         const text = battleReport({ ...base, title: '💀 *CLASH — DEFEAT!* 💀',
           lossesA: applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }),
@@ -1587,12 +1681,15 @@ export class Peace {
         const bet = args[0] === undefined ? Math.min(u.wallet, 1000) : parseInt(args[0]);
         if (bet < 100) return R('Not enough to play (min ₦100). .daily — Nothing played.');
         u.wallet -= bet;
+        treasuryIn(this.db, bet, { kind: 'sink', from, detail: 'slots bet' });
         const faces = ['🍒', '🍋', '💎', '⭐', '🔔', '7️⃣'];
         const spin = [0, 1, 2].map(() => faces[Math.floor(this.rng() * faces.length)]);
         let mult = 0;
         if (spin[0] === spin[1] && spin[1] === spin[2]) mult = spin[0] === '7️⃣' ? 50 : spin[0] === '💎' ? 20 : 8;
         else if (spin[0] === spin[1] || spin[1] === spin[2]) mult = 1.5;
-        const win = Math.round(bet * mult); u.wallet += win; this.gain(u, 10); recordEvent(this.db,{type:'slots',from,amount:win-bet,detail:spin.join('')});
+        const winWant = Math.round(bet * mult);
+        const win = treasuryPay(this.db, winWant, { kind: 'reward', to: from, detail: 'slots win' }).paid;
+        u.wallet += win; this.gain(u, 10); recordEvent(this.db,{type:'slots',from,amount:win-bet,detail:spin.join('')});
         this.save();
         return slotReply({ spin, bet, win, mult, wallet: u.wallet, name: u.name || '' });
       }
@@ -1637,14 +1734,26 @@ export class Peace {
         const total = game.prize + speed;
         const xp = game.xp || 80;
         recordStreak(u, 'maths', true);
-        u.wallet += total; this.gain(u, xp); recordEvent(this.db,{type:'math.win',from,amount:total,detail:game.tier||'classic'});
+        const mathPay = treasuryPay(this.db, total, { kind: 'reward', to: from, detail: 'math prize' });
+        u.wallet += mathPay.paid; this.gain(u, xp); recordEvent(this.db,{type:'math.win',from,amount:total,detail:game.tier||'classic'});
         const secs = Math.max(0, Math.round(elapsed / 1000));
         const extra = game.tier ? ` [${game.label}] (${secs}s${speed ? `, incl. ${fmt(speed)} speed bonus` : ''})` : '';
-        return R(`✅ ${u.name} wins ${fmt(total)}!${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
+        return R(`✅ ${u.name} wins ${fmt(mathPay.paid)}!${mathPay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''}${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
       }
       case 'season': {
-        if (args.length) return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .season — nothing shown. Bare .season for the map, .season advance is owner-only.`);
-        const text = seasonMap(this.db, u, fmt);
+        if (sub0 === 'econ' || sub0 === 'economy') {
+          const es = econSeasonOf(this.db);
+          const daysLeft = Math.max(0, Math.ceil((es.endsAt - now()) / 864e5));
+          return R(`🍂 *ECONOMIC SEASON — ${es.name}* (${daysLeft}d left)\n${es.note}\n` +
+            `Applied everywhere shown: shop prices ×${es.price} · wages ×${es.work} · market sell ×${es.marketSell} / buy ×${es.marketBuy} · rent ×${es.rent}\n` +
+            `Modifiers are bounded ±25% and never mint: wages/rewards still debit the treasury (.moneyledger treasury), customers pay city/market funds (.biz).\n` +
+            `Next phases rotate weekly: inflation · scarcity · festival · fuel · harvest · boom.`,
+            [{ label: '📈 Market', id: '.market' }, { label: '🛒 Shop', id: '.shop' },
+             { label: '🏦 Treasury', id: '.moneyledger treasury' }]);
+        }
+        if (args.length) return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .season — bare .season for the story map, .season econ for economic modifiers, .season advance is owner-only.`);
+        const text = seasonMap(this.db, u, fmt) +
+          `\n🍂 Economic season: *${econSeasonOf(this.db).name}* — ${econSeasonOf(this.db).note} (.season econ)`;
         const out = R(text, [{ label: '📜 Read Story Lore', id: '.lore' },
           { label: '💎 My Shards', id: '.shards' },
           { label: '💥 Heist Lagos', id: '.heist lagos' },
@@ -1664,8 +1773,10 @@ export class Peace {
           const held = CITIES.filter(c => u.shards?.[c.id]).length;
           if (u.shardClaimed) return R('🏆 Shard set bonus already claimed this season. .season for the finale.', ['.season', '.lore']);
           if (held < 6) return R(`💎 Incomplete set: ${held}/6 shards. Missing cities drop theirs on first successful raid — .season map, .heist <city>.`, ['.season', '.shards']);
-          u.shardClaimed = true; u.wallet += SHARD_SET_BONUS; this.gain(u, 500);
-          return R(`🏆🌌 *SIX SHARDS, ONE SKY!* Set bonus ${fmt(SHARD_SET_BONUS)} paid. Wallet: ${fmt(u.wallet)}. The finale door knows your name — .lore`, ['.lore', '.season', '.wallet']);
+          u.shardClaimed = true;
+          const shardPay = treasuryPay(this.db, SHARD_SET_BONUS, { kind: 'reward', to: from, detail: 'shard set bonus' });
+          u.wallet += shardPay.paid; this.gain(u, 500);
+          return R(`🏆🌌 *SIX SHARDS, ONE SKY!* Set bonus ${fmt(shardPay.paid)} paid${shardPay.reduced ? ` (treasury reduced from ${fmt(SHARD_SET_BONUS)})` : ''}. Wallet: ${fmt(u.wallet)}. The finale door knows your name — .lore`, ['.lore', '.season', '.wallet']);
         }
         return R(shardsText(u, fmt), [{ label: '🗺️ Season Map', id: '.season' },
           { label: '💥 Heist Lagos', id: '.heist lagos' }, { label: '🎟️ Galaxy Pass', id: '.pass' }]);
@@ -1679,6 +1790,7 @@ export class Peace {
             return R(`🎟️ Galaxy Pass is ${fmt(PASS_PRICE)} in-game. Pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)} — short ${fmt(PASS_PRICE - u.wallet - u.bank)}. Earn: .heist lagos · .work · .daily`, ['.heist lagos', '.daily', '.wallet']);
           const fromBank = Math.max(0, PASS_PRICE - u.wallet);
           u.wallet -= PASS_PRICE - fromBank; u.bank -= fromBank; u.galaxyPass = now();
+          treasuryIn(this.db, PASS_PRICE, { kind: 'sink', from, detail: 'galaxy pass' });
           return R(`🎟️🌌 *Galaxy Pass held!* Paid ${fmt(PASS_PRICE)}${fromBank ? ` (incl. ${fmt(fromBank)} auto-pulled from bank)` : ''}. Abuja raids +25% loot + Evidence Locker breach, Dubai vault open. Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`,
             [{ label: '💥 Heist Abuja', id: '.heist abuja' }, { label: '🗺️ Season Map', id: '.season' }]);
         }
@@ -1713,7 +1825,9 @@ export class Peace {
         u.last[cmd] = now();
         const base = { mine: 40000, fish: 25000, drill: 300000 }[cmd];
         const lab = labourMult(u);
-        const amt = Math.round(base * (0.5 + this.rng()) * (1 + (u.items[tool] - 1) * 0.25) * lab.mult);
+        const season = econSeasonOf(this.db);
+        const want = Math.round(base * (0.5 + this.rng()) * (1 + (u.items[tool] - 1) * 0.25) * lab.mult * season.work);
+        const amt = treasuryPay(this.db, want, { kind: 'wage', to: from, detail: `labour ${cmd}` }).paid;
         u.wallet += amt; addFatigue(u, cmd === 'drill' ? 12 : 8); this.gain(u, 30);
         recordEvent(this.db,{type:`labour.${cmd}`,from,amount:amt,detail:lab.node.id});
         return R(`${{ mine: '⛏️ Mined gems', fish: '🎣 Caught fish', drill: '🛢️ Pumped petroleum' }[cmd]}: +${fmt(amt)}. ${lab.text}. Wallet: ${fmt(u.wallet)}`);
@@ -1723,7 +1837,8 @@ export class Peace {
         if (u.gold) return R(`👑 You already hold the GOLD tier. Your tag: ${goldLabel(u.name)}`);
         if (u.wallet + u.bank < GOLD_PRICE) return R(`👑 GOLD tier is ${fmt(GOLD_PRICE)}. Pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)} — short ${fmt(GOLD_PRICE - u.wallet - u.bank)}.`, ['.daily', '.slots 10000', '.forbes']);
         const goldPay = payFrom(u, GOLD_PRICE); u.gold = now();
-        recordEvent(this.db,{type:'gold.buy',from,amount:-GOLD_PRICE}); this.save();
+        recordEvent(this.db,{type:'gold.buy',from,amount:-GOLD_PRICE});
+        treasuryIn(this.db, GOLD_PRICE, { kind: 'sink', from, detail: 'gold tier' }); this.save();
         const label = goldLabel(u.name);
         // WhatsApp truth: a member label is set by the account itself — the
         // bot can only apply it to its OWN label. Owner running Peace as

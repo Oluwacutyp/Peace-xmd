@@ -99,7 +99,11 @@ const SYN = { money:['wallet','bank','balance'], cash:['wallet','bank'], rich:['
   pray:['orisha','ase','ayat'], ancestor:['egun'], thunder:['orisha'], iron:['orisha'],
   war:['clash','hq','clan'], army:['hire','hq'], shopbuy:['shop','buy'], job:['work','careers'],
   steal:['rob'], bankaccount:['bank'], save:['deposit'], groupsettings:['gcsettings'],
-  settings:['gcsettings','focus'], print:['mint'], president:['mint','clan'] };
+  settings:['gcsettings','focus'], print:['mint'], president:['mint','clan'], borrow:['loan'],
+  debt:['loan'], credit:['loan'], protect:['protection'],
+  shield:['protection','clan'], business:['biz','careers'],
+  company:['biz'], tax:['tax'], worth:['networth','forbes'],
+  appeal:['sanction'], ledger:['moneyledger'], treasury:['moneyledger'] };
 const STOP = new Set('show my me the a an to for in of is i want please how do can'.split(' '));
 const tokens = s => String(s || '').toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(t => t && !STOP.has(t));
@@ -182,21 +186,235 @@ export function ensureLedger(db) {
   // Corrupt persisted supply (junk string, NaN, negative) rendered
   // NaN% inflation / ₦-5 burned. Money fields are counts: finite
   // non-negative integers or 0, never rendered raw.
-  for (const k of ['issued', 'burned', 'godIssued', 'liability', 'seq'])
+  for (const k of ['issued', 'burned', 'godIssued', 'liability', 'seq', 'genesis'])
     db.supply[k] = moneyOf(db.supply[k]);
   return db.supply;
 }
-export function recordLedger(db, { kind, from = '', to = '', amount = 0, detail = '' }) {
+export const LEDGER_CAP = 500;
+export function recordLedger(db, { kind, from = '', to = '', amount = 0,
+    detail = '', legs = null }) {
   const s = ensureLedger(db);
   const amt = Math.round(Math.abs(Number(amount) || 0));
-  const entry = { id: ++s.seq, at: Date.now(), kind, amount: amt, detail: String(detail).slice(0, 120),
+  // Multi-leg entries (fee/tax/tithe splits): legs are signed deltas
+  // that MUST sum to zero. A caller bug never silently mints — the
+  // imbalance is parked on treasury:unbalanced and flagged for audit.
+  let normLegs = null, unbalanced = false;
+  if (Array.isArray(legs) && legs.length) {
+    normLegs = legs.filter(l => l && Math.round(Number(l.delta) || 0) !== 0)
+      .map(l => ({ account: String(l.account || '').slice(0, 80),
+        delta: Math.round(Number(l.delta) || 0) }));
+    const sum = normLegs.reduce((a, l) => a + l.delta, 0);
+    if (sum !== 0) { unbalanced = true;
+      normLegs.push({ account: 'treasury:unbalanced', delta: -sum }); }
+  }
+  const entry = { id: ++s.seq, at: Date.now(), kind, amount: amt,
+    detail: String(detail).slice(0, 120),
     debit: { account: kind === 'mint' ? 'treasury:issuance' : from, amount: amt },
-    credit: { account: kind === 'burn' ? 'treasury:burn' : to, amount: amt } };
+    credit: { account: kind === 'burn' ? 'treasury:burn' : to, amount: amt },
+    ...(normLegs ? { legs: normLegs } : {}),
+    ...(unbalanced ? { unbalanced: true } : {}) };
   db.ledger.push(entry);
-  if (db.ledger.length > 500) db.ledger = db.ledger.slice(-500);
+  if (db.ledger.length > LEDGER_CAP) db.ledger = db.ledger.slice(-LEDGER_CAP);
   if (kind === 'mint') { s.issued += amt; s.liability += amt; }
   if (kind === 'burn') { s.burned += amt; s.liability = Math.max(0, s.liability - amt); }
   return entry;
+}
+// Invariant audit: every retained entry balances (debit=credit and
+// legs sum zero), per-kind totals, supply reconciliation. Corrupt
+// persisted rows are named, never rendered as truth.
+export function ledgerAudit(db) {
+  ensureLedger(db);
+  const rows = (Array.isArray(db.ledger) ? db.ledger : [])
+    .filter(e => e && typeof e === 'object');
+  const unbalanced = [], byKind = {};
+  for (const e of rows) {
+    const d = Number(e.debit?.amount), c = Number(e.credit?.amount);
+    const legSum = Array.isArray(e.legs)
+      ? e.legs.reduce((a, l) => a + (Number(l?.delta) || 0), 0) : 0;
+    if (!Number.isFinite(d) || !Number.isFinite(c) || d !== c ||
+        legSum !== 0 || e.unbalanced)
+      unbalanced.push({ id: e.id || 0, kind: String(e.kind || '?').slice(0, 24) });
+    const k = String(e.kind || 'movement').slice(0, 24);
+    byKind[k] = (byKind[k] || 0) + moneyOf(e.amount);
+  }
+  const s = supplyOf(db);
+  return { entries: rows.length, cap: LEDGER_CAP, byKind, unbalanced,
+    balanced: unbalanced.length === 0,
+    issued: s.issued, burned: s.burned, liability: s.liability,
+    circulating: s.circulating,
+    supplyReconciles: s.liability ===
+      Math.max(0, (s.genesis || 0) + s.issued - s.burned) };
+}
+// ---- Treasury solvency (item 24) -----------------------------------
+// Rewards/wages/loans pay FROM a reserve or honestly reduced — never
+// phantom. Genesis reserve is recorded issuance liability (like the
+// Evidence Locker seed), refilled by sinks/fees/taxes. Solvency is
+// physics, not a player lock: the door stays open, the amount is
+// what the treasury actually holds.
+export const GENESIS_RESERVE = 500_000_000;
+export function ensureTreasury(db) {
+  ensureLedger(db);
+  if (typeof db.systemTreasury !== 'number' ||
+      !Number.isFinite(db.systemTreasury) || db.systemTreasury < 0) {
+    db.systemTreasury = GENESIS_RESERVE;
+    db.supply.genesis += GENESIS_RESERVE;
+    db.supply.liability += GENESIS_RESERVE;
+    recordLedger(db, { kind: 'genesis', from: 'treasury:genesis',
+      to: 'treasury:system', amount: GENESIS_RESERVE,
+      detail: 'genesis reserve (recorded liability, not circulating)' });
+  }
+  if (!db.cityFunds || typeof db.cityFunds !== 'object' ||
+      Array.isArray(db.cityFunds)) db.cityFunds = {};
+  for (const k of Object.keys(db.cityFunds))
+    db.cityFunds[k] = moneyOf(db.cityFunds[k]);
+  return db.systemTreasury;
+}
+export function treasuryPay(db, amount, { from = 'system', kind = 'reward',
+    to = '', detail = '' } = {}) {
+  ensureTreasury(db);
+  const want = moneyOf(amount);
+  let paid = want;
+  if (from === 'system') {
+    paid = Math.min(want, db.systemTreasury);
+    db.systemTreasury -= paid;
+  } else if (from.startsWith('city:')) {
+    const node = from.slice(5);
+    paid = Math.min(want, moneyOf(db.cityFunds[node]));
+    db.cityFunds[node] = moneyOf(db.cityFunds[node]) - paid;
+  }
+  if (paid > 0 || want > 0)
+    recordLedger(db, { kind, from: `treasury:${from}`, to,
+      amount: paid, detail: `${detail}${paid < want
+        ? ` reduced ${want}->${paid} (treasury solvency)` : ''}`.trim() });
+  return { paid, want, reduced: paid < want };
+}
+export function treasuryIn(db, amount, { to = 'system', kind = 'sink',
+    from = '', detail = '' } = {}) {
+  ensureTreasury(db);
+  const amt = moneyOf(amount);
+  if (!amt) return 0;
+  if (to === 'system') db.systemTreasury += amt;
+  else if (to.startsWith('city:')) {
+    const node = to.slice(5);
+    db.cityFunds[node] = moneyOf(db.cityFunds[node]) + amt;
+  }
+  recordLedger(db, { kind, from, to: `treasury:${to}`, amount: amt, detail });
+  return amt;
+}
+export function treasuryView(db) {
+  ensureTreasury(db);
+  const clans = Object.values(db.gangs || {})
+    .map(g => ({ name: String(g?.name || 'clan').slice(0, 40),
+      treasury: moneyOf(g?.treasury),
+      personalVaults: Object.values(g?.personalVaults || {})
+        .reduce((a, n) => a + moneyOf(n), 0) }))
+    .sort((a, b) => b.treasury - a.treasury).slice(0, 5);
+  const factions = Object.entries(db.world?.factions || {})
+    .map(([id, f]) => ({ id, treasury: moneyOf(f?.treasury) }));
+  const cities = Object.entries(db.cityFunds || {})
+    .map(([id, n]) => ({ id, fund: moneyOf(n) }))
+    .sort((a, b) => b.fund - a.fund);
+  const s = supplyOf(db);
+  return { system: db.systemTreasury, liability: s.liability,
+    issued: s.issued, burned: s.burned, locker: moneyOf(db.seasonLocker),
+    clans, factions, cities };
+}
+// ---- Anti-alt / sanction graph (item 22) ---------------------------
+// Circular transfers and sanction funnels are allowed (freedom) but
+// priced: fee to the system treasury + heat, both shown. False-
+// positive guard: no history, tiny amounts, or established accounts
+// moving differing amounts score down; appeal re-checks the guard.
+export function transferRisk(db, from, to, amount, opts = {}) {
+  const amt = moneyOf(amount), now = opts.now || Date.now();
+  const reasons = []; let score = 0;
+  if (!amt || from === to) return { score: 0, reasons, feePct: 0, heat: 0 };
+  const rows = (Array.isArray(db.ledger) ? db.ledger : [])
+    .filter(e => e?.kind === 'transfer' && now - (e.at || 0) < 864e5)
+    .slice(-200);
+  const near = (a, b) => Math.abs(a - b) <= Math.max(1000, b * 0.2);
+  const back = rows.find(e => e.debit?.account === to &&
+    e.credit?.account === from && near(e.amount, amt));
+  if (back) { score += 40; reasons.push('circular transfer (money came back)'); }
+  const hop1 = rows.filter(e => e.debit?.account === to);
+  for (const h of hop1) {
+    const mid = h.credit?.account;
+    if (!mid || mid === from || mid === to) continue;
+    if (rows.some(e => e.debit?.account === mid &&
+        e.credit?.account === from && near(e.amount, amt))) {
+      score += 35; reasons.push('3-cycle circular route'); break;
+    }
+  }
+  if (opts.sanctioned) { score += 30;
+    reasons.push('sanction funnel (deposit sanction active)'); }
+  if (opts.receiverSanctioned) { score += 15;
+    reasons.push('receiver under deposit sanction'); }
+  const rapid = rows.filter(e => e.debit?.account === from &&
+    now - (e.at || 0) < 3600e3).length;
+  if (rapid >= 5) { score += 10; reasons.push('rapid transfer burst'); }
+  // False-positive guard: established pair, differing amounts, no
+  // sanction — ordinary commerce, not a funnel.
+  if (opts.established && !opts.sanctioned && back &&
+      !near(back.amount, amt)) score = Math.max(0, score - 25);
+  if (amt < 10000) score = Math.min(score, 10);
+  const feePct = score >= 40 ? 0.05 : score >= 25 ? 0.03
+    : score >= 15 ? 0.01 : 0;
+  return { score, reasons, feePct,
+    heat: score >= 40 ? 8 : score >= 25 ? 5 : score >= 15 ? 2 : 0 };
+}
+export function recordSanctionFlag(db, flag) {
+  db.sanctionFlags ??= [];
+  const entry = { id: (db.sanctionSeq = (db.sanctionSeq || 0) + 1),
+    at: Date.now(), status: 'open', ...flag };
+  db.sanctionFlags.push(entry);
+  if (db.sanctionFlags.length > 100)
+    db.sanctionFlags = db.sanctionFlags.slice(-100);
+  return entry;
+}
+// ---- Economic seasons (item 30) ------------------------------------
+// Six bounded phases rotating weekly (deterministic, zero-token).
+// Modifiers scale prices/wages/market spreads ±25% max — a season
+// never mints: wages/rewards still debit the treasury (item 24).
+export const ECON_SEASONS = [
+  { id: 'inflation', name: 'Inflation Wave', price: 1.15, work: 1.1,
+    marketSell: 1.05, marketBuy: 1.1, rent: 1.1,
+    note: 'prices +15%, wages +10% — cash melts, assets hold' },
+  { id: 'scarcity', name: 'Scarcity Season', price: 1.2, work: 0.95,
+    marketSell: 1.15, marketBuy: 1.2, rent: 1,
+    note: 'goods scarce: market sells +15%, shop +20%' },
+  { id: 'festival', name: 'Festival Season', price: 0.9, work: 1.15,
+    marketSell: 1.05, marketBuy: 0.95, rent: 1.05,
+    note: 'celebration demand: wages +15%, shop −10%' },
+  { id: 'fuel', name: 'Fuel Shock', price: 1.12, work: 0.9,
+    marketSell: 1, marketBuy: 1.08, rent: 0.95,
+    note: 'transport dear: prices +12%, wages −10%' },
+  { id: 'harvest', name: 'Harvest Season', price: 0.85, work: 1.05,
+    marketSell: 0.9, marketBuy: 0.9, rent: 1.1,
+    note: 'plenty: shop −15%, rent +10%, market soft' },
+  { id: 'boom', name: 'Boom Season', price: 1.08, work: 1.25,
+    marketSell: 1.1, marketBuy: 1.05, rent: 1.15,
+    note: 'everything moves: wages +25%, rent +15%' },
+];
+export function econSeasonOf(db, now = Date.now()) {
+  if (db?.settings?.econseason === false)
+    return { id: 'off', name: 'Stable Season', price: 1, work: 1,
+      marketSell: 1, marketBuy: 1, rent: 1, note: 'season modifiers off',
+      index: -1, endsAt: 0 };
+  const week = Math.floor(now / (7 * 864e5));
+  const s = ECON_SEASONS[((week % 6) + 6) % 6];
+  return { ...s, index: week, endsAt: (week + 1) * 7 * 864e5 };
+}
+// Wash-trade guard (item 23): round-tripping the same good inside
+// 10 minutes pays an escalating guard fee on top of slippage+spread.
+export function washFeePct(u, good, side, now = Date.now()) {
+  const rows = (Array.isArray(u?.marketTrades) ? u.marketTrades : [])
+    .filter(t => t.good === good && t.side !== side &&
+      now - t.at < 600e3);
+  return rows.length >= 2 ? 0.1 : rows.length === 1 ? 0.05 : 0;
+}
+export function recordMarketTrade(u, good, side, qty, now = Date.now()) {
+  u.marketTrades ??= [];
+  u.marketTrades.push({ good, side, qty, at: now });
+  if (u.marketTrades.length > 20) u.marketTrades = u.marketTrades.slice(-20);
 }
 export function supplyOf(db) {
   const s = ensureLedger(db);
@@ -217,13 +435,30 @@ export function mintRole(db, from, isOwner) {
   if (db.president === from) return 'president';
   return null;
 }
+export const MINT_DAILY_ALLOWANCE = { boss: 100_000_000,
+  coboss: 20_000_000, president: 100_000_000 };
 export function mintMoney(db, user, { from, amount, role, detail = '' }) {
   const amt = moneyOf(amount);
-  user.wallet = moneyOf(user.wallet) + amt;
+  // Inflation-runaway counter (item 22/24): printing past the daily
+  // allowance still works (freedom) but 15% is burned as issuance
+  // tax and heat rises — runaway printing prices itself out.
+  const day = Math.floor((Date.now() + 3600e3) / 864e5);
+  if (user.mintDay !== day) { user.mintDay = day; user.mintedToday = 0; }
+  const allowance = MINT_DAILY_ALLOWANCE[role] ?? Infinity;
+  const over = Math.max(0, (user.mintedToday || 0) + amt - allowance);
+  const tax = role === 'owner' ? 0 : Math.round(Math.min(amt, over) * 0.15);
+  user.mintedToday = (user.mintedToday || 0) + amt;
+  user.wallet = moneyOf(user.wallet) + amt - tax;
   if (role === 'owner') ensureLedger(db).godIssued += amt;
   const entry = recordLedger(db, { kind: 'mint', from, to: from, amount: amt,
-    detail: `${role}-issuance ${detail}`.trim() });
-  recordEvent(db, { type: 'mint.issuance', from, amount: amt, detail: role });
+    detail: `${role}-issuance ${detail}`.trim(),
+    legs: tax ? [{ account: 'treasury:issuance', delta: -amt },
+      { account: from, delta: amt - tax },
+      { account: 'treasury:burn', delta: tax }] : null });
+  if (tax) recordLedger(db, { kind: 'burn', from, to: 'treasury:burn',
+    amount: tax, detail: 'issuance tax over daily allowance' });
+  entry.tax = tax; entry.net = amt - tax;
+  recordEvent(db, { type: 'mint.issuance', from, amount: amt - tax, detail: role });
   return entry;
 }
 
@@ -339,12 +574,13 @@ cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded is
   const cap = role === 'owner' ? Infinity : (db.settings?.mintCap || MINT_CAPS[role] || MINT_CAPS.boss);
   if (amt > cap) return R(`🏦 Print limit for ${role}: ${fmt(cap)} per issuance. Nothing printed. Split it — every print heats trust and prices.`,
     { buttons: [{ label: '🏦 Supply', id: '.mint supply' }] });
-  mintMoney(db, ctx.u, { from: ctx.from, amount: amt, role });
+  const printed = mintMoney(db, ctx.u, { from: ctx.from, amount: amt, role });
   const s = supplyOf(db);
   // Consequences: trust/heat for non-owner issuance, price pressure global.
   if (role !== 'owner') ctx.u.heat = Math.min(100, (ctx.u.heat || 0) + Math.min(15, Math.ceil(amt / 5_000_000)));
   return R(`🖨️ *${role === 'owner' ? 'GOD-ISSUANCE (owner)' : 'ISSUANCE PRINTED'}* ${fmt(amt)} → your wallet ${fmt(ctx.u.wallet)}\n` +
     `Recorded double-entry: treasury liability +${fmt(amt)} · supply issued ${fmt(s.issued)} · inflation ${s.inflationPct}% · prices ×${s.pricePressure.toFixed(2)}` +
+    (printed.tax ? `\n🔥 Issuance tax ${fmt(printed.tax)} burned — you printed past today's ${fmt(MINT_DAILY_ALLOWANCE[role] || 0)} allowance. Net credited ${fmt(printed.net)}.` : '') +
     (role !== 'owner' ? `\n👁️ The market noticed: heat ${ctx.u.heat || 0}/100. Printing is power — and evidence.` : ''),
     { buttons: [{ label: '🏦 Supply', id: '.mint supply' }, { label: '📒 Ledger', id: '.moneyledger' },
       { label: '💰 Wallet', id: '.wallet' }] });

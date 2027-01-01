@@ -14,6 +14,7 @@
 // charge, bail, evidence that decays, a trial — never a lockout.
 // Turf is presence that decays; rival turf taxes your travel.
 // Regional prices make arbitrage a route you must physically run.
+import { recordLedger, treasuryIn } from './groupfocus.js';
 const R = (text, extra = {}) => Array.isArray(extra)
   ? { text, buttons: extra } : { text, buttons: [], ...extra };
 const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
@@ -95,6 +96,10 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
     (km / (m.kmh * (mode === 'flight' ? 1 : to.road))) * 60 / TIME_COMPRESSION * traffic)
     + (mode === 'flight' ? 4 : 0)); // check-in
   let cost = Math.round(((m.flat || 0) + km * m.perKm) * to.price);
+  // Public works (item 29): road level cuts travel cost, police
+  // level raises checkpoint odds — shown in the plan label.
+  const works = opts.db?.cityWorks?.[to.id] || {};
+  if (works.road) cost = Math.round(cost * (1 - works.road * 0.05));
   let turfTax = 0;
   const turf = opts.db ? turfOf(opts.db, to.id, now) : null;
   if (turf?.gang && turf.gang !== opts.gang && turf.presence >= 20) {
@@ -106,7 +111,8 @@ export function travelPlan(u, fromId, toId, mode = 'bike', now = Date.now(), opt
   const heat = u?.heat || 0;
   const tail = u?.watchlist?.until > now ? Math.min(3, 1 + (u.watchlist.strikes > 1 ? 1 : 0)) : 0;
   const checkpoint = clamp(Math.round(
-    (heat >= 40 ? 15 : heat >= 20 ? 6 : 0) + to.police * 2
+    (heat >= 40 ? 15 : heat >= 20 ? 6 : 0) + to.police * 2 +
+    (works.police || 0) * 2
     + tail * (mode === 'flight' ? 14 : mode === 'convoy' ? 8 : mode === 'car' ? 6 : 0)
     - (mode === 'convoy' ? 10 : mode === 'boat' ? 8 : 0)), 0, 75);
   return { ok: true, from: from.id, to: to.id, mode, km, minutes, cost, turfTax,
@@ -263,6 +269,9 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
       { db, gang: gang?.name });
     if (!plan.ok) return R(`🧭 ${plan.why}`, [{ label: '🗺️ Map', id: '.whereami map' },
       { label: '🚗 Cars', id: '.cars' }, { label: '💰 Wallet', id: '.wallet' }]);
+    if (plan.cost > 0) treasuryIn(db, plan.cost,
+      { to: `city:${plan.to}`, kind: 'sink', from,
+        detail: `travel ${plan.from}->${plan.to}` });
     return R(`🧭 *ON THE ROAD*\n${plan.label}\nArrival in ~${plan.minutes} min — light commands still work en route. \`.flee <node>\` reroutes if heat rises.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏃 Flee Route', id: '.flee' },
        { label: '💰 Wallet', id: '.wallet' }]);
@@ -319,6 +328,9 @@ cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, a
   const plan = startTravel(u, dest.id, (args[1] || (carsOf(u) ? 'car' : 'bike')).toLowerCase(),
     Date.now(), { db: peace?.db || {}, gang: gang?.name });
   if (!plan.ok) return R(`🏃 ${plan.why}`, [{ label: '📍 Where Am I', id: '.whereami' }]);
+  if (plan.cost > 0 && peace?.db) treasuryIn(peace.db, plan.cost,
+    { to: `city:${plan.to}`, kind: 'sink', from,
+      detail: `flee ${plan.from}->${plan.to}` });
   const drop = dest.state !== loc.node.state && (u.heat || 0) < 40;
   return R(`🏃 *BREAKING CONTACT*\n${plan.label}\n${drop ? '🛂 State line ahead — local police pursuit halves once you cross.' : (u.heat || 0) >= 40 ? '🦅 Federal heat: jurisdiction will not save you — reach a safehouse/bunker or let heat cool.' : 'Clean road.'}`,
     [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🗺️ Map', id: '.whereami map' }]);
@@ -366,6 +378,9 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
       return R(`⚖️ Their bail is ${fmt(bond)} — your pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`, [{ label: '💰 Wallet', id: '.wallet' }]);
     const fromBank = Math.max(0, bond - u.wallet);
     u.wallet -= bond - fromBank; u.bank -= fromBank;
+    if (peace?.db) treasuryIn(peace.db, bond,
+      { to: `city:${locationOf(t).node.id}`, kind: 'seizure', from,
+        detail: 'ally bail bond' });
     t.heat = Math.max(0, (t.heat || 0) - 20); delete t.case; delete t.jailUntil; delete t.jailBail;
     return R(`⚖️ *ALLY BAIL POSTED* — ${fmt(bond)} freed ${t.name}. Case closed, jail cleared, their heat −20. Debts like this get remembered.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -379,6 +394,8 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
         [{ label: '⚖️ Case', id: '.court' }, { label: '💰 Wallet', id: '.wallet' }]);
     const fromBank = Math.max(0, c.bail - u.wallet);
     u.wallet -= c.bail - fromBank; u.bank -= fromBank;
+    if (peace?.db) treasuryIn(peace.db, c.bail,
+      { to: `city:${c.node}`, kind: 'seizure', from, detail: 'bail bond' });
     u.heat = Math.max(0, (u.heat || 0) - 20); delete u.case; delete u.jailUntil; delete u.jailBail;
     return R(`⚖️ *BAILED OUT* — ${fmt(c.bail)} posted, case closed, heat −20 (now ${u.heat}/100). The court keeps the bond; the streets keep you.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -393,6 +410,9 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
     if (convicted) {
       const fine = Math.min(u.wallet || 0, c.bail * 2);
       u.wallet -= fine; u.convictions = (u.convictions || 0) + 1;
+      if (peace?.db && fine > 0) treasuryIn(peace.db, fine,
+        { to: `city:${c.node}`, kind: 'seizure', from,
+          detail: 'court fine' });
       u.heat = Math.min(100, (u.heat || 0) + 10);
       return R(`⚖️ *CONVICTED* — ${c.charge}. Evidence ${ev}%, conviction odds were ${convictOdds}%. Fine ${fmt(fine)}, record ${u.convictions} conviction(s), heat +10. A lawyer (.lawyer) cuts evidence hard next time.`,
         [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -406,7 +426,7 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
      { label: '⚖️ Face Trial', id: '.court trial' }, { label: '📍 Where Am I', id: '.whereami' }]);
 });
 
-cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args }) => {
+cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args, peace, from }) => {
   const n = locationOf(u).node;
   const injury = u.injury || 0;
   if ((args[0] || '').toLowerCase() === 'treat') {
@@ -414,12 +434,15 @@ cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args }) => 
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);
     if (!n.hospital) return R(`🏥 No hospital in ${n.name} — travel: .whereami go lekki (tier 3)`,
       [{ label: '🗺️ Map', id: '.whereami map' }]);
-    const cost = Math.round((injury * 400_000 + (u.icuUntil ? 2_000_000 : 0)) * n.price / n.hospital);
+    const worksLv = peace?.db?.cityWorks?.[n.id]?.hospital || 0;
+    const cost = Math.round((injury * 400_000 + (u.icuUntil ? 2_000_000 : 0)) * n.price / n.hospital * (1 - worksLv * 0.1));
     if ((u.wallet || 0) + (u.bank || 0) < cost)
       return R(`🏥 Treatment ${fmt(cost)} at ${n.name} (tier ${n.hospital}) — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}. Cheaper tiers: Ajah/Badagry ×0.85.`,
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🗺️ Map', id: '.whereami map' }]);
     const fromBank = Math.max(0, cost - u.wallet);
     u.wallet -= cost - fromBank; u.bank -= fromBank;
+    if (peace?.db) treasuryIn(peace.db, cost,
+      { to: `city:${n.id}`, kind: 'sink', from, detail: 'hospital treatment' });
     u.injury = 0; delete u.icuUntil; u.fatigue = Math.max(0, (u.fatigue || 0) - 30);
     return R(`🏥 *DISCHARGED from ${n.name}* — paid ${fmt(cost)}, injury cleared, fatigue −30. Back to the streets.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏰 HQ', id: '.hq' }]);

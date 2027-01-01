@@ -183,21 +183,4 @@ cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; gr
   return R(`🎛️ Your menu: *${n} ${MENU_STYLES[n]}*. Try .menu`, ['.menu']);
 }, { usage: '.menustyle 1|2|3 [group]' });
 
-cmd('moneyledger', 'economy', 'Your money ledger: sources, sinks, recent movements', ctx => {
-  const s = ledgerSummary(ctx.peace.db, ctx.from);
-  const rawSup = ctx.peace.db.supply || {};
-  const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
-    ? Math.floor(v) : 0;
-  const sup = { issued: moneyOf(rawSup.issued), godIssued: moneyOf(rawSup.godIssued),
-    burned: moneyOf(rawSup.burned), liability: moneyOf(rawSup.liability) };
-  const fmt = n => '₦' + moneyOf(n).toLocaleString('en-NG');
-  if (!s.entries) return R(renderCard({ title: 'Ledger', rows: [['Movements', 'none recorded yet']],
-    note: 'Work, daily, buys and sales land here from now on.', next: ['.work', '.daily', '.wallet'] }));
-  return R(renderCard({ title: 'Ledger — sources & sinks',
-    rows: [['In (sources)', fmt(s.in)], ['Out (sinks)', fmt(s.out)], ['Entries', s.entries],
-      ...s.recent.map(e => [e.type, `${e.amount > 0 ? '+' : '−'}${fmt(Math.abs(e.amount))}`])],
-    note: `Supply issued ${fmt(sup.issued)} · god-issued ${fmt(sup.godIssued)} · burned ${fmt(sup.burned)} · treasury liability ${fmt(sup.liability)} — .mint supply`,
-    next: ['.wallet', '.mint supply'] }));
-}, { usage: '.moneyledger' });
-
 export const SMD_COMMANDS = C;
