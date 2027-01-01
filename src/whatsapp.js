@@ -42,7 +42,7 @@ import { sendAuraBanner } from './aurabanner.js';
 import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
 import { sendDocThumbs } from './docthumb.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent,
-  scopeFor, scopeUsers } from './corepack.js';
+  scopeFor, scopeUsers, GroupMetaCache } from './corepack.js';
 import { renderDirectSend, renderRelayMessage } from './nametag.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
@@ -116,6 +116,13 @@ const pairCtl = new PairingController({ request: (number, customCode) =>
   customCode ? sock.requestPairingCode(number, customCode)
              : sock.requestPairingCode(number) });
 const presenceCache = new Map(); // jid -> lastKnownPresence
+// Group metadata: cached/coalesced (60s, negative 10s, bounded) —
+// inbound no longer awaits a fresh fetch per group message.
+// Invalidated on participant updates, admin actions, reconnect.
+const metaCache = new GroupMetaCache();
+const groupMeta = (chat, opts) => metaCache.get(chat, () =>
+  withTimeout(sock.groupMetadata(chat), 5000,
+    { label: 'groupMetadata', fallback: null }).catch(() => null), opts);
 const queueBusyNotice = new Map(); // chat -> last busy-line ts (coalesced)
 const msgCache = new Map(); // chat:id -> {from, text} for antidelete/antiedit
 const waMsgStore = new Map(); // id -> message, LRU for getMessage retries
@@ -335,7 +342,9 @@ function dedupeParticipants(participants = []) {
 async function runAction(action, msg, chat, replyText = '') {
   if (action?.type === 'tagadmins' && replyText) action = { ...action, text: replyText };
   if (!action || !sock) return;
-  const meta = chat.endsWith('@g.us') ? await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null) : null;
+  // Admin actions read fresh metadata (accuracy over speed here);
+  // the fetch still populates the inbound cache.
+  const meta = chat.endsWith('@g.us') ? await groupMeta(chat, { fresh: true }) : null;
   switch (action.type) {
     case 'participants': {
       // Defense in depth (live .promote admin): never send an
@@ -367,11 +376,12 @@ async function runAction(action, msg, chat, replyText = '') {
         sock.groupParticipantsUpdate(chat, wire, action.op),
         20000, { label: 'participants:' + action.op });
       const outcome = participantOutcome(result);
+      metaCache.invalidate(chat); // membership/admin state changed
       if (!outcome.ok) throw friendlyError(outcome.reason);
       break; }
-    case 'groupSetting': await sock.groupSettingUpdate(chat, action.setting); break;
-    case 'groupSubject': await sock.groupUpdateSubject(chat, action.value); break;
-    case 'groupDescription': await sock.groupUpdateDescription(chat, action.value); break;
+    case 'groupSetting': await sock.groupSettingUpdate(chat, action.setting); metaCache.invalidate(chat); break;
+    case 'groupSubject': await sock.groupUpdateSubject(chat, action.value); metaCache.invalidate(chat); break;
+    case 'groupDescription': await sock.groupUpdateDescription(chat, action.value); metaCache.invalidate(chat); break;
     case 'groupLink': {
       const code = await sock.groupInviteCode(chat);
       await sendActionText(chat, `🔗 *Group invite link*\nhttps://chat.whatsapp.com/${code}\nShare it to invite people. Revoke: .revoke`,
@@ -1617,7 +1627,7 @@ async function start() {
         }
       } else if (pair.mode === 'qr') qrcode.generate(qr, { small: true });
     }
-    if (connection === 'open') { backoff = 2000; connected = true; antiBanGateP.then(g => g.onReconnect()).catch(() => {});
+    if (connection === 'open') { backoff = 2000; connected = true; metaCache.clear(); antiBanGateP.then(g => g.onReconnect()).catch(() => {});
       console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);
       // Bot identity known: owner-syndicate adoption must never seat
       // the bot account as Boss (PEACE_OWNER mis-set to bot number).
@@ -1675,6 +1685,7 @@ async function start() {
   });
 
   sock.ev.on('group-participants.update', async ({ id, participants: rawParts, action, author: rawAuthor }) => {
+    metaCache.invalidate(id); // membership/admin changed: next read refetches
     // Baileys may deliver participant OBJECTS {id/lid/phoneNumber} here
     // (offline queue) — normalize before any .split('@') (crash 2026-12-31).
     const participants = normalizeParticipants(rawParts);
@@ -1757,6 +1768,16 @@ async function start() {
         console.log(`vv receipt append vaulted=${vaulted} backlog=${messages.length}`); }
     }
     const batch = type === 'append' && lowMem() ? messages.slice(-30) : messages;
+    // Metadata isolation: warm distinct groups in this batch in
+    // parallel (coalesced/bounded by metaCache) so the serial loop
+    // below hits cache instead of awaiting one fetch per message —
+    // one slow group no longer stalls the rest of the batch.
+    if (type === 'notify') {
+      const groups = [...new Set(batch.map(m => m.key?.remoteJid)
+        .filter(c => c && c.endsWith('@g.us')))].slice(0, 64);
+      if (groups.length > 1)
+        await Promise.all(groups.map(c => groupMeta(c).catch(() => null)));
+    }
     for (const msg of batch) {
       if (type !== 'append') rememberWaMsg(msg);
       let selfCmdMsg = false; // admitted own command (error fallback)
@@ -1887,7 +1908,7 @@ async function start() {
             // not hardcoded false (admin toggles via tap must work).
             let rAdmin = false, rBotAdmin = false;
             if (isGroup) {
-              const meta = await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null);
+              const meta = await groupMeta(chat);
               rAdmin = participantAdmin(meta?.participants,
                 [from, msg.key.participant, msg.key.participantAlt]);
               rBotAdmin = participantAdmin(meta?.participants,
@@ -1926,7 +1947,7 @@ async function start() {
         let isAdmin = false, botAdmin = false;
         const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
         if (isGroup) {
-          const meta = await withTimeout(sock.groupMetadata(chat), 5000, { label: 'groupMetadata', fallback: null }).catch(() => null);
+          const meta = await groupMeta(chat);
           if (meta?.subject) (peace.db.groups[chat] ??= {}).name = meta.subject;
           // LID-addressed groups: participant id may be the LID with
           // phoneNumber alongside (or mirror) — match ANY variant of

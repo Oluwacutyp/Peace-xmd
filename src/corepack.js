@@ -224,6 +224,73 @@ export class TtlCache {
     try { return await p; } finally { this.inflight.delete(key); }
   }
 }
+// Group-metadata cache (metadata isolation): inbound used to await a
+// fresh groupMetadata fetch for EVERY group message, serially inside
+// the upsert batch — 50 messages in one group = 50 fetches, and one
+// slow group (5s timeout) blocked every later message in the batch.
+// This caches per group with in-flight coalescing, short negative
+// caching (outage floods must not hammer), bounded size/in-flight
+// for the 256MB host, and invalidation that an in-flight fetch
+// started before the invalidation cannot undo.
+export class GroupMetaCache {
+  constructor({ ttlMs = 60000, negativeTtlMs = 10000, max = 500,
+    maxInflight = 64, now = Date.now } = {}) {
+    this.ttlMs = clampInt(ttlMs, 0, 3600000, 60000);
+    this.negativeTtlMs = clampInt(negativeTtlMs, 0, 3600000, 10000);
+    this.max = clampInt(max, 1, 10000, 500);
+    this.maxInflight = clampInt(maxInflight, 1, 1000, 64);
+    this.now = now; this.map = new Map(); this.inflight = new Map();
+    this.tomb = new Map(); // chat -> invalidated-at (bounded)
+    this.stats = { hits: 0, misses: 0, coalesced: 0, shed: 0, negative: 0 };
+  }
+  _fresh(entry, at) {
+    if (!entry) return false;
+    return at - entry.at < (entry.value ? this.ttlMs : this.negativeTtlMs);
+  }
+  async get(chat, fetchFn, { fresh = false } = {}) {
+    const at = this.now();
+    const hit = this.map.get(chat);
+    if (!fresh && this._fresh(hit, at)) {
+      this.stats.hits++;
+      this.map.delete(chat); this.map.set(chat, hit); // LRU touch
+      return hit.value;
+    }
+    if (this.inflight.has(chat)) {
+      this.stats.coalesced++;
+      return this.inflight.get(chat);
+    }
+    if (this.inflight.size >= this.maxInflight) {
+      // Honest degrade under distinct-group flood: stale-or-null now,
+      // never an unbounded queue of metadata sockets.
+      this.stats.shed++;
+      return hit ? hit.value : null;
+    }
+    this.stats.misses++;
+    const started = at;
+    const p = (async () => {
+      let value = null;
+      try { value = (await fetchFn()) || null; } catch { value = null; }
+      if (!value) this.stats.negative++;
+      // Invalidation during flight wins: do not repopulate stale.
+      if ((this.tomb.get(chat) || 0) <= started) {
+        this.map.delete(chat);
+        this.map.set(chat, { value, at: this.now() });
+        while (this.map.size > this.max)
+          this.map.delete(this.map.keys().next().value);
+      }
+      return value;
+    })();
+    this.inflight.set(chat, p);
+    try { return await p; } finally { this.inflight.delete(chat); }
+  }
+  invalidate(chat) {
+    this.map.delete(chat);
+    this.tomb.delete(chat); this.tomb.set(chat, this.now());
+    while (this.tomb.size > this.max)
+      this.tomb.delete(this.tomb.keys().next().value);
+  }
+  clear() { this.map.clear(); this.tomb.clear(); }
+}
 const lev = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
