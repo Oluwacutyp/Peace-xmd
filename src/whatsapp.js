@@ -27,7 +27,7 @@ import { execFile } from 'node:child_process';
 import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
-import { cardTextFallback } from './coherence.js';
+import { cardTextFallback, scrubIncoherent } from './coherence.js';
 import { ensureMedia, sniffMime, cleanupMediaFile } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
@@ -71,7 +71,9 @@ import { sendProductList } from './products.js';
 import { revealViewOnce, vaultRecord } from './viewonce.js';
 import { indexMedia, tombstoneMedia, vaultEnvelope } from './mediavault.js';
 import { prewarmYtdlp } from './download.js';
-import { lowMem, startMemTimeline, memLine } from './lowmem.js';
+import { lowMem, startMemTimeline, memLine, rssMbSafe, memLevel,
+  nextDegrade, cardFallback, conversionDecision, outputBound,
+  vvRevealDecision } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd,
   sendNativeStickerPack } from './stickerpacks.js';
@@ -265,9 +267,27 @@ const ffmpegPipe = (args, input) => new Promise((resolve, reject) => {
     (err, stdout) => err ? reject(err) : resolve(stdout));
   p.stdin.end(input);
 });
-const toSticker = buf => ffmpegPipe(['-i', 'pipe:0', '-vf',
-  'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
-  '-f', 'webp', 'pipe:1'], buf);
+let memDegraded = false; // hysteresis state for card/media degrade
+const memNow = () => { const rss = rssMbSafe();
+  memDegraded = nextDegrade(memDegraded, rss);
+  return { rss, level: memLevel(rss), degraded: memDegraded }; };
+// Mediaconv gate: defer/refuse throws the honest decision message
+// (callers surface it, never claim converted); degrade proceeds
+// at the already-small target size.
+const conversionGate = (kind, bytes) => {
+  const d = conversionDecision(kind, { bytes }, { rssMb: rssMbSafe() });
+  if (d.action === 'defer' || d.action === 'refuse') throw new Error(d.message);
+  return d;
+};
+const toSticker = async buf => {
+  conversionGate('sticker', buf?.length);
+  const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
+    'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+    '-f', 'webp', 'pipe:1'], buf);
+  const bound = outputBound('sticker', { bytes: out.length });
+  if (!bound.ok) throw new Error(bound.message);
+  return out;
+};
 // SVG needs a seekable input: piping it into ffmpeg's svg_pipe demuxer
 // yields no stream, so scene/slot cards silently fell back to text.
 const toPng = async buf => {
@@ -477,6 +497,8 @@ async function runAction(action, msg, chat, replyText = '') {
       console.log(`vv action chat=${chat} quoted=${qv?.key?.id || 'none'} ` +
         `participant=${qv?.key?.participant || '-'} alt=${qv?.key?.participantAlt || '-'} ` +
         `vault=${Object.keys(peace.db.vvVault || {}).length}`);
+      const vvGate = vvRevealDecision({ mem: memNow().level });
+      if (!vvGate.reveal) { await sendActionText(chat, '👁️ ' + vvGate.text); break; }
       await revealViewOnce({ quoted: qv, store: albumStore, chat, msg,
         vault: peace.db, waMsg: qv?.key?.id ? waMsgStore.get(qv.key.id) : null,
         download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx),
@@ -1188,10 +1210,11 @@ async function runAction(action, msg, chat, replyText = '') {
         const q = quotedOf(msg);
         const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
         let ogg = null;
-        if (inner?.audioMessage || inner?.videoMessage)
-          ogg = await toOggOpus(await downloadMediaMessage(q, 'buffer', {}));
-        else if (msg.message?.audioMessage || msg.message?.videoMessage)
-          ogg = await toOggOpus(await downloadMediaMessage(msg, 'buffer', {}));
+        const waveSrc = (inner?.audioMessage || inner?.videoMessage) ? q
+          : (msg.message?.audioMessage || msg.message?.videoMessage) ? msg : null;
+        if (waveSrc) { const raw = await downloadMediaMessage(waveSrc, 'buffer', {});
+          conversionGate('waveform', raw.length);
+          ogg = await toOggOpus(raw); }
         if (!ogg) ogg = await houseChimeOgg();
         const r = await sendVoiceWaves({ chat, botJid: sock.user?.id,
           ogg, designs: action.designs, eternal: action.eternal,
@@ -1224,6 +1247,7 @@ async function runAction(action, msg, chat, replyText = '') {
         if (inner?.imageMessage || inner?.stickerMessage) imageBuf = await downloadMediaMessage(q, 'buffer', {});
         else if (msg.message?.imageMessage) imageBuf = await downloadMediaMessage(msg, 'buffer', {});
         if (!imageBuf) imageBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
+        conversionGate('document', imageBuf.length);
         const r = await sendDocThumbs({ chat, botJid: sock.user?.id,
           imageBuf, variants: action.variants, geometry: action.geometry,
           title: action.title,
@@ -1326,6 +1350,13 @@ async function runReplyActions(reply, msg, chat, only = null) {
 }
 
 async function sendReplyNow(reply, msg, chat) {
+  // Coherence lint on every rendered reply: hard leaks scrubbed,
+  // other issues logged, never silence/block.
+  if (reply.text) { const scrubbed = scrubIncoherent(reply.text);
+    if (scrubbed.issues.length) console.log('coherence', scrubbed.issues.join(','));
+    reply = { ...reply, text: scrubbed.text }; }
+  if (reply.media?.caption) reply.media = { ...reply.media,
+    caption: scrubIncoherent(reply.media.caption).text };
   const allActions = [reply.action, ...(reply.actions || [])].filter(Boolean);
   if (reply.text && !reply.media && !reply.nativeCard && !reply.poll &&
       allActions.length && allActions.every(a => CONFIRM_AFTER.has(a.type))) {
@@ -1353,7 +1384,12 @@ async function sendReplyNow(reply, msg, chat) {
   // family). Conversion failure drops media; dense caption + buttons
   // still send, never broken/empty.
   if (reply.media?.mimetype === 'image/svg+xml' && reply.media.buffer) {
-    try { reply.media.buffer = await toPng(reply.media.buffer);
+    if (memNow().degraded) { // low-mem: skip card render, labelled text
+      const fb = cardFallback({ title: 'Card', degraded: true,
+        lines: (reply.text || '').split('\n').slice(0, 5) });
+      reply.media = null;
+      reply = { ...reply, text: (reply.text ? reply.text + '\n\n' : '') + fb.text };
+    } else try { reply.media.buffer = await toPng(reply.media.buffer);
       reply.media.mimetype = 'image/png'; }
     catch { cardTextFallback(reply, '⚠️ Card image failed to render — text receipt above is complete.'); }
   }

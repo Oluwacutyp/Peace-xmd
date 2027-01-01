@@ -188,3 +188,14 @@ export function checkOutputCoherence(text, ctx = {}) {
   return issues;
 }
 export const isCoherent = (t, c) => checkOutputCoherence(t, c).length === 0;
+// Send-path scrub: hard leaks only ([object Object], raw jid) are
+// removed; legit user words (null/free) and claims are never
+// rewritten silently — issues returned for logging.
+export function scrubIncoherent(text, ctx = {}) {
+  const issues = checkOutputCoherence(text, { userContent: true, ...ctx })
+    .filter(i => i !== 'empty_output');
+  const clean = String(text ?? '')
+    .replaceAll('[object Object]', '(unavailable)')
+    .replace(/\d{7,}@(s\.whatsapp\.net|g\.us|lid)\b/g, '@member');
+  return { text: clean, issues };
+}

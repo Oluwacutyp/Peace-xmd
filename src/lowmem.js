@@ -115,3 +115,10 @@ export function outputBound(kind, out = {}) {
   if (out.bytes > caps[kind]) return { ok: false, reason: 'output_too_large', message: 'Converted file came out too large to send — nothing sent.' };
   return { ok: true };
 }
+// Live RSS for send-path decisions; throw/NaN -> null (unknown,
+// never invented as 0).
+export function rssMbSafe(read = () => process.memoryUsage()) {
+  try { const rss = read()?.rss;
+    return Number.isFinite(rss) && rss >= 0 ? Math.round(rss / 1e6) : null;
+  } catch { return null; }
+}
