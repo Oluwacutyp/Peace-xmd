@@ -41,6 +41,17 @@ export function learnIdentity(db, a, b) {
 }
 export const canonicalJid = (db, id) =>
   id?.endsWith('@lid') && db.identity?.[id] ? db.identity[id] : id;
+// Every known form of one person (phone JID + any LID mapped to it).
+export function identityForms(db, id) {
+  if (!id) return [];
+  const canon = canonicalJid(db, id);
+  const forms = new Set([id, canon]);
+  for (const [lid, phone] of Object.entries(db?.identity || {}))
+    if (phone === canon || lid === id) { forms.add(lid); forms.add(phone); }
+  return [...forms];
+}
+export const sameIdentity = (db, a, b) =>
+  !!a && !!b && identityForms(db, a).includes(b);
 
 // Outbound send queue: serial pacing + jitter + composing hook, so bursts
 // look human and reconnect ramps instead of flooding (ban-risk reducer).

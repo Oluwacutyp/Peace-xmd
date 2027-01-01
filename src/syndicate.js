@@ -4,6 +4,7 @@
 // on withdraw/share, so heist/rob tithe money and clan money are the
 // same money. Ranks step one at a time; officer power feeds raid power
 // alongside members' Galaxy realm, level and units.
+import { canonicalJid, identityForms, sameIdentity, ARENA } from './corepack.js';
 const R=(text,extra={})=>({text,buttons:[],...extra});
 const C=[]; const cmd=(name,cat,desc,run,opts={})=>C.push({name,category:cat,desc,run,usage:opts.usage||`.${name}`,aliases:opts.aliases||[],ownerOnly:!!opts.ownerOnly,groupOnly:!!opts.groupOnly,adminOnly:!!opts.adminOnly});
 export const RANKS=[
@@ -36,21 +37,44 @@ const gangs=ctx=>(ctx.peace.db.gangs??={});
 // founded by the bot account via selfreply) is adopted: vault, members
 // and war record survive, Boss transfers to the owner, founder steps
 // down to Co-Boss. Idempotent; safe on every boot/message.
-export function ensureOwnerSyndicate(db, owner, chat=''){
+export function ensureOwnerSyndicate(db, owner, chat='', opts={}){
  if(!db||!owner) return null;
+ const botJid=typeof opts==='string'?opts:(opts?.botJid||'');
  db.gangs??={};
+ // Owner identity resolution (live: Boss stayed the bot account):
+ // PEACE_OWNER may arrive as LID, phone, or — misconfigured — the bot's
+ // own number. Canonicalize through the learned LID<->phone map; the
+ // bot itself is never Boss when a real owner identity is known (sudo).
+ let boss=canonicalJid(db,owner);
+ if(botJid&&sameIdentity(db,boss,botJid)){
+   const alt=(db.sudo||[]).map(j=>canonicalJid(db,j))
+     .find(j=>j&&!sameIdentity(db,j,botJid));
+   if(alt) boss=alt;
+ }
  const name=db.settings?.syndicateName||'Peacethefirst';
  const id=slug(name);
  let g=db.gangs[id]||Object.values(db.gangs).find(x=>x.autoOwner)||
    Object.values(db.gangs).find(x=>slug(x.name||'')===id);
- if(!g){ g=db.gangs[id]={id,name,leader:owner,members:[owner],treasury:0,
+ if(!g){ g=db.gangs[id]={id,name,leader:boss,members:[boss],treasury:0,
    wins:0,losses:0,rep:0,territoryPts:0,closed:true,autoOwner:true,groups:[]}; }
- g.autoOwner=true; g.groups??=[];
- if(g.leader!==owner){ const prev=g.leader;
-   g.leader=owner; g.ranks??={};
-   if(prev&&prev!==owner) g.ranks[prev]='coboss'; }
- if(!g.members.includes(owner)) g.members.unshift(owner);
- g.ranks??={}; g.ranks[owner]='boss';
+ g.autoOwner=true; g.groups??=[]; g.ranks??={}; g.members??=[];
+ // Merge identity twins (same person as LID + phone) across roster and
+ // ranks, canonical phone form wins — no phantom duplicate operative
+ // and no owner-LID lingering as Co-Boss under the owner-phone Boss.
+ const canon=j=>canonicalJid(db,j);
+ g.members=[...new Set(g.members.map(canon))];
+ const ranks={};
+ for(const [j,r] of Object.entries(g.ranks)){
+   const c=canon(j);
+   if(!ranks[c]||rankIdx(r)<rankIdx(ranks[c])) ranks[c]=r;
+ }
+ g.ranks=ranks;
+ const prev=g.leader?canon(g.leader):null;
+ if(prev&&!sameIdentity(db,prev,boss)&&g.members.includes(prev))
+   g.ranks[prev]='coboss';
+ g.leader=boss;
+ if(!g.members.includes(boss)) g.members.unshift(boss);
+ g.ranks[boss]='boss';
  if(chat&&chat.endsWith('@g.us')&&!g.groups.includes(chat)) g.groups.push(chat);
  return ensureSyndicate(g);
 }
@@ -62,7 +86,16 @@ export function syndicatePower(ctx,g){ ensureSyndicate(g);
   return s+10+(u?.level||1)*5+(u?.jianghu?.realm||0)*25+(u?.jianghu?.stage||0)*2+Object.values(u?.units||{}).reduce((a,n)=>a+n,0);},0);
  return crew+officerPower(g)*10+g.turrets+g.armory+g.fortressTier*20; }
 const log=(g,type,by,note)=>{g.log.push({at:Date.now(),type,by,note}); if(g.log.length>100)g.log=g.log.slice(-100);};
-const nameOf=(ctx,jid)=>ctx.peace.db.users[jid]?.name||'Operative';
+const nameOf=(ctx,jid)=>{
+ const db=ctx.peace.db, forms=identityForms(db,jid);
+ if(db.settings?.ownerName&&ctx.peace.owner&&sameIdentity(db,jid,ctx.peace.owner))
+   return db.settings.ownerName;
+ const arena=db.scopes?.[ARENA]?.users||{};
+ for(const f of forms) if(arena[f]?.name) return arena[f].name;
+ for(const f of forms) if(db.users[f]?.name) return db.users[f].name;
+ for(const scope of Object.values(db.scopes||{}))
+   for(const f of forms) if(scope.users?.[f]?.name) return scope.users[f].name;
+ return 'Operative'; };
 function dossier(ctx,g){
  const shield=g.shieldUntil>Date.now()?`ACTIVE ✅ (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left)`:'OFF';
  return R([`╭┄〔 🏴‍☠️ *SYNDICATE DOSSIER: ${g.name.toUpperCase()}* 〕┄⊱`,
@@ -100,7 +133,7 @@ const amt=(s,fallback)=>{ if(!s) return fallback; if(/^all$/i.test(s)) return In
 
 cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, raid (.clan deposit|withdraw|share|promote|upgrade|raid|shield|heat)',ctx=>{
  let g=needMine(ctx); const [sub,...rest]=ctx.args; const s=(sub||'').toLowerCase();
- const ownerSyn=ensureOwnerSyndicate(ctx.peace.db,ctx.peace.owner,ctx.isGroup?ctx.chat:'');
+ const ownerSyn=ensureOwnerSyndicate(ctx.peace.db,ctx.peace.owner,ctx.isGroup?ctx.chat:'',{botJid:ctx.botJid});
  if(!g) g=ownerSyn;
  if(!g) return noClan();
  const member=g.members.includes(ctx.from);

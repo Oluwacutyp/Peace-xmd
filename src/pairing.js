@@ -12,7 +12,15 @@ export function normalizePhone(input) {
 }
 
 export function ownerJid(input) {
-  const n = normalizePhone(String(input || '').split('@')[0]);
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  // LID owner ids pass through untouched: mangling a LID's digits into a
+  // phone JID invents a person who never sends anything, so owner
+  // recognition (and syndicate Boss adoption) silently never matches.
+  if (raw.endsWith('@lid')) return `${raw.split('@')[0].split(':')[0]}@lid`;
+  // Device-suffixed JIDs (234...:2@s.whatsapp.net): strip the device
+  // BEFORE digit-normalizing, or it concatenates into a wrong number.
+  const n = normalizePhone(raw.split('@')[0].split(':')[0]);
   return n ? `${n}@s.whatsapp.net` : null;
 }
 

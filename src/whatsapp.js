@@ -1236,6 +1236,9 @@ async function start() {
     }
     if (connection === 'open') { backoff = 2000; connected = true; antiBanGateP.then(g => g.onReconnect()).catch(() => {});
       console.log('🥷 Peace-xmd connected as', sock.user?.id, `· ${ALL_COMMANDS.length} commands`);
+      // Bot identity known: owner-syndicate adoption must never seat
+      // the bot account as Boss (PEACE_OWNER mis-set to bot number).
+      peace.noteBotJid?.(sock.user?.id?.split(':')[0] + '@s.whatsapp.net');
       // yt-dlp warm-up waits out the connect/initial-sync window —
       // provisioning at boot spiked RSS into the 256MB OOM kill.
       if (!prewarmScheduled) { prewarmScheduled = true;
@@ -1481,7 +1484,7 @@ async function start() {
             }
             const reply = await withTimeout(peace.handle({ from,
               altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
-              name: msg.pushName || '', chat, text: routed, mentions: [],
+              name: selfCmd ? '' : (msg.pushName || ''), chat, text: routed, mentions: [], selfCmd,
               isGroup, isAdmin: rAdmin, botAdmin: rBotAdmin,
               botJid: sock.user?.id?.split(':')[0] + '@s.whatsapp.net' }),
               20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
@@ -1534,7 +1537,8 @@ async function start() {
             { quoted: msg }, 'heavy ack', 10000).catch(() => {});
           console.log(`heavy dispatch ${body.trim().split(/\s+/)[0]} chat=${chat}`); }
         const reply = await withTimeout(peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
-          name: msg.pushName || '', chat,
+          // selfreply: pushName is the bot account's, from is the owner
+          name: selfCmd ? '' : (msg.pushName || ''), chat, selfCmd,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
           heavyCmd ? 90000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.', __heavyTimeout: !!heavyCmd } });

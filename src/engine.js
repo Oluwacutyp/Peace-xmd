@@ -200,6 +200,12 @@ export class Peace {
   // Explicit scope only (audit P0): background work must name its realm
   // via withScope/withChatScope; no mutable last-message fallback.
   currentScope() { return scopeAls.getStore() || ARENA; }
+  // Adapter reports the bot account on connect: re-run adoption with
+  // bot identity known so a PEACE_OWNER set to the bot number cannot
+  // seat the bot as syndicate Boss.
+  noteBotJid(jid) { if (!jid) return; this.botJid = jid;
+    if (this.owner) this.owner = canonicalJid(this.db, this.owner);
+    ensureOwnerSyndicate(this.db, this.owner, '', { botJid: jid }); }
   withScope(scope, fn) { return scopeAls.run(scope || ARENA, fn); }
   withChatScope(chat, isGroup, fn) {
     return this.withScope(scopeFor(this.db, chat, isGroup), fn); }
@@ -281,6 +287,10 @@ export class Peace {
     const { chat = '', isGroup = false } = opts;
     ensureScopes(this.db);
     if (opts.altId) learnIdentity(this.db, opts.from, opts.altId);
+    if (opts.botJid) this.botJid = opts.botJid;
+    // Owner may be configured as LID; once the LID<->phone pair is
+    // learned, owner identity is the canonical phone JID everywhere.
+    if (this.owner) this.owner = canonicalJid(this.db, this.owner);
     const from = canonicalJid(this.db, opts.from);
     const mentions = (opts.mentions || []).map(id => canonicalJid(this.db, id));
     const scope = scopeFor(this.db, chat, isGroup);
@@ -340,7 +350,7 @@ export class Peace {
     if (out?.then) out.then(done, done); else done();
     return out;
   }
-  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '' }) {
+  _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
     this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
@@ -359,7 +369,7 @@ export class Peace {
     const me = this.db.users[from];
     if (me?.afk && !/^[.!/#]afk\b/.test(raw)) delete me.afk;
     if (isGroup && chat) {
-      ensureOwnerSyndicate(this.db, this.owner, chat);
+      ensureOwnerSyndicate(this.db, this.owner, chat, { botJid: botJid || this.botJid });
       const g = (this.db.groups[chat] ??= {});
       const act = (g.activity ??= {});
       const a = (act[from] ??= { count: 0, last: 0, name: '' });
@@ -480,7 +490,12 @@ export class Peace {
       cmd = cmd + args[0].toLowerCase();
       args = args.slice(1); arg = args.join(' ');
     }
-    const u = this.user(from, name);
+    // Selfreply runs a bot-account command AS the owner, but pushName
+    // is the bot's ("cutyp rebirth") — never rename the owner record
+    // with it (live: syndicate Boss displayed the bot name).
+    const u = this.user(from, selfCmd ? '' : name);
+    if (!selfCmd && name && this.owner && from === this.owner)
+      (this.db.settings ??= {}).ownerName = name;
     const isTrueOwner = !!(this.owner && from === this.owner);
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky

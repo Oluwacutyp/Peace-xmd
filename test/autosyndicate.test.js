@@ -37,3 +37,63 @@ test('automatic owner syndicate adopts manual Peacethefirst, transfers boss to o
  assert.ok(g.members.includes('a@s.whatsapp.net')&&g.members.includes('owner@s.whatsapp.net'));
  assert.equal(g.treasury,5000000); assert.equal(g.wins,3);
 });
+
+const OWNER='2348065574087@s.whatsapp.net', BOT='2348083508163@s.whatsapp.net', OLID='123456789012345@lid';
+const makeOwner=(owner)=>new Peace({owner,rng:()=>0.9,fetchImpl:async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''})});
+
+test('owner identity: LID and device-suffixed owner forms are not mangled into fake phone JIDs', async()=>{
+ assert.equal(makeOwner(OLID).owner,OLID);
+ assert.equal(makeOwner('2348065574087:2@s.whatsapp.net').owner,OWNER);
+ assert.equal(makeOwner('2348065574087').owner,OWNER);
+});
+
+test('owner identity: adoption merges owner LID/phone duplicates, no phantom coboss', async()=>{
+ const p=makeOwner(OWNER);
+ p.db.identity[OLID]=OWNER;
+ // live shape: gang founded under owner LID, bot also on roster
+ p.db.gangs.peacethefirst={id:'peacethefirst',name:'Peacethefirst',leader:OLID,
+  members:[OLID,BOT],treasury:2000000,vaultDiamonds:2000,wins:1,losses:0,
+  ranks:{[OLID]:'boss',[BOT]:'operative'}};
+ const r=await say(p,'.clan',{botJid:BOT});
+ const g=p.db.gangs.peacethefirst;
+ assert.equal(g.leader,OWNER);
+ assert.deepEqual([...g.members].sort(),[BOT,OWNER].sort());
+ assert.equal(g.ranks[OWNER],'boss');
+ assert.equal(g.ranks[OLID],undefined,'owner LID twin must not linger as coboss');
+ assert.doesNotMatch(r.text,/cutyp rebirth/);
+});
+
+test('owner identity: LID owner env resolves to phone once identity is learned', async()=>{
+ const p=makeOwner(OLID);
+ p.db.gangs.peacethefirst={id:'peacethefirst',name:'Peacethefirst',leader:BOT,
+  members:[BOT],treasury:0,vaultDiamonds:0,wins:0,losses:0,ranks:{[BOT]:'boss'}};
+ // owner speaks in group: participant=LID, participantAlt=phone
+ const r=await say(p,'.clan',{from:OLID,altId:OWNER,name:'Peace',botJid:BOT});
+ const g=p.db.gangs.peacethefirst;
+ assert.equal(p.owner,OWNER);
+ assert.equal(g.leader,OWNER);
+ assert.equal(g.ranks[OWNER],'boss');
+ assert.match(r.text,/Syndicate Boss:\* Peace/);
+});
+
+test('owner identity: selfreply bot pushName never renames the owner record / boss display', async()=>{
+ const p=makeOwner(OWNER);
+ let r=await say(p,'.clan',{from:OWNER,name:'Peace',botJid:BOT});
+ assert.match(r.text,/Syndicate Boss:\* Peace/);
+ // selfreply: adapter runs bot-account command as owner, pushName is bot's
+ r=await say(p,'.clan',{from:OWNER,name:'cutyp rebirth',botJid:BOT,selfCmd:true});
+ assert.match(r.text,/Syndicate Boss:\* Peace/);
+ assert.doesNotMatch(r.text,/cutyp rebirth/);
+});
+
+test('owner identity: PEACE_OWNER mistakenly set to bot number seats sudo owner as boss, not bot', async()=>{
+ const p=makeOwner(BOT);
+ p.db.sudo=[OWNER];
+ p.db.gangs.peacethefirst={id:'peacethefirst',name:'Peacethefirst',leader:BOT,
+  members:[BOT],treasury:0,vaultDiamonds:0,wins:0,losses:0,ranks:{[BOT]:'boss'}};
+ const r=await say(p,'.clan',{from:OWNER,name:'Peace',botJid:BOT});
+ const g=p.db.gangs.peacethefirst;
+ assert.equal(g.leader,OWNER);
+ assert.equal(g.ranks[OWNER],'boss');
+ assert.match(r.text,/Syndicate Boss:\* Peace/);
+});
