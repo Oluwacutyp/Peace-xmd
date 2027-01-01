@@ -11,6 +11,11 @@
 import { randomBytes } from 'node:crypto';
 import { withTimeout } from './watchdog.js';
 
+
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (s, cap) => { const t = String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim();
+  return [...t].slice(0, cap).join(''); };
+
 const DUR = { m: 60000, h: 3600000, d: 86400000 };
 export function parsePollArgs(arg = '') {
   let s = String(arg), hide = false, add = false, quoteImage = false;
@@ -20,22 +25,30 @@ export function parsePollArgs(arg = '') {
        .replace(/--quote\s+image\b/g, () => (quoteImage = true, ''))
        .replace(/--ends\s+(\d+)([mhd])\b/g, (_, n, u) => (endsMs = +n * DUR[u], ''))
        .replace(/--multi\s+(\d+)\b/g, (_, n) => (selectable = Math.max(1, +n), ''));
-  const [question, ...options] = s.split('|').map(x => x.trim()).filter(Boolean);
+  const [rawQ, ...rawOpts] = s.split('|');
+  const question = clean(rawQ, 255);
+  const options = [...new Set(rawOpts.map(o => clean(o, 100)).filter(Boolean))].slice(0, 12);
   if (!question || options.length < 2)
     return { error: 'Usage: .poll Question? | Option1 | Option2 [--hide] [--add] [--ends 24h] [--multi 2] [--quote image]' };
-  return { question, options: options.slice(0, 12), hide, add, quoteImage,
-    endsMs, selectable: Math.min(selectable, options.length) };
+  if (endsMs != null && (!Number.isFinite(endsMs) || endsMs > 366 * DUR.d))
+    return { error: 'Poll end too far: --ends max 366d.' };
+  return { question, options, hide, add, quoteImage,
+    endsMs, selectable: Math.max(1, Math.min(selectable, options.length)) };
 }
 
 export function buildPollV6({ question, options, hide, add, selectable = 1,
   endTime, chat, botJid, quotedImage } = {}) {
-  const v6 = { name: question,
-    options: options.map(optionName => ({ optionName })),
-    selectableOptionsCount: selectable };
-  if (endTime) v6.endTime = endTime;
+  if (!Array.isArray(options)) throw new Error('poll options required');
+  const opts = [...new Set(options.map(o => clean(o, 100)).filter(Boolean))].slice(0, 12);
+  if (opts.length < 2) throw new Error('poll options required: at least 2');
+  const sel = Number.isFinite(selectable) ? Math.max(1, Math.min(Math.floor(selectable), opts.length)) : 1;
+  const v6 = { name: clean(question, 255),
+    options: opts.map(optionName => ({ optionName })),
+    selectableOptionsCount: sel };
+  if (Number.isFinite(endTime) && endTime > 0) v6.endTime = Math.floor(endTime);
   if (hide) v6.hideParticipantName = true;
   if (add) v6.allowAddOption = true;
-  if (quotedImage) v6.contextInfo = {
+  if (quotedImage && typeof quotedImage === 'object') v6.contextInfo = {
     stanzaId: '3EB0' + randomBytes(18).toString('hex').toUpperCase(),
     participant: botJid, remoteJid: chat,
     quotedMessage: { imageMessage: quotedImage } };

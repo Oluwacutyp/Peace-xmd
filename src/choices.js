@@ -10,10 +10,24 @@
 export const REACTION_KEYS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣'];
 const MAX_SETS = 200;
 
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (s, cap) => { const t = String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim();
+  return [...t].slice(0, cap).join(''); };
+
+const CMD_OK = /^\.[\w-]+( [\w@.:\/-]+)*$/;
+const cleanOpt = o => {
+  if (!o || typeof o !== 'object') return null;
+  const cmd = typeof o.cmd === 'string' ? o.cmd.trim() : '';
+  if (cmd.length > 256 || !CMD_OK.test(cmd)) return null;
+  return { ...o, label: clean(o.label, 40), cmd };
+};
+
 export function registerChoices(db, msgId, { chat, options, owner = null,
   poll = false, ttlMs = 10 * 60e3 } = {}) {
-  if (!msgId || !options?.length) return null;
-  const opts = options.slice(0, 4).filter(o => /^\.\w/.test(o.cmd || ''));
+  if (typeof msgId !== 'string' || !msgId || msgId.length > 256 ||
+      ['__proto__', 'constructor', 'prototype'].includes(msgId) ||
+      !Array.isArray(options) || !options.length) return null;
+  const opts = options.map(cleanOpt).filter(Boolean).slice(0, 4);
   if (!opts.length) return null;
   db.choiceSets ??= {};
   // Prune expired + cap size (free-deploy memory stays bounded).
@@ -23,7 +37,7 @@ export function registerChoices(db, msgId, { chat, options, owner = null,
   while (Object.keys(db.choiceSets).length >= MAX_SETS)
     delete db.choiceSets[Object.keys(db.choiceSets)[0]];
   db.choiceSets[msgId] = { chat, options: opts, owner, poll,
-    expires: now + ttlMs, votedBy: [] };
+    expires: now + (Number.isFinite(ttlMs) ? Math.max(1000, Math.min(ttlMs, 3600e3)) : 600e3), votedBy: [] };
   return db.choiceSets[msgId];
 }
 
@@ -34,6 +48,7 @@ function claim(db, msgId, idx, from) {
   if (s.votedBy.includes(from)) return null;
   const opt = s.options[idx];
   if (!opt) return null;
+  if (s.votedBy.length >= 10000) return null;
   s.votedBy.push(from);
   return opt.cmd;
 }
@@ -53,4 +68,5 @@ export function resolvePollVote(db, msgId, selectedNames, from) {
 
 // Buttons derived from choices when reply didn't declare its own.
 export const choiceButtons = choices =>
-  (choices || []).slice(0, 4).map(c => ({ label: c.label, id: c.cmd }));
+  (Array.isArray(choices) ? choices : []).map(cleanOpt).filter(Boolean)
+    .slice(0, 4).map(c => ({ label: c.label, id: c.cmd }));
