@@ -223,3 +223,26 @@ export function warnCount(g, from) {
 export function clearWarn(g, from) {
   if (isObj(g?.warns) && validKey(from)) delete g.warns[from];
 }
+
+// Persisted user queues (reminders/schedules) are attacker-sized:
+// unbounded count/text grew peace.json + every due-tick scan and
+// whole-db save on the 96MB heap. Cap per sender + global; corrupt
+// persisted shape resets instead of throwing/persisting forever.
+export const QUEUE_PER_USER = 20;
+export const QUEUE_GLOBAL = 1000;
+export function boundedQueuePush(db, key, entry) {
+  if (!Array.isArray(db[key])) db[key] = [];
+  const list = db[key];
+  if (list.length >= QUEUE_GLOBAL) return 'global';
+  let mine = 0;
+  for (const e of list) if (e && e.from === entry.from) mine++;
+  if (mine >= QUEUE_PER_USER) return 'per-user';
+  list.push(entry);
+  return 'ok';
+}
+export function sanitizeQueue(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(e => e && typeof e === 'object'
+    && Number.isFinite(e.at) && typeof e.text === 'string'
+    && e.text.length <= 1000);
+}

@@ -26,7 +26,7 @@ import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, PROFILES } from './groupfocus.js';
 import { antilinkMode } from './groupguards.js';
-import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf } from './defence.js';
+import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
@@ -340,15 +340,17 @@ export class Peace {
   allCommands() { return COMMANDS; }
   dueSchedules() {
     const nowMs = Date.now();
-    const due = (this.db.schedules || []).filter(x => x.at <= nowMs);
-    this.db.schedules = (this.db.schedules || []).filter(x => x.at > nowMs);
+    const clean = sanitizeQueue(this.db.schedules);
+    const due = clean.filter(x => x.at <= nowMs);
+    this.db.schedules = clean.filter(x => x.at > nowMs);
     if (due.length) this.save();
     return due;
   }
   dueReminders() {
     const nowMs = Date.now();
-    const due = (this.db.reminders || []).filter(r => r.at <= nowMs);
-    this.db.reminders = (this.db.reminders || []).filter(r => r.at > nowMs);
+    const clean = sanitizeQueue(this.db.reminders);
+    const due = clean.filter(r => r.at <= nowMs);
+    this.db.reminders = clean.filter(r => r.at > nowMs);
     if (due.length) this.save();
     return due;
   }

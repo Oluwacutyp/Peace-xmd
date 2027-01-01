@@ -5,6 +5,7 @@
 // were mineable. No bug/crash/spam/NSFW commands.
 import { friendlyError } from './replyquality.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
+import { boundedQueuePush, QUEUE_PER_USER } from './defence.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -116,8 +117,15 @@ cmd('delfilter', 'group', 'Delete a keyword filter', ctx => {
 cmd('setschedule', 'tools', 'Schedule a message here: .setschedule 30m <text>', ctx => {
   const m = ctx.arg.match(/^(\d+)([mh])\s+(.+)$/s);
   if (!m) return R('Usage: .setschedule 30m|2h <message>');
-  const at = Date.now() + (+m[1]) * (m[2] === 'h' ? 3600e3 : 60e3);
-  (ctx.peace.db.schedules ??= []).push({ at, chat: ctx.chat, from: ctx.from, text: m[3].slice(0, 1000) });
+  const ms = (+m[1]) * (m[2] === 'h' ? 3600e3 : 60e3);
+  if (!(ms >= 60e3) || ms > 30 * 24 * 3600e3)
+    return R('Usage: .setschedule 30m|2h <message> — between 1m and 30 days (720h). Nothing scheduled.');
+  const gate = boundedQueuePush(ctx.peace.db, 'schedules',
+    { at: Date.now() + ms, chat: ctx.chat, from: ctx.from, text: m[3].slice(0, 1000) });
+  if (gate !== 'ok')
+    return R(gate === 'per-user'
+      ? `🗓️ Schedule limit reached (${QUEUE_PER_USER} pending) — nothing scheduled.`
+      : '🗓️ Schedule queue full — nothing scheduled, try again later.');
   return R(`🗓️ Scheduled in ${m[1]}${m[2]}: "${m[3].slice(0, 80)}"`);
 }, { usage: '.setschedule <30m|2h> <message>' });
 cmd('getschedule', 'tools', 'Your scheduled messages here', ctx => {

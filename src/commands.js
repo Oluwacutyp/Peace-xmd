@@ -29,7 +29,7 @@ import {
 } from './gamepools.js';
 import { houseReply } from './house.js';
 import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
-import { bumpWarn, warnCount, clearWarn, warnLimitOf } from './defence.js';
+import { bumpWarn, warnCount, clearWarn, warnLimitOf, boundedQueuePush, QUEUE_PER_USER } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache } from './corepack.js';
@@ -712,7 +712,14 @@ cmd('remind', 'tools', 'Set a reminder', ctx => {
   const ms = m ? +m[1] * { s: 1e3, m: 60e3, h: 3600e3 }[m[2]] : 0;
   if (!m || !(ms >= 1000) || ms > 30 * 24 * 3600e3)
     return R('Usage: .remind 10m <text> — between 1s and 30 days (720h). No reminder set.');
-  (ctx.peace.db.reminders ??= []).push({ at: Date.now() + ms, chat: ctx.chat, from: ctx.from, text: m[3] });
+  if (m[3].length > 500)
+    return R('⏰ Reminder text too long (max 500 chars) — no reminder set.');
+  const gate = boundedQueuePush(ctx.peace.db, 'reminders',
+    { at: Date.now() + ms, chat: ctx.chat, from: ctx.from, text: m[3] });
+  if (gate !== 'ok')
+    return R(gate === 'per-user'
+      ? `⏰ Reminder limit reached (${QUEUE_PER_USER} pending) — no reminder set.`
+      : '⏰ Reminder queue full — no reminder set, try again later.');
   return R(`⏰ Reminder in ${m[1]}${m[2]}: ${m[3]}`);
 }, { usage: '.remind 10m <text>' });
 const RESERVED_NOTE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
