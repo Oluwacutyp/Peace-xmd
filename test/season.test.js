@@ -107,7 +107,7 @@ test('galaxy pass: buy in-game, abuja +25% and locker breach; shards claim set b
 test('registry: lore/shards primaries, count honest', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['season', 'lore', 'shards', 'pass', 'heist']) assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 3149);
+  assert.equal(ALL_COMMANDS.length, 3158);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });
