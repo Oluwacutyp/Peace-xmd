@@ -60,7 +60,7 @@ import { fedBanHit, formatCommunity } from './useful.js';
 installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
-import { adminEventDecision } from './defence.js';
+import { adminEventDecision, trackJoins, defenceReply } from './defence.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
@@ -1658,6 +1658,21 @@ async function start() {
       await sock.sendMessage(id, { text: `🛡️ Admin ${action} with unverified author — not reverted (cannot attribute it). Admins, please verify this change was intended.` }).catch(() => {});
       return;
     }
+    // Join flood (defence residual): 8+ joins/30s under antispam —
+    // one name-not-JID alert, per-joiner welcomes paused for the
+    // wave; ban/foreign security below still runs per participant.
+    let joinFlood = false;
+    if (action === 'add' && g.antispam) {
+      const hit = trackJoins(g, participants);
+      joinFlood = hit.kind === 'joinflood' ||
+        (g.defence?.joins?.length >= 8 &&
+         Date.now() - (g.defence?.lastJoinAlert || 0) < 60000);
+      if (hit.kind === 'joinflood') {
+        const r = defenceReply('joinflood', { count: hit.count });
+        await sock.sendMessage(id, { text: r.text }).catch(() => {});
+      }
+      peace.save?.();
+    }
     // gcevents gates welcome/goodbye TEXT only — never join security
     // (antiforeign/local/fed bans run regardless; audit P1).
     for (const p of participants) {
@@ -1676,7 +1691,7 @@ async function start() {
           mentions: [p] }).catch(() => {});
         continue;
       }
-      if (action === 'add' && g.welcome && peace.db.settings?.gcevents !== false)
+      if (action === 'add' && g.welcome && !joinFlood && peace.db.settings?.gcevents !== false)
         await sock.sendMessage(id, { text: (g.welcomeText || '👋 Welcome @user! Send .menu to start.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
       if (action === 'remove' && g.goodbye && peace.db.settings?.gcevents !== false)

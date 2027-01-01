@@ -222,8 +222,15 @@ export async function sendNativeStickerPack({ sock, chat, pack, files,
 
 // Per-user pack: base64 webp strings on the user record, cap 30 (WA max).
 export const USER_PACK_CAP = 30;
+// Per-sticker bound: base64 of a WA sticker (<=~512KB webp).
+// Unbounded strings turned the user record into db bloat.
+export const USER_STICKER_MAX_B64 = 700000;
 export function userPackAdd(u, b64) {
   u.stickerPack ??= [];
+  if (typeof b64 !== 'string' || !b64 ||
+      b64.length > USER_STICKER_MAX_B64 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(b64))
+    return { ok: false, why: 'that sticker is too large or unreadable' };
   if (u.stickerPack.includes(b64)) return { ok: false, why: 'already in your pack' };
   if (u.stickerPack.length >= USER_PACK_CAP) return { ok: false, why: `pack full (${USER_PACK_CAP})` };
   u.stickerPack.push(b64);
@@ -231,7 +238,7 @@ export function userPackAdd(u, b64) {
 }
 export function userPackRemove(u, n) {
   u.stickerPack ??= [];
-  if (!(n >= 1 && n <= u.stickerPack.length)) return { ok: false, why: 'no sticker at that number' };
+  if (!Number.isInteger(n) || !(n >= 1 && n <= u.stickerPack.length)) return { ok: false, why: 'no sticker at that number' };
   u.stickerPack.splice(n - 1, 1);
   return { ok: true, count: u.stickerPack.length };
 }

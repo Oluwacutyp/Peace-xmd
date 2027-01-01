@@ -51,6 +51,31 @@ export function trackDefence(g, from, now = Date.now()) {
   return { kind: null, distinct, total: d.events.length };
 }
 
+export const JOIN_LIMIT = 8;         // joins per window…
+export const JOIN_WINDOW_MS = 30000; // …in 30s = join flood
+
+// Track group 'add' events (join flood was the named residual:
+// raid joins were invisible and each earned a welcome message —
+// the welcome itself became the spam). Bounded state, garbage
+// participants ignored, 60s alert cooldown. Caller suppresses
+// per-joiner welcomes while kind==='joinflood'; ban/foreign
+// security checks still run per participant.
+export function trackJoins(g, participants, now = Date.now()) {
+  const d = (g.defence ??= { users: {}, events: [], lastRaid: 0 });
+  d.joins = (Array.isArray(d.joins) ? d.joins : [])
+    .filter(t => Number.isFinite(t) && now - t < JOIN_WINDOW_MS);
+  const valid = (Array.isArray(participants) ? participants : [])
+    .filter(p => typeof p === 'string' && p.includes('@'));
+  for (let i = 0; i < valid.length; i++) d.joins.push(now);
+  if (d.joins.length > 100) d.joins = d.joins.slice(-100);
+  if (d.joins.length >= JOIN_LIMIT &&
+      (!d.lastJoinAlert || now - d.lastJoinAlert >= RAID_COOLDOWN_MS)) {
+    d.lastJoinAlert = now;
+    return { kind: 'joinflood', count: d.joins.length };
+  }
+  return { kind: null, count: d.joins.length };
+}
+
 // Admin-change decision. Unknown author is NOT silently trusted
 // (old law): alert, do not revert what we cannot attribute —
 // reverting an unattributed owner change would itself be the attack.
@@ -67,12 +92,14 @@ export function adminEventDecision({ action, author, trusted = [],
 
 // Zero-token defence reply: named person, honest counts, tap doors
 // (existing commands only — no census move).
-export function defenceReply(kind, { name, warns, limit, distinct, total } = {}) {
+export function defenceReply(kind, { name, warns, limit, distinct, total, count } = {}) {
   const who = defenceName(name);
   const buttons = [
     { label: '🛡️ Anti-spam', id: '.antispam on' },
     { label: '⚠️ Warnings', id: '.warnings' },
     { label: '🎒 Sticker packs', id: '.stickerpack' }];
+  if (kind === 'joinflood') return { buttons,
+    text: `🚨 *Join flood detected* — ${count} people joined in 30s. Welcome messages paused for this wave; ban checks still running. Admins: check new joiners before they post.` };
   if (kind === 'raid') return { buttons,
     text: `🚨 *Raid pattern detected* — ${distinct} accounts sent ${total} messages in 10s. Admins: check new joiners; flood guard is counting every sender.` };
   if (warns >= limit) return { buttons,
