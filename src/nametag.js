@@ -135,6 +135,21 @@ function nameByDigits(users) {
 
 const TAG_RE = /(^|[^\w@])@(\d{7,15})\b/g;
 const RAW_JID_RE = /(^|[^\w@])(\d{7,15})@(s\.whatsapp\.net|lid)\b/g;
+// Exact JID -> { jid, name }: a typed raw JID names only its own
+// suffix twin — phone digits that happen to equal a known LID (or
+// vice versa) are a different person until proven otherwise, so
+// raw-JID rendering never resolves by digits alone.
+function nameByJid(users) {
+  const map = new Map();
+  let scanned = 0;
+  for (const [jid, u] of Object.entries(users)) {
+    if (++scanned > MAX_NAME_SCAN) break;
+    if (!/^\d{7,15}@(s\.whatsapp\.net|lid)$/.test(jid)) continue;
+    const name = cleanDisplayName(u?.name);
+    if (name) map.set(jid, { jid, name });
+  }
+  return map;
+}
 // Remaining reply surfaces (2027-01-01 audit): cardTitle, poll
 // question/options, nativeCard title/body, list sections/rows and
 // header/footer/title/body kept raw @digits while text rendered
@@ -166,7 +181,8 @@ export function renderDisplayNames(reply, users) {
   if (!surfaces.some(([o, k]) => /@\d{7,15}\b|\d{7,15}@(s\.whatsapp\.net|lid)\b/.test(o[k])))
     return reply;
   const byDigits = nameByDigits(users);
-  if (!byDigits.size) return reply;
+  const byJid = nameByJid(users);
+  if (!byDigits.size && !byJid.size) return reply;
   const tagged = new Set();
   let rendered = 0;
   const hitFor = digits => {
@@ -175,9 +191,11 @@ export function renderDisplayNames(reply, users) {
     rendered++; tagged.add(hit.jid); return hit;
   };
   const render = s => s
-    .replace(RAW_JID_RE, (whole, pre, digits) => {
-      const hit = hitFor(digits);
-      return hit ? `${pre}@${hit.name}` : whole;
+    .replace(RAW_JID_RE, (whole, pre, digits, suffix) => {
+      const hit = byJid.get(`${digits}@${suffix}`);
+      if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
+      rendered++; tagged.add(hit.jid);
+      return `${pre}@${hit.name}`;
     })
     .replace(TAG_RE, (whole, pre, digits) => {
       const hit = hitFor(digits);
@@ -276,23 +294,36 @@ export function renderRelayMessage(message, users) {
     }
   };
   walk(message, 0, null);
-  const hasTag = s => /@\d{7,15}\b/.test(s);
+  const hasTag = s => /@\d{7,15}\b|\d{7,15}@(s\.whatsapp\.net|lid)\b/.test(s);
   if (!surfaces.some(s => hasTag(s.obj[s.key]))) return message;
   const byDigits = nameByDigits(users);
-  if (!byDigits.size) return message;
+  const byJid = nameByJid(users);
+  if (!byDigits.size && !byJid.size) return message;
   let rendered = 0;
   const taggedByContainer = new Map();
-  const render = (s, container) => s.replace(TAG_RE, (whole, pre, digits) => {
-    const hit = byDigits.get(digits);
-    if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
+  const note = (hit, container) => {
     rendered++;
     if (container) {
       if (!taggedByContainer.has(container))
         taggedByContainer.set(container, new Set());
       taggedByContainer.get(container).add(hit.jid);
     }
-    return `${pre}@${hit.name}`;
-  });
+    return `@${hit.name}`;
+  };
+  // Raw typed JIDs resolve by exact JID only (never digits alone);
+  // @digits keeps the phone-wins/LID-fallback rule. Unknown raw
+  // JIDs stay exactly as typed — honest, never invented.
+  const render = (s, container) => s
+    .replace(RAW_JID_RE, (whole, pre, digits, suffix) => {
+      const hit = byJid.get(`${digits}@${suffix}`);
+      return hit && rendered < MAX_RENDER_TAGS
+        ? `${pre}${note(hit, container)}` : whole;
+    })
+    .replace(TAG_RE, (whole, pre, digits) => {
+      const hit = byDigits.get(digits);
+      return hit && rendered < MAX_RENDER_TAGS
+        ? `${pre}${note(hit, container)}` : whole;
+    });
   for (const s of surfaces) {
     if (s.json) {
       let parsed;
