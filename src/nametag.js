@@ -133,8 +133,13 @@ function nameByDigits(users) {
   return phone;
 }
 
-const TAG_RE = /(^|[^\w@])@(\d{7,15})\b/g;
-const RAW_JID_RE = /(^|[^\w@])(\d{7,15})@(s\.whatsapp\.net|lid)\b/g;
+// @digits must not be the head of a JID (@digits@lid / @digits@g.us):
+// that form resolves by exact JID below or stays exactly as typed.
+const TAG_RE = /(^|[^\w@])@(\d{7,15})(?![\w@])/g;
+const RAW_JID_RE = /(^|[^\w@])(\d{7,15})@(s\.whatsapp\.net|lid)(?![\w.-])/g;
+// Leading-@ form people paste from tag lists: @digits@s.whatsapp.net.
+const LEADING_JID_RE =
+  /(^|[^\w@])@(\d{7,15})@(s\.whatsapp\.net|lid)(?![\w.-])/g;
 // Exact JID -> { jid, name }: a typed raw JID names only its own
 // suffix twin — phone digits that happen to equal a known LID (or
 // vice versa) are a different person until proven otherwise, so
@@ -191,6 +196,12 @@ export function renderDisplayNames(reply, users) {
     rendered++; tagged.add(hit.jid); return hit;
   };
   const render = s => s
+    .replace(LEADING_JID_RE, (whole, pre, digits, suffix) => {
+      const hit = byJid.get(`${digits}@${suffix}`);
+      if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
+      rendered++; tagged.add(hit.jid);
+      return `${pre}@${hit.name}`;
+    })
     .replace(RAW_JID_RE, (whole, pre, digits, suffix) => {
       const hit = byJid.get(`${digits}@${suffix}`);
       if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
@@ -314,6 +325,11 @@ export function renderRelayMessage(message, users) {
   // @digits keeps the phone-wins/LID-fallback rule. Unknown raw
   // JIDs stay exactly as typed — honest, never invented.
   const render = (s, container) => s
+    .replace(LEADING_JID_RE, (whole, pre, digits, suffix) => {
+      const hit = byJid.get(`${digits}@${suffix}`);
+      return hit && rendered < MAX_RENDER_TAGS
+        ? `${pre}${note(hit, container)}` : whole;
+    })
     .replace(RAW_JID_RE, (whole, pre, digits, suffix) => {
       const hit = byJid.get(`${digits}@${suffix}`);
       return hit && rendered < MAX_RENDER_TAGS
