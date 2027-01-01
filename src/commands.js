@@ -97,6 +97,8 @@ const cmd = (name, category, desc, run, opts = {}) =>
 cmd('dice', 'games', 'Roll a dice', ctx => R(`🎲 You rolled *${1 + Math.floor(ctx.peace.rng() * 6)}*`));
 cmd('coinflip', 'games', 'Flip a coin', ctx => R(`🪙 *${ctx.peace.rng() < 0.5 ? 'Heads' : 'Tails'}*`), { aliases: ['cf', 'flip'] });
 cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user rock [bet]', ctx => {
+  const extra = ctx.args.filter(a => !['rock','paper','scissors','decline'].includes(a.toLowerCase()) && !/^\d+$/.test(a) && !a.startsWith('@'));
+  if (extra.length) return R(`⚠️ Extra “${extra.join(' ').slice(0, 40)}” — nothing played. Usage: .rps [@user] rock|paper|scissors [bet]`);
   const g = games(ctx);
   const choice = ctx.args.map(a => a.toLowerCase()).find(a => ['rock','paper','scissors'].includes(a));
   const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
@@ -265,6 +267,7 @@ cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
   return R(`❌ Wrong. Answer: ${'ABCD'[t.a]}. ${t.o[t.a]}`);
 }, { aliases: ['quiz'] });
 cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing started. Usage: .scramble [easy|medium|hard]`);
   const g = games(ctx);
   const arg = (ctx.args[0] || '').toLowerCase();
   const isTier = Object.prototype.hasOwnProperty.call(SCRAMBLE_CONFIG, arg);
@@ -308,6 +311,7 @@ cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', 
   return R(`❌ Not it. Keep trying! (${left}s left · ${active.mixed || ''})`);
 });
 cmd('maths', 'games', 'Tiered math challenge: easy → impossible', ctx => {
+  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing started. Usage: .maths [tier]`);
   const tierArg = (ctx.args[0] || 'medium').toLowerCase();
   if (tierArg === 'tiers' || tierArg === 'help') {
     const rows = Object.entries(MATH_TIERS).map(([k, v]) =>

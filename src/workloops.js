@@ -23,6 +23,7 @@ import { sceneReply } from './scenecard.js';
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
 
 export const RANKS = ['Apprentice', 'Journeyman', 'Craftsman', 'Expert', 'Master', 'Grandmaster', 'Sage of Craft'];
 export const RANK_XP = [0, 100, 300, 700, 1500, 3000, 6000];
@@ -395,6 +396,7 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
   const orders = ctx.peace.db.workOrders;
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'post') {
+    const tr = trailing(ctx, 5, 'posted', '.orders post buy|sell <good> <qty> <price>'); if (tr) return tr;
     const side = (ctx.args[1] || '').toLowerCase(), good = (ctx.args[2] || '').toLowerCase();
     const qty = /^\d+$/.test(ctx.args[3] || '') ? parseInt(ctx.args[3]) : 0, price = /^\d+$/.test(ctx.args[4] || '') ? parseInt(ctx.args[4]) : 0;
     if (!['buy', 'sell'].includes(side) || !GOOD_NAME[good] || !qty || !price)
@@ -413,6 +415,7 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
       ['.orders', '.jobs']);
   }
   if (sub === 'fill') {
+    const tr = trailing(ctx, 2, 'filled', '.orders fill <id>'); if (tr) return tr;
     const id = parseInt(ctx.args[1]);
     const idx = orders.findIndex(o => o.id === id);
     if (idx < 0) return R('No such order. Board: .orders', ['.orders']);
@@ -434,6 +437,7 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
       ['.orders', '.jobs']);
   }
   if (sub === 'cancel') {
+    const tr = trailing(ctx, 2, 'cancelled', '.orders cancel <id>'); if (tr) return tr;
     const id = parseInt(ctx.args[1]);
     const idx = orders.findIndex(o => o.id === id && o.by === ctx.from);
     if (idx < 0) return R('No such order of yours. Board: .orders');

@@ -11,6 +11,7 @@ import { breakthroughReply, momentReply } from './momentcard.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
 const H = 3600e3;
 
 export const REALMS = ['Body Tempering','Qi Condensation','Foundation Establishment','Golden Core',
@@ -499,6 +500,7 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
 
 // ── PvP duel ─────────────────────────────────────────────────────────────
 cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
+  const tr = trailing(ctx, 1, 'fought', '.duel @user'); if (tr) return tr;
   const j = ensureJ(ctx.u);
   const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
   if (!t) return R('Usage: .duel @user — stakes honour, winner takes 5% of loser wallet (max ₦200k).');
@@ -541,6 +543,7 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
   const g = ctx.peace.db.games[ctx.chat] ??= {};
   const key = 'mines:' + ctx.from, sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'pick' || sub === 'cashout') {
+    const tr = trailing(ctx, sub === 'pick' ? 2 : 1, sub === 'pick' ? 'played' : 'cashed', sub === 'pick' ? '.mines pick <1-25>' : '.mines cashout'); if (tr) return tr;
     const game = g[key]; if (!game) return R('No live mines game. .mines <bet> [mines]');
     if (sub === 'cashout') {
       const win = Math.round(game.bet * game.mult); ctx.u.wallet += win; delete g[key];
@@ -558,6 +561,7 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
     return R(`💎 Safe! ${game.picked.length} picks · next cashout ${fmt(game.bet * game.mult)} (${game.mult}×)\n${board}\n.mines pick <n> or .mines cashout`,
       ['.mines cashout']);
   }
+  const tr = trailing(ctx, 2, 'bet', '.mines <bet> [mines 1-20]'); if (tr) return tr;
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (ctx.args[1] !== undefined && !/^\d+$/.test(ctx.args[1])) return R(`Usage: .mines <bet> [mines 1-20] — '${String(ctx.args[1]).slice(0, 40)}' is not a mine count. Nothing bet.`);
   const mines = ctx.args[1] === undefined ? 3 : parseInt(ctx.args[1]);
@@ -571,6 +575,7 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
   return R(`💣 Mines started: bet ${fmt(bet)}, ${mines} bombs in 25 tiles.\nPick: .mines pick <1-25> · cash out anytime.`, ['.mines pick 13', '.arcade']);
 });
 cmd('wheel', 'arcade', 'Fortune wheel', ctx => {
+  const tr = trailing(ctx, 1, 'played', '.wheel <bet>'); if (tr) return tr;
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
@@ -584,6 +589,7 @@ const handVal = h => { let v = h.reduce((s, c) => s + cardVal(c), 0), aces = h.f
   while (v > 21 && aces--) v -= 10; return v; };
 function drawCard(ctx) { return ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][Math.floor(ctx.peace.rng() * 13)]; }
 cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
+  const tr = trailing(ctx, 1, 'bet', '.blackjack <bet>'); if (tr) return tr;
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from;
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
@@ -595,6 +601,7 @@ cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
   return R(`🃏 You: ${g[key].hand.join(' ')} (${v}) · Dealer shows ${g[key].dealer[0]}\n.hit or .stand`, ['.hit', '.stand']);
 }, ['bj']);
 cmd('hit', 'arcade', 'Blackjack: take a card', ctx => {
+  const tr = trailing(ctx, 0, 'played', '.hit'); if (tr) return tr;
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from, game = g[key];
   if (!game) return R('No blackjack game. .blackjack <bet>');
   game.hand.push(drawCard(ctx));
@@ -603,6 +610,7 @@ cmd('hit', 'arcade', 'Blackjack: take a card', ctx => {
   return R(`🃏 You: ${game.hand.join(' ')} (${v}) · Dealer shows ${game.dealer[0]}\n.hit or .stand`, ['.hit', '.stand']);
 });
 cmd('stand', 'arcade', 'Blackjack: stand', ctx => {
+  const tr = trailing(ctx, 0, 'played', '.stand'); if (tr) return tr;
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from, game = g[key];
   if (!game) return R('No blackjack game. .blackjack <bet>');
   while (handVal(game.dealer) < 17) game.dealer.push(drawCard(ctx));
@@ -631,6 +639,7 @@ const AUCTION = [
 cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'bid') {
+    const tr = trailing(ctx, 3, 'bid', '.auction bid <id> <amount>'); if (tr) return tr;
     const item = AUCTION.find(a => a.id === (ctx.args[1] || '').toLowerCase());
     const bid = parseInt(ctx.args[2]) || 0;
     if (!item || !bid) return R('Usage: .auction bid <' + AUCTION.map(a=>a.id).join('|') + '> <amount>');
