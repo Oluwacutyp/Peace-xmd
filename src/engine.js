@@ -162,6 +162,29 @@ function freshUser(name) {
     items: {}, units: {}, land: {}, cars: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
 }
 
+// Corrupted persisted state (host migration, .bak recovery, signed
+// charsave with bad numerics) must never render a negative wallet or
+// NaN XP. No live path legitimately overdraws (payFrom/fines clamp),
+// so negative/non-finite money is corruption: reset to 0 and NAME it
+// repaired — never present the reset as a vouched-for balance.
+export function sanitizeUserState(u) {
+  if (!u || typeof u !== 'object') return u;
+  const repaired = [];
+  for (const k of ['wallet', 'bank', 'safe', 'xp']) {
+    if (u[k] === undefined) { u[k] = 0; continue; }
+    if (typeof u[k] !== 'number' || !Number.isFinite(u[k]) || u[k] < 0) {
+      repaired.push(k); u[k] = 0;
+    }
+  }
+  if (u.level === undefined) u.level = 1;
+  else if (typeof u.level !== 'number' || !Number.isFinite(u.level) || u.level < 1) {
+    repaired.push('level'); u.level = 1;
+  } else u.level = Math.floor(u.level);
+  if (repaired.length)
+    u._stateRepaired = [...new Set([...(u._stateRepaired || []), ...repaired])];
+  return u;
+}
+
 export class Peace {
   constructor({ file = null, rng = Math.random, owner = '', ownerName = '', fetchImpl = null, downloader = null, maker = null, searcher = null } = {}) {
     this._ownerNameOpt = ownerName;
@@ -188,6 +211,8 @@ export class Peace {
     }
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
+    for (const scope of Object.values(this.db.scopes || {}))
+      for (const u of Object.values(scope.users || {})) sanitizeUserState(u);
     // Schema versioning (audit P1): ordered, idempotent migrations.
     this.db.schemaVersion ??= 1;
     if (this.db.schemaVersion < 2) { this.db.schemaVersion = 2;
@@ -248,7 +273,7 @@ export class Peace {
     const users = scopeUsers(this.db, linkedScope || this.currentScope());
     if (!users[id]) users[id] = freshUser(name);
     if (name) users[id].name = name;
-    return users[id];
+    return sanitizeUserState(users[id]);
   }
   power(u) {
     let atk = 10, def = 10;
@@ -679,6 +704,7 @@ export class Peace {
           `│ 🌌 Realm: ${realmName(this.db, this.currentScope(), chat)} — each realm its own wallet (.myaccounts)`,
           `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
           `│ 💰 Wallet ${fmt(u.wallet)} — pocket cash, spendable, robbable`,
+          ...(u._stateRepaired?.length ? [`│ ⚠️ State repaired: ${u._stateRepaired.join(', ')} was corrupted and reset — not a balance we can vouch for. Earn again via .daily/.work.`] : []),
           `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
           ...(u.safe ? [`│ 🔐 Safe ${fmt(u.safe)} — locked away`] : []),
           ...(clanVault ? [`│ 🔐 Clan vault ${fmt(clanVault)} — sealed in ${clanVaultGang.name}, immune to nuke/rob/clash (\`.clan vault\`)`] : []),

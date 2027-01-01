@@ -343,6 +343,9 @@ const charsaveSecret = db => process.env.PEACE_CHARSAVE_SECRET ||
   ((db.settings ??= {}).charsaveSecret ??= randomBytes(24).toString('hex'));
 const charsaveSign = (db, payload) =>
   createHmac('sha256', charsaveSecret(db)).update(payload).digest('hex').slice(0, 16);
+// Signed != sane: a code from a corrupted host can carry string/NaN
+// numerics; Math.max(current, 'x') poisons state to NaN forever.
+const finNonNeg = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx => {
   const j = ensureJ(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase();
@@ -386,21 +389,21 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
       if (targetArena && data.trust === 'untrusted' && !ctx.isTrueOwner)
         return R('🛡️ Untrusted-origin charsave cannot import into Arena.');
       if (data.nonce) db.charsaveNonces[data.nonce] = Date.now();
-      ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(ctx.u.wallet, data.wallet || 0);
+      ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(finNonNeg(ctx.u.wallet), finNonNeg(data.wallet));
       if (data.v === 2) { // whole character lands; max() so import never deletes wealth
-        ctx.u.bank = Math.max(ctx.u.bank || 0, data.bank || 0);
-        ctx.u.safe = Math.max(ctx.u.safe || 0, data.safe || 0);
-        ctx.u.level = Math.max(ctx.u.level || 1, data.level || 1);
-        ctx.u.xp = Math.max(ctx.u.xp || 0, data.xp || 0);
+        ctx.u.bank = Math.max(finNonNeg(ctx.u.bank), finNonNeg(data.bank));
+        ctx.u.safe = Math.max(finNonNeg(ctx.u.safe), finNonNeg(data.safe));
+        ctx.u.level = Math.max(finNonNeg(ctx.u.level) || 1, finNonNeg(data.level) || 1);
+        ctx.u.xp = Math.max(finNonNeg(ctx.u.xp), finNonNeg(data.xp));
         for (const k of ['items', 'units', 'land', 'cars', 'shards'])
-          for (const [id, q] of Object.entries(data[k] || {}))
-            (ctx.u[k] ??= {})[id] = Math.max(ctx.u[k][id] || 0, q || 0);
-        ctx.u.ammo = Math.max(ctx.u.ammo || 0, data.ammo || 0);
+          for (const [id, q] of Object.entries(data[k] && typeof data[k] === 'object' ? data[k] : {}))
+            (ctx.u[k] ??= {})[id] = Math.max(finNonNeg(ctx.u[k][id]), finNonNeg(q));
+        ctx.u.ammo = Math.max(finNonNeg(ctx.u.ammo), finNonNeg(data.ammo));
         if (data.gold) ctx.u.gold = data.gold;
         if (data.career) ctx.u.career = data.career;
         if (data.galaxyPass) ctx.u.galaxyPass = true;
-        ctx.u.wins = Math.max(ctx.u.wins || 0, data.wins || 0);
-        ctx.u.losses = Math.max(ctx.u.losses || 0, data.losses || 0);
+        ctx.u.wins = Math.max(finNonNeg(ctx.u.wins), finNonNeg(data.wins));
+        ctx.u.losses = Math.max(finNonNeg(ctx.u.losses), finNonNeg(data.losses));
       }
       return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}${data.v === 2 ? ` · Lv ${ctx.u.level} · bank ${fmt(ctx.u.bank)} · gear/garage/shards restored` : ''}. Welcome to this surface.`, ['.galaxy', '.wallet']);
     } catch { return R('❌ Could not decode character code.'); }
