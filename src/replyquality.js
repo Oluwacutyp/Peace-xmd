@@ -181,6 +181,19 @@ function readyClock(text) {
 // handler threw on purpose ("no downloadable media found") survive.
 export function friendlyError(e) {
   const m = String(e?.message || e || '').trim();
+  // Named handler verdicts survive whole (live .play Asake
+  // 2027-01-01: the ladder's "no full track found… mp3.pm 403 ·
+  // YouTube LOGIN_REQUIRED" final is >120 chars and contains
+  // HTTP/timeout words, so the generic mappings below ate it and
+  // chat got "Something broke on my side"). These phrases are
+  // ours, thrown on purpose — scrub + cap, never genericise.
+  if (/no full track|no track or preview found|preview\/short result rejected|duration unverified|already fetching a song|music queue is full|provisioning failed|memory limit|private or requires login|DRM-protected|region-restricted|blocked automated access|not supported for direct download|no downloadable media found/i.test(m)
+      && !/undefined|null|function|stack|node:|at \w+\./i.test(m)) {
+    const clean = scrubEnvLeak(m)
+      .replace(/https?:\/\/\S+/g, '[link]')
+      .replace(/\b\d{12,}\b/g, '[id]').slice(0, 500);
+    return `⚠️ ${clean.replace(/^⚠️\s*/, '')}`;
+  }
   if (/abort|timed? ?out|timeout/i.test(m))
     return '⏳ That source took too long to answer — try again in a bit.';
   if (/source returned \d+|HTTP \d{3}|status code \d{3}/i.test(m))

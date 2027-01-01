@@ -270,8 +270,14 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
     return fail(reply, 'that media link was refused (private/invalid host)');
   let res;
   try {
+    // Browser-shaped headers: audio CDNs (mp3.pm cs1, sndcdn)
+    // 403 a bare bot UA from datacenter IPs — the song was found,
+    // then "didn't arrive" at this fetch (live .play family).
     res = await fetchImpl(m.url, { signal: AbortSignal.timeout(MEDIA_FETCH_MS),
-      headers: { 'user-agent': 'Peace-xmd' } });
+      headers: {
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+        accept: 'audio/*,video/*,image/*,*/*;q=0.8',
+        'accept-language': 'en-US,en;q=0.9' } });
   } catch (e) {
     return fail(reply, "the provider didn't answer");
   }

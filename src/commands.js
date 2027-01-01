@@ -468,8 +468,22 @@ const dl = kind => guarded(async ctx => {
   const allowPreview = /^preview\s+/i.test(ctx.arg);
   const query = ctx.arg.replace(/^preview\s+/i, '').trim();
   const target = /^https?:\/\//.test(query) ? query : `ytsearch1:${query}`;
-  const got = await withPlaySlot(ctx.from,
-    () => ctx.peace.downloader(target, 'audio', { allowPreview }));
+  let got;
+  try {
+    got = await withPlaySlot(ctx.from,
+      () => ctx.peace.downloader(target, 'audio', { allowPreview }));
+  } catch (e) {
+    // Named cause + doors, never the generic break (live Asake:
+    // hunting ack -> "Something broke on my side").
+    return R(`🎧 *peacethefirst music engine* — couldn't fetch the full track.\n` +
+      `${friendlyError(e)}\n` +
+      `▶ Tap Try again, or Preview only if a 30s clip is really what you want.`,
+      { buttons: [
+        { id: `.play ${query}`.slice(0, 100), text: '🔁 Try again' },
+        { id: `.play preview ${query}`.slice(0, 100), text: '⏱️ 30s preview' },
+        { id: '.menu', text: '🥷 Menu' }],
+        exactButtons: true });
+  }
   const size = got.sizeBytes
     ? ` · ${(got.sizeBytes / 1048576).toFixed(1)}MB` : '';
   const receipt = `🎵 *${got.title}*\n` +

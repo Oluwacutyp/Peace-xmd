@@ -517,7 +517,7 @@ async function soundcloudClientId(fetchImpl) {
   for (const s of scripts.slice(-8)) {
     const js = await readBoundedText(await fetchImpl(s,
       { signal: AbortSignal.timeout(8000) }), SC_SCRIPT_MAX);
-    const m = js.match(/client_id:"([a-zA-Z0-9]{32})"/);
+    const m = js.match(/client_id["']?\s*[:=]\s*["']([a-zA-Z0-9]{32})["']/);
     if (m) return (scClientId = m[1]);
   }
   throw new Error('soundcloud: no client_id');
@@ -573,19 +573,29 @@ const decodeEntities = s => String(s || '')
   .replace(/&amp;/g, '&').replace(/&quot;/g, '"')
   .replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<')
   .replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+const stripTags = s => decodeEntities(String(s || '').replace(/<[^>]+>/g, ' '));
 export function parseMp3pm(html, query) {
   const items = [];
+  // Host HTML variants: attribute order swaps, extra classes,
+  // single quotes, nested spans inside author/title/time, http or
+  // protocol-relative download URLs. The exact-shape regex missed
+  // every one of those and the rung read as "no match".
   for (const m of String(html || '').matchAll(
-    /<li class="cplayer-sound-item"[^>]*data-download-url="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
-    const body = m[2];
-    const author = decodeEntities(
-      body.match(/cplayer-data-sound-author">([^<]+)</)?.[1]);
-    const title = decodeEntities(
-      body.match(/cplayer-data-sound-title">([^<]+)</)?.[1]);
-    const secs = parseDurationSecs(
-      body.match(/cplayer-data-sound-time">([^<]+)</)?.[1]);
-    if (!title || !/^https:\/\//.test(m[1])) continue;
-    items.push({ url: decodeEntities(m[1]), author, title, secs,
+    /<li\b([^>]*)>([\s\S]*?)<\/li>/gi)) {
+    const attrs = m[1], body = m[2];
+    if (!/cplayer-sound-item/.test(attrs)) continue;
+    const rawUrl = attrs.match(
+      /data-download-url\s*=\s*(?:"([^"]+)"|'([^']+)')/i);
+    let url = decodeEntities(rawUrl?.[1] || rawUrl?.[2] || '');
+    if (url.startsWith('//')) url = 'https:' + url;
+    else if (/^http:\/\//i.test(url)) url = 'https://' + url.slice(7);
+    const field = name => stripTags(body.match(new RegExp(
+      `cplayer-data-sound-${name}[^>]*>([\\s\\S]*?)<\\/(?:i|b|em|span|a|div)>`, 'i'))?.[1]);
+    const author = field('author');
+    const title = field('title');
+    const secs = parseDurationSecs(field('time'));
+    if (!title || !/^https:\/\//.test(url)) continue;
+    items.push({ url, author, title, secs,
       score: scoreTrack(query, title, author, secs) });
   }
   const hit = items.filter(x => x.score > 0)
@@ -595,21 +605,36 @@ export function parseMp3pm(html, query) {
     url: hit.url, source: 'mp3.pm', durationSecs: hit.secs,
     duration: fmtDuration(hit.secs) };
 }
+const BROWSER_HEADERS = {
+  'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+  accept: 'text/html,application/xhtml+xml,audio/*,*/*;q=0.8',
+  'accept-language': 'en-US,en;q=0.9' };
 export async function mp3pmAudio(query, { fetchImpl = fetch } = {}) {
   const res = await fetchImpl('https://mp3.pm/search?q=' +
     encodeURIComponent(query),
-    { signal: AbortSignal.timeout(10000),
-      headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128 Safari/537.36' } });
+    { signal: AbortSignal.timeout(10000), headers: BROWSER_HEADERS });
   if (!res.ok) throw new Error('mp3.pm HTTP ' + res.status);
   const got = parseMp3pm(await readBoundedText(res, MP3PM_HTML_MAX), query);
-  // Size for the receipt; a HEAD miss never kills a verified track.
+  // Download liveness: a search hit whose file 403s from the host
+  // IP is a rung MISS, not a hit — accepted as a hit it killed the
+  // song at mediaguard with every later rung untried (live Asake).
+  // Explicit HTTP refusal throws named; a network-level HEAD
+  // failure stays tolerated (size unknown, GET may still work),
+  // and 405/501 mean HEAD itself is unsupported, not the file.
   try {
     const head = await fetchImpl(got.url, { method: 'HEAD',
-      signal: AbortSignal.timeout(6000),
-      headers: { 'user-agent': 'Mozilla/5.0' } });
+      signal: AbortSignal.timeout(6000), headers: BROWSER_HEADERS });
+    if (!head.ok && head.status !== 405 && head.status !== 501)
+      throw new Error('mp3.pm download HTTP ' + head.status);
+    const ct = (head.headers?.get?.('content-type') || '').toLowerCase();
+    if (head.ok && /text\/html/.test(ct))
+      throw new Error('mp3.pm download sent a web page, not audio');
     const bytes = Number(head.headers?.get?.('content-length') || 0);
     if (bytes > 0) got.sizeBytes = bytes;
-  } catch { /* size unknown, duration already verified */ }
+  } catch (e) {
+    if (/^mp3\.pm download/.test(e.message || '')) throw e;
+    /* size unknown, duration already verified */
+  }
   return got;
 }
 
@@ -648,10 +673,23 @@ export function makeDownloader(run = null, deps = {}) {
       }
       return got;
     };
+    // Per-rung miss reasons ride into the final error (live Asake:
+    // all-miss read as a generic break, nobody could tell which
+    // source refused or why). Bounded, url/id-scrubbed, one line.
+    const rungMisses = [];
+    const rungMiss = (name, e) => {
+      const why = String(e?.message || e || 'missed')
+        .replace(/https?:\/\/\S+/g, '[link]')
+        .replace(/\b\d{12,}\b/g, '[id]')
+        .replace(/\s+/g, ' ').trim().slice(0, 70);
+      if (rungMisses.length < 6) rungMisses.push(`${name}: ${why}`);
+    };
     // Audio search ladder (full-track law): mp3.pm leads (owner
     // order, direct MP3, no child), then InnerTube (low-mem), then
     // yt-dlp zipapp, then SoundCloud. Deezer preview ONLY when the
     // user explicitly asked for a preview.
+    if (kind === 'audio' && isSearch && !healthy('mp3.pm'))
+      rungMiss('mp3.pm', new Error('cooling down after a recent refusal'));
     if (kind === 'audio' && isSearch && healthy('mp3.pm')) {
       try {
         const got = verify(await mp3pmAudio(q, { fetchImpl }));
@@ -659,6 +697,7 @@ export function makeDownloader(run = null, deps = {}) {
         return remember(got);
       } catch (e) {
         if (!/no scored/.test(e.message || '')) markDown('mp3.pm');
+        rungMiss('mp3.pm', e);
         console.log(`download mp3.pm rung miss (${String(e.message || e).slice(0, 100)})`);
       }
     }
@@ -669,6 +708,7 @@ export function makeDownloader(run = null, deps = {}) {
         console.log(`download ok kind=${kind} via=api ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
         return remember(got);
       } catch (e) {
+        rungMiss('YouTube', e);
         console.log(`download api rung miss (${String(e.message || e).slice(0, 100)}) — yt-dlp rung`);
       }
     }
@@ -691,6 +731,7 @@ export function makeDownloader(run = null, deps = {}) {
         console.log(`download ok kind=${kind} client=${client || 'default'} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
         return remember(got);
       } catch (err) { lastErr = err;
+        rungMiss('yt-dlp' + (client ? ` ${client}` : ''), err);
         console.log(`download ytdlp client=${client || 'default'} miss (${String(err?.message || err).slice(0, 100)})`); }
     }
     if (kind === 'audio' && isSearch) {
@@ -698,22 +739,29 @@ export function makeDownloader(run = null, deps = {}) {
         ...(allowPreview ? [['deezer-preview', deezerPreview]] : [])];
       for (const [name, rung] of rungs) {
         if (Date.now() - t0 > PLAY_BUDGET_MS - 3000) break;
-        if (!healthy(name)) continue;
+        if (!healthy(name)) { rungMiss(name === 'soundcloud'
+          ? 'SoundCloud' : name, new Error('cooling down')); continue; }
         try {
           const got = verify(await rung(q, { fetchImpl }));
           console.log(`download ok kind=audio via=${name} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
           return remember(got);
         } catch (e) {
           if (!/no scored/.test(e.message || '')) markDown(name);
+          rungMiss(name === 'soundcloud' ? 'SoundCloud' : name, e);
           console.log(`download ${name} rung miss (${String(e.message || e).slice(0, 100)})`); }
       }
     }
     console.error(`download fail kind=${kind} ms=${Date.now() - t0}: ${String(lastErr?.message || lastErr).slice(0, 200)}`);
     if (kind === 'audio' && isSearch && !allowPreview)
-      throw new Error('no full track found on any source right now ' +
-        '(mp3.pm, YouTube, SoundCloud all missed) — I will not send ' +
-        'a 29s preview as the song. Try again, or `.play preview ' +
-        q.slice(0, 60) + '` if a preview is really what you want.');
+      throw new Error(`no full track found for "${q.slice(0, 60)}" — ` +
+        (rungMisses.length ? rungMisses.join(' · ') + '. ' : '') +
+        'I will not send a 29s preview as the song. Try again, or ' +
+        '`.play preview ' + q.slice(0, 60) +
+        '` if a preview is really what you want.');
+    if (kind === 'audio' && isSearch && allowPreview)
+      throw new Error(`no track or preview found for "${q.slice(0, 60)}" — ` +
+        (rungMisses.length ? rungMisses.join(' · ') : 'every source missed') +
+        '. Try again in a bit.');
     throw new Error(friendlyYtdlpError(lastErr?.message || lastErr, target));
   };
 }

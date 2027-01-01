@@ -21,6 +21,34 @@ export function classifyFailure(e) {
   // regex-scanned whole on the reply path.
   let m = '';
   try { m = String(e?.message || e || '').slice(0, 2000); } catch { m = ''; }
+  // Music ladder verdicts name themselves (live .play Asake:
+  // all-rung miss classified "internal" — generic break). Checked
+  // before HTTP/timeout: the final message carries rung reasons
+  // containing those words.
+  if (/no full track/i.test(m))
+    return { name: 'no-full-track', retryable: true,
+      cause: 'no source had the full track (previews are never ' +
+        'sent as the song) — ' + scrubForChat(m).slice(0, 220) };
+  if (/preview\/short result rejected|duration unverified/i.test(m))
+    return { name: 'preview-rejected', retryable: true,
+      cause: 'only a short preview was found, and previews are ' +
+        'never sent as the song' };
+  if (/already fetching a song|music queue is full/i.test(m))
+    return { name: 'music-queue', retryable: true,
+      cause: scrubForChat(m).slice(0, 160) };
+  if (/provisioning failed|no python3/i.test(m))
+    return { name: 'downloader-unavailable', retryable: true,
+      cause: 'the downloader engine could not be provisioned on this host' };
+  if (/memory limit/i.test(m))
+    return { name: 'memory-limit', retryable: true,
+      cause: "the downloader hit this host's memory limit and was " +
+        'stopped to keep the bot alive' };
+  if (/LOGIN_REQUIRED|sign in to confirm|private or requires login/i.test(m))
+    return { name: 'login-walled', retryable: true,
+      cause: 'that source login-walled this host' };
+  if (/DRM-protected|region-restricted|blocked automated access/i.test(m))
+    return { name: 'source-blocked', retryable: false,
+      cause: scrubForChat(m).slice(0, 160) };
   if (e?.code === 'queue_full' || /queue_full/.test(m))
     return { name: 'queue-full', retryable: true,
       cause: 'too many replies are already queued — the bot is ' +
