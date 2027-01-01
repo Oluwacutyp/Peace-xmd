@@ -128,20 +128,20 @@ function sanitizeJ(j) {
   if ('evolution' in j) j.evolution = _num(j.evolution, 0, 0, 3);
   if ('sysLevel' in j) j.sysLevel = _num(j.sysLevel, 1, 1, 9999);
   for (const k of ['energyAt','transformUntil']) if (k in j) j[k] = _num(j[k], 0, 0, now + 10 * 365 * 864e5);
-  if (!SECTS[j.sect]) j.sect = null;
-  if (!REGIONS[j.region]) j.region = 'qinghe';
+  if (!Object.hasOwn(SECTS, j.sect)) j.sect = null;
+  if (!Object.hasOwn(REGIONS, j.region)) j.region = 'qinghe';
   if (!STORY.some(x => x.id === j.story)) j.story = 'prologue';
-  if (!WORLD_MODES[j.world]) j.world = 'real';
-  if ('profession' in j && j.profession !== null && !PROFS[j.profession]) j.profession = null;
+  if (!Object.hasOwn(WORLD_MODES, j.world)) j.world = 'real';
+  if ('profession' in j && j.profession !== null && !Object.hasOwn(PROFS, j.profession)) j.profession = null;
   if ('system' in j && j.system !== null && !['vampire','werewolf','dragon','warlock'].includes(j.system)) j.system = null;
-  if ('path' in j && j.path !== null && !PATHS[j.path]) j.path = null;
+  if ('path' in j && j.path !== null && !Object.hasOwn(PATHS, j.path)) j.path = null;
   if ('form' in j) j.form = _str(j.form, 80);
   if ('family' in j) j.family = _str(j.family, 80);
   if ('knightOf' in j) j.knightOf = _str(j.knightOf, 80);
   if ('dailyDay' in j) j.dailyDay = _str(j.dailyDay, 20) ?? '';
   {
     const sk = {};
-    if (_plain(j.skills)) for (const k of Object.keys(j.skills)) if (SKILLS[k]) sk[k] = _num(j.skills[k], 1, 1, 9999);
+    if (_plain(j.skills)) for (const k of Object.keys(j.skills)) if (Object.hasOwn(SKILLS, k)) sk[k] = _num(j.skills[k], 1, 1, 9999);
     j.skills = Object.keys(sk).length ? sk : { flowing: 1, breath: 1 };
   }
    j.equipped = Array.isArray(j.equipped) ? [...new Set(j.equipped.filter(x => SKILLS[x]))].slice(0, 20) : ['flowing'];
@@ -440,8 +440,15 @@ cmd('skills', 'jianghu', 'Martial arts, inner ways, mystic skills', ctx => {
 // ── Story game ───────────────────────────────────────────────────────────
 cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   const j = ensureJ(ctx.u);
+  // Profession-door coherence: bogus words fell through to the
+  // chapter unnamed, partial numbers (1abc/1.9/01/+1) acted as
+  // pick 1, and extra words were ignored while choosing/restarting.
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .story [1-${storyNode(j.story).choices.length}|restart]`);
   if ((ctx.args[0] || '').toLowerCase() === 'restart') { j.story = 'prologue'; j.flags = {}; return R('📖 Story restarted. .story'); }
   const node = storyNode(j.story);
+  if (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .story [1-${node.choices.length}|restart]`);
   const pickN = parseInt(ctx.args[0]);
   if (!pickN) return R(`📖 *${node.title}*\n${node.text}\n\n` +
     node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nTap, react 1️⃣-${['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'][node.choices.length-1] || node.choices.length}, or .story <1-${node.choices.length}>`,
@@ -525,6 +532,9 @@ cmd('contracts', 'jianghu', 'Mercenary contract board', ctx => {
 }, ['board', 'bounty']);
 cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
   const j = ensureJ(ctx.u), c = CONTRACTS.find(x => x.id === (ctx.args[0] || '').toLowerCase());
+  if (ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .mercenary <id>`);
+  if (!c && ctx.args[0]) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .mercenary <${CONTRACTS.map(x => x.id).join('|')}> · board: .contracts`);
   if (!c) return R('Usage: .mercenary <' + CONTRACTS.map(x => x.id).join('|') + '> · board: .contracts');
   if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
   const foe = Math.round(c.danger * 70 * (0.7 + ctx.peace.rng() * 0.9));
@@ -547,6 +557,16 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
 // ── Forging & alchemy ────────────────────────────────────────────────────
 cmd('forge', 'jianghu', 'Forge weapons & armour; celestial grade is body-crafted', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  // Profession-door coherence: bogus subs fell through to the forge
+  // list unnamed, a bogus celestial kind silently forged a weapon
+  // (spending ore/cores/stones), and extra words were ignored
+  // while forging.
+  if (sub && !['weapon', 'armor', 'armour', 'celestial'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .forge [weapon|armor|celestial weapon|armor]`);
+  if (sub && ctx.args.length > (sub === 'celestial' ? 2 : 1))
+    return R(`⚠️ Extra “${ctx.args.slice(sub === 'celestial' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .forge ${sub}${sub === 'celestial' ? ' [weapon|armor]' : ''}`);
+  if (sub === 'celestial' && ctx.args[1] && !['weapon', 'armor', 'armour'].includes(ctx.args[1].toLowerCase()))
+    return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .forge celestial [weapon|armor]`);
   if (sub === 'celestial') {
     const kind = (ctx.args[1] || 'weapon').toLowerCase() === 'armor' || (ctx.args[1] || '').toLowerCase() === 'armour' ? 'armor' : 'weapon';
     if (j.mats.ore < 12 || j.cores < 30 || j.stones < 100)
@@ -581,8 +601,12 @@ cmd('forge', 'jianghu', 'Forge weapons & armour; celestial grade is body-crafted
     `.forge weapon · .forge armor (ore ${3 + j.realm * 2} + ${fmt(50000 + j.realm * 60000)}) · .forge celestial weapon|armor (12 ore·30 cores·100 stones, body-crafted)\nGather ore: .travel desert → .explore`, ['.forge weapon', '.forge armor', '.explore']);
 }, ['smith', 'craft']);
 cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
-  const j = ensureJ(ctx.u);
-  if ((ctx.args[0] || '').toLowerCase() === 'brew') {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  if (sub && sub !== 'brew')
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .alchemy [brew]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .alchemy brew`);
+  if (sub === 'brew') {
     if (j.mats.herbs < 4) return R(`Need 4 herbs (have ${j.mats.herbs}). .travel bamboo → .explore.`);
     j.mats.herbs -= 4;
     const ok = ctx.peace.rng() < (j.profession === 'alchemist' ? 0.9 : 0.7);
@@ -597,7 +621,15 @@ cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
 const PROFS = { healer:'Heal for pay, +rep', scholar:'Sell knowledge, +qi', merchant:'Trade routes, +cash', assassin:'Dark contracts, +chaos', blacksmith:'Forge tier +1', alchemist:'Brew success 90%', arraymaster:'Formations, +stones', beastmaster:'Tame beasts, +cores', talisman:'Talismans, +cash', chef:'Spirit food, +energy', miner:'Mining, +ore/crystals', herbalist:'Gathering, +herbs/cells' };
 cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blacksmith/alchemist', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  if (PROFS[sub]) { j.profession = sub; return R(`🧭 Profession: *${sub}* — ${PROFS[sub]}. Work it: .profession work`, ['.profession work']); }
+  // Profession-door coherence: bogus ids fell through to the list
+  // unnamed, inherited keys (constructor/__proto__) passed
+  // PROFS[sub] and bound an undefined profession, and extra words
+  // were ignored while choosing/working.
+  if (sub && sub !== 'work' && !Object.hasOwn(PROFS, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .profession [<id>|work]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub}`);
+  if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return R(`🧭 Profession: *${sub}* — ${PROFS[sub]}. Work it: .profession work`, ['.profession work']); }
   if (sub === 'work') {
     if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
     if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
@@ -1026,8 +1058,15 @@ export const PATHS = {
 };
 const TALENTS = [ ['Mortal',1,0.45],['Spirit Root',1.1,0.30],['Heavenly Root',1.25,0.15],['Mutant Cell',1.4,0.07],['Ancient Bloodline',1.6,0.03] ];
 cmd('awaken', 'jianghu', 'Random awakening: talent grade rolled once', ctx => {
-  const j = ensureJ(ctx.u);
-  if (j.talent && (ctx.args[0]||'').toLowerCase() !== 'reroll')
+  const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
+  // Profession-door coherence: a bogus word rolled the awakening
+  // (or showed the talent) unnamed, and extra words were ignored
+  // while rerolling for 50 stones.
+  if (sub && sub !== 'reroll')
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .awaken [reroll]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .awaken reroll`);
+  if (j.talent && sub !== 'reroll')
     return R(`🧬 Awakened talent: *${j.talent.name}* (cultivation ×${j.talent.mult}). Reroll fate: .awaken reroll (50 stones)`);
   if (j.talent) { if (j.stones < 50) return R('Reroll needs 50 spirit stones.'); j.stones -= 50; }
   let roll = ctx.peace.rng(), picked = TALENTS[0];
@@ -1189,6 +1228,13 @@ cmd('shadow', 'jianghu', 'Shadow skill tree (points from trials/abilities)', ctx
 }, ['shadowtree']);
 cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
+  // Profession-door coherence: bogus subs fell through to the
+  // family card unnamed and extra words were ignored while
+  // knighting. Found/join names stay free text.
+  if (sub && !['found','join','knight'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .family [found <name>|join <name>|knight @user]`);
+  if (sub==='knight' && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .family knight @user`);
   if (sub==='found') { const name=ctx.args.slice(1).join(' ')||ctx.u.name+' Family';
     if (ctx.u.wallet<1000000) return R('Founding a family costs ₦1,000,000.');
     ctx.u.wallet-=1000000; j.family=name; j.rep+=3;
@@ -1221,6 +1267,10 @@ cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash',
 }, ['forms']);
 cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
+  if (sub && !['bind','strike'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .soulforge [bind|strike]`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .soulforge ${sub}`);
   if (sub==='bind') { if(!j.weapon) return R('Forge/buy a weapon first: .forge weapon · .crystalshop beastweapon');
     if(j.cores<20) return R(`Soul-binding needs 20 monster cores (have ${j.cores}).`);
     j.cores-=20; j.soulbound={name:j.weapon.name,power:Math.round(j.weapon.power*0.5),grade:j.weapon.grade||'mortal',skill:'Soul Strike'};
