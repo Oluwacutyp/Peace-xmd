@@ -107,7 +107,7 @@ const MAX_RENDER_TAGS = 200;
 
 export function cleanDisplayName(raw) {
   const name = String(raw || '')
-    .replace(/[\u0000-\u001f\u007f@*_~`]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff@*_~`]/g, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 40).trim();
   if (!name || name === 'Player') return '';
   if (!/[\p{L}]/u.test(name)) return ''; // digits/punct/emoji-only is not a name
@@ -134,34 +134,56 @@ function nameByDigits(users) {
 }
 
 const TAG_RE = /(^|[^\w@])@(\d{7,15})\b/g;
+const RAW_JID_RE = /(^|[^\w@])(\d{7,15})@(s\.whatsapp\.net|lid)\b/g;
+// Remaining reply surfaces (2027-01-01 audit): cardTitle, poll
+// question/options, nativeCard title/body, list sections/rows and
+// header/footer/title/body kept raw @digits while text rendered
+// names; a known raw JID in text stayed a JID. Render all of them
+// at this boundary; ids/urls are never touched.
+const TEXT_FIELDS = ['text', 'cardTitle', 'title', 'body', 'header',
+  'footer', 'caption', 'label', 'description', 'question'];
+function collectSurfaces(reply) {
+  const out = [];
+  const seen = new Set();
+  const walk = (obj, depth) => {
+    if (!obj || typeof obj !== 'object' || depth > 4 || seen.has(obj)) return;
+    seen.add(obj);
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'id' || k === 'url' || k === 'mentions') continue;
+      if (typeof v === 'string' && TEXT_FIELDS.includes(k)) out.push([obj, k]);
+      else if (k === 'options' && Array.isArray(v))
+        v.forEach((s, i) => { if (typeof s === 'string') out.push([v, i]); });
+      else if (v && typeof v === 'object') walk(v, depth + 1);
+    }
+  };
+  walk(reply, 0);
+  return out.slice(0, 500);
+}
 
 export function renderDisplayNames(reply, users) {
   if (!reply || typeof reply !== 'object' || !users) return reply;
-  const surfaces = [];
-  if (typeof reply.text === 'string') surfaces.push(['text', reply.text]);
-  if (typeof reply.media?.caption === 'string')
-    surfaces.push(['caption', reply.media.caption]);
-  for (const b of [...(reply.buttons || []), ...(reply.choices || [])])
-    if (b && typeof b === 'object' && typeof b.label === 'string')
-      surfaces.push(['label', b.label]);
-  if (!surfaces.some(([, s]) => /@\d{7,15}\b/.test(s))) return reply;
+  const surfaces = collectSurfaces(reply);
+  if (!surfaces.some(([o, k]) => /@\d{7,15}\b|\d{7,15}@(s\.whatsapp\.net|lid)\b/.test(o[k])))
+    return reply;
   const byDigits = nameByDigits(users);
   if (!byDigits.size) return reply;
   const tagged = new Set();
   let rendered = 0;
-  const render = s => s.replace(TAG_RE, (whole, pre, digits) => {
+  const hitFor = digits => {
     const hit = byDigits.get(digits);
-    if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
-    rendered++;
-    tagged.add(hit.jid);
-    return `${pre}@${hit.name}`;
-  });
-  if (typeof reply.text === 'string') reply.text = render(reply.text);
-  if (typeof reply.media?.caption === 'string')
-    reply.media.caption = render(reply.media.caption);
-  for (const b of [...(reply.buttons || []), ...(reply.choices || [])])
-    if (b && typeof b === 'object' && typeof b.label === 'string')
-      b.label = render(b.label);
+    if (!hit || rendered >= MAX_RENDER_TAGS) return null;
+    rendered++; tagged.add(hit.jid); return hit;
+  };
+  const render = s => s
+    .replace(RAW_JID_RE, (whole, pre, digits) => {
+      const hit = hitFor(digits);
+      return hit ? `${pre}@${hit.name}` : whole;
+    })
+    .replace(TAG_RE, (whole, pre, digits) => {
+      const hit = hitFor(digits);
+      return hit ? `${pre}@${hit.name}` : whole;
+    });
+  for (const [obj, key] of surfaces) obj[key] = render(obj[key]);
   if (tagged.size)
     reply.mentions = [...new Set([...(reply.mentions || []), ...tagged])];
   return reply;
