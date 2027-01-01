@@ -6,6 +6,7 @@
 // Galaxy Pass holders in Abuja. Dates are RELATIVE to the season start
 // (db.settings.seasonStart, env PEACE_SEASON_START, else first use) —
 // never hardcoded past dates. Every modifier shown is applied.
+import { resolveForces } from './forces.js';
 export const WEEK = 7 * 86400e3;
 export const PASS_PRICE = 25_000_000; // in-game ₦, never real money
 export const LOCKER_SEED = 100_000_000;
@@ -21,7 +22,7 @@ export const CITIES = [
     modifier: 'Old walls: vault defence +20% against every raid.' },
   { id: 'ph', name: 'Port Harcourt', epithet: 'Garden City', vault: 'Oil Coast Star Vault',
     level: 3, unlockWeek: 3, defence: 420, loot: [1_200_000, 5_000_000],
-    modifier: 'Oil money: 1.5× loot, but heist cooldown doubles.' },
+    modifier: 'Oil money: 1.5× loot, but EFCC/FBI response is far hotter.' },
   { id: 'enugu', name: 'Enugu', epithet: 'Coal City', vault: 'Ngwo Hills Star Bank',
     level: 3, unlockWeek: 4, defence: 500, loot: [1_500_000, 6_000_000],
     modifier: "Oracle's riddle: the vault opens only for a correct answer." },
@@ -51,7 +52,7 @@ export const CHAPTERS = [
   ['Chapter 2: Brown Roof Secrets',
    'Ibadan opens its old walls and smiles. The Dugbe treasury has survived a century of clever men; its stones remember every trick, and the defence stands twenty percent taller for it.'],
   ['Chapter 3: Oil and Honey',
-   'Port Harcourt pays in black honey — richer loot than anywhere, if you can wait out the long cool-down while the creek boys count your face.'],
+   'Port Harcourt pays in black honey — richer loot than anywhere, while the creek boys and the EFCC count your face.'],
   ['Chapter 4: The Oracle of Ngwo',
    'Enugu will not be forced. The Ngwo Hills vault answers only to wit: one riddle a week, and the hill keeps whatever pride you brought with you.'],
   ['Chapter 5: Caravan Law',
@@ -150,36 +151,36 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   if (vault.id === 'enugu') {
     const riddle = riddleFor(week);
     if (!answer)
-      return R(`🔮 *The Oracle of Ngwo riddle:* “${riddle.q}”\nAnswer with .heist enugu <answer> — one word. No cooldown burned for asking.`);
+      return R(`🔮 *The Oracle of Ngwo riddle:* “${riddle.q}”\nAnswer with .heist enugu <answer> — one word. Asking costs nothing.`);
     if (String(answer).toLowerCase() !== riddle.answer)
       return R('🔮 *Wrong.* The Oracle keeps the vault shut. Re-read the riddle: .heist enugu');
   }
   const armed = Object.entries(u.items || {}).some(([id, q]) => q > 0 && WEAPON_IDS.has(id));
   if (!armed) return { text: `🔫 *${vault.vault} needs a weapon.* Unarmed crews get turned away at the door. Buy one, then raid:`, buttons: [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '🗺️ Season Map', id: '.season' }] };
   if ((u.ammo || 0) <= 0) return { text: `🔫 *Out of ammo.* ${vault.vault} will not wait while you reload with wishes. Restock, then raid:`, buttons: [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }] };
-  const cdMs = (vault.id === 'ph' ? 4 : 2) * 3600e3;
-  const left = (u.last.heist || 0) + cdMs - nowMs;
-  if (left > 0) return R(`⏳ Heist again in ${Math.ceil(left / 60000)}m. Meanwhile: .lore · .shards · .season`);
+  // No artificial timer (owner law): raid again immediately — heat,
+  // escalating defence and the forces are the cost, not a clock.
   u.last.heist = nowMs; u.ammo--; // one charge per raid attempt
   const heatBox = gang || u;
   heatBox.heat = Math.max(0, (heatBox.heat || 0) - Math.floor((nowMs - (heatBox.heatAt || nowMs)) / 3600e3));
   heatBox.heatAt = nowMs;
-  const heatPenalty = heatBox.heat >= 80 ? 0.10 : 0;
+  const heatPenalty = Math.min(0.3, heatBox.heat / 300); // continuous: every raid heats the response
   const defence = Math.round(vault.defence * (vault.id === 'ibadan' ? 1.2 : 1));
   const chance = Math.min(0.85, Math.max(0.1, 0.25 + power / (power + defence) - heatPenalty));
   if (rng() >= chance) {
-    const fine = Math.min(u.wallet, Math.round(vault.loot[0] * 0.1));
-    u.wallet -= fine; u.losses++; db.seasonLocker = lockerOf(db) + fine;
-    heatBox.heat = Math.min(100, heatBox.heat + 2);
-    return R(`🚔 *${vault.vault} held.* 🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo}. Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance). Fine ${fmt(fine)} — paid into the Evidence Locker (now ${fmt(db.seasonLocker)}). Train: .trainall · gear: .quicktrade`);
+    u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 2);
+    const f = resolveForces({ u, heat: heatBox.heat, stakes: vault.loot[0], rng, fmt, success: false });
+    if (f.heatAfter != null) heatBox.heat = f.heatAfter;
+    db.seasonLocker = lockerOf(db) + f.fine + f.seized;
+    return R(`🚔 *${vault.vault} held.* Defence ${defence.toLocaleString()} vs your power ${power.toLocaleString()} (${Math.round(chance * 100)}% raid chance).\n${f.text}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo} · Evidence Locker ${fmt(db.seasonLocker)}. Raid again now if you dare — no timer, only hotter forces. Train: .trainall · gear: .quicktrade`);
   }
   if (vault.id === 'lagos' && rng() < 0.10) {
     u.losses++; heatBox.heat = Math.min(100, heatBox.heat + 3);
-    return R(`🚦 *Go-slow!* 🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo}. ` + ' The vault cracked, then Lagos traffic swallowed the getaway — loot lost, crew scattered. No fine; pride only. .heist lagos again after cooldown.');
+    return R(`🚦 *Go-slow!* 🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · ammo left ${u.ammo}. ` + ' The vault cracked, then Lagos traffic swallowed the getaway — loot lost, crew scattered. No fine; pride only. Raid again now — no timer, only hotter forces.');
   }
   let loot = Math.round(vault.loot[0] + rng() * (vault.loot[1] - vault.loot[0]));
   const notes = [];
-  if (vault.id === 'ph') { loot = Math.round(loot * 1.5); notes.push('oil money ×1.5 applied, cooldown doubled'); }
+  if (vault.id === 'ph') { loot = Math.round(loot * 1.5); notes.push('oil money ×1.5 applied, forces response hotter'); }
   let lockerShare = 0;
   if (vault.id === 'abuja' && u.galaxyPass) {
     loot = Math.round(loot * 1.25); notes.push('Galaxy Pass bonus +25% applied');
@@ -187,6 +188,11 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
     db.seasonLocker -= lockerShare; notes.push(`Evidence Locker breached +${fmt(lockerShare)} (pool now ${fmt(db.seasonLocker)})`);
   }
   heatBox.heat = Math.min(100, heatBox.heat + 5);
+  const f = resolveForces({ u, heat: vault.id === 'ph' ? Math.min(100, heatBox.heat + 25) : heatBox.heat,
+    stakes: loot, rng, fmt, success: true });
+  if (f.heatAfter != null) heatBox.heat = f.heatAfter;
+  loot = Math.round(loot * f.lootKeptPct / 100);
+  if (f.fine + f.seized) db.seasonLocker = lockerOf(db) + f.fine + f.seized;
   const walletShare = Math.round(loot * 0.7), vaultShare = loot - walletShare;
   u.wallet += walletShare + lockerShare; u.bank += vaultShare; u.wins++;
   u.shards ??= {};
@@ -204,6 +210,6 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
       shardNote = `\n💎 Smuggled home: *${got.name} shard* (${CITIES.filter(c => u.shards[c.id]).length}/6) — .shards`;
     }
   }
-  return { ...R(`🏦💥 *${vault.vault} BREACHED!* Loot ${fmt(loot)}${lockerShare ? ` + locker ${fmt(lockerShare)}` : ''} · defence ${defence.toLocaleString()} vs power ${power.toLocaleString()} (${Math.round(chance * 100)}%${heatPenalty ? ', heat -10%' : ''})${notes.length ? `\n⚖️ ${notes.join(' · ')}` : ''}\n💎 Diamonds split: wallet +${fmt(walletShare)} (70%) · vault/bank +${fmt(vaultShare)} (30%)${shardNote || '\n💎 Story shard: first clear drops it guaranteed, repeats 30%.'}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · 🧨 ammo left ${u.ammo} · 💰 Wallet: ${fmt(u.wallet)} · 🏦 Bank: ${fmt(u.bank)} · next heist in ${vault.id === 'ph' ? '4h' : '2h'}`,
+  return { ...R(`🏦💥 *${vault.vault} BREACHED!* Loot ${fmt(loot)}${lockerShare ? ` + locker ${fmt(lockerShare)}` : ''} · defence ${defence.toLocaleString()} vs power ${power.toLocaleString()} (${Math.round(chance * 100)}%${heatPenalty ? `, heat -${Math.round(heatPenalty*100)}%` : ''})${notes.length ? `\n⚖️ ${notes.join(' · ')}` : ''}\n💎 Diamonds split: wallet +${fmt(walletShare)} (70%) · vault/bank +${fmt(vaultShare)} (30%)${shardNote || '\n💎 Story shard: first clear drops it guaranteed, repeats 30%.'}\n🔥 ${gang ? 'Clan' : 'Your'} heat ${heatBox.heat}/100 · 🧨 ammo left ${u.ammo} · 💰 Wallet: ${fmt(u.wallet)} · 🏦 Bank: ${fmt(u.bank)} · raid again anytime — heat is the cost\n${f.text}`,
     ['.season', '.shards', '.wallet']), ok: true };
 }

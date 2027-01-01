@@ -31,7 +31,7 @@ test('season map native card: cities, intl, chapters, locker, pass; dates relati
   assert.ok(lore.text.length > 200, 'real lore text');
 });
 
-test('heist lagos: success loot + shard + cooldown; traffic can kill getaway', async () => {
+test('heist lagos: success loot + shard, NO timer; traffic can kill getaway', async () => {
   const p = mk(seq(0, 0.5, 0.5)); await say(p, '.register'); await say(p, '.buy pistol');
   const before = p.user('a@s.whatsapp.net').wallet;
   const h = await say(p, '.heist lagos');
@@ -39,14 +39,14 @@ test('heist lagos: success loot + shard + cooldown; traffic can kill getaway', a
   assert.ok(p.user('a@s.whatsapp.net').wallet > before);
   assert.match(h.text, /shard/i);
   const again = await say(p, '.heist lagos');
-  assert.match(again.text, /again in/i);
+  assert.doesNotMatch(again.text, /again in|cooldown/i); // no artificial timer — forces react instead
   const p2 = mk(seq(0, 0)); await say(p2, '.register'); await say(p2, '.buy pistol');
   const t = await say(p2, '.heist lagos');
   assert.match(t.text, /traffic|go-slow/i);
-  assert.equal(p2.user('a@s.whatsapp.net').wallet, 455000, 'traffic fail = no loot kept (wallet after pistol)');
+  assert.equal(p2.user('a@s.whatsapp.net').wallet, 55000, 'traffic fail = no loot kept (100k starter - pistol)');
 });
 
-test('locked city + intl level gate refused honestly, no cooldown burned', async () => {
+test('locked city + intl level gate refused honestly', async () => {
   const p = mk(() => 0); await say(p, '.register');
   const locked = await say(p, '.heist enugu');
   assert.match(locked.text, /opens|locked/i);
@@ -107,7 +107,7 @@ test('galaxy pass: buy in-game, abuja +25% and locker breach; shards claim set b
 test('registry: lore/shards primaries, count honest', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['season', 'lore', 'shards', 'pass', 'heist']) assert.ok(names.includes(n), n);
-  assert.equal(ALL_COMMANDS.length, 3505);
+  assert.equal(ALL_COMMANDS.length, 3502);
   const all = ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]);
   assert.equal(new Set(all).size, all.length);
 });

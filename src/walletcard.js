@@ -47,8 +47,8 @@ export function walletCardSvg(d) {
 <text x="450" y="168" font-family="sans-serif" font-size="22" letter-spacing="4" fill="#9BE8C8" text-anchor="middle">NET WORTH</text>
 <text x="450" y="228" font-family="sans-serif" font-size="64" font-weight="bold" fill="url(#gold)" text-anchor="middle">₦${n(d.netWorth)}</text>
 <text x="450" y="262" font-family="sans-serif" font-size="24" fill="#E9E4FF" text-anchor="middle">≈ $${n(d.netWorth / 1550)} · Lv ${d.level} · Galaxy realm ${d.realm ?? 0}</text>
-${tile(48, 292, 'POCKET', '₦' + n(d.wallet), 'spendable · robbable')}
-${tile(260, 292, 'BANK VAULT', '₦' + n(d.bank), 'safe from robbers')}
+${tile(48, 292, 'WALLET', '₦' + n(d.wallet), 'spendable · robbable')}
+${tile(260, 292, 'BANK', '₦' + n(d.bank), 'safe from robbers')}
 ${tile(472, 292, 'LAND + ASSETS', '₦' + n(d.assets), d.landNote || 'plots + items')}
 ${tile(684, 292, 'GALAXY', `${n(d.stones)} stones`, `${n(d.qi)} qi · ${n(d.cores)} cores`)}
 <text x="48" y="452" font-family="sans-serif" font-size="21" fill="#FFB3A7">BOUNTY HEAT ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}</text>

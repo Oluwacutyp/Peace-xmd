@@ -46,6 +46,7 @@ import { makeDownloader, makeSearcher } from './download.js';
 import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { walletCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
+import { resolveForces, forceTier } from './forces.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -80,7 +81,6 @@ export const SHOP = {
     { id: 'vest', name: 'Kevlar Vest', price: 60000, atk: 0, def: 30 },
     { id: 'bunker', name: 'Bunker 🏰', price: 287500000, atk: 0, def: 900 },
     { id: 'insurance', name: 'Insurance (80%)', price: 500000, atk: 0, def: 0, consumable: true },
-    { id: 'nukeshield', name: 'Anti-Nuke Dome 🛡️', price: 75000000, atk: 0, def: 0, consumable: true },
   ],
   tools: [
     { id: 'pickaxe', name: 'Pickaxe ⛏️', price: 80000, atk: 6, def: 0 },
@@ -125,7 +125,7 @@ export const PURPOSE = {
   pistol:'sidearm for rob/clash', rifle:'heavy firepower for clash', odm:'mobility + blades',
   nichirin:'demon-slayer blade', shadow:'assassin blade', vibranium:'shield wall defence',
   plasma:'sci-fi cannon', sarmat:'strategic deterrent (cap 2)', tsar:'ultimate deterrent (cap 1)',
-  vest:'absorbs hits in rob/clash', bunker:'fortress defence + nuke shelter', insurance:'consumable: cuts rob loot 80% once, nuke cover', nukeshield:'100% nuke immunity, 7 days',
+  vest:'absorbs hits in rob/clash', bunker:'fortress defence', insurance:'consumable: cuts rob loot 80% once',
   pickaxe:'required for .mine', rod:'required for .fish', drill:'required for .drill oil income', ammo:'30 charges for .shoot and .heist',
   yaba:'rent ₦9k/day', ikeja:'rent ₦19k/day', vi:'rent ₦95k/day', banana:'rent ₦650k/day',
 };
@@ -509,9 +509,6 @@ export class Peace {
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
-    if (u.icuUntil > Date.now() && ['work','rob','clash','heist','shoot','joint'].includes(cmd))
-      return R(`🏥 *ICU* — ${u.name} is in a hospital bed (${Math.ceil((u.icuUntil - Date.now()) / 60000)}m left). No ${cmd} until discharge: \`.icu discharge\` or an ally pays \`.icu visit @you\`.`,
-        [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
     if (this.db.settings.mode === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
@@ -623,12 +620,14 @@ export class Peace {
         const text = [
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
           `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: this.db.firstForbes === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
-          `│ 💵 Pocket Cash ${fmt(u.wallet)} — spendable, robbable`,
-          `│ 🏦 Bank Vault ${fmt(u.bank)} — safe from robbers${u.safe ? ` · 🔐 Safe ${fmt(u.safe)}` : ''}`,
-          `│ 🏠 Land + Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`,
+          `│ 💰 Wallet ${fmt(u.wallet)} — pocket cash, spendable, robbable`,
+          `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
+          ...(u.safe ? [`│ 🔐 Safe ${fmt(u.safe)} — locked away`] : []),
+          `│ 🏠 Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}`, 
           ...((j.stones || j.qi || j.cores || j.realm) ? [`│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`] : []),
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
-          ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''}`] : []),
+          ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
+          ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
           '│ ▶ .work .daily .galaxy .shop .rent .cars .nextmove',
           '╰──────────────────╯',
@@ -694,8 +693,7 @@ export class Peace {
       }
       case 'rob': {
         const t = target(); if (!t) return R('Usage: .rob @user [vault]');
-        const left = this.cool(u, 'rob', 30 * 60000);
-        if (left) return R(`⏳ Rob again in ${Peace.wait(left)}.`);
+        // No artificial timer: rob again immediately — heat/forces react.
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         const vault = args.some(a => a.toLowerCase() === 'vault');
         if (vault && !hasWeapon(u))
@@ -731,12 +729,14 @@ export class Peace {
           this.save();
           return { text, buttons: ['.hq', '.wallet', '.trainall'], mentions };
         }
-        const fine = Math.min(u.wallet, 25000); u.wallet -= fine; u.losses++; t.wins++;
+        u.losses++; t.wins++; u.heat = Math.min(100, (u.heat || 0) + 4);
+        const f = resolveForces({ u, heat: u.heat, stakes: pool, rng: this.rng, fmt, success: false });
+        if (f.heatAfter != null) u.heat = f.heatAfter; const fine = f.fine + f.seized;
         const text = battleReport({ ...base,
           title: vault ? '🏝️🛡️ *OFFSHORE VAULT RAID — REPELLED!* 🛡️🏝️' : '🚔🛡️ *STREET ROBBERY — REPELLED!* 🛡️🚔',
           lossesA: applyLosses(u, 0.12, this.rng, UNITS, { minOne: true }),
           lossesD: applyLosses(t, 0.03, this.rng, UNITS),
-          extra: [`🚔 Caught — Fine ${fmt(fine)}. Wallet: ${fmt(u.wallet)} · Record ${u.wins}W/${u.losses}L`] });
+          extra: [f.text, `💰 Wallet: ${fmt(u.wallet)} · 🔥 heat ${u.heat}/100 · Record ${u.wins}W/${u.losses}L · rob again anytime, forces get hotter`] });
         this.save();
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
@@ -774,7 +774,6 @@ export class Peace {
         u.wallet -= price * qty;
         if (item.cat === 'land') u.land[item.id] = owned + qty;
         else if (item.id === 'insurance') u.insured = true;
-        else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), u.nukeshieldUntil || 0) + 7 * 864e5 * qty;
         else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
         else { u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { ammoOf(u); u.ammo += AMMO_CHARGES[item.id] * qty; } }
         this.gain(u, 20 * qty);
@@ -1306,7 +1305,7 @@ export class Peace {
       }
       default: {
         const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);
-        return R(sug ? `🤔 Unknown command .${cmd} — did you mean *.${sug}*?` : `🤔 Unknown command *.${cmd}* — no close match. .menu lists every command by category.`, sug ? [`.${sug}`, '.menu'] : ['.menu', '.house']);
+        return sug ? R(`🤔 Unknown command .${cmd} — did you mean *.${sug}*?`, [`.${sug}`, '.menu']) : null;
       }
     }
   }
