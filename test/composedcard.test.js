@@ -35,15 +35,15 @@ test('junk titles/seeds stay safe; attach never displaces media', () => {
     assert.ok(buf.length <= 120000);
   }
   const out = { text: 'hi', buttons: [] };
-  attachComposed(out, 'qi|qistage', '📖 qistage', 'Qi Hall',
-    'novelsystems/qi.jpg');
+  attachComposed(out, 'stable|stablebreed', '📖 stablebreed', 'Stable Hall',
+    'novelsystems/stable.jpg');
   assert.equal(out.media.mimetype, 'image/png');
   assert.equal(out.media.caption, 'hi');
   assert.equal(out.nativeCard, true);
   const kept = { text: 'hi', media: { type: 'image',
-    buffer: cardArt('novelsystems/qi.jpg'), mimetype: 'image/jpeg' } };
-  attachComposed(kept, 'qi|qistage', '📖 qistage', 'Qi Hall',
-    'novelsystems/qi.jpg');
+    buffer: cardArt('novelsystems/stable.jpg'), mimetype: 'image/jpeg' } };
+  attachComposed(kept, 'stable|stablebreed', '📖 stablebreed', 'Stable Hall',
+    'novelsystems/stable.jpg');
   assert.equal(kept.media.mimetype, 'image/jpeg', 'never displace');
   assert.equal(attachComposed(null, 'a', 'b', 'c', 'x.jpg'), null);
 });

@@ -99,7 +99,7 @@ test('hand status/info/receipt attach; refusals + amounts clean', async () => {
     const r = await say(p, cmd);
     const photo = photorealCard(`novelsystems/${fam}.jpg`);
     if (photo.length) {
-      // manifest photoreal family hall (batch30 fame, batch33 pet/panel)
+      // manifest photoreal family hall (batch30 fame, batch33 pet/panel, batch34 sect)
       assert.equal(r.media.mimetype, 'image/jpeg', cmd);
       assert.ok(r.media.buffer.equals(photo), cmd);
     } else {
@@ -111,7 +111,7 @@ test('hand status/info/receipt attach; refusals + amounts clean', async () => {
     seen.add(crypto.createHash('sha256').update(r.media.buffer).digest('hex'));
     assert.ok(r.buttons.some(b => b.label === '🎨 Photoreal art'), cmd);
   }
-  assert.equal(seen.size, 5, 'every command its own card');
+  assert.equal(seen.size, 4, 'own card; disciple+sectexam share sect hall');
   const bogus = await say(p, '.disciple bogus');
   assert.equal(bogus.media, undefined);
   const extra = await say(p, '.sectexam info extra');

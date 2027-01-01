@@ -1038,6 +1038,24 @@
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect pill hall, an alchemist cultivator lifting a glowing golden elixir pill from a bronze furnace cauldron with swirling luminous vapor, shelves of ceramic herb jars, lantern-lit stone chamber, warm golden light, no readable text, no watermark, no logo",
    "sha256": "d16b68ae86054b492b6a5193648950bdd95da150f4d80941188d54257810fb33"
   },
+  "novelsystems/qi.jpg": {
+   "bytes": 124802,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect qi cultivation hall, a cultivator meditating on a stone dais with swirling luminous golden qi streams spiraling upward around them, glowing spirit stones in a circle, lantern-lit timber hall, teal and gold light, no readable text, no watermark, no logo",
+   "sha256": "a204248a1863befe24dfb8aa8a366097395793eece0285a674f68576cb7a84ab"
+  },
+  "novelsystems/regalia.jpg": {
+   "bytes": 133686,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect regalia hall, an ornate golden ceremonial crown and embroidered silk robes displayed on a carved stand before elders, glowing jade ornaments, lantern-lit timber hall, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "7571aa71ed337ab69c6c0d87faebfb4bee4d780a028e222b085beff03745c0cd"
+  },
+  "novelsystems/regent.jpg": {
+   "bytes": 131511,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect regent hall, a dignified regent in dark embroidered robes holding a glowing jade seal standing before a tall throne and bowing officials, lantern-lit timber columns, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "c54d321097fbfc33961e8aa7a6a7b1d5361215fa061cac17ba5c3cd46068a5d5"
+  },
   "novelsystems/release.jpg": {
    "bytes": 127475,
    "inspected": true,
@@ -1067,6 +1085,12 @@
    "inspected": true,
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect royalty treasury hall, streams of glowing golden spirit stones flowing along carved channels into ornate bronze coffers, robed clerks with abacuses, jade scales, lantern light, shelves of blank scrolls, no readable text, no watermark, no logo",
    "sha256": "7d8e3ad163e4d90c1841e71c58c844e136606ba81c166b52d0c5f4a548b8535a"
+  },
+  "novelsystems/sect.jpg": {
+   "bytes": 113320,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese immortal sect mountain hall with completely blank unmarked wooden facade and no signs or plaques anywhere, robed disciples practicing sword forms on a misty stone terrace, glowing lanterns, pine trees and clouds below, cinematic teal and gold light, absolutely no text, no characters, no writing, no watermark, no logo",
+   "sha256": "e4e13233994e31858151c726539b2902efff6d9139921e27a2da91d855f4bd25"
   },
   "novelsystems/sunset.jpg": {
    "bytes": 124998,
