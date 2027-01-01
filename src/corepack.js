@@ -629,6 +629,13 @@ const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 cmd('realm', 'owner', 'Realm: link arena / unlink / info (per-group economy isolation)', ctx => {
   const db = ctx.peace.db, sub = (ctx.args[0] || 'info').toLowerCase();
+  // Exact doors only: `.realm link banana` used to link the group
+  // to an invented "banana" realm scope; trailing words executed.
+  if ((sub === 'info' && ctx.args.length > 1)
+      || (sub === 'unlink' && ctx.args.length > 1)
+      || (sub === 'link' && !(ctx.args.length === 1
+        || (ctx.args.length === 2 && ctx.args[1].toLowerCase() === ARENA))))
+    return R('⚠️ Usage: .realm info|link arena|unlink — extra or unknown target, nothing changed.');
   if (sub === 'info') {
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
     return R(`🌌 *Realm* ${scope === ARENA ? 'Arena (shared community)' : 'isolated group realm'}\n` +
@@ -705,8 +712,15 @@ cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <am
   if (!['fresh','allowed','cap','approval'].includes(mode))
     return R(`🌌 Import policy here: *${importPolicy(db, ctx.chat).mode}* (${importPolicy(db, ctx.chat).transfer})\n` +
       'Set: .importpolicy fresh|allowed|cap <maxWallet>|approval [copy|move|link]');
-  const transfer = ctx.args.find(a => ['copy','move','link'].includes(a)) || 'copy';
-  const cap = mode === 'cap' ? Math.max(0, parseInt(ctx.args[1]) || 0) : 0;
+  // Strict shape: cap banana used to set cap 0, cap 100abc set
+  // 100, and any trailing word was ignored while policy changed.
+  const rest = ctx.args.slice(1).map(a => a.toLowerCase());
+  const capArg = mode === 'cap' ? rest.shift() : null;
+  if ((mode === 'cap' && !/^[1-9]\d{0,14}$/.test(capArg || ''))
+      || rest.length > 1 || (rest[0] && !['copy','move','link'].includes(rest[0])))
+    return R('⚠️ Usage: .importpolicy fresh|allowed|approval [copy|move|link] · .importpolicy cap <amount> [copy|move|link] — nothing changed.');
+  const transfer = rest[0] || 'copy';
+  const cap = mode === 'cap' ? parseInt(capArg) : 0;
   db.importPolicy[ctx.chat] = { mode, transfer, cap, cooldownDays: 30 };
   audit(db, { chat: ctx.chat, by: ctx.from, action: 'policy', mode, transfer, cap });
   return R(`🌌 Import policy: *${mode}*${cap ? ` cap ₦${cap.toLocaleString()}` : ''} · transfer ${transfer}. ` +
@@ -715,6 +729,13 @@ cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <am
 cmd('importaccount', 'group', 'Account picker: list realms, import with confirm, revert', ctx => {
   const db = ctx.peace.db, id = ctx.from;
   const sub = (ctx.args[0] || 'list').toLowerCase();
+  // Exact doors: trailing words used to list/revert/approve/import
+  // anyway (`from 1 confirm banana` confirmed).
+  if (((sub === 'list' || sub === 'revert') && ctx.args.length > 1)
+      || (sub === 'approve' && ctx.args.length > 2)
+      || (sub === 'from' && !(ctx.args.length === 2
+        || (ctx.args.length === 3 && ctx.args[2].toLowerCase() === 'confirm'))))
+    return R('⚠️ Extra word — nothing listed, reverted, approved or imported. Usage: .importaccount list|from <realm> [confirm]|revert|approve @user');
   if (sub === 'list') {
     const rows = listAccounts(db, id);
     if (!rows.length) return R('🌌 No accounts in any realm yet. Play here or in DM (Arena) first — .daily starts earning.');

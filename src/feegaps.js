@@ -164,7 +164,9 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
   // Unified settings (item 10): .gcsettings <key> <value> writes
   // through the one schema — group keys only, admins only, modes
   // validated; owner keys can never be written from a group.
-  if (ctx.args.length >= 2 && !/^\d+$/.test(ctx.args[0])) {
+  if (ctx.args.length > 2 && !/^\d+$/.test(ctx.args[0]))
+    return R('⚠️ Extra word — nothing changed. Usage: .gcsettings <key> <value>');
+  if (ctx.args.length === 2 && !/^\d+$/.test(ctx.args[0])) {
     if (!ctx.isAdmin && !ctx.isOwner)
       return R('⚙️ Group settings are admin-only to change. ' +
         'Bare .gcsettings shows what is on.');
@@ -357,7 +359,10 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   const s = settings(ctx);
   // Unified settings (item 10): .settings <key> <value> writes any
   // owner-scope key through the one schema (modes validated).
-  if (ctx.args.length >= 2) {
+  if (ctx.args.length > 2)
+    return R('⚠️ Extra word — nothing changed. Usage: .settings <key> <value>',
+      { buttons: ['.settings', '.menu'] });
+  if (ctx.args.length === 2) {
     const r = setSetting(ctx.peace.db, ctx.args[0].toLowerCase(),
       ctx.args[1], { chat: ctx.chat, from: ctx.from,
         isGroup: ctx.isGroup, isAdmin: ctx.isAdmin,
