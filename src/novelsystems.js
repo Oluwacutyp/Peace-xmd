@@ -28402,6 +28402,13 @@ cmd('fame', 'Fame, bond and titles — three separate progression currencies', c
       : `No title yet — fame ${n.fame}, first at 10. Missions, exams, auctions, deeds raise fame.`);
   }
   if (sub === 'bond') {
+    // Self-bond counted both sides (+2/tap): six taps made you
+    // your own sworn sibling and unlocked a companion contract
+    // with yourself. Peace is not a bond partner either.
+    if (ctx.mentions[0] === ctx.from)
+      return R('🤝 You cannot bond with yourself — nothing gained. Name another cultivator: .fame bond @user');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
+      return R('🤝 Peace itself cannot be bonded — nothing gained. Name another cultivator: .fame bond @user');
     const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
     if (!t) return R('Usage: .fame bond @user — spar, eat, mission together; bond is its own currency');
     const key = ctx.mentions[0];
@@ -28680,6 +28687,10 @@ cmd('chessgrade', 'Chess grades Pawn→King gate authority and turning', ctx => 
 cmd('companion', 'Companion contracts: bond 5, never eats a party slot', ctx => {
   const n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'contract') {
+    if (ctx.mentions[0] === ctx.from)
+      return R('🤝🐾 You cannot sign a companion contract with yourself — nothing sealed. Name another cultivator: .companion contract @user');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
+      return R('🤝🐾 Peace itself cannot be contracted — nothing sealed. Name another cultivator: .companion contract @user');
     const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
     if (!t) return R('Usage: .companion contract @user (bond Lv5: .fame bond @user)');
     if ((n.bond[ctx.mentions[0]] || 0) < 5) return R(`Bond with ${t.name} is Lv${n.bond[ctx.mentions[0]] || 0}/5. Grow it: .fame bond @user`);
@@ -28708,12 +28719,20 @@ cmd('recipe', 'Recipe crafting: specific beast cores unlock specific gear', ctx 
 cmd('knights', 'Two knights per leader, capped by rank (families)', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'appoint') {
+    if (ctx.mentions[0] === ctx.from)
+      return R('⚔️ You cannot appoint yourself your own knight — nothing done. Name another cultivator: .knights appoint @user');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
+      return R('⚔️ Peace itself cannot be appointed — nothing done. Name another cultivator: .knights appoint @user');
     const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
     if (!t) return R('Usage: .knights appoint @user');
     if (n.knights.length >= 2) return R('⚔️ Two knights per leader — the old families allow no third. Dismiss one first: .knights dismiss @user');
     if (n.knights.includes(ctx.mentions[0])) return R(`${t.name} already kneels as your knight.`);
     n.knights.push(ctx.mentions[0]);
-    const tj = ensureJ(t); tj.knightOf = ctx.u.name; tj.rep += 2;
+    const tj = ensureJ(t);
+    // Rep pays on the oath changing hands; dismiss/reappoint
+    // cycles paid +2 every lap.
+    if (tj.knightOf !== ctx.u.name) tj.rep += 2;
+    tj.knightOf = ctx.u.name;
     return R(`⚔️ *${t.name}* appointed knight (${n.knights.length}/2). Blood-bound retainers are capped by rank, not wealth.`, ['.knights']);
   }
   if (sub === 'dismiss') {

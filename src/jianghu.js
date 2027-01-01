@@ -830,6 +830,14 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
 cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
   const tr = trailing(ctx, 1, 'fought', '.duel @user'); if (tr) return tr;
   const j = ensureJ(ctx.u);
+  // Self/Peace are not opponents: .duel @self farmed +1 rep and
+  // quest credit per 15 energy while claiming a ₦5,000 win that
+  // netted ₦0, and .duel @bot created a seeded Player account
+  // that took the stake. Refuse before energy/stake move.
+  if (ctx.mentions[0] === ctx.from)
+    return R('⚔️ You cannot duel yourself — nothing fought, no energy or stake spent. Name another cultivator: .duel @user');
+  if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
+    return R('⚔️ Peace itself cannot be dueled — nothing fought, no energy or stake spent. Name another cultivator: .duel @user');
   const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
   if (!t) return R('Usage: .duel @user — stakes honour, winner takes 5% of loser wallet (max ₦200k).');
   const tj = ensureJ(t);
@@ -1458,23 +1466,40 @@ cmd('shadow', 'jianghu', 'Shadow skill tree (points from trials/abilities)', ctx
   return R(`🌑 *SHADOW SKILL TREE* — points ${j.shadowPts}\n`+Object.entries(SHADOW_TREE).map(([id,d])=>`.shadow ${id} — ${d} (Lv${j.shadow[id]||0})`).join('\n'),['.shadow cloak','.trial']);
 }, ['shadowtree']);
 cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
-  const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
+  const j=ensureJ(ctx.u);
+  // .knight alias carries no sub word; the mention is the target.
+  const sub=ctx.cmd==='knight' ? 'knight' : (ctx.args[0]||'').toLowerCase();
   // Profession-door coherence: bogus subs fell through to the
   // family card unnamed and extra words were ignored while
-  // knighting. Found/join names stay free text.
+  // knighting. Found/join names stay free text. The knight
+  // mention token itself is the target, not an extra word —
+  // counting it made the door unreachable.
   if (sub && !['found','join','knight'].includes(sub))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .family [found <name>|join <name>|knight @user]`);
-  if (sub==='knight' && ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .family knight @user`);
+  if (sub==='knight') {
+    const rest=ctx.args.slice(ctx.cmd==='knight' ? 0 : 1);
+    // One @token is the mention rendering; anything else is extra.
+    const extra=rest.filter((a,i) => !(i===0 && a.startsWith('@') && ctx.mentions.length));
+    if (extra.length)
+      return R(`⚠️ Extra “${extra.join(' ').slice(0, 40)}” — nothing done. Usage: .family knight @user`);
+  }
   if (sub==='found') { const name=ctx.args.slice(1).join(' ')||ctx.u.name+' Family';
     if (ctx.u.wallet<1000000) return R('Founding a family costs ₦1,000,000.');
     ctx.u.wallet-=1000000; j.family=name; j.rep+=3;
     return R(`🏯 *${name}* founded. Knights swear to you: .family knight @user · members .family join ${name}`,['.family']); }
   if (sub==='join') { j.family=ctx.args.slice(1).join(' ')||'Free Family'; return R(`🏯 Joined *${j.family}*. Family honour is now yours to raise or ruin.`,['.family']); }
-  if (sub==='knight') { const t=ctx.mentions[0]?ctx.peace.user(ctx.mentions[0]):null;
+  if (sub==='knight') {
+    if (ctx.mentions[0]===ctx.from)
+      return R('⚔️ You cannot knight yourself — nothing done. Name another cultivator: .family knight @user');
+    if (ctx.botJid && ctx.mentions[0]===ctx.botJid)
+      return R('⚔️ Peace itself cannot be knighted — nothing done. Name another cultivator: .family knight @user');
+    const t=ctx.mentions[0]?ctx.peace.user(ctx.mentions[0]):null;
     if(!t) return R('Usage: .family knight @user — swear them as your knight (they gain rep, you gain a sword).');
-    const tj=ensureJ(t); tj.knightOf=ctx.u.name; tj.rep+=2; j.rep+=1;
-    return R(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}. Rep +2/+1.`,['.family']); }
+    const tj=ensureJ(t);
+    // Rep pays on the oath changing hands, not per repeat tap.
+    const fresh=tj.knightOf!==ctx.u.name;
+    tj.knightOf=ctx.u.name; if (fresh) { tj.rep+=2; j.rep+=1; }
+    return R(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}.${fresh?' Rep +2/+1.':' Already sworn — no rep paid twice.'}`,['.family']); }
   return R(`🏯 *FAMILY* — yours: ${j.family||'none'}${j.knightOf?` · knight of ${j.knightOf}`:''}\n.family found <name> (₦1m) · .family join <name> · .family knight @user`,['.family found Peace','.galaxy']);
 }, ['knight']);
 cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash', ctx => {
