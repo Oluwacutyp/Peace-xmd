@@ -569,6 +569,9 @@ export class Peace {
         `Category: ${meta.category}${meta.aliases?.length ? ' · also: ' + meta.aliases.map(a => '.' + a).join(' ') : ''}`,
         'Cooldown/cost: shown in the reply when one applies. .menu for categories.'].join('\n'),
         [{ label: '🥷 Menu', id: '.menu' }]);
+      if (!CATEGORIES.includes(want) && want !== 'galaxy' && want !== 'all')
+        return R(`⚠️ No command “${want}” — .menu all lists every command, .help <command> explains one.`,
+          [{ label: '📋 All commands', id: '.menu all' }, { label: '🥷 Menu', id: '.menu' }]);
     }
     if (cmd === 'menu' && !arg) {
       const style = menuStyleOf(u, this.db.groups[chat] || {});
@@ -836,10 +839,12 @@ export class Peace {
         const ev = marketEvent();
         const evLine = (ev ? `📉 Market event: *${ev.name}* ${ev.pct > 0 ? '+' : ''}${ev.pct}% — ${ev.note}` : '📊 Market: stable today') + ` · 🌌 ${realmName(this.db, this.currentScope(), chat)}`;
         const cat = (args[0] || '').toLowerCase();
+        const shopNote = cmd === 'shop' && cat && !SHOP[cat]
+          ? `⚠️ No shop category “${cat}” — categories: weapons · defence · tools · land. Quick Trade instead:\n` : '';
         if (cmd === 'quicktrade' || !SHOP[cat]) {
           const aff = allItems().filter(i => priceOf(i) <= u.wallet).sort((a, b) => priceOf(a) - priceOf(b));
           const rows = aff.slice(0, 6).map(i => `│ ${i.name} · ${fmt(priceOf(i))} — ${PURPOSE[i.id] || ''}\n│   \`\`\`.buy ${i.id}\`\`\``);
-          return { text: `┌─ム ⚡ *QUICK TRADE* · Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n│ ${evLine}\n${rows.join('\n') || '│ Nothing affordable yet — .daily first.'}\n│ Categories: .shop weapons · defence · tools · land\n│ \`\`\`.hire all\`\`\` · \`\`\`.trainall\`\`\` · \`\`\`.sellall\`\`\`\n╰──────────────────╯`,
+          return { text: shopNote + `┌─ム ⚡ *QUICK TRADE* · Wallet ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n│ ${evLine}\n${rows.join('\n') || '│ Nothing affordable yet — .daily first.'}\n│ Categories: .shop weapons · defence · tools · land\n│ \`\`\`.hire all\`\`\` · \`\`\`.trainall\`\`\` · \`\`\`.sellall\`\`\`\n╰──────────────────╯`,
             buttons: [...aff.slice(0, 3).map(i => `.buy ${i.id}`), '.hire all', '.trainall', '.wallet'],
             choices: aff.slice(0, 4).map(i => ({ label: `Buy ${i.name}`, cmd: `.buy ${i.id}` })) };
         }
@@ -853,7 +858,10 @@ export class Peace {
       }
       case 'buy': {
         const item = findItem(args[0]);
-        if (!item) return this._handle({ from, name, chat, text: '.quicktrade', mentions, isGroup, isAdmin, botAdmin, botJid });
+        if (!item) {
+          return Promise.resolve(this._handle({ from, name, chat, text: '.quicktrade', mentions, isGroup, isAdmin, botAdmin, botJid }))
+            .then(qt => { if (qt?.text) qt.text = `⚠️ No item “${args[0] || ''}” — nothing bought. Affordable now:\n` + qt.text; return qt; });
+        }
         const price = priceOf(item);
         let qty = ['all', 'max'].includes((args[1] || '').toLowerCase()) ? Infinity
           : Math.max(1, parseInt(args[1]) || 1);
@@ -1217,6 +1225,8 @@ export class Peace {
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'slots': case 'slot': {
+        if (args[0] !== undefined && !(parseInt(args[0]) > 0))
+          return R('Usage: .slots <bet> — bet must be a positive amount (min ₦100). Nothing played.', ['.slots 1000', '.wallet']);
         const bet = Math.min(u.wallet, Math.max(100, parseInt(args[0]) || 1000));
         if (u.wallet < bet) return R('Not enough. .daily');
         u.wallet -= bet;
