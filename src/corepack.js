@@ -69,13 +69,16 @@ export class SendQueue {
   // deadlocks (concurrency 0) or unbounds (Infinity).
   constructor({ delay = () => 250 + Math.random() * 650, composing = null,
     taskTimeoutMs = 25000, onTimeout = null, concurrency = 4,
-    maxPending = 256, maxPerChat = 32 } = {}) {
+    maxPending = 256, maxPerChat = 32, maxZombies = 32 } = {}) {
     this.delay = delay; this.composing = composing;
     this.taskTimeoutMs = clampInt(taskTimeoutMs, 100, 300000, 25000);
     this.onTimeout = onTimeout;
     this.concurrency = clampInt(concurrency, 1, 16, 4);
     this.maxPending = clampInt(maxPending, 1, 10000, 256);
     this.maxPerChat = clampInt(maxPerChat, 1, 1000, 32);
+    // Timed-out tasks keep running unseen (indeterminate); bound how
+    // many such zombies may pile up before new sends shed named.
+    this.maxZombies = clampInt(maxZombies, 1, 512, 32); this.running = 0;
     this.active = 0; this.waiters = []; this.pending = 0;
     this.perChat = new Map();
     this.chains = new Map(); this.sent = 0; this.failed = 0;
@@ -110,6 +113,10 @@ export class SendQueue {
     this.perChat.set(key, (this.perChat.get(key) || 0) + 1);
     const run = async () => {
       await this._slot();
+      if (this.running >= this.maxZombies) { this._release(); this.shed++;
+        const e = new Error(`queue_full: ${this.running} timed-out sends still running`);
+        e.code = 'queue_full'; e.scope = 'zombie'; throw e; }
+      this.running++;
       try {
         let timer;
         try {
@@ -123,6 +130,7 @@ export class SendQueue {
             await new Promise(r => setTimeout(r, d));
             return fn();
           })();
+          work.then(() => this.running--, () => this.running--);
           const out = await Promise.race([work, new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error(
               `send task timed out after ${timeoutMs}ms`)), timeoutMs);
@@ -190,7 +198,11 @@ export class RateLimiter {
 // API TTL cache + in-flight dedupe (one upstream call per key).
 export class TtlCache {
   constructor(ttlMs = 60000, max = 200) {
-    this.ttl = ttlMs; this.max = max; this.map = new Map(); this.inflight = new Map();
+    // Config clamped: NaN ttl / Infinity max would unbound both the
+    // cache and the in-flight cap that keys off max.
+    this.ttl = clampInt(ttlMs, 0, 3600000, 60000);
+    this.max = clampInt(max, 1, 10000, 200);
+    this.map = new Map(); this.inflight = new Map();
   }
   async getOrFetch(key, fn) {
     const hit = this.map.get(key);
