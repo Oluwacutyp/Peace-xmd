@@ -43,7 +43,7 @@ import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
 import { sendDocThumbs } from './docthumb.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent,
   scopeFor, scopeUsers } from './corepack.js';
-import { renderDirectSend } from './nametag.js';
+import { renderDirectSend, renderRelayMessage } from './nametag.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
 import { aiDownText, scrubEnvLeak } from './replyquality.js';
@@ -1550,6 +1550,13 @@ async function start() {
   };
   const origRelay = sock.relayMessage.bind(sock);
   sock.relayMessage = async (chat, message, opts) => {
+    // Raw relay proto text bypasses engine + direct-send rendering
+    // (group status, enccomment parent, poll v6, cards) — render
+    // known people's @digits as @Name here, scope-aware, mentions
+    // merged. Rendering must never block a relay: failure = original.
+    try { message = renderRelayMessage(message, scopeUsers(peace.db,
+      scopeFor(peace.db, chat, String(chat).endsWith('@g.us')))); }
+    catch { /* honest @digits fallback */ }
     if (trackText(chat))
       selfGuard.noteSentText(message?.conversation
         || message?.extendedTextMessage?.text);

@@ -223,3 +223,97 @@ export function renderDirectSend(content, users) {
   if (hasCaption) out.caption = caption;
   return out;
 }
+
+// ── Relay rendering (successor slice) ────────────────────────────
+// Engine replies and direct sendMessage payloads render names, but
+// raw relayMessage proto payloads bypass both: group-status text,
+// enccomment parent conversation, poll-v6 question/options,
+// interactive-card body/header/buttons, docthumb card title — any
+// @digits in user-typed or builder text stayed digits for a known
+// person. Every relay funnels through the one sock.relayMessage
+// wrapper in whatsapp.js start(), so render there: whitelist proto
+// text fields only (never ids, urls, vcards, quoted originals),
+// mentions merged into contextInfo.mentionedJid where the container
+// supports it, unknown/nameless keep honest @digits. Bounded walk
+// (depth/nodes), no scan when no @digits present, 256MB-safe.
+// Mutates the generated proto object in place (callers relay it
+// immediately); returns it either way.
+const RELAY_TEXT_KEYS = new Set(['conversation', 'text', 'caption',
+  'title', 'subtitle', 'description', 'footerText', 'buttonText',
+  'optionName', 'name', 'label', 'displayName']);
+const RELAY_SKIP_KEYS = new Set(['quotedMessage', 'vcard',
+  'messageContextInfo', 'encPayload', 'encIv']);
+const RELAY_MENTION_CONTAINERS = new Set(['extendedTextMessage',
+  'interactiveMessage', 'imageMessage', 'videoMessage',
+  'documentMessage', 'listMessage', 'buttonsMessage',
+  'templateMessage']);
+const MAX_RELAY_DEPTH = 10;
+const MAX_RELAY_NODES = 1000;
+
+export function renderRelayMessage(message, users) {
+  if (!message || typeof message !== 'object' || !users) return message;
+  // Collect whitelist surfaces first: no @digits -> untouched, no scan.
+  const surfaces = []; // { obj, key, container }
+  let nodes = 0;
+  const walk = (node, depth, container) => {
+    if (!node || typeof node !== 'object' || depth > MAX_RELAY_DEPTH)
+      return;
+    if (Buffer.isBuffer(node) || node instanceof Uint8Array) return;
+    if (++nodes > MAX_RELAY_NODES) return;
+    if (Array.isArray(node)) {
+      for (const v of node) walk(v, depth + 1, container);
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (RELAY_SKIP_KEYS.has(key)) continue;
+      if (typeof value === 'string' && RELAY_TEXT_KEYS.has(key))
+        surfaces.push({ obj: node, key, container });
+      else if (key === 'buttonParamsJson' && typeof value === 'string')
+        surfaces.push({ obj: node, key, container, json: true });
+      else if (value && typeof value === 'object')
+        walk(value, depth + 1,
+          RELAY_MENTION_CONTAINERS.has(key) ? value : container);
+    }
+  };
+  walk(message, 0, null);
+  const hasTag = s => /@\d{7,15}\b/.test(s);
+  if (!surfaces.some(s => hasTag(s.obj[s.key]))) return message;
+  const byDigits = nameByDigits(users);
+  if (!byDigits.size) return message;
+  let rendered = 0;
+  const taggedByContainer = new Map();
+  const render = (s, container) => s.replace(TAG_RE, (whole, pre, digits) => {
+    const hit = byDigits.get(digits);
+    if (!hit || rendered >= MAX_RENDER_TAGS) return whole;
+    rendered++;
+    if (container) {
+      if (!taggedByContainer.has(container))
+        taggedByContainer.set(container, new Set());
+      taggedByContainer.get(container).add(hit.jid);
+    }
+    return `${pre}@${hit.name}`;
+  });
+  for (const s of surfaces) {
+    if (s.json) {
+      let parsed;
+      try { parsed = JSON.parse(s.obj[s.key]); } catch { continue; }
+      if (typeof parsed?.display_text !== 'string' ||
+          !hasTag(parsed.display_text)) continue;
+      const out = render(parsed.display_text, s.container);
+      if (out !== parsed.display_text) {
+        parsed.display_text = out;
+        s.obj[s.key] = JSON.stringify(parsed);
+      }
+    } else if (hasTag(s.obj[s.key])) {
+      s.obj[s.key] = render(s.obj[s.key], s.container);
+    }
+  }
+  for (const [container, tagged] of taggedByContainer) {
+    container.contextInfo = container.contextInfo || {};
+    const existing = Array.isArray(container.contextInfo.mentionedJid)
+      ? container.contextInfo.mentionedJid : [];
+    container.contextInfo.mentionedJid =
+      [...new Set([...existing, ...tagged])].slice(0, 50);
+  }
+  return message;
+}

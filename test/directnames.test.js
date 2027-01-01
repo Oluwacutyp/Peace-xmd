@@ -56,7 +56,7 @@ test('directnames: no-tag text untouched, extra fields preserved', () => {
 
 test('directnames: whatsapp wrapper routes direct sends through helper', () => {
   const src = fs.readFileSync(new URL('../src/whatsapp.js', import.meta.url), 'utf8');
-  assert.match(src, /import \{ renderDirectSend \} from '\.\/nametag\.js';/);
+  assert.match(src, /import \{ renderDirectSend, renderRelayMessage \} from '\.\/nametag\.js';/);
   assert.match(src, /content = renderDirectSend\(content, scopeUsers\(peace\.db,/);
   // Rendered text is what the self-guard notes (echo matches).
   assert.ok(src.indexOf('renderDirectSend(content') <
