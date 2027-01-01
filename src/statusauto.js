@@ -52,7 +52,8 @@ export function statusTextOf(msg) {
 
 const POST_KEYS = ['conversation', 'extendedTextMessage', 'imageMessage',
   'videoMessage', 'audioMessage', 'stickerMessage', 'documentMessage',
-  'ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2'];
+  'ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2',
+  'ptvMessage', 'groupStatusMessageV2', 'albumMessage'];
 export function isStatusPost(msg) {
   const m = msg?.message;
   if (!m) return false;
@@ -95,42 +96,59 @@ export async function handleStatusAuto({ sock, db, msg, type,
   const participant = msg.key.participant || '';
   if (!participant) return { skipped: 'no-participant' };
   db.statusAuto ??= { seen: [], last: null };
-  const seenKey = `${participant}:${msg.key.id}`;
-  if (db.statusAuto.seen.includes(seenKey)) return { skipped: 'seen' };
-  db.statusAuto.seen.push(seenKey);
-  if (db.statusAuto.seen.length > SEEN_CAP)
-    db.statusAuto.seen.splice(0, db.statusAuto.seen.length - SEEN_CAP);
+  // Dedupe on BOTH identities (LID + phone alt): same status can be
+  // redelivered addressed either way. Seen is marked only AFTER a
+  // successful view/react — marking first meant one failed receipt
+  // (LID fanout) permanently suppressed every retry (owner live).
+  const seenKeys = [...new Set([participant, msg.key.participantAlt]
+    .filter(Boolean).map(j => `${j}:${msg.key.id}`))];
+  if (seenKeys.some(k => db.statusAuto.seen.includes(k)))
+    return { skipped: 'seen' };
+  const markSeen = () => { for (const k of seenKeys)
+      if (!db.statusAuto.seen.includes(k)) db.statusAuto.seen.push(k);
+    if (db.statusAuto.seen.length > SEEN_CAP)
+      db.statusAuto.seen.splice(0, db.statusAuto.seen.length - SEEN_CAP); };
+  const bounded = (promise, label) => Promise.race([promise,
+    new Promise((_, rej) => setTimeout(() =>
+      rej(new Error(label + ' timed out')), 10000))]);
+  // Phone alt first for BOTH receipt and react: LID-addressed status
+  // fanout silently fails; raw participant is the retry.
+  const targets = [...new Set([msg.key.participantAlt, participant]
+    .filter(Boolean))];
 
   const out = { viewed: false, reacted: null, errors: [] };
   if (view) {
-    try {
-      if (typeof sock.sendReceipt === 'function')
-        await sock.sendReceipt('status@broadcast', participant,
-          [msg.key.id], 'read', 'status');
-      else await sock.readMessages([msg.key]);
-      out.viewed = true;
-    } catch (e) { out.errors.push(`view: ${e.message}`); }
+    for (const target of targets) {
+      try {
+        if (typeof sock.sendReceipt === 'function')
+          await bounded(sock.sendReceipt('status@broadcast', target,
+            [msg.key.id], 'read', 'status'), 'status receipt');
+        else await bounded(sock.readMessages([msg.key]), 'status read');
+        out.viewed = true; out.viewTarget = target;
+        break;
+      } catch (e) { out.errors.push(`view(${target}): ${e.message}`); }
+    }
   }
   if (react) {
     const emoji = pickStatusEmoji({ settings: st, msg, rng });
     // LID participant: phone alt first (fanout addressing), raw
     // participant as retry. Reaction key stays exactly as received.
-    const targets = [...new Set([msg.key.participantAlt, participant]
-      .filter(Boolean))];
     for (const target of targets) {
       try {
-        await sock.sendMessage('status@broadcast',
+        await bounded(sock.sendMessage('status@broadcast',
           { react: { text: emoji, key: msg.key } },
-          { statusJidList: [target] });
+          { statusJidList: [target] }), 'status react');
         out.reacted = emoji;
         break;
       } catch (e) { out.errors.push(`react(${target}): ${e.message}`); }
     }
   }
-  db.statusAuto.last = { at: now, from: participant, type: type || 'notify',
+  if (out.viewed || out.reacted) markSeen();
+  db.statusAuto.last = { at: now, from: participant,
+    alt: msg.key.participantAlt || null, type: type || 'notify',
     viewed: out.viewed, reacted: out.reacted,
     errors: out.errors.slice(-2) };
-  log(`status auto: ${participant} type=${type || 'notify'} ` +
+  log(`status auto: ${participant} alt=${msg.key.participantAlt || '-'} type=${type || 'notify'} ` +
     `viewed=${out.viewed} reacted=${out.reacted || '-'} ` +
     (out.errors.length ? `errors=${out.errors.join('; ')}` : 'ok'));
   return out;

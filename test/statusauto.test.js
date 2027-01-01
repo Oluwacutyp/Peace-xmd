@@ -36,7 +36,7 @@ test('append backlog status: explicit read receipt class=status + content emoji,
   assert.equal(r.viewed, true);
   assert.equal(r.reacted, '🎂'); // birthday caption -> content emoji
   assert.deepEqual(sock.calls.receipt[0],
-    ['status@broadcast', '123456789@lid', ['ST1'], 'read', 'status']);
+    ['status@broadcast', '2348012345678@s.whatsapp.net', ['ST1'], 'read', 'status']); // alt-first receipt too
   assert.equal(sock.calls.read.length, 0); // not privacy-gated readMessages
   assert.deepEqual(sock.calls.react[0][2].statusJidList,
     ['2348012345678@s.whatsapp.net']); // phone alt, not @lid

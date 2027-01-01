@@ -55,24 +55,63 @@ export const VV_HELP = '👁️ *View-once reveal*\n' +
   're-send it as normal media you can keep.\n' +
   'Example: long-press the view-once → Reply → type `.vv`';
 
-export async function revealViewOnce({ quoted, store, chat, msg, download, send, vault, waMsg }) {
-  const picked = pickReveal({ quoted, store, chat, msg, vault, waMsg });
+export function revealCandidates({ quoted, store, chat, msg, vault, waMsg } = {}) {
+  const out = [], seen = new Set();
+  const add = (envelope, source) => {
+    if (!envelope?.message) return;
+    const kind = revealKindOf(envelope.message);
+    if (!kind) return;
+    const node = unwrapMessage(envelope.message)[kind + 'Message'] || {};
+    const sig = source + ':' + (node.mediaKey ? Buffer.from(node.mediaKey).toString('base64').slice(0, 24)
+      : node.directPath || node.url || envelope.key?.id || '');
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    out.push({ envelope, kind, source, mimetype: node.mimetype || null,
+      hasKey: !!node.mediaKey, hasPath: !!(node.directPath || node.url) });
+  };
+  const vid = quoted?.key?.id;
+  if (vid && vault) add(vaultEnvelope(vault, chat, vid), 'vault');
+  if (vid && waMsg) add({ key: quoted.key, message: waMsg }, 'wamsg');
+  if (vid && store?.get) {
+    const hit = store.get(chat, vid);
+    if (hit) add({ key: { remoteJid: chat, id: vid,
+      ...(hit.participant ? { participant: hit.participant } : {}),
+      ...(hit.participantAlt ? { participantAlt: hit.participantAlt } : {}) },
+      message: hit.message }, 'stored');
+  }
+  add(quoted, 'quoted');
+  add(msg, 'self');
+  return out;
+}
+
+const bounded = (promise, ms, label) => Promise.race([promise,
+  new Promise((_, rej) => setTimeout(() =>
+    rej(new Error(label + ' timed out after ' + ms + 'ms')), ms))]);
+
+export async function revealViewOnce({ quoted, store, chat, msg, download, send,
+    vault, waMsg, log = console.log, timeoutMs = 30000 }) {
+  const candidates = revealCandidates({ quoted, store, chat, msg, vault, waMsg });
+  const picked = candidates[0] || null;
+  log(`vv pick id=${quoted?.key?.id || '-'} chat=${chat} ` +
+    `source=${picked?.source || 'none'} kind=${picked?.kind || '-'} ` +
+    `candidates=${candidates.map(c =>
+      `${c.source}(key=${c.hasKey ? 1 : 0},path=${c.hasPath ? 1 : 0})`).join(',') || 'none'} ` +
+    `participant=${quoted?.key?.participant || '-'} ` +
+    `participantAlt=${quoted?.key?.participantAlt || '-'}`);
   if (!picked) {
     await send({ text: VV_HELP });
     return { ok: false, why: 'no-media' };
   }
-  let buf = null, lastErr = null;
-  // Stored original first; if its media expired, the quoted copy (or
-  // vice versa) still gets a chance before we report failure.
-  const candidates = [picked.envelope];
-  if (quoted && quoted !== picked.envelope && revealKindOf(quoted.message))
-    candidates.push(quoted);
-  for (const env of candidates) {
+  let buf = null, lastErr = null, used = picked;
+  for (const cand of candidates) {
     try {
-      buf = await download(env);
-      if (Buffer.isBuffer(buf) && buf.length) break;
-      buf = null;
-    } catch (e) { lastErr = e; buf = null; }
+      buf = await bounded(Promise.resolve().then(() => download(cand.envelope)),
+        timeoutMs, 'vv download');
+      if (Buffer.isBuffer(buf) && buf.length) { used = cand; break; }
+      lastErr = new Error('empty download'); buf = null;
+      log(`vv download fail source=${cand.source} err=empty`);
+    } catch (e) { lastErr = e; buf = null;
+      log(`vv download fail source=${cand.source} err=${String(e.message || e).slice(0, 120)}`); }
   }
   if (!buf) {
     await send({ text: '👁️ Could not reveal that view-once — ' +
@@ -81,11 +120,14 @@ export async function revealViewOnce({ quoted, store, chat, msg, download, send,
       '.\nAsk the sender to re-send it, then reply `.vv` right away.' });
     return { ok: false, why: 'download-failed' };
   }
-  const payload = { [picked.kind]: buf,
+  log(`vv download ok source=${used.source} kind=${used.kind} bytes=${buf.length}`);
+  const payload = { [used.kind]: buf,
+    ...(used.mimetype ? { mimetype: used.mimetype } : {}),
     caption: '👁️ View-once revealed — Think Creativity · Think Peace' };
-  if (picked.kind === 'audio') { payload.ptt = true; delete payload.caption; }
-  await send(payload);
-  return { ok: true, kind: picked.kind, source: picked.source };
+  if (used.kind === 'audio') { payload.ptt = true; delete payload.caption; }
+  await bounded(Promise.resolve().then(() => send(payload)), timeoutMs, 'vv send');
+  log(`vv send ok kind=${used.kind} chat=${chat}`);
+  return { ok: true, kind: used.kind, source: used.source };
 }
 
 // ── Persistent view-once vault ─────────────────────────────────────
@@ -116,9 +158,25 @@ function decodeBufs(v) {
   }
   return v;
 }
-export const isViewOnceMessage = message =>
-  !!(message?.viewOnceMessage || message?.viewOnceMessageV2
-    || message?.viewOnceMessageV2Extension);
+// All live shapes: wrapper (V1/V2/extension), flag form
+// (image/video/audioMessage.viewOnce=true — modern clients), and
+// either nested inside ephemeral / deviceSent envelopes. The vault
+// previously only knew the top-level wrapper, so flag-form and
+// wrapped view-once were never recorded (owner live still broken).
+export function isViewOnceMessage(message) {
+  let m = message || {};
+  for (let i = 0; i < 5; i++) {
+    if (m.viewOnceMessage || m.viewOnceMessageV2 || m.viewOnceMessageV2Extension)
+      return true;
+    const inner = m.ephemeralMessage?.message || m.deviceSentMessage?.message
+      || m.documentWithCaptionMessage?.message;
+    if (!inner) break;
+    m = inner;
+  }
+  const u = unwrapMessage(message);
+  return !!(u.imageMessage?.viewOnce || u.videoMessage?.viewOnce
+    || u.audioMessage?.viewOnce);
+}
 export function vaultRecord(db, msg) {
   if (!db || !msg?.key?.id || !msg.key.remoteJid) return false;
   if (!isViewOnceMessage(msg.message) || !revealKindOf(msg.message)) return false;

@@ -102,7 +102,7 @@ export class SendQueue {
 // the queue task; the 25s default timed the task out mid-.play and
 // the caller reported failure while work continued unseen.
 export const sendTimeoutForReply = reply =>
-  reply?.media ? 120000 : 25000;
+  reply?.media || ['viewonce','sticker','toimg'].includes(reply?.action?.type) ? 120000 : 25000;
 // Per-user heavy-command circuit breaker.
 export class RateLimiter {
   constructor(limit = 6, windowMs = 60000) {

@@ -27,7 +27,7 @@ export function unwrapMessage(message) {
   for (let i = 0; i < 4; i++) {
     const inner = m.viewOnceMessage?.message || m.viewOnceMessageV2?.message
       || m.viewOnceMessageV2Extension?.message || m.ephemeralMessage?.message
-      || m.documentWithCaptionMessage?.message;
+      || m.documentWithCaptionMessage?.message || m.deviceSentMessage?.message;
     if (!inner) break;
     m = inner;
   }

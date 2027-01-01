@@ -269,7 +269,7 @@ function quotedOf(msg) {
   return { key: { remoteJid: msg.key.remoteJid,
       remoteJidAlt: msg.key.remoteJidAlt, id: ctx.stanzaId,
       participant: ctx.participant,
-      participantAlt: ctx.participantAlt || msg.key.participantAlt },
+      participantAlt: ctx.participantAlt },
     message: ctx.quotedMessage };
 }
 
@@ -427,6 +427,9 @@ async function runAction(action, msg, chat, replyText = '') {
       const dlCtx = typeof sock.updateMediaMessage === 'function'
         ? { reuploadRequest: u => sock.updateMediaMessage(u) } : {};
       const qv = quotedOf(msg);
+      console.log(`vv action chat=${chat} quoted=${qv?.key?.id || 'none'} ` +
+        `participant=${qv?.key?.participant || '-'} alt=${qv?.key?.participantAlt || '-'} ` +
+        `vault=${Object.keys(peace.db.vvVault || {}).length}`);
       await revealViewOnce({ quoted: qv, store: albumStore, chat, msg,
         vault: peace.db, waMsg: qv?.key?.id ? waMsgStore.get(qv.key.id) : null,
         download: env => downloadMediaMessage(env, 'buffer', {}, dlCtx),
@@ -1336,6 +1339,16 @@ async function start() {
     if (type !== 'notify' && type !== 'append') return;
     // Low-mem: offline status backlog is capped per batch — hundreds
     // of append statuses each doing receipt+react+save was a spike.
+    if (type === 'append') {
+      let vaulted = 0;
+      for (const m of messages) {
+        const c = m.key?.remoteJid;
+        if (c && c !== 'status@broadcast' && vaultRecord(peace.db, m)) vaulted++;
+        if (c === 'status@broadcast') rememberWaMsg(m);
+      }
+      if (vaulted) { peace.save();
+        console.log(`vv receipt append vaulted=${vaulted} backlog=${messages.length}`); }
+    }
     const batch = type === 'append' && lowMem() ? messages.slice(-30) : messages;
     for (const msg of batch) {
       if (type !== 'append') rememberWaMsg(msg);
@@ -1344,13 +1357,18 @@ async function start() {
         const chat = msg.key.remoteJid;
         if (type !== 'append' && chat && chat !== 'status@broadcast')
           albumStore.record({ id: msg.key.id, chat,
-            participant: msg.key.participant, fromMe: !!msg.key.fromMe,
+            participant: msg.key.participant, participantAlt: msg.key.participantAlt,
+            fromMe: !!msg.key.fromMe,
             message: msg.message });
         // View-once vault: persist original envelope at receipt —
         // append backlog and own (selfreply) view-once included, so
         // .vv survives restarts and stripped quoted copies.
-        if (chat && chat !== 'status@broadcast' && vaultRecord(peace.db, msg))
+        if (chat && chat !== 'status@broadcast' && vaultRecord(peace.db, msg)) {
           peace.save();
+          console.log(`vv receipt id=${msg.key.id} chat=${chat} type=${type} ` +
+            `fromMe=${!!msg.key.fromMe} participant=${msg.key.participant || '-'} ` +
+            `alt=${msg.key.participantAlt || '-'}`);
+        }
         const st = peace.db.settings || {};
         if (chat === 'status@broadcast' && !msg.key.fromMe) {
           // Explicit read receipt (class status) + content/random/
