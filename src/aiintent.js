@@ -1,5 +1,6 @@
 import { aiDownText, scrubEnvLeak } from './replyquality.js';
 import { createTicket, ticketLabel } from './smdpack.js';
+import { readBoundedJson } from './mediaguard.js';
 // Peace-xmd AI provider ladder + intent quantization.
 // Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
 // (db.settings.aiProviders: 'groq,gemini,openrouter' default, 'off' disables).
@@ -34,7 +35,7 @@ async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
         body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] },
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: { maxOutputTokens: maxTokens } }) });
-    const j = await res.json().catch(() => ({}));
+    const j = await readBoundedJson(res, 1024 * 1024).catch(() => ({}));
     const text = j.candidates?.[0]?.content?.parts?.map(x => x.text).join('').trim();
     if (!res.ok) console.error(`[ai] gemini ${res.status}: ${JSON.stringify(j.error || {}).slice(0, 200)}`);
     return res.ok && text ? text : null;
@@ -49,7 +50,7 @@ async function callProvider(p, prompt, { env, fetchImpl, system, maxTokens }) {
         'X-Title': 'Peace-xmd' } : {}) },
     body: JSON.stringify({ model, max_tokens: maxTokens,
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
-  const j = await res.json().catch(() => ({}));
+  const j = await readBoundedJson(res, 1024 * 1024).catch(() => ({}));
   const text = j.choices?.[0]?.message?.content?.trim();
   if (!res.ok) console.error(`[ai] ${p} ${res.status}: ${JSON.stringify(j.error || {}).slice(0, 200)}`);
   return res.ok && text ? text : null;

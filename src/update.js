@@ -2,6 +2,8 @@
 // release (falling back to package.json on main) and tell the owner once
 // per newer version. Never auto-updates, never blocks startup, silent
 // offline. Disable with PEACE_UPDATE_NOTIFY=off.
+import { readBoundedJson } from './mediaguard.js';
+
 export const REPO = 'Oluwacutyp/Peace-xmd';
 
 export function parseVersion(v) {
@@ -24,7 +26,7 @@ export async function checkForUpdate(currentVersion, fetchImpl = fetch) {
     const res = await fetchImpl(`https://api.github.com/repos/${REPO}/releases/latest`,
       { headers, signal: AbortSignal.timeout(8000) });
     if (res.ok) {
-      const j = await res.json();
+      const j = await readBoundedJson(res, 1024 * 1024);
       const latest = String(j.tag_name || '').replace(/^v/i, '');
       if (parseVersion(latest)) return { current: currentVersion, latest,
         updateAvailable: isNewer(latest, currentVersion),
@@ -37,7 +39,7 @@ export async function checkForUpdate(currentVersion, fetchImpl = fetch) {
       `https://raw.githubusercontent.com/${REPO}/main/package.json`,
       { headers, signal: AbortSignal.timeout(8000) });
     if (res.ok) {
-      const j = await res.json();
+      const j = await readBoundedJson(res, 256 * 1024);
       if (parseVersion(j.version)) return { current: currentVersion, latest: j.version,
         updateAvailable: isNewer(j.version, currentVersion),
         url: `https://github.com/${REPO}`, name: `v${j.version}` };

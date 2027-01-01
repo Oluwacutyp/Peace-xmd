@@ -6,7 +6,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lowMem } from './lowmem.js';
-import { streamBoundedToFile } from './mediaguard.js';
+import { streamBoundedToFile, readBoundedJson, readBoundedText } from './mediaguard.js';
+// Provider JSON/text caps (96MB heap): res.json()/text() buffered the
+// whole body before any verdict. Innertube search/player and the
+// SoundCloud script bundles are the big ones; search APIs are small.
+const INNERTUBE_JSON_MAX = 4 * 1024 * 1024;
+const SC_HOME_MAX = 2 * 1024 * 1024;
+const SC_SCRIPT_MAX = 4 * 1024 * 1024;
+const SC_SEARCH_MAX = 2 * 1024 * 1024;
+const DEEZER_JSON_MAX = 1024 * 1024;
 // Bounded for the 256MB host: version probes, binary fetch and
 // extraction each capped; pip rung (180s + RSS spike) never runs
 // low-mem — .play ack-then-nothing for 3min was this ladder.
@@ -95,7 +103,7 @@ export async function innertubeSearch(query, { fetchImpl = fetch,
       body: JSON.stringify({ query: String(query), context: { client:
         { clientName: 'WEB', clientVersion: '2.20241201.00.00' } } }) });
   if (!res.ok) throw new Error('innertube search HTTP ' + res.status);
-  return findVideoRenderers(await res.json()).slice(0, limit).map(h => ({
+  return findVideoRenderers(await readBoundedJson(res, INNERTUBE_JSON_MAX)).slice(0, limit).map(h => ({
     id: h.videoId,
     title: h.title?.runs?.map(r => r.text).join('') || 'video',
     duration: h.lengthText?.simpleText || '' }));
@@ -128,7 +136,7 @@ export async function innertubeMedia(target, { fetchImpl = fetch, low = lowMem()
         body: JSON.stringify({ query: q, context: { client:
           { clientName: 'WEB', clientVersion: '2.20241201.00.00' } } }) });
     if (!res.ok) throw new Error('innertube search HTTP ' + res.status);
-    candidates = findVideoRenderers(await res.json()).map(h => ({
+    candidates = findVideoRenderers(await readBoundedJson(res, INNERTUBE_JSON_MAX)).map(h => ({
       videoId: h.videoId,
       title: h.title?.runs?.map(r => r.text).join('') || '' }));
     if (!candidates.length) throw new Error('innertube search: no result');
@@ -151,7 +159,7 @@ export async function innertubeMedia(target, { fetchImpl = fetch, low = lowMem()
               deviceMake: 'Oculus', deviceModel: 'Quest 3',
               androidSdkVersion: 32, hl: 'en', gl: 'US' } } }) });
       if (!res.ok) throw new Error('innertube player HTTP ' + res.status);
-      const j = await res.json();
+      const j = await readBoundedJson(res, INNERTUBE_JSON_MAX);
       const status = j.playabilityStatus?.status;
       if (status && status !== 'OK')
         throw new Error('innertube player ' + status);
@@ -443,12 +451,12 @@ async function soundcloudClientId(fetchImpl) {
   const home = await fetchImpl('https://soundcloud.com/',
     { signal: AbortSignal.timeout(8000),
       headers: { 'user-agent': 'Mozilla/5.0' } });
-  const scripts = [...(await home.text())
+  const scripts = [...(await readBoundedText(home, SC_HOME_MAX))
     .matchAll(/src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)]
     .map(m => m[1]);
   for (const s of scripts.slice(-8)) {
-    const js = await (await fetchImpl(s,
-      { signal: AbortSignal.timeout(8000) })).text();
+    const js = await readBoundedText(await fetchImpl(s,
+      { signal: AbortSignal.timeout(8000) }), SC_SCRIPT_MAX);
     const m = js.match(/client_id:"([a-zA-Z0-9]{32})"/);
     if (m) return (scClientId = m[1]);
   }
@@ -461,7 +469,7 @@ export async function soundcloudAudio(query, { fetchImpl = fetch } = {}) {
     cid + '&q=' + encodeURIComponent(query),
     { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error('soundcloud search HTTP ' + res.status);
-  const tracks = (await res.json()).collection || [];
+  const tracks = (await readBoundedJson(res, SC_SEARCH_MAX)).collection || [];
   const ranked = tracks.map(t => ({ t,
     score: scoreTrack(query, t.title, t.user?.username,
       Math.round((t.duration || 0) / 1000)),
@@ -474,7 +482,7 @@ export async function soundcloudAudio(query, { fetchImpl = fetch } = {}) {
   const sres = await fetchImpl(tr.url + '?client_id=' + cid,
     { signal: AbortSignal.timeout(8000) });
   if (!sres.ok) throw new Error('soundcloud stream HTTP ' + sres.status);
-  const { url } = await sres.json();
+  const { url } = await readBoundedJson(sres, 64 * 1024);
   if (!url) throw new Error('soundcloud: no stream url');
   const secs = Math.round((t.duration || 0) / 1000);
   return { title: t.title, url,
@@ -484,7 +492,7 @@ export async function deezerPreview(query, { fetchImpl = fetch } = {}) {
   const res = await fetchImpl('https://api.deezer.com/search?limit=5&q=' +
     encodeURIComponent(query), { signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error('deezer HTTP ' + res.status);
-  const rows = (await res.json()).data || [];
+  const rows = (await readBoundedJson(res, DEEZER_JSON_MAX)).data || [];
   const hit = rows.map(d => ({ d, score: scoreTrack(query, d.title,
     d.artist?.name, d.duration) }))
     .filter(x => x.score > 0 && x.d.preview)
