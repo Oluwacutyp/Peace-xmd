@@ -60,6 +60,7 @@ import { fedBanHit, formatCommunity } from './useful.js';
 installProcessGuards(); // one bad event never kills the bot
 import { createWaLogger } from './wa-logger.js';
 import { createAntiBanGate } from './antiban.js';
+import { adminEventDecision } from './defence.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
@@ -1643,13 +1644,18 @@ async function start() {
     const g = peace.db.groups[id] || {};
     const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
     // Anti-promote/demote: revert changes not made by owner/sudo/bot itself.
-    const trusted = !author || author === me || author === peace.owner ||
-      (peace.db.sudo || []).includes(author);
-    if (!trusted && ((action === 'promote' && g.antipromote) || (action === 'demote' && g.antidemote))) {
+    const decision = adminEventDecision({ action, author,
+      trusted: [me, peace.owner, ...(peace.db.sudo || [])],
+      antipromote: g.antipromote, antidemote: g.antidemote });
+    if (decision.revert) {
       await sock.groupParticipantsUpdate(id, participants,
         action === 'promote' ? 'demote' : 'promote').catch(() => {});
-      await sock.sendMessage(id, { text: `🛡️ ${tagOf(author)} unauthorised ${action} reverted.`,
+      await sock.sendMessage(id, { text: `🛡️ Unauthorised ${action} reverted — only the owner can change admins here.`,
         mentions: [author] }).catch(() => {});
+      return;
+    }
+    if (decision.alert) { // author unknown: never silently trusted
+      await sock.sendMessage(id, { text: `🛡️ Admin ${action} with unverified author — not reverted (cannot attribute it). Admins, please verify this change was intended.` }).catch(() => {});
       return;
     }
     // gcevents gates welcome/goodbye TEXT only — never join security

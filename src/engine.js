@@ -16,6 +16,7 @@ import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { antilinkMode } from './groupguards.js';
+import { trackDefence, defenceReply } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
@@ -420,6 +421,31 @@ export class Peace {
       const a = (act[from] ??= { count: 0, last: 0, name: '' });
       a.count++; a.last = Date.now(); if (name) a.name = name;
     }
+    // Defence: antispam counts EVERY message (commands included —
+    // .ping x20 used to bypass), flood warns kick at the limit,
+    // coordinated raids alert. Name-not-JID, zero-token.
+    if (isGroup && chat && !isAdmin && !isOwnerEarly &&
+        this.db.groups[chat]?.antispam) {
+      const g = this.db.groups[chat];
+      const hit = trackDefence(g, from);
+      if (hit.kind === 'raid') { this.save();
+        const r = defenceReply('raid', hit);
+        return { text: r.text, buttons: r.buttons, mentions: [from],
+          action: { type: 'deleteCurrent' } }; }
+      if (hit.kind === 'flood') {
+        const warns = (g.warns ??= {});
+        warns[from] = (warns[from] || 0) + 1;
+        const limit = g.warnLimit || 3;
+        const r = defenceReply('flood',
+          { name, warns: warns[from], limit });
+        if (warns[from] >= limit) { warns[from] = 0; this.save();
+          return { text: r.text, buttons: r.buttons, mentions: [from],
+            actions: [{ type: 'deleteCurrent' },
+              { type: 'participants', op: 'remove', targets: [from] }] }; }
+        this.save();
+        return { text: r.text, buttons: r.buttons, mentions: [from],
+          action: { type: 'deleteCurrent' } }; }
+    }
     const prefix = this.db.settings.prefix || '.';
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
@@ -475,15 +501,6 @@ export class Peace {
           (g.admins || []).some(id => mentions.includes(id)))
         return { text: `🚫 @${from.split('@')[0]} do not tag admins.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antispam && !isAdmin) {
-        const flood = (g.flood ??= {});
-        const win = (flood[from] = (flood[from] || []).filter(t => Date.now() - t < 10000));
-        win.push(Date.now());
-        if (win.length >= 6) { flood[from] = [];
-          const warns = (g.warns ??= {}); warns[from] = (warns[from] || 0) + 1; this.save();
-          return { text: `🌊 @${from.split('@')[0]} slow down — flood warning ${warns[from]}/${g.warnLimit || 3}.`,
-            buttons: [], mentions: [from], action: { type: 'deleteCurrent' } }; }
-      }
       const filt = this.db.filters || {};
       const fmap = { ...(isGroup ? filt.group : filt.dm), ...(filt.chat?.[chat] || {}) };
       if (msgKind === 'image' && (isGroup ? g?.autosticker : this.db.settings.autosticker))
