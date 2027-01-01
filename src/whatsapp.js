@@ -116,6 +116,7 @@ const pairCtl = new PairingController({ request: (number, customCode) =>
   customCode ? sock.requestPairingCode(number, customCode)
              : sock.requestPairingCode(number) });
 const presenceCache = new Map(); // jid -> lastKnownPresence
+const queueBusyNotice = new Map(); // chat -> last busy-line ts (coalesced)
 const msgCache = new Map(); // chat:id -> {from, text} for antidelete/antiedit
 const waMsgStore = new Map(); // id -> message, LRU for getMessage retries
 const rememberWaMsg = msg => {
@@ -1304,7 +1305,25 @@ async function sendReply(reply, msg, chat) {
       gate.afterSend(chat, reply.text || '');
       return out;
     } finally { cleanupMediaFile(reply); }
-  }), chat, { timeoutMs: sendTimeoutForReply(reply) });
+  }), chat, { timeoutMs: sendTimeoutForReply(reply) })
+    .catch(async e => {
+      if (e?.code !== 'queue_full') throw e;
+      // Backpressure honesty, coalesced: one busy line per chat per
+      // minute direct (bounded map), rest counted in metrics — never
+      // a snag-line flood answering a reply flood, and the dropped
+      // reply's media file is cleaned, not leaked.
+      cleanupMediaFile(reply);
+      console.log(`send queue full chat=${chat} scope=${e.scope} shed=${sendQueue.shed}`);
+      const now = Date.now();
+      if (now - (queueBusyNotice.get(chat) || 0) < 60000) return null;
+      queueBusyNotice.delete(chat); queueBusyNotice.set(chat, now);
+      while (queueBusyNotice.size > 1000)
+        queueBusyNotice.delete(queueBusyNotice.keys().next().value);
+      if (sock && connected)
+        await sendBounded(chat, { text: '🐢 *Busy* — too many replies are already queued, so that one was dropped instead of piling up. Give it a moment and try again.' },
+          msg ? { quoted: msg } : undefined, 'queue busy', 10000).catch(() => {});
+      return null;
+    });
 }
 // Every send await bounded (live 2026-12-31: unbounded card relay /
 // direct sends hung = .wallet/.menu/.play silence, queue poisoned,

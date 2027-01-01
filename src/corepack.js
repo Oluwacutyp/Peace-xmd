@@ -98,8 +98,12 @@ export class SendQueue {
     if (this.pending >= this.maxPending
         || (this.perChat.get(key) || 0) >= this.maxPerChat) {
       this.shed++;
-      return Promise.reject(new Error(
-        `queue_full: send backlog at cap (${this.pending}/${this.maxPending})`));
+      const e = new Error(
+        `queue_full: send backlog at cap (${this.pending}/${this.maxPending})`);
+      e.code = 'queue_full';
+      e.scope = (this.perChat.get(key) || 0) >= this.maxPerChat
+        ? 'chat' : 'global';
+      return Promise.reject(e);
     }
     timeoutMs = clampInt(timeoutMs, 100, 300000, this.taskTimeoutMs);
     this.pending++;
@@ -178,6 +182,7 @@ export class RateLimiter {
   retryAfterMs(key, nowMs = Date.now()) {
     if (!Number.isFinite(nowMs)) nowMs = Date.now();
     const win = (this.hits.get(key) || []).filter(t => nowMs - t < this.windowMs);
+    if (!win.length) this.hits.delete(key); // expired: prune, never retain
     if (win.length < this.limit) return 0;
     return Math.max(0, win[0] + this.windowMs - nowMs);
   }
@@ -191,6 +196,12 @@ export class TtlCache {
     const hit = this.map.get(key);
     if (hit && Date.now() - hit.at < this.ttl) return hit.value;
     if (this.inflight.has(key)) return this.inflight.get(key);
+    // In-flight bounded too (scale coherence): distinct-key floods
+    // must not open unbounded upstream sockets/buffers on 256MB.
+    if (this.inflight.size >= this.max) {
+      const e = new Error('too many lookups already in flight — try again in a moment');
+      e.code = 'queue_full'; throw e;
+    }
     const p = (async () => {
       const value = await fn();
       this.map.set(key, { value, at: Date.now() });
