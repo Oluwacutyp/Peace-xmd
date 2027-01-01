@@ -63,6 +63,7 @@ import { OUTFIT_COMMANDS } from './outfit.js';
 import { validateCommands, contractReport } from './contract.js';
 import { cleanBizName } from './vcard.js';
 import { parseFakeCallArgs } from './fakecall.js';
+import { withPlaySlot } from './download.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -450,15 +451,39 @@ for (const [name, verb] of [['hug','hugs'],['kiss','kisses'],['slap','slaps'],['
   }));
 }
 
-// ── Downloaders (yt-dlp) ─────────────────────────────────────────────────
+// ── Downloaders ──────────────────────────────────────────────────────────
+// .play full-track law: mp3.pm -> YouTube -> SoundCloud, duration
+// verified before send, 29s previews rejected unless the user
+// writes `.play preview <song>`. Receipt rides as its own card
+// (WhatsApp audio carries no caption/buttons).
 const dl = kind => guarded(async ctx => {
-  if (!ctx.arg) return R(`Usage: .${kind === 'audio' ? 'play <song name or link>' : 'video <link>'}`);
-  const target = /^https?:\/\//.test(ctx.arg) ? ctx.arg : `ytsearch1:${ctx.arg}`;
-  const got = await ctx.peace.downloader(target, kind);
-  return media(kind === 'audio' ? 'audio' : 'video', got.url,
-    `🎵 *${got.title}*${got.duration ? ` · ${got.duration}` : ''}`);
+  if (!ctx.arg) return R(kind === 'audio'
+    ? '🎧 *peacethefirst music engine*\n`.play <song>` — full track, never a 29s preview\n`.play preview <song>` — 30s preview, only if you ask\nExample: `.play Asake Lonely At The Top`'
+    : 'Usage: .video <link>');
+  if (kind !== 'audio') {
+    const target = /^https?:\/\//.test(ctx.arg) ? ctx.arg : `ytsearch1:${ctx.arg}`;
+    const got = await ctx.peace.downloader(target, kind);
+    return media('video', got.url, `🎬 *${got.title}*${got.duration ? ` · ${got.duration}` : ''}`);
+  }
+  const allowPreview = /^preview\s+/i.test(ctx.arg);
+  const query = ctx.arg.replace(/^preview\s+/i, '').trim();
+  const target = /^https?:\/\//.test(query) ? query : `ytsearch1:${query}`;
+  const got = await withPlaySlot(ctx.from,
+    () => ctx.peace.downloader(target, 'audio', { allowPreview }));
+  const size = got.sizeBytes
+    ? ` · ${(got.sizeBytes / 1048576).toFixed(1)}MB` : '';
+  const receipt = `🎵 *${got.title}*\n` +
+    `⏱️ ${got.duration || 'full track'} · ${got.source || 'music'}` +
+    `${size}${got.preview ? ' · ⚠️ 30s preview (you asked)' : ' · ✅ full track'}\n` +
+    `🎧 peacethefirst music engine`;
+  return { ...R(receipt, { buttons: [
+      { id: `.lyrics ${query}`.slice(0, 100), text: '📜 Lyrics' },
+      { id: `.play ${query}`.slice(0, 100), text: '🔁 Play again' },
+      { id: '.menu', text: '🥷 Menu' }] }),
+    media: { type: 'audio', url: got.url, caption: receipt,
+      receipt: true } };
 });
-cmd('play', 'downloaders', 'Download song by name/link', dl('audio'), { usage: '.play <song>', aliases: ['song', 'ytmp3', 'mp3'] });
+cmd('play', 'downloaders', 'Full song by name/link (never a 29s preview)', dl('audio'), { usage: '.play <song> | .play preview <song>', aliases: ['song', 'ytmp3', 'mp3'] });
 cmd('video', 'downloaders', 'Download video by link/name', dl('video'), { usage: '.video <link>', aliases: ['ytmp4', 'mp4', 'yt'] });
 for (const [name, label] of [['tiktok','TikTok'],['instagram','Instagram'],['facebook','Facebook'],
   ['twitter','X/Twitter'],['pinterest','Pinterest'],['mediafire','MediaFire'],['download','any site']]) {

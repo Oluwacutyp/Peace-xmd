@@ -49,13 +49,12 @@ test('scoreTrack: instrumental/cover rejected, real match wins', () => {
 const scFetch = async url => {
   const u = String(url);
   if (u === 'https://soundcloud.com/')
-    return { ok: true, status: 200, text: async () =>
-      '<script src="https://a-v2.sndcdn.com/assets/app-1.js"></script>' };
+    return new Response(
+      '<script src="https://a-v2.sndcdn.com/assets/app-1.js"></script>');
   if (u.includes('sndcdn.com/assets'))
-    return { ok: true, status: 200, text: async () =>
-      'x={client_id:"' + 'a'.repeat(32) + '"}' };
+    return new Response('x={client_id:"' + 'a'.repeat(32) + '"}');
   if (u.includes('api-v2.soundcloud.com/search'))
-    return { ok: true, status: 200, json: async () => ({ collection: [
+    return Response.json({ collection: [
       { title: 'Asake Lonely instrumental', duration: 156000,
         user: { username: 'x' }, media: { transcodings: [
           { url: 'https://api-v2.soundcloud.com/t/1',
@@ -63,10 +62,10 @@ const scFetch = async url => {
       { title: 'Asake - Lonely At The Top', duration: 157000,
         user: { username: 'fan' }, media: { transcodings: [
           { url: 'https://api-v2.soundcloud.com/t/2',
-            format: { protocol: 'progressive' } }] } }] }) };
+            format: { protocol: 'progressive' } }] } }] });
   if (u.includes('/t/2'))
-    return { ok: true, status: 200, json: async () =>
-      ({ url: 'https://cf-media.sndcdn.com/song.mp3' }) };
+    return Response.json(
+      { url: 'https://cf-media.sndcdn.com/song.mp3' });
   throw new Error('unexpected ' + u);
 };
 
@@ -77,11 +76,11 @@ test('soundcloudAudio: scored progressive stream, no child', async () => {
   assert.match(got.title, /Lonely/);
 });
 
-test('deezerPreview: labelled 30s preview last rung', async () => {
-  const fetchImpl = async () => ({ ok: true, status: 200,
-    json: async () => ({ data: [{ title: 'Lonely At The Top',
-      artist: { name: 'Asake' }, duration: 157,
-      preview: 'https://cdns-preview.dzcdn.net/p.mp3' }] }) });
+test('deezerPreview: labelled 30s preview, explicit-request only', async () => {
+  const fetchImpl = async () => Response.json({ data: [{
+      title: 'Lonely At The Top', artist: { name: 'Asake' },
+      duration: 157,
+      preview: 'https://cdns-preview.dzcdn.net/p.mp3' }] });
   const got = await deezerPreview('Asake Lonely At The Top',
     { fetchImpl });
   assert.match(got.title, /preview/i);

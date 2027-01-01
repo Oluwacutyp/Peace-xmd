@@ -15,6 +15,7 @@ const SC_HOME_MAX = 2 * 1024 * 1024;
 const SC_SCRIPT_MAX = 4 * 1024 * 1024;
 const SC_SEARCH_MAX = 2 * 1024 * 1024;
 const DEEZER_JSON_MAX = 1024 * 1024;
+const MP3PM_HTML_MAX = 1024 * 1024;
 // Bounded for the 256MB host: version probes, binary fetch and
 // extraction each capped; pip rung (180s + RSS spike) never runs
 // low-mem — .play ack-then-nothing for 3min was this ladder.
@@ -169,8 +170,8 @@ export async function innertubeMedia(target, { fetchImpl = fetch, low = lowMem()
       if (!fmt) throw new Error('innertube player: no direct ' + kind + ' stream');
       const secs = Number(j.videoDetails?.lengthSeconds || 0);
       return { title: j.videoDetails?.title || title || 'media',
-        url: fmt.url,
-        duration: secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '' };
+        url: fmt.url, source: 'youtube', durationSecs: secs,
+        duration: fmtDuration(secs) };
     } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('innertube: no playable candidate');
@@ -424,6 +425,65 @@ function specRunner(exec, ensure) {
   };
 }
 
+// ── Full-track law (owner live 2027-01-01: 29s songs) ─────────
+// Root cause: Deezer's 30s preview was the final rung and got
+// accepted whenever YouTube/SoundCloud missed on the host IP.
+// Law now: a preview-labelled or <60s result is REJECTED at every
+// rung unless the user explicitly asked for a preview, duration is
+// verified from source metadata before send, and the ladder leads
+// with mp3.pm (owner-named, Devon-proven, direct full MP3s).
+export const MIN_FULL_TRACK_SECS = 60;
+export function parseDurationSecs(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return Math.round(v);
+  const parts = String(v || '').trim().split(':').map(Number);
+  if (!parts.length || parts.some(n => !Number.isFinite(n))) return 0;
+  return parts.reduce((a, n) => a * 60 + n, 0);
+}
+export const fmtDuration = secs => secs
+  ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '';
+export const durationSecsOf = got =>
+  Number(got?.durationSecs || 0) || parseDurationSecs(got?.duration);
+export function isPreviewResult(got) {
+  if (!got) return true;
+  if (got.preview || got.source === 'deezer-preview') return true;
+  if (/\bpreview\b/i.test(got.title || '')) return true;
+  const secs = durationSecsOf(got);
+  return secs > 0 && secs < MIN_FULL_TRACK_SECS;
+}
+export function assertFullTrack(got, { allowPreview = false,
+  requireKnown = false } = {}) {
+  if (allowPreview) return got;
+  const secs = durationSecsOf(got);
+  if (isPreviewResult(got))
+    throw new Error(`preview/short result rejected (${fmtDuration(secs) || '30s preview'}) — full track only`);
+  if (requireKnown && !secs)
+    throw new Error('duration unverified — refusing to send a possible preview');
+  return got;
+}
+// One .play job per user, 2 concurrent globally, 8 waiting: a
+// group spamming .play must not stack downloads on 256MB.
+const playUsers = new Set();
+let playRunning = 0;
+const playWaiters = [];
+export async function withPlaySlot(userKey, fn) {
+  const key = String(userKey || 'anon');
+  if (playUsers.has(key))
+    throw new Error('already fetching a song for you — one at a time');
+  if (playRunning >= 2 && playWaiters.length >= 8)
+    throw new Error('music queue is full — try again in a moment');
+  playUsers.add(key);
+  try {
+    if (playRunning >= 2)
+      await new Promise(r => playWaiters.push(r));
+    playRunning++;
+    try { return await fn(); }
+    finally {
+      playRunning--;
+      playWaiters.shift()?.();
+    }
+  } finally { playUsers.delete(key); }
+}
+
 // ── Alternative audio rungs (pure JS, zero child RSS) ───────────
 // Live 2026-12-31 20:15: InnerTube + default yt-dlp both
 // LOGIN_REQUIRED from the host IP, honest error, no song. Measured
@@ -485,8 +545,8 @@ export async function soundcloudAudio(query, { fetchImpl = fetch } = {}) {
   const { url } = await readBoundedJson(sres, 64 * 1024);
   if (!url) throw new Error('soundcloud: no stream url');
   const secs = Math.round((t.duration || 0) / 1000);
-  return { title: t.title, url,
-    duration: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` };
+  return { title: t.title, url, source: 'soundcloud',
+    durationSecs: secs, duration: fmtDuration(secs) };
 }
 export async function deezerPreview(query, { fetchImpl = fetch } = {}) {
   const res = await fetchImpl('https://api.deezer.com/search?limit=5&q=' +
@@ -498,25 +558,116 @@ export async function deezerPreview(query, { fetchImpl = fetch } = {}) {
     .filter(x => x.score > 0 && x.d.preview)
     .sort((a, b) => b.score - a.score)[0];
   if (!hit) throw new Error('deezer: no scored match');
-  // 30s preview, labelled in the title — never passed off as full.
+  // 30s preview, labelled — only ever sent on explicit request
+  // (full-track law above); never passed off as the song.
   return { title: `${hit.d.artist?.name || ''} - ${hit.d.title} (30s preview)`,
-    url: hit.d.preview, duration: '0:30' };
+    url: hit.d.preview, duration: '0:30', durationSecs: 30,
+    source: 'deezer-preview', preview: true };
+}
+
+// mp3.pm — owner-named lead source (Devon-proven). Search page is
+// server-rendered: each item carries author/title/duration and a
+// direct full-MP3 download URL. Verified live from this box
+// 2027-01-01: "Asake Lonely At The Top" -> 03:10, ~6.3MB direct.
+const decodeEntities = s => String(s || '')
+  .replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+  .replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+export function parseMp3pm(html, query) {
+  const items = [];
+  for (const m of String(html || '').matchAll(
+    /<li class="cplayer-sound-item"[^>]*data-download-url="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)) {
+    const body = m[2];
+    const author = decodeEntities(
+      body.match(/cplayer-data-sound-author">([^<]+)</)?.[1]);
+    const title = decodeEntities(
+      body.match(/cplayer-data-sound-title">([^<]+)</)?.[1]);
+    const secs = parseDurationSecs(
+      body.match(/cplayer-data-sound-time">([^<]+)</)?.[1]);
+    if (!title || !/^https:\/\//.test(m[1])) continue;
+    items.push({ url: decodeEntities(m[1]), author, title, secs,
+      score: scoreTrack(query, title, author, secs) });
+  }
+  const hit = items.filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score)[0];
+  if (!hit) throw new Error('mp3.pm: no scored full-track match');
+  return { title: hit.author ? `${hit.author} - ${hit.title}` : hit.title,
+    url: hit.url, source: 'mp3.pm', durationSecs: hit.secs,
+    duration: fmtDuration(hit.secs) };
+}
+export async function mp3pmAudio(query, { fetchImpl = fetch } = {}) {
+  const res = await fetchImpl('https://mp3.pm/search?q=' +
+    encodeURIComponent(query),
+    { signal: AbortSignal.timeout(10000),
+      headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128 Safari/537.36' } });
+  if (!res.ok) throw new Error('mp3.pm HTTP ' + res.status);
+  const got = parseMp3pm(await readBoundedText(res, MP3PM_HTML_MAX), query);
+  // Size for the receipt; a HEAD miss never kills a verified track.
+  try {
+    const head = await fetchImpl(got.url, { method: 'HEAD',
+      signal: AbortSignal.timeout(6000),
+      headers: { 'user-agent': 'Mozilla/5.0' } });
+    const bytes = Number(head.headers?.get?.('content-length') || 0);
+    if (bytes > 0) got.sizeBytes = bytes;
+  } catch { /* size unknown, duration already verified */ }
+  return got;
 }
 
 export function makeDownloader(run = null, deps = {}) {
   const exec = run || specRunner(deps.exec || defaultExec, deps.ensure || ensureYtdlp);
   const low = deps.low ?? lowMem();
-  return async (target, kind = 'video') => {
+  const fetchImpl = deps.fetchImpl || fetch;
+  // Bounded result cache (32 songs / 10min) + source health: a rung
+  // that just failed cools down 5min instead of eating every .play
+  // budget. Both maps are capped — 256MB host law.
+  const cache = new Map();
+  const health = new Map();
+  const healthy = name => (health.get(name) || 0) < Date.now();
+  const markDown = name => {
+    if (health.size > 16) health.clear();
+    health.set(name, Date.now() + 5 * 60 * 1000);
+  };
+  return async (target, kind = 'video', opts = {}) => {
     const t0 = Date.now();
+    const allowPreview = !!opts.allowPreview;
+    const q = String(target).replace(/^ytsearch\d*:/, '');
+    const isSearch = !/^https?:\/\//.test(q);
     console.log(`download start kind=${kind} target=${String(target).slice(0, 60)}`);
-    // Low-mem audio: API rung first — no child process at all.
-    // Failure (bot-check, non-YouTube) falls through to capped yt-dlp.
+    const verify = got => kind === 'audio'
+      ? assertFullTrack(got, { allowPreview,
+          requireKnown: isSearch && !allowPreview }) : got;
+    if (kind === 'audio' && isSearch && !allowPreview) {
+      const hit = cache.get(q.toLowerCase());
+      if (hit && hit.until > Date.now()) return hit.got;
+    }
+    const remember = got => {
+      if (kind === 'audio' && isSearch && !allowPreview) {
+        if (cache.size >= 32) cache.delete(cache.keys().next().value);
+        cache.set(q.toLowerCase(),
+          { got, until: Date.now() + 10 * 60 * 1000 });
+      }
+      return got;
+    };
+    // Audio search ladder (full-track law): mp3.pm leads (owner
+    // order, direct MP3, no child), then InnerTube (low-mem), then
+    // yt-dlp zipapp, then SoundCloud. Deezer preview ONLY when the
+    // user explicitly asked for a preview.
+    if (kind === 'audio' && isSearch && healthy('mp3.pm')) {
+      try {
+        const got = verify(await mp3pmAudio(q, { fetchImpl }));
+        console.log(`download ok kind=audio via=mp3.pm ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
+        return remember(got);
+      } catch (e) {
+        if (!/no scored/.test(e.message || '')) markDown('mp3.pm');
+        console.log(`download mp3.pm rung miss (${String(e.message || e).slice(0, 100)})`);
+      }
+    }
     if (low) {
       try {
-        const got = await innertubeMedia(target,
-          { fetchImpl: deps.fetchImpl || fetch, low, kind });
+        const got = verify(await innertubeMedia(target,
+          { fetchImpl, low, kind }));
         console.log(`download ok kind=${kind} via=api ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
-        return got;
+        return remember(got);
       } catch (e) {
         console.log(`download api rung miss (${String(e.message || e).slice(0, 100)}) — yt-dlp rung`);
       }
@@ -530,33 +681,39 @@ export function makeDownloader(run = null, deps = {}) {
       if (low && remaining < 10000) break;
       console.log(`download rung=ytdlp client=${client || 'default'} elapsed=${Date.now() - t0}ms budgetLeft=${remaining}ms`);
       try {
-        const got = parseYtdlp(await exec(
+        const raw = parseYtdlp(await exec(
           ytdlpArgs(target, kind, low, client),
           { timeout: Math.max(5000,
               Math.min(YTDLP_TIMEOUTS.execMs, remaining)),
             deadline: t0 + PLAY_BUDGET_MS }));
+        const got = verify({ ...raw, source: 'youtube',
+          durationSecs: parseDurationSecs(raw.duration) });
         console.log(`download ok kind=${kind} client=${client || 'default'} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
-        return got;
+        return remember(got);
       } catch (err) { lastErr = err;
         console.log(`download ytdlp client=${client || 'default'} miss (${String(err?.message || err).slice(0, 100)})`); }
     }
-    // Pure-JS alt rungs for song searches (never for direct URLs):
-    // SoundCloud scored progressive, then labelled Deezer preview.
-    const q = String(target).replace(/^ytsearch\d*:/, '');
-    if (kind === 'audio' && !/^https?:\/\//.test(q)) {
-      for (const [name, rung] of [['soundcloud', soundcloudAudio],
-        ['deezer-preview', deezerPreview]]) {
+    if (kind === 'audio' && isSearch) {
+      const rungs = [['soundcloud', soundcloudAudio],
+        ...(allowPreview ? [['deezer-preview', deezerPreview]] : [])];
+      for (const [name, rung] of rungs) {
         if (Date.now() - t0 > PLAY_BUDGET_MS - 3000) break;
+        if (!healthy(name)) continue;
         try {
-          const got = await rung(q,
-            { fetchImpl: deps.fetchImpl || fetch });
+          const got = verify(await rung(q, { fetchImpl }));
           console.log(`download ok kind=audio via=${name} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
-          return got;
+          return remember(got);
         } catch (e) {
+          if (!/no scored/.test(e.message || '')) markDown(name);
           console.log(`download ${name} rung miss (${String(e.message || e).slice(0, 100)})`); }
       }
     }
     console.error(`download fail kind=${kind} ms=${Date.now() - t0}: ${String(lastErr?.message || lastErr).slice(0, 200)}`);
+    if (kind === 'audio' && isSearch && !allowPreview)
+      throw new Error('no full track found on any source right now ' +
+        '(mp3.pm, YouTube, SoundCloud all missed) — I will not send ' +
+        'a 29s preview as the song. Try again, or `.play preview ' +
+        q.slice(0, 60) + '` if a preview is really what you want.');
     throw new Error(friendlyYtdlpError(lastErr?.message || lastErr, target));
   };
 }

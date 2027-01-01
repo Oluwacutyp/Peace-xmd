@@ -1920,7 +1920,19 @@ async function sendReplyNow(reply, msg, chat) {
     try {
       if (payload) { const sent = await sendBounded(chat, payload, { quoted: msg }, 'media send');
         registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
-          owner: reply.choiceOwner || null }); }
+          owner: reply.choiceOwner || null });
+        // Audio carries no caption/buttons on WhatsApp — a reply
+        // flagged receipt (.play) gets its card as the next message:
+        // title/duration/source/size + Lyrics/Again/Menu doors.
+        if (m.receipt && reply.text) {
+          const card = { ...reply, media: null };
+          const cardPayload = process.env.PEACE_NATIVE_BUTTONS === 'off'
+            ? null : interactivePayload(card, reply.mentions || []);
+          await sendBounded(chat, cardPayload ||
+            { text: reply.text + footer, mentions: reply.mentions || [] },
+            { quoted: msg }, 'receipt send').catch(e =>
+            console.error('receipt send', e.message));
+        } }
       else if (reply.text) { const sent = await sendBounded(chat,
         { text: reply.text + footer, mentions: reply.mentions || [] }, { quoted: msg }, 'text send');
         registerChoices(peace.db, sent?.key?.id, { chat, options: reply.choices,
@@ -2493,7 +2505,9 @@ async function start() {
           // ack send meant the handler never ran (ack-then-silence
           // family). Dispatch log separates ack from handler start.
           await sendBounded(chat,
-            { text: '⏳ Working on it — downloading/generating, give me a moment…' },
+            { text: /^\.(play|song|ytmp3|mp3)\b/i.test(body.trim())
+              ? '🎧 peacethefirst music engine — hunting the full track (no 29s previews)…'
+              : '⏳ Working on it — downloading/generating, give me a moment…' },
             { quoted: msg }, 'heavy ack', 10000).catch(() => {});
           console.log(`heavy dispatch ${body.trim().split(/\s+/)[0]} chat=${chat}`); }
         const reply = await withTimeout(peace.handle({ from, msgId: msg.key.id, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',

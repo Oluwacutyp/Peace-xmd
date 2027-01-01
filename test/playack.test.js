@@ -38,7 +38,8 @@ test('downloader passes remaining budget as exec timeout', async () => {
     seenOpts = opts;
     throw new Error('yt-dlp timed out');
   }, { fetchImpl, low: true });
-  await assert.rejects(() => dl('ytsearch1:asake', 'audio'), /timed out/);
+  await assert.rejects(() => dl('ytsearch1:asake', 'audio'),
+    /no full track|timed out/);
   assert.ok(seenOpts?.timeout > 0 && seenOpts.timeout <= PLAY_BUDGET_MS,
     `exec timeout ${seenOpts?.timeout} not budget-bounded`);
 });
