@@ -53,6 +53,7 @@ import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, reg
 import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
 import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
+import { resolveByName, isTargetCommand, fixLidMentions } from './nametag.js';
 import { CAREERS } from './careers.js';
 import { goldLabel } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
@@ -341,8 +342,29 @@ export class Peace {
       ? canonicalJid(this.db, opts.quotedFrom) : '';
     const scope = scopeFor(this.db, chat, isGroup);
     const t0 = Date.now();
+    // Name-not-JID: ".give Stephanie 500" resolves a unique realm
+    // display name to that person, same as tagging them. Ambiguity
+    // answers with candidate names and fires no action.
+    let namedMentions = mentions, namedText = opts.text;
+    const nm = String(opts.text || '').trim()
+      .match(/^[.!/#](\w+)\s+(\S[\s\S]*)$/);
+    if (!mentions.length && nm) {
+      const cmd0 = nm[1].toLowerCase();
+      if (isTargetCommand(cmd0, META_ALL.get(cmd0))) {
+        const hit = resolveByName(scopeUsers(this.db, scope), nm[2]);
+        if (hit?.ambiguous) return {
+          text: `🤔 *${nm[2].trim().split(/\s+/)[0]}* matches more than one person here: ${hit.ambiguous.join(' · ')}. Tag the right one with @ so I act on the right person — nothing was done.`,
+          buttons: [{ label: '🥷 Menu', id: '.menu' }], mentions: [] };
+        if (hit?.jid) {
+          namedMentions = [canonicalJid(this.db, hit.jid)];
+          const rest = nm[2].trim().split(/\s+/).slice(hit.consumed).join(' ');
+          namedText = `.${cmd0}${rest ? ' ' + rest : ''}`;
+        }
+      }
+    }
     const rawOut = scopeAls.run(scope, () =>
-      this._handle({ ...opts, from, mentions, quotedFrom }));
+      this._handle({ ...opts, text: namedText, from,
+        mentions: namedMentions, quotedFrom }));
     // Buttons everywhere: every command reply leaves through the
     // next-action decorator (explicit preserved, moves/toggles/
     // pagination/mentioned/category doors inferred, cap 10).
@@ -378,11 +400,12 @@ export class Peace {
           sect: mu.jianghu?.sect, lines: [`${mu.name} reached Lv ${lv}`, 'The Galaxy takes note.'],
           caption: r.text, buttons: r.buttons || [] });
       }
-      return decorateReply(r, { cmd,
+      return fixLidMentions(decorateReply(r, { cmd,
         arg, known: KNOWN, meta: META_ALL,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
         isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
-        category: meta?.category || 'economy' });
+        category: meta?.category || 'economy' }),
+        scopeUsers(this.db, scope));
     };
     const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)
