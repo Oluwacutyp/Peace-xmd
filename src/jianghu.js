@@ -557,8 +557,8 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
     return R(`💎 Safe! ${game.picked.length} picks · next cashout ${fmt(game.bet * game.mult)} (${game.mult}×)\n${board}\n.mines pick <n> or .mines cashout`,
       ['.mines cashout']);
   }
-  const bet = Math.max(100, parseInt(ctx.args[0]) || 0), mines = Math.min(20, Math.max(1, parseInt(ctx.args[1]) || 3));
-  if (!bet || ctx.u.wallet < bet) return R(`Usage: .mines <bet> [mines 1-20] · wallet ${fmt(ctx.u.wallet)}`);
+  const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0, mines = Math.min(20, Math.max(1, parseInt(ctx.args[1]) || 3));
+  if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .mines <bet> [mines 1-20] · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
   const tiles = Array.from({ length: 25 }, (_, i) => i + 1);
   for (let i = tiles.length - 1; i > 0; i--) { const k = Math.floor(ctx.peace.rng() * (i + 1)); [tiles[i], tiles[k]] = [tiles[k], tiles[i]]; }
@@ -567,8 +567,8 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
   return R(`💣 Mines started: bet ${fmt(bet)}, ${mines} bombs in 25 tiles.\nPick: .mines pick <1-25> · cash out anytime.`, ['.mines pick 13', '.arcade']);
 });
 cmd('wheel', 'arcade', 'Fortune wheel', ctx => {
-  const bet = Math.max(100, parseInt(ctx.args[0]) || 0);
-  if (!bet || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
+  const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
+  if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
   const seg = [[0,'💀 Bust'],[0,'💀 Bust'],[0.5,'Half back'],[0.5,'Half back'],[1,'Money back'],[1.5,'Nice'],[2,'Double'],[5,'JACKPOT slice']]; // EV 0.94x — house edge, no mint
   const [mult, label] = seg[Math.floor(ctx.peace.rng() * seg.length)];
@@ -581,8 +581,8 @@ const handVal = h => { let v = h.reduce((s, c) => s + cardVal(c), 0), aces = h.f
 function drawCard(ctx) { return ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][Math.floor(ctx.peace.rng() * 13)]; }
 cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from;
-  const bet = Math.max(100, parseInt(ctx.args[0]) || 0);
-  if (!bet || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
+  const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
+  if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
   ctx.u.wallet -= bet;
   g[key] = { bet, hand: [drawCard(ctx), drawCard(ctx)], dealer: [drawCard(ctx), drawCard(ctx)] };
   const v = handVal(g[key].hand);

@@ -654,13 +654,21 @@ for (const [name, type, label] of [['kick','remove','kicked'],['add','add','adde
       { mentions: targets, action: act('participants', { op: type, targets }) });
   }, { groupOnly: true, adminOnly: true, usage: `.${name} @user` });
 }
-cmd('mute', 'group', 'Only admins can send', () => R('🔇 Group muted (admins only).', { action: act('groupSetting', { setting: 'announcement' }) }),
+cmd('mute', 'group', 'Only admins can send', ctx => ctx.arg
+  ? R(`.$mute takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
+  : R('🔇 Group muted (admins only).', { action: act('groupSetting', { setting: 'announcement' }) }),
   { groupOnly: true, adminOnly: true });
-cmd('unmute', 'group', 'Everyone can send', () => R('🔊 Group unmuted.', { action: act('groupSetting', { setting: 'not_announcement' }) }),
+cmd('unmute', 'group', 'Everyone can send', ctx => ctx.arg
+  ? R(`.$unmute takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
+  : R('🔊 Group unmuted.', { action: act('groupSetting', { setting: 'not_announcement' }) }),
   { groupOnly: true, adminOnly: true });
-cmd('lock', 'group', 'Lock group info edits', () => R('🔒 Group locked.', { action: act('groupSetting', { setting: 'locked' }) }),
+cmd('lock', 'group', 'Lock group info edits', ctx => ctx.arg
+  ? R(`.$lock takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
+  : R('🔒 Group locked.', { action: act('groupSetting', { setting: 'locked' }) }),
   { groupOnly: true, adminOnly: true });
-cmd('unlock', 'group', 'Unlock group info edits', () => R('🔓 Group unlocked.', { action: act('groupSetting', { setting: 'unlocked' }) }),
+cmd('unlock', 'group', 'Unlock group info edits', ctx => ctx.arg
+  ? R(`.$unlock takes no target — it acts on the whole group. Nothing changed. To act on a person: .kick/.warn @user.`)
+  : R('🔓 Group unlocked.', { action: act('groupSetting', { setting: 'unlocked' }) }),
   { groupOnly: true, adminOnly: true });
 cmd('setname', 'group', 'Set group name', ctx => ctx.arg
   ? R(`✏️ Group name → *${ctx.arg}*`, { action: act('groupSubject', { value: ctx.arg }) })

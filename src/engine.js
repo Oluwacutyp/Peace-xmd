@@ -1251,10 +1251,10 @@ export class Peace {
         return { text, buttons: ['.hq', '.trainall', '.quicktrade'], mentions };
       }
       case 'slots': case 'slot': {
-        if (args[0] !== undefined && !(parseInt(args[0]) > 0))
-          return R('Usage: .slots <bet> — bet must be a positive amount (min ₦100). Nothing played.', ['.slots 1000', '.wallet']);
-        const bet = Math.min(u.wallet, Math.max(100, parseInt(args[0]) || 1000));
-        if (u.wallet < bet) return R('Not enough. .daily');
+        if (args[0] !== undefined && !(/^\d+$/.test(args[0]) && parseInt(args[0]) >= 100 && parseInt(args[0]) <= u.wallet))
+          return R(`Usage: .slots <bet> — bet must be ₦100 to ${fmt(u.wallet)} (your wallet). Nothing played.`, ['.slots 1000', '.wallet']);
+        const bet = args[0] === undefined ? Math.min(u.wallet, 1000) : parseInt(args[0]);
+        if (bet < 100) return R('Not enough to play (min ₦100). .daily — Nothing played.');
         u.wallet -= bet;
         const faces = ['🍒', '🍋', '💎', '⭐', '🔔', '7️⃣'];
         const spin = [0, 1, 2].map(() => faces[Math.floor(this.rng() * faces.length)]);
