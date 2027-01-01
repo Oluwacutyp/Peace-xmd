@@ -13,10 +13,83 @@ const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const DAY = 86400e3;
 
+// ── ensureNovel corrupt-state coherence ─────────────────────────────
+// The ??= defaults below only fill missing fields: a persisted/imported
+// novel with junk types (citizen:'rich', fame:'z', titles:'King',
+// hunger:'full') passed straight through, and citizen/vaccine strings
+// THREW on the nested ??= lines (n.citizen.lifetime, n.vaccine.boosters)
+// — every novel command dead for that player. Sanitize on first sight
+// of a novel object (load/import/clone replaces the object; in-session
+// mutations are trusted and counters still repair at use). The schema
+// is captured once from a scratch ensureNovel — exact defaults, no
+// 682KB noveldefaults.json import on the 256MB host.
+const novelPlainObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const novelSeen = new WeakSet();
+let novelTemplate = null, novelBuilding = false;
+const novelNum = (v, dflt, key) => {
+  if (!Number.isFinite(v)) return dflt;
+  const hi = /(At|Until)$/.test(key) ? Date.now() + 10 * 365 * DAY : 1e12;
+  return Math.min(hi, Math.max(dflt < 0 ? dflt : 0, Math.floor(v)));
+};
+// Bounded generic clean for null-default fields (pet/heir/exam… hold
+// string|object|number), map values and unknown keys (gaps/deep):
+// strings capped, numbers finite-clamped, arrays/objects bounded.
+const novelGeneric = (v, depth = 0) => {
+  if (typeof v === 'string') return v.slice(0, 200);
+  if (typeof v === 'number') return Number.isFinite(v)
+    ? Math.min(4.1e12, Math.max(-1e12, v)) : 0;
+  if (typeof v === 'boolean' || v === null) return v;
+  if (Array.isArray(v)) return depth > 4 ? []
+    : v.slice(0, 1000).map(x => novelGeneric(x, depth + 1));
+  if (novelPlainObj(v)) {
+    if (depth > 4) return {};
+    const out = {};
+    for (const k of Object.keys(v).slice(0, 1000)) {
+      // numeric-named fields inside null-default objects (exam.score,
+      // pet.level, heartInsurance.until…) repair to 0, never render junk
+      out[k.slice(0, 80)] = /^(score|level|xp|power|stage|gate|wins|amount|premium|cover|tier|stipend|realm|at|until|mult|pts|rank|merit|loyalty|instability|hunts|uses|gen|fragments|joinedAt|stipendAt|claimedAt|lifetime)$/.test(k)
+        && !Number.isFinite(v[k]) ? 0 : novelGeneric(v[k], depth + 1);
+    }
+    return out;
+  }
+  return null;
+};
+const novelField = (v, dflt, key) => {
+  if (dflt === null) return novelGeneric(v);
+  if (typeof dflt === 'number') {
+    let out = novelNum(v, dflt, key);
+    if (key === 'hunger' || key === 'weakness') out = Math.min(100, out);
+    if (key === 'generation') out = Math.max(1, out);
+    return out;
+  }
+  if (typeof dflt === 'boolean') return v === true;
+  if (typeof dflt === 'string')
+    return typeof v === 'string' ? v.slice(0, 40) : dflt;
+  if (Array.isArray(dflt))
+    return Array.isArray(v) ? v.slice(0, 1000).map(x => novelGeneric(x)) : [];
+  if (!novelPlainObj(v)) return structuredClone(dflt);
+  for (const k of Object.keys(v))
+    v[k] = k in dflt ? novelField(v[k], dflt[k], k) : novelGeneric(v[k]);
+  return v;
+};
+function sanitizeNovel(n) {
+  if (!novelTemplate) {
+    novelBuilding = true;
+    try { novelTemplate = ensureNovel({}); } finally { novelBuilding = false; }
+  }
+  for (const k of Object.keys(n))
+    n[k] = k in novelTemplate
+      ? novelField(n[k], novelTemplate[k], k) : novelGeneric(n[k]);
+}
+
 export function ensureNovel(u) {
   const j = ensureJ(u);
-  j.novel ??= {};
+  if (!novelPlainObj(j.novel)) j.novel = {};
   const n = j.novel;
+  if (!novelBuilding && !novelSeen.has(n)) {
+    novelSeen.add(n);
+    sanitizeNovel(n);
+  }
   n.exam ??= null; n.discipleRank ??= null; n.sectJoinedAt ??= 0; n.stipendAt ??= 0;
   n.enlightenment ??= 0; n.fame ??= 0; n.bond ??= {}; n.titles ??= []; n.activeTitle ??= null;
   n.hunger ??= 100; n.hungerAt ??= Date.now(); n.meat ??= 0;
