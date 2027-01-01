@@ -85,16 +85,33 @@ export const houseProducts = (page = 1) => page === 2
       ...HOUSE.products.map(([n, d]) => `◆ ${boldSans(n)} — ${d}`), '',
       `◆ ${smallCaps('Telegram')}  ${HOUSE.links.telegram}`,
       ...(HOUSE.links.whatsapp ? [`◆ ${smallCaps('WhatsApp')}  ${HOUSE.links.whatsapp}`] : []),
-      '', '▶ .house 2  all links · .menu  commands · .channel  channels']);
+      '', productDoorLine(),
+      '▶ .house 2  all links · .menu  commands · .channel  channels']);
 
+// Bounded LRU: house/product cards are ~0.4-0.6MB each; the 256MB host
+// never retains the whole shelf. Oldest card evicts past the cap.
 const imageCache = new Map();
+const IMAGE_CACHE_CAP = 4;
+const loadImage = rel => {
+  const abs = join(ROOT, rel);
+  if (imageCache.has(abs)) {
+    const buf = imageCache.get(abs);
+    imageCache.delete(abs); imageCache.set(abs, buf);
+    return buf;
+  }
+  if (!existsSync(abs)) return null;
+  const buf = readFileSync(abs);
+  imageCache.set(abs, buf);
+  while (imageCache.size > IMAGE_CACHE_CAP) imageCache.delete(imageCache.keys().next().value);
+  return buf;
+};
+export const houseImageCacheSize = () => imageCache.size;
 
 // Reply with image card when asset ships, honest text fallback otherwise.
 export function houseReply(kind = 'menu', page = 1) {
   const pg = page === 2 ? 2 : 1;
   const text = kind === 'channel' ? channelCard() : kind === 'house' ? houseProducts(pg) : houseMenu();
   const rel = HOUSE.images[kind === 'channel' ? 'square' : kind === 'house' ? 'banner' : 'menu'];
-  const abs = join(ROOT, rel);
   const buttons = kind === 'house'
     ? [{ label: pg === 1 ? '🔗 All links' : '🏠 Products', id: `.house ${pg === 1 ? 2 : 1}` },
        { label: '📡 Channel', id: '.channel' }, { label: '🥷 Menu', id: '.menu' }]
@@ -103,8 +120,63 @@ export function houseReply(kind = 'menu', page = 1) {
   // overlong card text ships as full text, never a truncated caption.
   if (text.length > 1024 - 32) return { text, buttons, exactButtons: kind === 'house' };
   try {
-    if (!existsSync(abs)) return { text, buttons, exactButtons: kind === 'house' };
-    if (!imageCache.has(abs)) imageCache.set(abs, readFileSync(abs));
-    return { text, buttons, exactButtons: kind === 'house', media: { type: 'image', buffer: imageCache.get(abs), caption: text, mimetype: 'image/png' } };
+    const buf = loadImage(rel);
+    if (!buf) return { text, buttons, exactButtons: kind === 'house' };
+    return { text, buttons, exactButtons: kind === 'house', media: { type: 'image', buffer: buf, caption: text, mimetype: 'image/png' } };
   } catch { return { text, buttons, exactButtons: kind === 'house' }; } // unreadable asset: honest text fallback
+}
+
+// Product doors: the shipped portrait card for each house product
+// (assets/house/products/*-menu-1080x1350.png) was bundled but never
+// served — .house listed products as text and .house <product> was an
+// unknown page. One door per product, existing owner art only.
+export const PRODUCT_DOORS = [
+  { slug: 'devon', aliases: ['nomorals'], name: 'Devon',
+    desc: 'universal personal AI OS', repo: 'https://github.com/Oluwacutyp/nomorals-2.0',
+    art: 'assets/house/products/devon-menu-1080x1350.png' },
+  { slug: 'peace', aliases: ['peacexmd', 'galaxy'], name: 'Peace-xmd',
+    desc: 'WhatsApp economy · games · Galaxy', repo: 'https://github.com/Oluwacutyp/Peace-xmd',
+    art: 'assets/house/products/peace-xmd-menu-1080x1350.png' },
+  { slug: 'goldenswing', aliases: ['golden'], name: 'GoldenSwing',
+    desc: 'XAUUSD engine · measured', repo: 'https://github.com/Oluwacutyp/goldenswing',
+    art: 'assets/house/products/goldenswing-menu-1080x1350.png' },
+  { slug: 'arena', aliases: ['devonarena'], name: 'Devon Arena',
+    desc: 'playable arena', repo: 'https://github.com/Oluwacutyp/Devon_arena',
+    art: 'assets/house/products/devon-arena-menu-1080x1350.png' },
+  { slug: 'jobforge', aliases: ['jobs'], name: 'JobForge',
+    desc: 'recruiter bot', repo: 'https://github.com/Oluwacutyp/jobforge',
+    art: 'assets/house/products/jobforge-menu-1080x1350.png' },
+];
+const normDoor = v => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export const productDoor = v => {
+  const n = normDoor(v);
+  return PRODUCT_DOORS.find(d => d.slug === n || d.aliases.includes(n)) || null;
+};
+export function productDoorLine() {
+  return '▶ ' + PRODUCT_DOORS.map(d => `.house ${d.slug}`).join(' · ') + ' — each product card';
+}
+
+export function productReply(door) {
+  const d = typeof door === 'string' ? productDoor(door) : door;
+  if (!d) return null;
+  const others = PRODUCT_DOORS.filter(x => x.slug !== d.slug).map(x => `.house ${x.slug}`).join(' · ');
+  const text = frame(d.name.toUpperCase(), [
+    `◆ ${boldSans(d.name)} — ${d.desc}`, '',
+    `◆ ${smallCaps('GitHub')}  ${d.repo}`,
+    `◆ ${smallCaps('Telegram')}  ${HOUSE.links.telegram}`,
+    ...(HOUSE.links.whatsapp ? [`◆ ${smallCaps('WhatsApp')}  ${HOUSE.links.whatsapp}`] : []),
+    '', `▶ ${others}`, '▶ .house 1  all products · .channel  channels · .menu  commands',
+  ]);
+  const buttons = [
+    { label: '🏠 All products', id: '.house 1' },
+    { label: '📡 Channel', id: '.channel' },
+    { label: '🥷 Menu', id: '.menu' },
+  ];
+  if (text.length > 1024 - 32) return { text, buttons, exactButtons: true };
+  try {
+    const buf = loadImage(d.art);
+    if (!buf) return { text, buttons, exactButtons: true };
+    return { text, buttons, exactButtons: true,
+      media: { type: 'image', buffer: buf, caption: text, mimetype: 'image/png' } };
+  } catch { return { text, buttons, exactButtons: true }; }
 }
