@@ -826,7 +826,7 @@ export class Peace {
       return R(`🐢 *Rate limit* — heavy commands (AI/media/downloads) are capped at 6/min so the bot stays alive for everyone. Retry in ${retryS}s. Light doors stay open meanwhile:`,
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🧭 Best next move', id: '.nextmove' }, { label: '🥷 Menu', id: '.menu' }]);
     }
-    if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || cmd === 'heist' || (cmd === 'rob' && (args.length === 0 || (args.length === 1 && /^vault$/i.test(args[0])) || (args.length === 2 && /^@/.test(args[0]) && /^vault$/i.test(args[1]))))) u.attackedFirst = true;
+    if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || (cmd === 'heist' && findVault(args[0]) && (args.length === 1 || (findVault(args[0]).id === 'enugu' && args.length === 2))) || (cmd === 'rob' && (args.length === 0 || (args.length === 1 && /^vault$/i.test(args[0])) || (args.length === 2 && /^@/.test(args[0]) && /^vault$/i.test(args[1]))))) u.attackedFirst = true;
     if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
         [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -1643,6 +1643,7 @@ export class Peace {
         return R(`✅ ${u.name} wins ${fmt(total)}!${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
       }
       case 'season': {
+        if (args.length) return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .season — nothing shown. Bare .season for the map, .season advance is owner-only.`);
         const text = seasonMap(this.db, u, fmt);
         const out = R(text, [{ label: '📜 Read Story Lore', id: '.lore' },
           { label: '💎 My Shards', id: '.shards' },
@@ -1653,6 +1654,7 @@ export class Peace {
         return out;
       }
       case 'lore':
+        if (args.length) return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — nothing shown. Usage: .lore`);
         return R(loreText(this.db), [{ label: '🗺️ Season Map', id: '.season' },
           { label: '💎 My Shards', id: '.shards' }, { label: '💥 Heist Lagos', id: '.heist lagos' }]);
       case 'shards': {
@@ -1687,6 +1689,11 @@ export class Peace {
           u.galaxyPass ? ['.heist abuja', '.season', '.pass claim'] : ['.pass buy', '.season', '.pass claim']);
       }
       case 'heist': {
+        const vault = findVault(args[0]);
+        if (!vault && !args.length) return R('🏦 *Heist where?* ```.heist lagos``` · ibadan · ph · enugu · kano · abuja · intl: accra, london, dubai…\nFull map: .season', ['.season', '.lore', '.shards']);
+        if (!vault) return R(`🏦 Unknown heist city “${String(args[0] ?? '').slice(0, 40)}” — nothing raided. Usage: .heist <city> · .heist enugu <answer>`, ['.season', '.lore', '.shards']);
+        if (args.length > (vault.id === 'enugu' ? 2 : 1))
+          return R(`⚠️ Extra “${args.slice(vault.id === 'enugu' ? 2 : 1).join(' ').slice(0, 40)}” — nothing raided. Usage: .heist <city>${vault.id === 'enugu' ? ' <answer>' : ''}`);
         const crew = Object.values(this.db.gangs || {}).find(g => g.members?.includes(from));
         const out = heistAttempt({ db: this.db, u, vault: findVault(args[0]),
           answer: args[1], crewSize: crew?.members.length || 1,

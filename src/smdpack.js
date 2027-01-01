@@ -165,7 +165,11 @@ cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]'
 }, { usage: '.ticket <id>|close <id> [note]' });
 
 cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; group default admin)', ctx => {
-  const n = parseInt(ctx.args[0]);
+  if (ctx.args.length > 2 || (ctx.args[1] !== undefined && ctx.args[1].toLowerCase() !== 'group'))
+    return R(`🎛️ Extra “${ctx.args.slice(ctx.args[1]?.toLowerCase() === 'group' ? 2 : 1).join(' ').slice(0, 40)}” — nothing changed. Usage: .menustyle 1|2|3 [group]`);
+  const n = /^[123]$/.test(ctx.args[0] || '') ? Number(ctx.args[0]) : 0;
+  if (ctx.args[0] !== undefined && !MENU_STYLES[n])
+    return R(`🎛️ Unknown menu style “${String(ctx.args[0]).slice(0, 40)}” — nothing changed. Usage: .menustyle 1|2|3 [group]`);
   if (!MENU_STYLES[n]) {
     const cur = menuStyleOf(ctx.u, ctx.peace.db.groups[ctx.chat] || {});
     return R(`🎛️ Menu style: *${cur} ${MENU_STYLES[cur]}*\n1 Compact — categories, one screen\n2 Full — every command, one line each\n3 Card — header + Browse button\n.menustyle 1|2|3${ctx.isAdmin || ctx.isOwner ? ' · add "group" to set group default' : ''}`);

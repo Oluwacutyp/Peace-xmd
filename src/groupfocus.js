@@ -245,6 +245,9 @@ cmd('focus', 'group', 'Group emphasis: galaxy|military|yoruba|business|gaming|qu
       `Admin: .focus galaxy|military|yoruba|business|gaming|quiet\nPersonal: .focus me <profile> · .focus me off`,
       { buttons: profileButtons(), exactButtons: true });
   }
+  if (args.length > (args[0] === 'me' ? 2 : 1))
+    return R(`🎛️ Extra “${args.slice(args[0] === 'me' ? 2 : 1).join(' ').slice(0, 40)}” — nothing changed. Usage: .focus [profile] · .focus me <profile|off>`,
+      { buttons: profileButtons() });
   if (args[0] === 'me') {
     if (args[1] === 'off') { delete ctx.u.emphasis; if (db.personalFocus) delete db.personalFocus[ctx.from];
       return R('🎛️ Personal focus cleared — you follow the group focus again.', { buttons: [{ label: '🎛️ Focus', id: '.focus' }] }); }
@@ -254,7 +257,7 @@ cmd('focus', 'group', 'Group emphasis: galaxy|military|yoruba|business|gaming|qu
     return R(`${PROFILES[args[1]].icon} Your personal focus: *${PROFILES[args[1]].label}* — your menu/home lead with it in every group. Commands unchanged.`,
       { buttons: [{ label: '🥷 Menu', id: '.menu' }, { label: '🎛️ Focus', id: '.focus' }] });
   }
-  if (!PROFILES[args[0]]) return R('🎛️ Focus profiles: galaxy · military · yoruba · business · gaming · quiet\nExample: .focus yoruba',
+  if (!PROFILES[args[0]]) return R(`🎛️ Unknown focus “${args[0].slice(0, 40)}” — nothing changed. Focus profiles: galaxy · military · yoruba · business · gaming · quiet\nExample: .focus yoruba`,
     { buttons: profileButtons() });
   if (ctx.isGroup && !ctx.isAdmin && !ctx.isOwner)
     return R('🎛️ Group focus is admin-only. Your own: .focus me ' + args[0],
@@ -271,8 +274,10 @@ cmd('find', 'tools', 'Find a command in plain words — local, zero AI tokens (.
   const mode = finderModeOf(db, ctx.chat);
   if ((ctx.args[0] || '').toLowerCase() === 'mode') {
     const want = (ctx.args[1] || '').toLowerCase();
+    if (ctx.args.length > 2)
+      return R(`🔎 Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing changed. Usage: .find mode off|admins|everyone`);
     if (!['off','admins','everyone'].includes(want))
-      return R(`🔎 Finder mode: *${mode}* (default admins — zero AI tokens, local index only)\nAdmin: .find mode off|admins|everyone`,
+      return R(`${ctx.args[1] === undefined ? '' : `🔎 Unknown finder mode “${String(ctx.args[1]).slice(0, 40)}” — nothing changed. `}Finder mode: *${mode}* (default admins — zero AI tokens, local index only)\nAdmin: .find mode off|admins|everyone`,
         { buttons: [{ label: '🔇 Finder off', id: '.find mode off' },
           { label: '🛡️ Admins only', id: '.find mode admins' },
           { label: '🌍 Everyone', id: '.find mode everyone' }] });
