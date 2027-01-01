@@ -1480,6 +1480,7 @@ export class Peace {
         return ranks;
       }
       case 'profile': case 'level': case 'rank': {
+        if (args.length && !mentions[0]) return R(`🤔 Unknown target *${args.join(' ')}* — I won't show your own profile instead. Usage: \`.${cmd}\` (you) · \`.${cmd} @user\``, ['.profile', '.menu']);
         const t = target() || u, p = this.power(t);
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
         const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;

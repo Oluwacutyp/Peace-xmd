@@ -73,6 +73,7 @@ cmd('market', 'Player-driven market: buy/sell goods, prices move', ctx => {
     chronicle(w, `📈 ${ctx.u.name} bought ${qty} ${GOODS[good].name}; price → ${fmt(newPrice)}`);
     return R(`⚖️ Bought ${qty} ${GOODS[good].name} for ${fmt(total)} (merchant mood ${w.factions.merchants.mood}${tMult > 1 ? `, territory bonus` : ''}). Demand moved price to ${fmt(newPrice)}.`, ['.market', '.forge']);
   }
+  if (ctx.args.length) return R(`🤔 Unknown market target *${ctx.args.join(' ')}* — Nothing traded. Usage: \`.market\` (board) · \`.market buy <good> [qty]\` · \`.market sell <good> [qty]\` · goods: ${Object.keys(GOODS).join(', ')}`, ['.market']);
   return R('📈 *MARKET* — prices are player-made. Selling floods supply and crashes price; buying spikes it.\n' +
     Object.entries(GOODS).map(([k, g]) => `${k} — ${g.name} ${fmt(w.prices[k])} (supply ${w.supply[k]}, base ${fmt(g.base)})`).join('\n') +
     `\n.market sell ore 5 · .market buy herbs 3`, ['.market sell ore 5', '.world']);

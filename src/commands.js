@@ -143,10 +143,11 @@ cmd('guess', 'games', 'Guess the number 1-100', ctx => {
     const was = g.guess; delete g.guess; delete g.guessState;
     return R(was ? `🚪 *Guess exited.* The number was *${was}*. New game: \`.guess\`` : '🚪 No guess game running. Start: `.guess`');
   }
+  if (!g.guess && ctx.args.length) return R(`🔢 No guess game running — *${ctx.args.join(' ')}* was not played. Start: \`.guess\``);
   if (!g.guess) { g.guess = 1 + Math.floor(ctx.peace.rng() * 100); g.guessState = { lo: 1, hi: 100, tries: 0 };
     return R('🔢 *Guess the number* — I picked one between *1–100*.\n• 🎯 Range: 1–100 · tries: 0\n• 🚪 To leave: `.guess quit`\nTap a guess below or type `.guess <number>`.'); }
-  const n = parseInt(ctx.args[0]);
-  if (!n) return R('Usage: .guess <number> · exit: `.guess quit`');
+  const n = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
+  if (n < 1 || n > 100) return R('Usage: .guess <number 1-100> · exit: `.guess quit` — no try used.');
   const st = g.guessState || (g.guessState = { lo: 1, hi: 100, tries: 0 }); st.tries++;
   if (n === g.guess) { delete g.guess; delete g.guessState; ctx.u.wallet += 5000;
     return R(`🎉 *Correct in ${st.tries} ${st.tries === 1 ? 'try' : 'tries'}!* +₦5,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
