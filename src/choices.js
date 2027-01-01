@@ -27,13 +27,32 @@ export function registerChoices(db, msgId, { chat, options, owner = null,
   if (typeof msgId !== 'string' || !msgId || msgId.length > 256 ||
       ['__proto__', 'constructor', 'prototype'].includes(msgId) ||
       !Array.isArray(options) || !options.length) return null;
-  const opts = options.map(cleanOpt).filter(Boolean).slice(0, 4);
-  if (!opts.length) return null;
+  let opts;
+  if (poll) {
+    // Poll labels route by exact name: a cleaned/truncated label
+    // would never match the vote WhatsApp reports back. Polls
+    // carry up to 12 options, not the 4 reaction keys.
+    if (options.length < 2 || options.length > 12) return null;
+    opts = options.map(o => {
+      const base = cleanOpt(o);
+      const label = typeof o?.label === 'string' ? o.label : '';
+      if (!base || !label.trim() || [...label].length > 100 ||
+          label !== clean(label, 100)) return null;
+      return { ...base, label };
+    });
+    if (opts.some(o => !o) ||
+        new Set(opts.map(o => o.label)).size !== opts.length) return null;
+  } else {
+    opts = options.map(cleanOpt).filter(Boolean).slice(0, 4);
+    if (!opts.length) return null;
+  }
   db.choiceSets ??= {};
   // Prune expired + cap size (free-deploy memory stays bounded).
   const now = Date.now();
   for (const [id, s] of Object.entries(db.choiceSets))
     if (s.expires < now) delete db.choiceSets[id];
+  // Re-registering a live set must not reset who already voted.
+  if (db.choiceSets[msgId]) return null;
   while (Object.keys(db.choiceSets).length >= MAX_SETS)
     delete db.choiceSets[Object.keys(db.choiceSets)[0]];
   db.choiceSets[msgId] = { chat, options: opts, owner, poll,
@@ -41,29 +60,32 @@ export function registerChoices(db, msgId, { chat, options, owner = null,
   return db.choiceSets[msgId];
 }
 
-function claim(db, msgId, idx, from) {
+const phoneForm = j => /@s\.whatsapp\.net$/.test(String(j || '')) ? String(j) : null;
+function claim(db, msgId, idx, from, altFrom = null) {
   const s = db.choiceSets?.[msgId];
   if (!s || s.expires < Date.now()) return null;
-  if (s.owner && from !== s.owner) return null;
-  if (s.votedBy.includes(from)) return null;
+  // Phone/LID forms of one person are one voter (and one owner).
+  const ids = [from, altFrom].filter(Boolean).map(String);
+  if (s.owner && !ids.includes(s.owner)) return null;
+  if (ids.some(id => s.votedBy.includes(id))) return null;
   const opt = s.options[idx];
   if (!opt) return null;
   if (s.votedBy.length >= 10000) return null;
-  s.votedBy.push(from);
+  s.votedBy.push(phoneForm(from) || phoneForm(altFrom) || String(from));
   return opt.cmd;
 }
 
-export function resolveReaction(db, msgId, emoji, from) {
+export function resolveReaction(db, msgId, emoji, from, altFrom = null) {
   if (!emoji) return null; // reaction removed
   const idx = REACTION_KEYS.indexOf(emoji.trim());
-  return idx < 0 ? null : claim(db, msgId, idx, from);
+  return idx < 0 ? null : claim(db, msgId, idx, from, altFrom);
 }
 
-export function resolvePollVote(db, msgId, selectedNames, from) {
+export function resolvePollVote(db, msgId, selectedNames, from, altFrom = null) {
   const s = db.choiceSets?.[msgId];
   if (!s?.poll || !selectedNames?.length) return null;
   const idx = s.options.findIndex(o => selectedNames.includes(o.label));
-  return idx < 0 ? null : claim(db, msgId, idx, from);
+  return idx < 0 ? null : claim(db, msgId, idx, from, altFrom);
 }
 
 // Buttons derived from choices when reply didn't declare its own.

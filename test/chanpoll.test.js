@@ -77,7 +77,7 @@ test('myVote reads my_addons; castVote sends + verifies after', async () => {
       return msgNode(42, [voteNode('Hey', voted ? 6 : 5), voteNode('No', 2)]);
     } };
   assert.deepEqual(await myVote(sock, JID, '42', ['Hey', 'No']),
-    { hashes: [], options: [] });
+    { hashes: [], unavailable: false, options: [] });
   const r = await castVote(sock, { jid: JID, serverId: '42', option: 'Hey',
     options: ['Hey', 'No'], settleMs: 0 });
   assert.equal(sent.length, 1);

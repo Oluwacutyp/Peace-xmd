@@ -15,11 +15,11 @@ test('parse flags', () => {
 
 test('build V6 content with quoted image context', () => {
   const c = buildPollV6({ question: 'Q?', options: ['A', 'B'], hide: true, add: true,
-    selectable: 1, endTime: 123456, chat: '1@g.us', botJid: '9@s.whatsapp.net',
+    selectable: 1, endTime: 4102444800000, chat: '1@g.us', botJid: '9@s.whatsapp.net',
     quotedImage: { caption: 'line', fileSha256: Buffer.alloc(32) } });
   const v6 = c.pollCreationMessageV6;
   assert.equal(v6.name, 'Q?'); assert.equal(v6.hideParticipantName, true);
-  assert.equal(v6.allowAddOption, true); assert.equal(v6.endTime, 123456);
+  assert.equal(v6.allowAddOption, true); assert.equal(v6.endTime, 4102444800000);
   assert.equal(v6.contextInfo.quotedMessage.imageMessage.caption, 'line');
   assert.equal(v6.contextInfo.participant, '9@s.whatsapp.net');
   assert.equal(c.messageContextInfo.messageSecret.length, 32);

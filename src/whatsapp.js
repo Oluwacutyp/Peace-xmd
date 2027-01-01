@@ -67,8 +67,8 @@ import { adminEventDecision, trackJoins, defenceReply } from './defence.js';
 import { registerChoices, resolveReaction, resolvePollVote } from './choices.js';
 import { withTimeout, collectOnline } from './watchdog.js';
 import { sendIndividualTag } from './individualtag.js';
-import { sendPollV6 } from './pollv6.js';
-import { dueInvent, completeDue, ghostCloseCard, requeueGhost, recordGhostVote, store as inventStore } from './invent.js';
+import { sendPollV6, validatePoll } from './pollv6.js';
+import { dueInvent, completeDue, ghostCloseCard, requeueGhost, recordGhostVote, noteGhostVoteUnavailable, cancelGhost, store as inventStore } from './invent.js';
 import { randomBytes as inventRandom } from 'node:crypto';
 import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList, productsCard, PEACE_PRODUCTS } from './products.js';
@@ -257,10 +257,12 @@ setInterval(async () => {
             { delete: { remoteJid: d.chat, id: d.msgId, fromMe: true } })
             .then(() => true).catch(() => false);
           if (!deleted && requeueGhost(peace.db, d.id)) continue;
-          completeDue(peace.db, 'ghost', d.id);
+          // Card first, complete after: a failed card send leaves
+          // the lease to refire instead of losing the result.
           await sendActionText(d.chat, ghostCloseCard(d, deleted),
             { buttons: [{ id: '.ghostpoll Best? | Yes | No --for 10m', label: '👻 New ghost poll' },
               { id: '.menu group', label: '👥 Group tools' }] });
+          completeDue(peace.db, 'ghost', d.id);
         }
       } catch (e) { console.error('invent due', e.message); }
     }
@@ -446,6 +448,8 @@ async function runAction(action, msg, chat, replyText = '') {
           { upload: sock.waUploadToServer });
         return media.imageMessage;
       } });
+      if (pr.creation) rememberWaMsg(pr.creation);
+      else if (pr.sent) rememberWaMsg(pr.sent);
       if (pr.fallback && pr.dropped?.length)
         await sock.sendMessage(chat, { text:
           `🗳️ Poll sent as a normal poll — ${pr.dropped.join(', ')} not available here.` })
@@ -453,7 +457,17 @@ async function runAction(action, msg, chat, replyText = '') {
       break; }
     case 'ghostpoll': {
       const messageId = '3EB0' + inventRandom(18).toString('hex').toUpperCase();
-      const r = await sendPollV6({ sock, chat, poll: action.poll, messageId });
+      let r;
+      try {
+        r = await sendPollV6({ sock, chat, poll: action.poll, messageId });
+      } catch (e) {
+        // No poll, no record: no closing card for a ghost that
+        // never existed. Confirm-after keeps the claim unsent.
+        cancelGhost(peace.db, action.recId); peace.save();
+        throw e;
+      }
+      if (r.creation) rememberWaMsg(r.creation);
+      else if (r.sent) rememberWaMsg(r.sent);
       const rec = inventStore(peace.db).ghosts.find(g => g.id === action.recId);
       if (rec) { rec.msgId = r.msgId || messageId; peace.save(); }
       break; }
@@ -1179,7 +1193,10 @@ async function runAction(action, msg, chat, replyText = '') {
           await sock.sendMessage(chat, { text: formatTally(t) }, { quoted: msg });
         } else {
           const mine = await myVote(sock, action.jid, action.serverId, action.options);
-          await sock.sendMessage(chat, { text: mine.hashes.length
+          await sock.sendMessage(chat, { text: mine.unavailable
+            ? `🗳️ Could not read my vote on post ${action.serverId} — ` +
+              'the query failed, so no result is claimed. Recheck in a moment.'
+            : mine.hashes.length
             ? `🗳️ My vote on post ${action.serverId}: ${mine.options.join(', ') ||
                 mine.hashes.map(h => h.slice(0, 8) + '…').join(', ')}`
             : `🗳️ No vote from this account on post ${action.serverId} yet.` },
@@ -1391,7 +1408,10 @@ const CONFIRM_AFTER = new Set(['participants', 'groupSetting',
   'groupSubject', 'groupDescription', 'groupRevoke', 'block',
   // bizcard text claims the card was sent: deliver
   // first, announce after, one honest line on failure.
-  'bizcard']);
+  'bizcard',
+  // ghostpoll text claims the poll is open and closes later:
+  // send the poll first, announce after, cancel on failure.
+  'ghostpoll']);
 const SILENT_ACTION_FAIL = new Set(['deleteCurrent', 'restart',
   'presence', 'autobio', 'deleteQuoted']);
 // Run reply actions bounded; failure = ONE friendly line (raw
@@ -1565,12 +1585,18 @@ async function sendReplyNow(reply, msg, chat) {
   }
   // Native poll choices: vote routes back into handle (first vote only).
   if (reply.poll?.options?.length) {
-    const sent = await sendBounded(chat, { poll: {
-      name: reply.poll.question, values: reply.poll.options.map(o => o.label),
+    const labels = reply.poll.options.map(o => o?.label);
+    const v = validatePoll({ question: reply.poll.question,
+      options: labels, selectable: 1 });
+    const sent = v.error ? null : await sendBounded(chat, { poll: {
+      name: v.question, values: v.options,
       selectableCount: 1 } }, { quoted: msg }, 'poll send').catch(() => null);
     if (sent?.key?.id) { rememberWaMsg(sent);
       registerChoices(peace.db, sent.key.id, { chat, poll: true,
-        options: reply.poll.options }); }
+        options: reply.poll.options.map((o, i) => ({ ...o, label: v.options[i] })) }); }
+    else await sendBounded(chat, { text:
+      '🗳️ The poll itself could not be sent here — the message above still stands.' },
+      { quoted: msg }, 'poll fail note', 10000).catch(() => {});
   }
   await runReplyActions(reply, msg, chat);
 }
@@ -1947,18 +1973,35 @@ async function start() {
             try {
               const { getAggregateVotesInPollMessage } =
                 await import('@whiskeysockets/baileys');
+              // waMsgStore holds the creation proto itself (not a
+              // {message} envelope): aggregate reads it directly.
               const creation = waMsgStore.get(pollUpd.pollCreationMessageKey.id);
-              const votes = creation ? getAggregateVotesInPollMessage(
-                { message: creation.message, pollUpdates: [msg.message] }) : [];
-              const mine = votes.filter(v => v.voters?.includes(from))
-                .map(v => v.name);
-              // Ghost tally capture: decrypted vote beside its ghost
-              // record (no-op unless this poll is a live ghost poll).
-              if (recordGhostVote(peace.db,
-                  pollUpd.pollCreationMessageKey.id, from, mine)) peace.save();
-              routed = resolvePollVote(peace.db,
-                pollUpd.pollCreationMessageKey.id, mine, from);
-            } catch (e) { console.error('poll vote', e.message); }
+              const altFrom = msg.key.participantAlt ||
+                msg.key.remoteJidAlt || null;
+              if (!creation) {
+                // Unreadable vote: ghost tally is unavailable,
+                // never a false "no votes were cast".
+                if (noteGhostVoteUnavailable(peace.db,
+                    pollUpd.pollCreationMessageKey.id)) peace.save();
+              } else {
+                const votes = getAggregateVotesInPollMessage(
+                  { message: creation, pollUpdates: [msg.message] });
+                const voterIds = [from, msg.key.participant, altFrom]
+                  .filter(Boolean);
+                const mine = votes.filter(v =>
+                  v.voters?.some(id => voterIds.includes(id)))
+                  .map(v => v.name);
+                // Ghost tally capture: decrypted vote beside its
+                // ghost record (no-op unless a live ghost poll).
+                if (recordGhostVote(peace.db,
+                    pollUpd.pollCreationMessageKey.id, from, mine,
+                    Date.now(), altFrom)) peace.save();
+                routed = resolvePollVote(peace.db,
+                  pollUpd.pollCreationMessageKey.id, mine, from, altFrom);
+              }
+            } catch (e) { console.error('poll vote', e.message);
+              if (noteGhostVoteUnavailable(peace.db,
+                  pollUpd.pollCreationMessageKey.id)) peace.save(); }
           }
           if (routed) {
             // Reaction/poll taps are commands too — real admin state,

@@ -29,18 +29,27 @@ function check(jid, serverId) {
   if (!isNewsletterJid(jid))
     throw new Error('need a channel JID (<id>@newsletter) — .channelid <link> finds it');
   const sid = String(serverId ?? '');
-  if (!/^\d{1,12}$/.test(sid))
+  if (!/^\d{1,12}$/.test(sid) || Number(sid) < 1)
     throw new Error('need the poll post server_id (the number WhatsApp assigns the channel post)');
-  return sid;
+  // Canonical form: 00042 is post 42 everywhere (stanza, queries,
+  // tally lookup), never a different post that reads as empty.
+  return String(Number(sid));
 }
 
 export function voteStanza({ jid, serverId, options } = {}) {
   const sid = check(jid, serverId);
-  const opts = [...new Set((Array.isArray(options) ? options : [options])
-    .map(o => String(o ?? '').trim()).filter(Boolean))].slice(0, 12);
+  // Option text is hashed exactly as written: no trim, no slice,
+  // no silent dedupe into a different vote than the one asked for.
+  const opts = (Array.isArray(options) ? options : [options])
+    .map(o => String(o ?? ''));
+  if (!opts.length || opts.some(o => !o.trim()))
+    throw new Error('need at least one poll option text, exactly as written in the poll');
+  if (opts.length > 12)
+    throw new Error(`too many poll options: ${opts.length} given, max 12`);
+  if (new Set(opts).size !== opts.length)
+    throw new Error('duplicate poll options — each option must be different');
   if (opts.some(o => [...o].length > 255))
     throw new Error('poll option text too long (max 255 chars, exactly as written)');
-  if (!opts.length) throw new Error('need at least one poll option text, exactly as written in the poll');
   return { tag: 'message',
     attrs: { to: jid, server_id: sid, type: 'poll',
       id: '3EB0' + randomBytes(9).toString('hex').toUpperCase() },
@@ -92,7 +101,7 @@ export function parseVoteRows(messageNode) {
 }
 
 const knownOpts = options => [...new Set((Array.isArray(options) ? options : [])
-  .filter(o => typeof o === 'string' && o.trim() && [...o].length <= 255))].slice(0, 50);
+  .filter(o => typeof o === 'string' && o && [...o].length <= 255))].slice(0, 50);
 const label = (rows, options) => {
   const byHash = new Map(knownOpts(options).map(o => [optionHash(o).toString('hex'), o]));
   return rows.map(r => ({ ...r, option: byHash.get(r.hash) ?? null }));
@@ -113,7 +122,10 @@ export async function fetchTally(sock, jid, serverId, options = [],
     msg = findServerMessage(await q(updatesQuery(jid, sid)).catch(() => null), sid);
   }
   const rows = label(msg ? parseVoteRows(msg) : [], options);
-  return { jid, serverId: sid, source: msg ? source : 'none', rows,
+  // Post absent / both queries failed is NOT zero votes: say the
+  // tally could not be read instead of inventing an empty result.
+  return { jid, serverId: sid, source: msg ? source : 'none',
+    unavailable: !msg, rows,
     total: rows.reduce((a, r) => a + (r.count || 0), 0) };
 }
 
@@ -121,12 +133,14 @@ export async function myVote(sock, jid, serverId, options = [],
   { timeoutMs = 15000 } = {}) {
   const sid = check(jid, serverId);
   timeoutMs = clampMs(timeoutMs, 15000, 60000);
+  let failed = false;
   const res = await withTimeout(sock.query(myAddonsQuery(jid)), timeoutMs,
-    { label: 'chanpoll-myaddons' }).catch(() => null);
+    { label: 'chanpoll-myaddons' }).catch(() => { failed = true; return null; });
   const msg = findServerMessage(res, sid);
   const hashes = msg ? parseVoteRows(msg).map(r => r.hash) : [];
   const byHash = new Map(knownOpts(options).map(o => [optionHash(o).toString('hex'), o]));
-  return { hashes, options: hashes.map(h => byHash.get(h)).filter(Boolean) };
+  return { hashes, unavailable: failed,
+    options: hashes.map(h => byHash.get(h)).filter(Boolean) };
 }
 
 // Cast + verify: tally before, send the stanza, settle, tally after,
@@ -144,7 +158,7 @@ export async function castVote(sock, { jid, serverId, option, options,
   const mine = await myVote(sock, jid, serverId, known, { timeoutMs });
   const rose = (after.rows.find(r => r.option === option)?.count || 0) >
     (before.rows.find(r => r.option === option)?.count || 0);
-  return { voteId: stanza.attrs.id, jid, serverId: String(serverId), option,
+  return { voteId: stanza.attrs.id, jid, serverId: stanza.attrs.server_id, option,
     before, after, mine, verified: mine.options.includes(option) || rose };
 }
 
@@ -162,27 +176,49 @@ export function parseChanPollArgs(args = [], configuredJid = '') {
   if (isNewsletterJid(rest[0])) { jid = rest[0]; i = 1; }
   const serverId = rest[i];
   const tail = rest.slice(i + 1).join(' ').trim();
-  if (!isNewsletterJid(jid) || !/^\d{1,12}$/.test(String(serverId || '')))
+  if (!isNewsletterJid(jid) || !/^\d{1,12}$/.test(String(serverId || '')) ||
+      Number(serverId) < 1)
     return { error: USAGE };
   if (op === 'vote') {
     if (!tail || [...tail].length > 255) return { error: USAGE };
-    return { op, jid, serverId: String(serverId), option: tail, options: [tail] };
+    return { op, jid, serverId: String(Number(serverId)), option: tail, options: [tail] };
   }
-  const options = tail ? [...new Set(tail.split('|').map(s => s.trim())
-    .filter(s => s && [...s].length <= 255))].slice(0, 50) : [];
-  return { op, jid, serverId: String(serverId), option: '', options };
+  const rawOpts = tail ? tail.split('|').map(s => s.trim()).filter(Boolean) : [];
+  if (rawOpts.length > 50 || rawOpts.some(o => [...o].length > 255))
+    return { error: USAGE };
+  const options = [...new Set(rawOpts)];
+  return { op, jid, serverId: String(Number(serverId)), option: '', options };
 }
 
 export function formatTally(t) {
-  const rows = (Array.isArray(t?.rows) ? t.rows : []).slice(0, 50)
+  if (t?.unavailable || t?.source === 'none')
+    return '🗳️ Could not read that channel poll tally — the post ' +
+      'was not found or the query failed, so no count is claimed. ' +
+      'Check the server_id, then recheck.';
+  const raw = (Array.isArray(t?.rows) ? t.rows : []).slice(0, 50)
     .filter(r => r && typeof r === 'object');
-  const total = rows.reduce((a, r) => a + (Number.isFinite(r.count) && r.count > 0 ? r.count : 0), 0);
+  // Same option hash twice is one option: merge, and an unknown
+  // count stays unknown instead of reading as zero in the total.
+  const byHash = new Map();
+  for (const r of raw) {
+    const key = String(r.hash || r.option || '');
+    const count = Number.isFinite(r.count) && r.count >= 0
+      ? Math.floor(r.count) : null;
+    const prev = byHash.get(key);
+    if (prev) prev.count = prev.count == null || count == null
+      ? null : prev.count + count;
+    else byHash.set(key, { ...r, count });
+  }
+  const rows = [...byHash.values()];
+  const total = rows.reduce((a, r) => a + (r.count || 0), 0);
+  const unknown = rows.some(r => r.count == null);
   if (!rows.length) return '🗳️ No votes recorded on that post yet (0).';
   const lines = rows.map(r => {
-    const count = Number.isFinite(r.count) && r.count >= 0 ? Math.floor(r.count) : null;
-    const pct = total && count != null ? ` (${Math.round(100 * count / total)}%)` : '';
+    const pct = total && r.count != null
+      ? ` (${Math.round(100 * r.count / total)}%${unknown ? ' of counted' : ''})` : '';
     const name = clean(r.option, 100) || 'option ' + clean(r.hash, 8) + '…';
-    return `• ${name} — ${count ?? '?'}${pct}`;
+    return `• ${name} — ${r.count ?? '?'}${pct}`;
   });
-  return `🗳️ *Channel poll tally* (post ${clean(t?.serverId, 12)}, ${total} votes)\n${lines.join('\n')}`;
+  return `🗳️ *Channel poll tally* (post ${clean(t?.serverId, 12)}, ` +
+    `${total} counted votes${unknown ? ' + unknown counts' : ''})\n${lines.join('\n')}`;
 }

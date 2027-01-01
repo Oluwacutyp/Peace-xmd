@@ -35,25 +35,61 @@ const fmtDur = ms => {
 };
 
 // ── .ghostpoll ───────────────────────────────────────────────────────────
+const GHOST_BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const ghostClean = x => String(x ?? '').replace(GHOST_BAD, '')
+  .replace(/\s+/g, ' ').trim();
 export function parseGhostPoll(arg = '') {
+  const usage = { error: '👻 *Ghost poll* — a poll that deletes itself when it closes.\n' +
+    '▶ .ghostpoll Best food? | Jollof | Suya --for 10m\n' +
+    'Vote in the poll; at close it vanishes and a closing card lands.' };
+  // --for lives after the question, as a standalone token: a
+  // "--for 10m" inside the question is words, and malformed or
+  // unknown flags are named instead of glued onto an option.
+  const raw = String(arg);
+  const bar = raw.indexOf('|');
+  const head = bar < 0 ? raw : raw.slice(0, bar);
+  let tail = bar < 0 ? '' : raw.slice(bar);
+  if ((tail.match(/--for\b/g) || []).length > 1)
+    return { error: '👻 Duplicate --for — give the ghost poll one lifetime.' };
   let forMs = 10 * 6e4;
-  const s = String(arg).replace(/--for\s+(\d+[smhd])\b/i,
+  tail = tail.replace(/--for\s+(\d+[smhd])(?=$|[\s|])/i,
     (_, d) => (forMs = parseDuration(d), ''));
-  const [question, ...options] = s.split('|').map(x => x.trim()).filter(Boolean);
-  if (!question || options.length < 2)
-    return { error: '👻 *Ghost poll* — a poll that deletes itself when it closes.\n' +
-      '▶ .ghostpoll Best food? | Jollof | Suya --for 10m\n' +
-      'Vote in the poll; at close it vanishes and a closing card lands.' };
-  return { question, options: options.slice(0, 12), forMs:
+  const unknown = tail.match(/--[a-z]+/i);
+  if (unknown) return { error:
+    `👻 Unknown ghost poll flag ${unknown[0]}. Only --for 10m (30s–7d).` };
+  const [rawQ, ...rawOpts] = (head + tail).split('|');
+  const question = ghostClean(rawQ);
+  const options = rawOpts.map(ghostClean).filter(Boolean);
+  if (!question || options.length < 2) return usage;
+  if ([...question].length > 255)
+    return { error: '👻 Ghost poll question too long: max 255 characters.' };
+  if (options.length > 12)
+    return { error: `👻 Too many ghost poll options: ${options.length} given, max 12.` };
+  if (options.some(o => [...o].length > 100))
+    return { error: '👻 Ghost poll option too long: max 100 characters each.' };
+  if (new Set(options).size !== options.length)
+    return { error: '👻 Duplicate ghost poll options — each option must be different.' };
+  return { question, options, forMs:
     Math.min(Math.max(forMs, 3e4), 7 * 864e5) };
 }
 cmd('ghostpoll', 'group', 'Disappearing poll: deletes itself at close + closing card',
   ctx => {
+    // A channel/status/broadcast post cannot carry a votable
+    // poll: refuse in words, record nothing, claim no close.
+    if (/@(newsletter|broadcast)$/.test(String(ctx.chat || '')))
+      return R('👻 Ghost polls need a group or DM — a channel/status ' +
+        'post cannot carry a votable poll. Nothing was scheduled.');
     const p = parseGhostPoll(ctx.arg);
     if (p.error) return R(p.error);
+    const st = store(ctx.peace.db);
+    const pending = st.ghosts.filter(g => !g.done);
+    if (pending.filter(g => g.chat === ctx.chat).length >= 10 ||
+        pending.length >= 100)
+      return R('👻 Too many ghost polls still open here — let one ' +
+        'close first, then start another. Nothing was scheduled.');
     const rec = { id: id6(), chat: ctx.chat, question: p.question,
       options: p.options, at: Date.now() + p.forMs, done: false, msgId: null };
-    store(ctx.peace.db).ghosts.push(rec);
+    st.ghosts.push(rec);
     return R(`👻 *Ghost poll* closes in ${fmtDur(p.forMs)} — then it deletes itself. Vote now 👇`,
       { action: { type: 'ghostpoll', recId: rec.id, poll:
         { question: p.question, options: p.options, selectable: 1,
@@ -254,7 +290,7 @@ export function tallyGhostVotes(options, updates) {
     return { error: 'ghost_tally_no_options' };
   if (!Array.isArray(updates)) return null;
   const opts = options.slice(0, 12).map(o =>
-    String(o ?? '').trim().slice(0, 80) || '(unnamed option)');
+    [...String(o ?? '').trim()].slice(0, 80).join('') || '(unnamed option)');
   const latest = new Map(); let ignored = 0;
   for (const u of updates) {
     if (!u || typeof u !== 'object' || u.voter == null ||
@@ -286,17 +322,41 @@ export function tallyGhostVotes(options, updates) {
 }
 // Capture one decrypted vote for the ghost owning msgId. selected
 // is option names (baileys aggregate shape); unknown names drop.
-export function recordGhostVote(db, msgId, voter, selected, ts = Date.now()) {
+// Phone/LID forms of one voter are one voter: the phone form wins
+// as the canonical key when either side carries it.
+const phoneForm = j => /@s\.whatsapp\.net$/.test(String(j || '')) ? String(j) : null;
+export function recordGhostVote(db, msgId, voter, selected, ts = Date.now(),
+  altVoter = null) {
   const g = store(db).ghosts.find(x => x.msgId && x.msgId === msgId && !x.done);
   if (!g || voter == null || !Array.isArray(selected)) return false;
   const idx = selected.map(name => g.options.indexOf(name)).filter(i => i >= 0);
-  (g.votes ??= []).push({ voter: String(voter), selected: idx,
+  (g.votes ??= []).push({ voter: phoneForm(voter) || phoneForm(altVoter) ||
+      String(voter), selected: idx,
     ts: Number.isFinite(ts) ? ts : Date.now() });
   if (g.votes.length > 10000) g.votes.splice(0, g.votes.length - 10000);
   return true;
 }
+// A vote update that could not be decrypted/read (creation proto
+// missing, aggregate failed) means the tally is genuinely
+// unavailable — never a false "no votes were cast".
+export function noteGhostVoteUnavailable(db, msgId) {
+  const g = store(db).ghosts.find(x => x.msgId && x.msgId === msgId && !x.done);
+  if (!g) return false;
+  g.tallyUnavailable = true;
+  return true;
+}
+// Poll send failed: the record dies with it, so no closing card
+// later claims a poll that never existed may still be visible.
+export function cancelGhost(db, id) {
+  const st = store(db);
+  const i = st.ghosts.findIndex(x => x.id === id && !x.done);
+  if (i < 0) return false;
+  st.ghosts.splice(i, 1);
+  return true;
+}
 export const ghostCloseCard = (g, deleted = true) => {
-  const tally = tallyGhostVotes(g.options, Array.isArray(g.votes) ? g.votes : null);
+  const tally = g.tallyUnavailable ? null
+    : tallyGhostVotes(g.options, Array.isArray(g.votes) ? g.votes : null);
   const tallyText = tally == null || tally.error
     ? 'Vote tally unavailable — votes could not be read before closing.'
     : tally.total === 0 ? 'No votes were cast.'

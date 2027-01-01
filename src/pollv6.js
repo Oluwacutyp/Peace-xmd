@@ -25,11 +25,18 @@ export function parsePollArgs(arg = '') {
   const bar = s.indexOf('|');
   const head = bar < 0 ? s : s.slice(0, bar);
   let tail = bar < 0 ? '' : s.slice(bar);
-  tail = tail.replace(/--hide\b/g, () => (hide = true, ''))
-       .replace(/--add\b/g, () => (add = true, ''))
-       .replace(/--quote\s+image\b/g, () => (quoteImage = true, ''))
-       .replace(/--ends\s+(\d+)([mhd])\b/g, (_, n, u) => (endsMs = +n * DUR[u], ''))
-       .replace(/--multi\s+(\d+)\b/g, (_, n) => (multiSet = true, selectable = +n, ''));
+  // Flags are standalone tokens: --hide=true, --multi 2.5 and
+  // --ends 24h30m are malformed, never glued onto the last option.
+  const flagCount = name =>
+    (tail.match(new RegExp('--' + name + '\\b', 'g')) || []).length;
+  for (const name of ['hide', 'add', 'quote', 'ends', 'multi'])
+    if (flagCount(name) > 1)
+      return { error: `Duplicate poll flag --${name} — give it once.` };
+  tail = tail.replace(/--hide(?=$|[\s|])/g, () => (hide = true, ''))
+       .replace(/--add(?=$|[\s|])/g, () => (add = true, ''))
+       .replace(/--quote\s+image(?=$|[\s|])/g, () => (quoteImage = true, ''))
+       .replace(/--ends\s+(\d+)([mhd])(?=$|[\s|])/g, (_, n, u) => (endsMs = +n * DUR[u], ''))
+       .replace(/--multi\s+(\d+)(?=$|[\s|])/g, (_, n) => (multiSet = true, selectable = +n, ''));
   const unknown = tail.match(/--[a-z]+/i);
   if (unknown) return { error: `Unknown poll flag ${unknown[0]}. Flags: --hide --add --ends 24h --multi 2 --quote image` };
   const [rawQ, ...rawOpts] = (head + tail).split('|');
@@ -54,22 +61,50 @@ export function parsePollArgs(arg = '') {
     endsMs, selectable };
 }
 
+// One validator for every poll shape (plain, V6, ghost, choice):
+// nothing is silently sliced, deduped or truncated into a
+// different poll than the one that was asked for.
+export function validatePoll({ question, options, selectable = 1 } = {}) {
+  const q = clean(question, 9999);
+  if (!q) return { error: 'poll question required' };
+  if ([...q].length > 255) return { error: 'poll question too long: max 255 characters' };
+  if (!Array.isArray(options)) return { error: 'poll options required' };
+  const opts = options.map(o => clean(o, 9999));
+  if (opts.some(o => !o)) return { error: 'poll options must not be empty' };
+  if (opts.some(o => [...o].length > 100))
+    return { error: 'poll option too long: max 100 characters each' };
+  if (opts.length < 2) return { error: 'poll options required: at least 2' };
+  if (opts.length > 12) return { error: `too many poll options: ${opts.length} given, max 12` };
+  if (new Set(opts).size !== opts.length)
+    return { error: 'duplicate poll options — each option must be different' };
+  const sel = selectable == null ? 1 : selectable;
+  if (!Number.isInteger(sel) || sel < 1 || sel > opts.length)
+    return { error: `poll selectable count must be between 1 and ${opts.length}` };
+  return { question: q, options: opts, selectable: sel };
+}
+
 export function buildPollV6({ question, options, hide, add, selectable = 1,
   endTime, chat, botJid, quotedImage } = {}) {
-  if (!Array.isArray(options)) throw new Error('poll options required');
-  const opts = [...new Set(options.map(o => clean(o, 100)).filter(Boolean))].slice(0, 12);
-  if (opts.length < 2) throw new Error('poll options required: at least 2');
-  const sel = Number.isFinite(selectable) ? Math.max(1, Math.min(Math.floor(selectable), opts.length)) : 1;
-  const v6 = { name: clean(question, 255),
-    options: opts.map(optionName => ({ optionName })),
-    selectableOptionsCount: sel };
-  if (Number.isFinite(endTime) && endTime > 0) v6.endTime = Math.floor(endTime);
+  const v = validatePoll({ question, options, selectable });
+  if (v.error) throw new Error(v.error);
+  const v6 = { name: v.question,
+    options: v.options.map(optionName => ({ optionName })),
+    selectableOptionsCount: v.selectable };
+  if (endTime != null) {
+    if (!Number.isFinite(endTime) || endTime <= Date.now())
+      throw new Error('poll end time must be in the future');
+    v6.endTime = Math.floor(endTime);
+  }
   if (hide) v6.hideParticipantName = true;
   if (add) v6.allowAddOption = true;
-  if (quotedImage && typeof quotedImage === 'object') v6.contextInfo = {
-    stanzaId: '3EB0' + randomBytes(18).toString('hex').toUpperCase(),
-    participant: botJid, remoteJid: chat,
-    quotedMessage: { imageMessage: quotedImage } };
+  if (quotedImage != null) {
+    if (typeof quotedImage !== 'object' || !chat || !botJid)
+      throw new Error('quoted poll image needs chat and bot identity');
+    v6.contextInfo = {
+      stanzaId: '3EB0' + randomBytes(18).toString('hex').toUpperCase(),
+      participant: botJid, remoteJid: chat,
+      quotedMessage: { imageMessage: quotedImage } };
+  }
   return { pollCreationMessageV6: v6,
     messageContextInfo: { messageSecret: randomBytes(32) } };
 }
@@ -80,11 +115,14 @@ export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
   // ends/quote-image polls show "couldn't load" on Web/accounts
   // without the rollout; a plain poll must stay the plain shape
   // every client renders (research 2027-01-01).
+  const v = validatePoll(poll || {});
+  if (v.error) throw new Error(v.error);
+  poll = { ...poll, ...v };
   const extended = !!(poll.hide || poll.add || poll.endsMs || poll.quoteImage);
   if (!extended) {
     const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
-      values: poll.options, selectableCount: poll.selectable || 1 } });
-    return { ok: true, v6: false, msgId: sent?.key?.id || null };
+      values: poll.options, selectableCount: poll.selectable } });
+    return { ok: true, v6: false, msgId: sent?.key?.id || null, sent };
   }
   try {
     if (typeof sock?.relayMessage !== 'function') throw new Error('relayMessage missing');
@@ -98,12 +136,17 @@ export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
       { messageId,
         additionalNodes: [{ tag: 'meta', attrs: { polltype: 'creation' } }] }),
       timeoutMs, { label: 'poll-v6' });
-    return { ok: true, v6: true, msgId: messageId || null };
+    // Creation envelope for the adapter's message store: vote
+    // decryption needs the creation proto + secret, and the relay
+    // echo may never land in the store.
+    return { ok: true, v6: true, msgId: messageId || null,
+      creation: { key: { id: messageId || null, remoteJid: chat,
+        fromMe: true }, message: content } };
   } catch (e) {
     console.error('poll v6 fallback:', e.message);
     const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
-      values: poll.options, selectableCount: poll.selectable || 1 } });
-    return { ok: false, fallback: true, error: e.message,
+      values: poll.options, selectableCount: poll.selectable } });
+    return { ok: false, fallback: true, error: e.message, sent,
       dropped: [poll.hide && 'hidden names', poll.add && 'add-option',
         poll.endsMs && 'end time', poll.quoteImage && 'quoted image']
         .filter(Boolean),
