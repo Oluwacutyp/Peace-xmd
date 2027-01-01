@@ -522,6 +522,42 @@
    "prompt": "photorealistic luxury underground bunker interior, circular steel blast door, warm lights",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/insurance.jpg": {
+   "sha256": "fdd43d9a820a1e43179e36ee748b48812910514cce962604d34f90082688bc4a",
+   "bytes": 127390,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic protective insurance shield dome over Lagos luxury compound at dusk, storm held back",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/nukeshield.jpg": {
+   "sha256": "eb68f0741967722ee92ee3d37dfbfa37e59a6b28aff610e8f6305466dbcac17e",
+   "bytes": 126858,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic translucent blue anti-nuke energy dome shielding futuristic city, mushroom cloud breaking against dome",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/drill.jpg": {
+   "sha256": "96ac206e4d6907f5e763c2cfe14e99f520ad8f0e0a7a1d8a773a6952f777bd33",
+   "bytes": 138490,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic massive industrial mining drill rig boring into glowing crystal rock underground",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/pickaxe.jpg": {
+   "sha256": "fc6b9fac91ac2df4dfd007e1f1ee1464306e790fd5fadaa10d03a97ce4a4c608",
+   "bytes": 153473,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic golden pickaxe embedded in glowing spirit-crystal rock face, misty mountain mine dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
