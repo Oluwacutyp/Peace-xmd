@@ -1,0 +1,311 @@
+// Group emphasis profiles + zero-token command finder + issuance ledger.
+// One bot, one profile, one economy — emphasis only reorders doors,
+// home, pulse weight and button density. Nothing is ever locked.
+// Finder: deterministic local index, lazy-built, bounded, unloadable
+// under RSS pressure; explicit .find / unknown-command only, never
+// ambient chat scanning, never AI tokens by default.
+import { lowMem, rssMbSafe } from './lowmem.js';
+import { recordEvent } from './smdpack.js';
+
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+const fmt = n => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
+
+export const PROFILES = {
+  galaxy:   { icon: '🌌', label: 'Galaxy',   cats: ['jianghu','economy','yoruba','games','group','tools'],
+    doors: [['🌌 Galaxy','.galaxy'],['🧘 Cultivate','.cultivate'],['💰 Wallet','.wallet'],['🧭 Next move','.nextmove']],
+    home: 'Cultivation, sects, story and the living world lead.', pulse: 1, footer: true },
+  military: { icon: '🎖️', label: 'Military', cats: ['economy','group','jianghu','tools','games'],
+    doors: [['🏰 HQ','.hq'],['🏴‍☠️ Syndicate','.clan'],['🪖 Hire all','.hire all'],['💰 Wallet','.wallet']],
+    home: 'Peace Military Command: HQ, syndicate, war and defence lead.', pulse: 1, footer: true },
+  yoruba:   { icon: '🪘', label: 'Yoruba',   cats: ['yoruba','jianghu','economy','islamic','fun','group'],
+    doors: [['🪘 Orisha','.orisha'],['📿 Oriki','.oriki'],['✨ Ase','.ase'],['🔮 Ifa','.ifa']],
+    home: 'Orisha, oriki, ofo, Ifa and ancestors lead — tradition first.', pulse: 0.7, footer: true },
+  business: { icon: '💼', label: 'Business', cats: ['economy','tools','search','group','ai'],
+    doors: [['💰 Wallet','.wallet'],['🏦 Bank','.bank'],['🛒 Shop','.shop'],['📈 Market','.market']],
+    home: 'Wallet, bank, market, careers and trade lead.', pulse: 0.5, footer: true },
+  gaming:   { icon: '🎮', label: 'Gaming',   cats: ['games','arcade','fun','anime','reactions','economy'],
+    doors: [['🏆 Top games','.topgames'],['🎲 Dice','.dice'],['❓ Trivia','.trivia'],['💰 Wallet','.wallet']],
+    home: 'Games, arcade and fun lead; economy stays one tap away.', pulse: 0.7, footer: true },
+  quiet:    { icon: '🔇', label: 'Quiet',    cats: ['group','tools','economy'],
+    doors: [['🛠️ Admin panel','.adminpanel'],['🥷 Menu','.menu']],
+    home: 'Utility and admin only up front. Minimal buttons, minimal pulse.', pulse: 0, footer: false },
+};
+export const emphasisOf = (db, chat, from) => {
+  const personal = db?.personalFocus?.[from] || db?.users?.[from]?.emphasis;
+  if (PROFILES[personal]) return personal;
+  const group = db?.groups?.[chat]?.emphasis;
+  return PROFILES[group] ? group : 'galaxy';
+};
+export const profileOf = (db, chat, from) => PROFILES[emphasisOf(db, chat, from)];
+export function orderCats(cats, emphasis) {
+  const lead = PROFILES[emphasis]?.cats || [];
+  return [...lead.filter(c => cats.includes(c)), ...cats.filter(c => !lead.includes(c))];
+}
+// Post-decorator density: quiet caps buttons at 2 and drops footer;
+// other profiles surface their doors first (deduped, cap 6).
+export function applyEmphasis(reply, emphasis) {
+  if (!reply || typeof reply !== 'object' || !reply.text) return reply;
+  const p = PROFILES[emphasis] || PROFILES.galaxy;
+  if (emphasis === 'quiet') {
+    reply.buttons = (reply.buttons || []).slice(0, 2);
+    reply.choices = (reply.choices || []).slice(0, 2);
+    reply.text = String(reply.text).replace(/\n*>? ?「? ?✦ Think Creativity[^\n]*$/,'').trimEnd();
+    return reply;
+  }
+  const doors = p.doors.map(([label, id]) => ({ label, id }));
+  const seen = new Set(); const out = [];
+  for (const b of [...(reply.buttons || []), ...doors]) {
+    const id = typeof b === 'string' ? b : b.id;
+    if (!id || seen.has(id.toLowerCase())) continue;
+    seen.add(id.toLowerCase()); out.push(b);
+    if (out.length >= 6) break;
+  }
+  // Doors lead only when reply had few buttons — never bury the
+  // command's own next actions under profile doors.
+  if ((reply.buttons || []).length < 3) {
+    const seen2 = new Set(); const lead = [];
+    for (const b of [...doors, ...(reply.buttons || [])]) {
+      const id = typeof b === 'string' ? b : b.id;
+      if (!id || seen2.has(id.toLowerCase())) continue;
+      seen2.add(id.toLowerCase()); lead.push(b);
+      if (lead.length >= 6) break;
+    }
+    reply.buttons = lead;
+  } else reply.buttons = out;
+  reply.choices = reply.buttons.slice(0, 4).map(b =>
+    typeof b === 'string' ? { label: b, cmd: b } : { label: b.label, cmd: b.id });
+  return reply;
+}
+
+// ---- Zero-token finder ---------------------------------------------------
+let SOURCE = null;           // set by registry.js once ALL_COMMANDS exists
+let INDEX = null;            // lazy compact index, unloadable
+const CACHE = new Map();     // bounded LRU of query -> hits
+const CACHE_MAX = 64;
+export const setFinderSource = list => { SOURCE = list; INDEX = null; CACHE.clear(); };
+export const unloadFinder = () => { INDEX = null; CACHE.clear(); };
+export const finderStats = () => ({ loaded: !!INDEX, entries: INDEX?.length || 0,
+  cache: CACHE.size, rssMb: rssMbSafe(), lowMem: lowMem() });
+
+const SYN = { money:['wallet','bank','balance'], cash:['wallet','bank'], rich:['leaderboard','forbes'],
+  remove:['kick','ban'], spammer:['kick','ban','warn'], kickout:['kick'], silence:['mute','warn'],
+  play:['games','dice','trivia'], song:['play','music'], picture:['imagine','logo'],
+  pray:['orisha','ase','ayat'], ancestor:['egun'], thunder:['orisha'], iron:['orisha'],
+  war:['clash','hq','clan'], army:['hire','hq'], shopbuy:['shop','buy'], job:['work','careers'],
+  steal:['rob'], bankaccount:['bank'], save:['deposit'], groupsettings:['gcsettings'],
+  settings:['gcsettings','focus'], print:['mint'], president:['mint','clan'] };
+const STOP = new Set('show my me the a an to for in of is i want please how do can'.split(' '));
+const tokens = s => String(s || '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(t => t && !STOP.has(t));
+
+function buildIndex() {
+  if (!SOURCE) return null;
+  // Compact: name + category + first 8 desc tokens only. ~3.7k rows,
+  // a few hundred KB worst case, built on first .find, dropped on
+  // RSS pressure / .find mode off.
+  INDEX = SOURCE.map(c => ({ name: c.name, cat: c.category,
+    desc: String(c.desc || '').slice(0, 90),
+    keys: new Set([c.name, ...(c.aliases || []),
+      ...tokens(c.desc).slice(0, 8)]) }));
+  return INDEX;
+}
+const edit1 = (a, b) => { // bounded fuzzy: prefix or 1-edit on short names
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+};
+export function findCommands(query, limit = 5) {
+  const rss = rssMbSafe();
+  if (rss != null && rss > 220) unloadFinder(); // OOM guard: shed index first
+  const q = tokens(query).join(' ');
+  if (!q) return [];
+  if (CACHE.has(q)) { const v = CACHE.get(q); CACHE.delete(q); CACHE.set(q, v); return v; }
+  const idx = INDEX || buildIndex();
+  if (!idx) return [];
+  const qt = tokens(query);
+  const want = new Set(qt);
+  for (const t of qt) for (const s of SYN[t] || []) want.add(s);
+  const scored = [];
+  for (const e of idx) {
+    let score = 0;
+    if (want.has(e.name)) score += 50;
+    for (const t of qt) {
+      if (e.name === t) score += 40;
+      else if (e.name.startsWith(t) && t.length >= 3) score += 18;
+      else if (t.length >= 4 && edit1(t, e.name)) score += 22;
+      if (e.keys.has(t)) score += 8;
+    }
+    for (const s of want) if (e.name === s) score += 25;
+    if (score > 0) scored.push({ name: e.name, cat: e.cat, desc: e.desc, score });
+  }
+  const hits = scored.sort((a, b) => b.score - a.score || a.name.length - b.name.length)
+    .slice(0, limit);
+  CACHE.set(q, hits);
+  if (CACHE.size > CACHE_MAX) CACHE.delete(CACHE.keys().next().value);
+  return hits;
+}
+export const finderModeOf = (db, chat) =>
+  ['off','admins','everyone'].includes(db?.groups?.[chat]?.finder)
+    ? db.groups[chat].finder : 'admins';
+
+// ---- Double-entry issuance ledger ---------------------------------------
+// Every mint/burn/transfer writes debit+credit legs. Printing money
+// is allowed for president/clan-boss/owner — recorded as issuance
+// against a treasury liability, raising supply + inflation pressure.
+export function ensureLedger(db) {
+  db.ledger ??= [];
+  db.supply ??= { issued: 0, burned: 0, godIssued: 0, liability: 0, seq: 0 };
+  return db.supply;
+}
+export function recordLedger(db, { kind, from = '', to = '', amount = 0, detail = '' }) {
+  const s = ensureLedger(db);
+  const amt = Math.round(Math.abs(Number(amount) || 0));
+  const entry = { id: ++s.seq, at: Date.now(), kind, amount: amt, detail: String(detail).slice(0, 120),
+    debit: { account: kind === 'mint' ? 'treasury:issuance' : from, amount: amt },
+    credit: { account: kind === 'burn' ? 'treasury:burn' : to, amount: amt } };
+  db.ledger.push(entry);
+  if (db.ledger.length > 500) db.ledger = db.ledger.slice(-500);
+  if (kind === 'mint') { s.issued += amt; s.liability += amt; }
+  if (kind === 'burn') { s.burned += amt; s.liability = Math.max(0, s.liability - amt); }
+  return entry;
+}
+export function supplyOf(db) {
+  const s = ensureLedger(db);
+  const circulating = Object.values(db.users || {})
+    .reduce((a, u) => a + (Number(u.wallet) || 0) + (Number(u.bank) || 0), 0);
+  const base = Math.max(1, circulating - s.issued);
+  return { ...s, circulating,
+    inflationPct: Math.round(s.issued / base * 1000) / 10,
+    pricePressure: Math.min(3, 1 + s.issued / base) };
+}
+export const MINT_CAPS = { boss: 50_000_000, coboss: 10_000_000, president: 50_000_000 };
+export function mintRole(db, from, isOwner) {
+  if (isOwner) return 'owner';
+  for (const g of Object.values(db.gangs || {})) {
+    if (g.leader === from) return 'boss';
+    if (g.ranks?.[from] === 'coboss') return 'coboss';
+  }
+  if (db.president === from) return 'president';
+  return null;
+}
+export function mintMoney(db, user, { from, amount, role, detail = '' }) {
+  const amt = Math.round(Number(amount) || 0);
+  user.wallet = (Number(user.wallet) || 0) + amt;
+  if (role === 'owner') ensureLedger(db).godIssued += amt;
+  const entry = recordLedger(db, { kind: 'mint', from, to: from, amount: amt,
+    detail: `${role}-issuance ${detail}`.trim() });
+  recordEvent(db, { type: 'mint.issuance', from, amount: amt, detail: role });
+  return entry;
+}
+
+// ---- Commands -------------------------------------------------------------
+const C = [];
+const cmd = (name, category, desc, run, opts = {}) => C.push({ name, category, desc, run,
+  usage: opts.usage || `.${name}`, aliases: opts.aliases || [],
+  ownerOnly: !!opts.ownerOnly, groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
+const profileButtons = () => Object.entries(PROFILES)
+  .map(([k, p]) => ({ label: `${p.icon} ${p.label}`, id: `.focus ${k}` }));
+
+cmd('focus', 'group', 'Group emphasis: galaxy|military|yoruba|business|gaming|quiet (admin; .focus me <profile> personal)', ctx => {
+  const db = ctx.peace.db, args = ctx.args.map(a => a.toLowerCase());
+  const cur = emphasisOf(db, ctx.chat, ctx.from);
+  if (!args.length) {
+    const p = PROFILES[cur];
+    return R(`${p.icon} *Group focus: ${p.label}*\n${p.home}\n` +
+      `Same bot, same wallet, same Galaxy — focus only reorders the doors, home card, pulse and buttons. Nothing is locked.\n` +
+      `Admin: .focus galaxy|military|yoruba|business|gaming|quiet\nPersonal: .focus me <profile> · .focus me off`,
+      { buttons: profileButtons(), exactButtons: true });
+  }
+  if (args[0] === 'me') {
+    if (args[1] === 'off') { delete ctx.u.emphasis; if (db.personalFocus) delete db.personalFocus[ctx.from];
+      return R('🎛️ Personal focus cleared — you follow the group focus again.', { buttons: [{ label: '🎛️ Focus', id: '.focus' }] }); }
+    if (!PROFILES[args[1]]) return R('🎛️ Personal focus: .focus me galaxy|military|yoruba|business|gaming|quiet',
+      { buttons: profileButtons() });
+    ctx.u.emphasis = args[1]; (db.personalFocus ??= {})[ctx.from] = args[1];
+    return R(`${PROFILES[args[1]].icon} Your personal focus: *${PROFILES[args[1]].label}* — your menu/home lead with it in every group. Commands unchanged.`,
+      { buttons: [{ label: '🥷 Menu', id: '.menu' }, { label: '🎛️ Focus', id: '.focus' }] });
+  }
+  if (!PROFILES[args[0]]) return R('🎛️ Focus profiles: galaxy · military · yoruba · business · gaming · quiet\nExample: .focus yoruba',
+    { buttons: profileButtons() });
+  if (ctx.isGroup && !ctx.isAdmin && !ctx.isOwner)
+    return R('🎛️ Group focus is admin-only. Your own: .focus me ' + args[0],
+      { buttons: [{ label: `${PROFILES[args[0]].icon} My ${PROFILES[args[0]].label}`, id: `.focus me ${args[0]}` }] });
+  (db.groups[ctx.chat] ??= {}).emphasis = args[0];
+  const p = PROFILES[args[0]];
+  return R(`${p.icon} *Group focus set: ${p.label.toUpperCase()}*\n${p.home}\nMenu/home/pulse/buttons now lead this way. Every command still works.`,
+    { buttons: p.doors.map(([label, id]) => ({ label, id })) });
+}, { usage: '.focus [galaxy|military|yoruba|business|gaming|quiet] · .focus me <profile>', aliases: ['emphasis', 'groupfocus'] });
+
+const findCooldown = new Map();
+cmd('find', 'tools', 'Find a command in plain words — local, zero AI tokens (.find mode off|admins|everyone)', ctx => {
+  const db = ctx.peace.db;
+  const mode = finderModeOf(db, ctx.chat);
+  if ((ctx.args[0] || '').toLowerCase() === 'mode') {
+    const want = (ctx.args[1] || '').toLowerCase();
+    if (!['off','admins','everyone'].includes(want))
+      return R(`🔎 Finder mode: *${mode}* (default admins — zero AI tokens, local index only)\nAdmin: .find mode off|admins|everyone`,
+        { buttons: [{ label: '🔇 Finder off', id: '.find mode off' },
+          { label: '🛡️ Admins only', id: '.find mode admins' },
+          { label: '🌍 Everyone', id: '.find mode everyone' }] });
+    if (ctx.isGroup && !ctx.isAdmin && !ctx.isOwner) return R('🔎 Finder mode is admin-only.');
+    (db.groups[ctx.chat] ??= {}).finder = want;
+    if (want === 'off') unloadFinder();
+    return R(`🔎 Finder mode: *${want}*. Local synonym/fuzzy index — no AI tokens, no ambient chat scanning.`,
+      { buttons: [{ label: '🔎 Find wallet', id: '.find show my money' }] });
+  }
+  if (mode === 'off') return R('🔎 Finder is off in this group. Admin: .find mode admins|everyone',
+    { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
+  if (mode === 'admins' && ctx.isGroup && !ctx.isAdmin && !ctx.isOwner)
+    return R('🔎 Finder is admins-only in this group (zero-token local index). Admin can open it: .find mode everyone',
+      { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
+  const now = Date.now(), last = findCooldown.get(ctx.from) || 0;
+  if (now - last < 3000) return R('🔎 Finder cooldown — try again in a few seconds.');
+  findCooldown.set(ctx.from, now);
+  if (findCooldown.size > 500) findCooldown.clear();
+  if (!ctx.arg) return R('🔎 *Find a command in plain words* — local index, zero AI tokens.\nExamples: .find show my money · .find remove spammer · .find thunder god',
+    { buttons: [{ label: '💰 Show my money', id: '.find show my money' },
+      { label: '🛡️ Remove spammer', id: '.find remove spammer' }] });
+  const hits = findCommands(ctx.arg);
+  if (!hits.length) return R(`🔎 No command matched “${ctx.arg.slice(0, 60)}”. Try fewer words: .find money · .find game`,
+    { buttons: [{ label: '📋 All commands', id: '.menu all' }] });
+  return R(['🔎 *Closest commands* (local, zero tokens)',
+    ...hits.map(h => `• *.${h.name}* — ${h.desc || h.cat}`)].join('\n'),
+    { buttons: hits.slice(0, 4).map(h => ({ label: `▶ ${h.name}`, id: `.${h.name}` })),
+      exactButtons: true });
+}, { usage: '.find <plain words> · .find mode off|admins|everyone', aliases: ['finder'] });
+
+cmd('mint', 'economy', 'Print money as president/clan boss/owner — recorded issuance, supply + inflation (.mint <amount> · .mint supply)', ctx => {
+  const db = ctx.peace.db;
+  if ((ctx.args[0] || '').toLowerCase() === 'supply' || !ctx.args.length) {
+    const s = supplyOf(db);
+    return R(`🏦 *Money supply*\nIssued (printed): ${fmt(s.issued)} · God-issued (owner): ${fmt(s.godIssued)}\n` +
+      `Burned: ${fmt(s.burned)} · Treasury liability: ${fmt(s.liability)}\nCirculating wallets+bank: ${fmt(s.circulating)}\n` +
+      `Inflation pressure: ${s.inflationPct}% · price pressure ×${s.pricePressure.toFixed(2)}\n` +
+      `President/clan Boss may print: .mint <amount> (cap ${fmt(MINT_CAPS.boss)}/print). Every print is ledger-recorded.`,
+      { buttons: [{ label: '💰 Wallet', id: '.wallet' }, { label: '📒 Ledger', id: '.moneyledger' }] });
+  }
+  const role = mintRole(db, ctx.from, ctx.isOwner);
+  if (!role) return R('🏦 Printing money is for the president, clan Boss/Co-Boss or owner. Earn instead: .work · .daily · .heist',
+    { buttons: [{ label: '💼 Work', id: '.work' }, { label: '🏦 Supply', id: '.mint supply' }] });
+  const amt = Math.round(Number(String(ctx.args[0]).replace(/[,₦]/g, '')) || 0);
+  if (amt <= 0) return R('🏦 Usage: .mint <amount> — e.g. .mint 5000000 · .mint supply');
+  const cap = role === 'owner' ? Infinity : (db.settings?.mintCap || MINT_CAPS[role] || MINT_CAPS.boss);
+  if (amt > cap) return R(`🏦 Print limit for ${role}: ${fmt(cap)} per issuance. Nothing printed. Split it — every print heats trust and prices.`,
+    { buttons: [{ label: '🏦 Supply', id: '.mint supply' }] });
+  mintMoney(db, ctx.u, { from: ctx.from, amount: amt, role });
+  const s = supplyOf(db);
+  // Consequences: trust/heat for non-owner issuance, price pressure global.
+  if (role !== 'owner') ctx.u.heat = Math.min(100, (ctx.u.heat || 0) + Math.min(15, Math.ceil(amt / 5_000_000)));
+  return R(`🖨️ *${role === 'owner' ? 'GOD-ISSUANCE (owner)' : 'ISSUANCE PRINTED'}* ${fmt(amt)} → your wallet ${fmt(ctx.u.wallet)}\n` +
+    `Recorded double-entry: treasury liability +${fmt(amt)} · supply issued ${fmt(s.issued)} · inflation ${s.inflationPct}% · prices ×${s.pricePressure.toFixed(2)}` +
+    (role !== 'owner' ? `\n👁️ The market noticed: heat ${ctx.u.heat || 0}/100. Printing is power — and evidence.` : ''),
+    { buttons: [{ label: '🏦 Supply', id: '.mint supply' }, { label: '📒 Ledger', id: '.moneyledger' },
+      { label: '💰 Wallet', id: '.wallet' }] });
+}, { usage: '.mint <amount>|supply', aliases: ['printmoney', 'issuance'] });
+
+export const GROUPFOCUS_COMMANDS = C;

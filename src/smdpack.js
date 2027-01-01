@@ -174,13 +174,15 @@ cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; gr
 
 cmd('moneyledger', 'economy', 'Your money ledger: sources, sinks, recent movements', ctx => {
   const s = ledgerSummary(ctx.peace.db, ctx.from);
+  const sup = ctx.peace.db.supply || { issued: 0, godIssued: 0, burned: 0, liability: 0 };
   const fmt = n => '₦' + n.toLocaleString('en-NG');
   if (!s.entries) return R(renderCard({ title: 'Ledger', rows: [['Movements', 'none recorded yet']],
     note: 'Work, daily, buys and sales land here from now on.', next: ['.work', '.daily', '.wallet'] }));
   return R(renderCard({ title: 'Ledger — sources & sinks',
     rows: [['In (sources)', fmt(s.in)], ['Out (sinks)', fmt(s.out)], ['Entries', s.entries],
       ...s.recent.map(e => [e.type, `${e.amount > 0 ? '+' : '−'}${fmt(Math.abs(e.amount))}`])],
-    next: ['.wallet', '.work'] }));
+    note: `Supply issued ${fmt(sup.issued)} · god-issued ${fmt(sup.godIssued)} · burned ${fmt(sup.burned)} · treasury liability ${fmt(sup.liability)} — .mint supply`,
+    next: ['.wallet', '.mint supply'] }));
 }, { usage: '.moneyledger' });
 
 export const SMD_COMMANDS = C;

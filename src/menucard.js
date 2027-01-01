@@ -11,6 +11,7 @@ import { ALL_COMMANDS, CATEGORIES, menu as registryMenu } from './registry.js';
 import { HOUSE } from './house.js';
 import { boldSans, smallCaps, monoNum } from './unicode.js';
 import { menuDoors, menuChoices } from './buttons.js';
+import { orderCats, PROFILES } from './groupfocus.js';
 
 const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 const clean = (s, cap) => [...String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
@@ -42,18 +43,20 @@ export const fmtUptime = s => {
 };
 
 export function menuCaption(opts = {}) {
-  let { prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = opts ?? {};
+  let { prefix = '.', name = '', uptimeSec = 0, mode = 'public', emphasis = 'galaxy' } = opts ?? {};
   prefix = /^[^\w\s]{1,2}$/.test(clean(prefix, 4)) ? clean(prefix, 4) : '.'; name = clean(name, 40); mode = clean(mode, 20) || 'public';
   // One category per line: the old two-column rows wrapped the second
   // column mid-word on phone-width cards (crammed/cropped), and the
   // WhatsApp channel URL wrapped inside its label line. Long URLs get
   // their own line; the signature lives in the button footer already.
-  const cats = CATEGORIES.map(c =>
+  const prof = PROFILES[emphasis] || PROFILES.galaxy;
+  const cats = orderCats(CATEGORIES, emphasis).map(c =>
     `${ICON[c] || '•'} ${smallCaps(c === 'jianghu' ? 'galaxy' : c)} · ${monoNum(ALL_COMMANDS.filter(x => x.category === c).length)}`);
   return [
     `🥷 *${boldSans('PEACE-XMD')}* ✦ peacethefirst`,
     `👤 ${name || 'traveller'} · ⚡ ${monoNum(ALL_COMMANDS.length)} commands`,
     `⌨️ prefix ${prefix} · ⏱️ up ${fmtUptime(uptimeSec)} · ${mode}`,
+    `${prof.icon} focus ${prof.label} — ${prof.home}`,
     '',
     ...cats,
     '',
@@ -75,13 +78,13 @@ const asset = rel => {
 // caption cap can't carry 1,800 names; categories are the shop doors).
 export function menuReply(opts = {}) {
   let { category = '', prefix = '.', name = '', uptimeSec = 0,
-    mode = 'public', now = new Date() } = opts ?? {};
+    mode = 'public', now = new Date(), emphasis = 'galaxy' } = opts ?? {};
   prefix = /^[^\w\s]{1,2}$/.test(clean(prefix, 4)) ? clean(prefix, 4) : '.';
   const cat = clean(category, 60).toLowerCase();
-  if (cat === 'all' || cat.startsWith('all ')) return registryMenu(cat, prefix);
-  if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix);
+  if (cat === 'all' || cat.startsWith('all ')) return registryMenu(cat, prefix, name, emphasis);
+  if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix, name, emphasis);
   const note = cat ? `⚠️ No category “${clean(cat.split(/\s+/)[0], 30)}” — pick one below:\n\n` : '';
-  const text = note + menuCaption({ prefix, name, uptimeSec, mode });
+  const text = note + menuCaption({ prefix, name, uptimeSec, mode, emphasis });
   const buttons = menuDoors(prefix);
   const choices = menuChoices(prefix); // reaction fallback doors
   if (process.env.PEACE_MENU_IMAGE === 'off') return { text, buttons, choices };

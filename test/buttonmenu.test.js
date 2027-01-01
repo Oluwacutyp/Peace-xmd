@@ -1,5 +1,5 @@
 // Buttons raw/one-button, generic snag/error leaks, menu defects.
-// Census (2027-01-01, all 3,666 primaries bare in DM/group/guest):
+// Census (2027-01-01, all 3,669 primaries bare in DM/group/guest):
 // 7 snags (handler: vs run:), raw 2-button snag replies, 40 raw
 // e.message leaks, crammed 2-column menu + wrapped channel URL,
 // .menu listing pages with no Menu door and stray Daily filler.

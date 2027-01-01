@@ -16,7 +16,7 @@ import { nukePulse } from './nuke.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 export const optedGroups = db =>
-  Object.entries(db.groups || {}).filter(([, g]) => g?.worldPulse).map(([chat]) => chat);
+  Object.entries(db.groups || {}).filter(([, g]) => g?.worldPulse && g?.emphasis !== 'quiet').map(([chat]) => chat);
 
 const watDay = (now = Date.now()) =>
   new Date(now).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });

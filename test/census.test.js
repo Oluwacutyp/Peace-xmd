@@ -42,6 +42,6 @@ test('census: measured pins agree with package.json description', () => {
   const pinned = Number(pkg.description.match(/\((\d+) commands\)/)?.[1]);
   assert.equal(ALL_COMMANDS.length, pinned,
     `registry ${ALL_COMMANDS.length} != package.json pin ${pinned}`);
-  assert.equal(ALL_COMMANDS.length, 3666);
-  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 10050); // +proverb/proverbs aliases (headfix)
+  assert.equal(ALL_COMMANDS.length, 3669);
+  assert.equal(ALL_COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]).length, 10058); // +proverb/proverbs aliases (headfix)
 });

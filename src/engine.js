@@ -15,6 +15,7 @@ import { decorateReply } from './nextactions.js';
 import { enrichReply } from './replyquality.js';
 import { ALL_COMMANDS, CATEGORIES } from './registry.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
+import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, PROFILES } from './groupfocus.js';
 import { antilinkMode } from './groupguards.js';
 import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
@@ -438,11 +439,11 @@ export class Peace {
           caption: r.text, buttons: r.buttons || [] });
       }
       const users = scopeUsers(this.db, scope);
-      return renderDisplayNames(fixLidMentions(decorateReply(r, { cmd,
+      return renderDisplayNames(fixLidMentions(applyEmphasis(decorateReply(r, { cmd,
         arg, known: KNOWN, meta: META_ALL,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
         isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
-        category: meta?.category || 'economy' }), users), users);
+        category: meta?.category || 'economy' }), emphasisOf(this.db, opts.chat, from)), users), users);
     };
     const out = rawOut?.then ? rawOut.then(decorate) : decorate(rawOut);
     const done = () => { // observability: counts + slow commands (pack 3)
@@ -686,7 +687,7 @@ export class Peace {
     if (cmd === 'menu' || cmd === 'help') {
       const out = menuReply({ category: arg, prefix, name: u.name,
         uptimeSec: (Date.now() - (this.startedAt || Date.now())) / 1000,
-        mode: this.db.settings.mode || 'public' });
+        mode: this.db.settings.mode || 'public', emphasis: emphasisOf(this.db, chat, from) });
       this.save(); return out;
     }
     if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from)) {
@@ -806,6 +807,7 @@ export class Peace {
           `│ 🏠 Assets ${fmt(assets)}${landVal ? ` (land ${fmt(landVal)})` : ''}${nw.galaxy ? ` · 🌌 Galaxy assets ${fmt(nw.galaxy)} (stones/cores/mats at market base)` : ''}`, 
           ...((j.stones || j.qi || j.cores || j.realm) ? [`│ 🌌 Galaxy ${j.stones || 0} stones · ${j.qi || 0} qi · ${j.cores || 0} cores · realm ${j.realm ?? 0} stage ${j.stage ?? 1}`] : []),
           `│ Σ Net worth ${fmt(netWorth)} ≈ $${Math.round(netWorth / 1550).toLocaleString('en-NG')} · ${tierOf(netWorth)}${titleOf(netWorth) ? ' · ' + titleOf(netWorth) : ''}`,
+          ...((this.db.supply?.issued||0) ? [`│ 🏦 Supply issued ${fmt(this.db.supply.issued)} · liability ${fmt(this.db.supply.liability||0)} (.mint supply)`] : []),
           `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
@@ -864,6 +866,7 @@ export class Peace {
           return R(`🛡️ New-player transfer cap: ${fmt(cap)}/day for your first week (alt-farming guard). Sent today ${fmt(u.givenToday || 0)} — try ${fmt(Math.max(0, cap - (u.givenToday || 0)))} or less.`);
         u.givenToday = (u.givenToday || 0) + amt;
         u.wallet -= amt; t.wallet += amt;
+        recordLedger(this.db, { kind: 'transfer', from, to: mentions[0], amount: amt });
         // Sanction alt-funnel: moving sanctioned pocket cash to
         // another account is allowed (freedom) but watched (balance)
         // — heat + announced, same law as the clan-vault door.
@@ -886,7 +889,8 @@ export class Peace {
         const up = upkeepOf(u); let upNote='';
         if (up>0){ const paid=Math.min(up,u.wallet+u.bank); const fromPocket=Math.min(paid,u.wallet); u.wallet-=fromPocket; u.bank-=paid-fromPocket;
           upNote=` 🚗 Car upkeep ${fmt(up)} — paid ${fmt(paid)}${paid<up?` · unpaid ${fmt(up-paid)} (clout at risk, sell a car: .sellcar)`:''}.`; }
-        return R(`🎁 Daily ${fmt(amt)}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.work', '.cars', '.shop']);
+        const prof = PROFILES[emphasisOf(this.db, chat, from)];
+        return R(`🎁 Daily ${fmt(amt)}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}\n${prof.icon} ${prof.label} focus — ${prof.home}`, prof.doors.map(([label,id])=>({label,id})));
       }
       case 'weekly': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
@@ -1634,7 +1638,11 @@ export class Peace {
       }
       default: {
         const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);
-        return sug ? R(`🤔 Unknown command .${cmd} — did you mean *.${sug}*?`, [`.${sug}`, '.menu']) : R(`🤔 Unknown command .${cmd} — no close match. Tap .menu for every command.`, ['.menu', '.house']);
+        const hits = finderModeOf(this.db, chat) !== 'off' ? findCommands(cmd, 3) : [];
+        const best = sug || hits[0]?.name;
+        return best ? R(`🤔 Unknown command .${cmd} — did you mean *.${best}*?${hits.length > 1 ? ' Also: ' + hits.slice(1).map(h => '.' + h.name).join(' ') : ''} Plain words: .find <what you want>`,
+          [{ label: `▶ ${best}`, id: `.${best}` }, { label: '🔎 Find command', id: '.find' }, { label: '🥷 Menu', id: '.menu' }])
+          : R(`🤔 Unknown command .${cmd} — no close match. Try .find <plain words> or .menu.`, ['.find', '.menu']);
       }
     }
   }

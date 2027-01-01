@@ -52,6 +52,7 @@ import { AURABANNER_COMMANDS } from './aurabanner.js';
 import { ORISHA_COMMANDS } from './orisha.js';
 import { VOICEWAVE_COMMANDS } from './voicewave.js';
 import { DOCTHUMB_COMMANDS } from './docthumb.js';
+import { GROUPFOCUS_COMMANDS, mintMoney } from './groupfocus.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { cleanBizName } from './vcard.js';
 
@@ -915,7 +916,7 @@ cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
 cmd('addmoney', 'owner', 'Give user cash', ctx => {
   const t = ctx.mentions[0], amt = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
   if (!t || !amt) return R('Usage: .addmoney @user <amount>');
-  const tu = ctx.peace.user(t); tu.wallet += amt; tu.tainted = (tu.tainted||0) + amt; tu.ownerGranted = true;
+  const tu = ctx.peace.user(t); mintMoney(ctx.peace.db, tu, { from: t, amount: amt, role: 'owner', detail: 'addmoney' }); tu.tainted = (tu.tainted||0) + amt; tu.ownerGranted = true;
   return R(`💸 +₦${amt.toLocaleString()} → @${t.split('@')[0]} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
 }, { ownerOnly: true, usage: '.addmoney @user <amt>' });
 cmd('takemoney', 'owner', 'Take user cash', ctx => {
@@ -1005,7 +1006,7 @@ cmd('products', 'tools', 'Native product list — bot catalog if set up, else Pe
       { buttons: [{ id: '.products', text: '🛍️ Product list' }, { id: '.house', text: '🏠 House' }], exactButtons: true })
     : R('', { action: { type: 'products' } }),
   { aliases: ['catalog', 'productlist'], usage: '.products' });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a

@@ -30,7 +30,7 @@ const electMayor = async (p, a, b) => {
   await say(p, '.mayor close');
 };
 
-test('registry carries wave 7, 3666 commands, no alias collisions', () => {
+test('registry carries wave 7, 3669 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['heirtourney', 'raiddraft', 'mayorbudget', 'mutlineage',
     'poisonpatent', 'petorigin', 'hunterguild', 'heirwar'])

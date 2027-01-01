@@ -143,7 +143,8 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
   return R(`🛡️ *Group settings* · page ${page}/${pages} (tap a toggle below)\n${rows.join('\n')}` +
     `\n⚪ antiforeign — ${g.antiforeign ? 'ON (+' + g.antiforeign + ')' : 'OFF'} (.antiforeign <code>|off)` +
     `\n⚠️ warn limit: ${g.warnLimit || 3} · world: ${g.worldMode || 'blend'}` +
-    `\n💓 worldpulse: ${g.worldPulse ? 'ON' : 'OFF'} (.worldpulse status)`,
+    `\n💓 worldpulse: ${g.worldPulse ? 'ON' : 'OFF'} (.worldpulse status)` +
+    `\n🎛️ focus: ${g.emphasis || 'galaxy'} (.focus) · 🔎 finder: ${g.finder || 'admins'} (.find mode)`,
     { buttons, exactButtons: true });
 }, { groupOnly: true, aliases: ['groupsettings'] });
 cmd('clearchat', 'group', 'Clear this chat for the bot account', () =>

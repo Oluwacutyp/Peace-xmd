@@ -2,6 +2,7 @@
 // never list a command that does not exist, or miss one that does.
 import { COMMANDS } from './commands.js';
 import { menuDoors, menuChoices } from './buttons.js';
+import { setFinderSource, orderCats, PROFILES } from './groupfocus.js';
 
 export const ECONOMY = [
   ['ping','Check bot alive'],['register','Create your account'],['help','This menu'],
@@ -19,6 +20,7 @@ export const ECONOMY = [
 ].map(([name, desc]) => ({ name, desc, category: 'economy', usage: `.${name}` }));
 
 export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
+setFinderSource(ALL_COMMANDS);
 // Useful-first category order: management/tools before games.
 const CAT_ORDER = ['group', 'tools', 'economy', 'ai', 'owner', 'jianghu',
   'search', 'downloaders', 'makers', 'coding', 'games', 'arcade', 'fun',
@@ -32,7 +34,7 @@ const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', react
 // Framed header shape mined from XLICON's menu (founder/owner/user/date/
 // time/prefix), but registry-derived: their hand-listed menu drifts and
 // misses half their plugins; this one cannot.
-export function menu(category = '', prefix = '.', user = '') {
+export function menu(category = '', prefix = '.', user = '', emphasis = 'galaxy') {
   let [cat, pageArg] = String(category).trim().toLowerCase().split(/\s+/);
   if (cat === 'galaxy') cat = 'jianghu'; // surface name Galaxy, internal key unchanged
   if (cat === 'all' || (cat && CATEGORIES.includes(cat))) {
@@ -69,7 +71,9 @@ export function menu(category = '', prefix = '.', user = '') {
     `│ *ᴘʀᴇғɪx:* ${prefix} · ${ALL_COMMANDS.length} commands`,
     '╰──────────────────╯', '',
     '┌─ム ᴀᴠᴀɪʟᴀʙʟᴇ ᴄᴏᴍᴍᴀɴᴅs', '│'];
-  for (const c of CATEGORIES) {
+  const prof = PROFILES[emphasis] || PROFILES.galaxy;
+  lines.push(`│ ${prof.icon} *focus:* ${prof.label} — ${prof.home}`, '│');
+  for (const c of orderCats(CATEGORIES, emphasis)) {
     const names = ALL_COMMANDS.filter(x => x.category === c).map(x => `${prefix}${x.name}`);
     lines.push(`├─ム ${ICON[c] || '•'} *${c === 'jianghu' ? 'GALAXY' : c.toUpperCase()}* (${names.length})`);
     lines.push(`│ ${names.join('  ')}`, '│');
