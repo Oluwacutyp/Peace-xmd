@@ -17,6 +17,7 @@ import { loadNovel } from './novellazy.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
+const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
 const C = [];
 const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
   run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel; return run(ctx); },
@@ -60,8 +61,11 @@ cmd('doppelganger', 'Doppelganger beasts copy your strength and ability — swap
 
 cmd('energyshare', 'Energy Share: permanently give your energy to another — imbalance is real (.energyshare @user <amount>)', ctx => {
   const d = deep(ctx.u);
+  const tr = trailing(ctx, 2, 'given', '.energyshare @user <1-50>'); if (tr) return tr;
   const target = ctx.mentions?.[0] || ctx.args[0];
-  const amount = parseInt(ctx.args[1]);
+  if (ctx.args[1] !== undefined && !/^[1-9]\d?$/.test(ctx.args[1]))
+    return R(`⚠️ “${String(ctx.args[1]).slice(0, 40)}” is not an amount — nothing given. Usage: .energyshare @user <1-50>`);
+  const amount = ctx.args[1] === undefined ? NaN : parseInt(ctx.args[1]);
   if (!target || !Number.isFinite(amount))
     return R(`🔋 *ENERGY SHARE* — reserve ${d.energy}, shared out ${d.sharedOut}, received ${d.sharedIn}, imbalance ${imbalanceOf(d)}\nTransfer is PERMANENT. Recipient may evolve — and your influence over them weakens as they grow.\nGive: .energyshare @user <1-50>`, ['.doppelganger']);
   if (amount < 1 || amount > 50) return R('🔋 Amount 1-50 a transfer.');
@@ -141,6 +145,7 @@ cmd('sectbuyback', 'Sect material buyback: bulk grind becomes points (.sectbuyba
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   const mats = (j.mats?.ore || 0) + (j.mats?.herbs || 0);
   if (sub === 'sell') {
+    const tr = trailing(ctx, 1, 'sold', '.sectbuyback sell'); if (tr) return tr;
     if (mats < 5 && j.cores < 1) return R(`🏪 Clerk shakes his head — bring 5+ materials or a core (mats ${mats}, cores ${j.cores}).`);
     const value = buybackValue(mats, j.cores);
     j.mats.ore = 0; j.mats.herbs = 0; j.cores = 0;
@@ -153,8 +158,10 @@ cmd('sectbuyback', 'Sect material buyback: bulk grind becomes points (.sectbuyba
 cmd('contributionexchange', 'Buy contribution with points: 1 = 1,000 (.contributionexchange buy <n>|audience|debt)', ctx => {
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'buy') {
+    const tr = trailing(ctx, 2, 'bought', '.contributionexchange buy <n>'); if (tr) return tr;
+    if (!/^[1-9]\d{0,9}$/.test(ctx.args[1] || ''))
+      return R(`🏯 “${String(ctx.args[1] ?? '').slice(0, 40)}” is not a count — nothing bought. Usage: .contributionexchange buy <n> — 1 contribution = 1,000 points.`);
     const n = parseInt(ctx.args[1]);
-    if (!Number.isFinite(n) || n < 1) return R('🏯 Usage: .contributionexchange buy <n> — 1 contribution = 1,000 points.');
     const cost = n * CONTRIB_PRICE;
     if (d.sectPoints < cost) return R(`🏯 Need ${cost.toLocaleString()} points (have ${d.sectPoints.toLocaleString()}). Sell materials: .sectbuyback sell`);
     if (!j.sect) return R('🏯 Join a sect first — contribution belongs to a banner. .sect');
@@ -162,6 +169,7 @@ cmd('contributionexchange', 'Buy contribution with points: 1 = 1,000 (.contribut
     return R(`🏯 Bought *${n} contribution* for ${cost.toLocaleString()} points. Contribution now ${j.contribution}.`, ['.contributionexchange']);
   }
   if (sub === 'audience') {
+    const tr = trailing(ctx, 1, 'bought', '.contributionexchange audience'); if (tr) return tr;
     if (d.sectPoints < 100000) return R(`🏯 Audience with the Sect Leader: 100,000 points here (have ${d.sectPoints.toLocaleString()}).`);
     d.sectPoints -= 100000;
     return R('🏯 Audience granted tomorrow. Questions are not free either — the leader prices every answer.', ['.contributionexchange']);

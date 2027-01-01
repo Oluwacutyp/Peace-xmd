@@ -234,7 +234,10 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
   const j = ensureJ(ctx.u), w = ensureWork(j);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'accept') {
+    const tr = trailing(ctx, 2, 'accepted', '.job accept <1-6|c1-c3>'); if (tr) return tr;
     const pick = (ctx.args[1] || '1').toLowerCase();
+    if (!/^(c[1-3]|[1-9]\d?)$/.test(pick))
+      return R(`⚠️ “${String(ctx.args[1]).slice(0, 40)}” is not a board pick — nothing accepted. Usage: .job accept <1-6|c1-c3>`);
     if (pick.startsWith('c')) {
       if (!w.commissions) { const g = genBoard(ctx.u, ctx.peace.rng); w.board = g.board; w.commissions = g.commissions; }
       const c = w.commissions[parseInt(pick.slice(1)) - 1];
@@ -245,7 +248,7 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
     }
     if (w.activeShift) return R(`Shift in progress: ${w.activeShift.title} (${w.activeShift.stage}). .job choose <n> · .job abandon`);
     if (!w.board) { const g = genBoard(ctx.u, ctx.peace.rng); w.board = g.board; w.commissions = g.commissions; }
-    const b = w.board[(parseInt(pick) || 1) - 1];
+    const b = w.board[parseInt(pick) - 1];
     if (!b) return R('Pick 1-6 from .jobs');
     if (j.energy < b.energy) return R(`⚡ Shift needs ${b.energy} energy (have ${j.energy}). Rest, cook, or wait for regen.`);
     j.energy -= b.energy; j.profession = b.prof;
@@ -258,7 +261,11 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
   if (sub === 'choose') {
     const s = w.activeShift;
     if (!s) return R('No shift in progress. Board: .jobs', ['.jobs']);
-    const n = parseInt(ctx.args[1]) || 1, c = CRAFTS[s.prof], m = mastery(j, s.prof);
+    const tr = trailing(ctx, 2, 'chosen', '.job choose <n>'); if (tr) return tr;
+    const maxChoice = s.stage === 'approach' ? 3 : 2;
+    if (!/^[1-9]$/.test(ctx.args[1] || '') || parseInt(ctx.args[1]) > maxChoice)
+      return R(`⚠️ “${String(ctx.args[1] ?? '').slice(0, 40)}” is not a choice here — nothing chosen, shift unchanged. Usage: .job choose <1-${maxChoice}>`);
+    const n = parseInt(ctx.args[1]), c = CRAFTS[s.prof], m = mastery(j, s.prof);
     if (s.stage === 'approach') {
       if (n === 3 && m.rank < 1) return R(`Master's technique needs Journeyman rank (you: ${rankOf(m)}). Lesson/exam: .learn ${s.prof} — or choose 1/2.`,
         ['.job choose 1', '.job choose 2', `.learn ${s.prof}`]);
@@ -311,6 +318,7 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
       caption, ['.jobs', '.mastery', '.craftsmen']);
   }
   if (sub === 'deliver') {
+    const tr = trailing(ctx, 1, 'delivered', '.job deliver'); if (tr) return tr;
     const c = w.activeCommission;
     if (!c) return R('No commission accepted. Board: .jobs → .job accept c1', ['.jobs']);
     if (holdOf(j, c.good) < c.qty)
@@ -325,6 +333,7 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
       ['.jobs', '.craftsmen']);
   }
   if (sub === 'abandon') {
+    const tr = trailing(ctx, 1, 'abandoned', '.job abandon'); if (tr) return tr;
     const s = w.activeShift; w.activeShift = null; w.activeCommission = null; j.rep -= 1;
     return R(s ? `Shift abandoned: ${s.title}. Rep -1, energy spent stays spent.` : 'Nothing active. Board: .jobs', ['.jobs']);
   }

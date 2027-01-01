@@ -649,8 +649,9 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
   if (sub === 'bid') {
     const tr = trailing(ctx, 3, 'bid', '.auction bid <id> <amount>'); if (tr) return tr;
     const item = AUCTION.find(a => a.id === (ctx.args[1] || '').toLowerCase());
-    const bid = parseInt(ctx.args[2]) || 0;
-    if (!item || !bid) return R('Usage: .auction bid <' + AUCTION.map(a=>a.id).join('|') + '> <amount>');
+    if (!item || !/^[1-9]\d{0,14}$/.test(ctx.args[2] || ''))
+      return R(`Usage: .auction bid <${AUCTION.map(a=>a.id).join('|')}> <amount> — “${String(ctx.args[2] ?? '').slice(0, 40)}” is not an amount. Nothing bid.`);
+    const bid = parseInt(ctx.args[2]);
     const rival = Math.round(item.base * (1.1 + ctx.peace.rng() * 0.9));
     if (bid < item.base) return R(`Opening bid is ${fmt(item.base)}.`);
     if (ctx.u.wallet < bid) return R(`Wallet ${fmt(ctx.u.wallet)} cannot cover ${fmt(bid)}.`);
@@ -658,6 +659,7 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
     ctx.u.wallet -= bid; item.fx(j, ctx.u); quest(ctx.u, 'auction');
     return R(`🔨 *SOLD* — ${item.name} for ${fmt(bid)}. Wealth rank check: .forbes`, ['.forbes', '.galaxy']);
   }
+  if (sub) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bid. Usage: .auction · .auction bid <id> <amount>`);
   return R(`🏛️ *AUCTION HOUSE* — floor open to all (VIP room dormant)\n` +
     AUCTION.map(a => `${a.id} — ${a.name} · opens ${fmt(a.base)}`).join('\n') +
     `\nBid: .auction bid <id> <amount> · wallet ${fmt(ctx.u.wallet)}`, ['.auction bid manual 1000000', '.forbes']);
@@ -665,11 +667,15 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
 cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
   const j = ensureJ(ctx.u);
   if ((ctx.args[0] || '').toLowerCase() === 'absorb') {
-    const n = Math.min(j.cores, parseInt(ctx.args[1]) || j.cores);
+    const tr = trailing(ctx, 2, 'absorbed', '.cores absorb [n]'); if (tr) return tr;
+    if (ctx.args[1] !== undefined && !/^[1-9]\d{0,9}$/.test(ctx.args[1]))
+      return R(`⚠️ “${String(ctx.args[1]).slice(0, 40)}” is not a count — nothing absorbed. Usage: .cores absorb [n]`);
+    const n = Math.min(j.cores, ctx.args[1] === undefined ? j.cores : parseInt(ctx.args[1]));
     if (n <= 0) return R('No monster cores. Hunt: .explore .contracts');
     j.cores -= n; gainQi(ctx.u, n * 15); sysGain(ctx, n * 8);
     return R(`🔮 Absorbed ${n} monster cores: +${n * 15} qi, +${n * 8} system XP. Cores left ${j.cores}.`, ['.cultivate', '.system']);
   }
+  if (ctx.args.length) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing absorbed. Usage: .cores · .cores absorb [n]`);
   return R(`🔮 Monster cores: ${j.cores}. Absorb: .cores absorb [n] · sell in .auction economy · drops from .explore victories.`, ['.cores absorb', '.explore']);
 }, ['core']);
 cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
