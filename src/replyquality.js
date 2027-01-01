@@ -47,7 +47,7 @@ function examplesFor(cmd, usage, state, retry = false) {
   const out = [], seen = new Set();
   const push = (c, button = true) => {
     c = c.trim(); if (!c || seen.has(c) || out.length >= 3) return;
-    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) });
+    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) && (cmd==='poll' || !c.includes('|')) });
   };
   if (retry) push('.' + cmd); // fetch failed: tap to retry
   if (cmd === 'buy' && state?.affordable?.length) {
@@ -66,7 +66,7 @@ function examplesFor(cmd, usage, state, retry = false) {
   for (const form of String(usage).split(/[·\n]/)) {
     const m = form.match(new RegExp(`\\.${cmd}\\b([^]*)`, 'i'));
     if (!m) continue;
-    let rest = m[1].replace(/\s*e\.g\..*$/i, '').trim();
+    let rest = m[1].replace(/\s*e\.g\..*$/i, '').replace(/\s*\(now:[^)]*\)/gi, '').trim();
     if (!rest) { push(`.${cmd}`); continue; }
     // Alternatives: "rock|paper|scissors" or "<on|off>" or "<amount|all>"
     const alt = rest.match(/^<?([a-z0-9_-]+(?:\|[a-z0-9_-]+)+)>?$/i);
@@ -137,7 +137,18 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
   if (!reply || typeof reply !== 'object' || !reply.text) return reply;
   if (reply.media || reply.action || reply.actions?.length) return reply;
   const text = String(reply.text).trim();
-  if (GATE.test(text)) return reply;
+  if (GATE.test(text)) {
+    if (!meta || text.length > 120) return reply;
+    const where = /^group only/i.test(text) ? 'Run it inside a group where Peace-xmd is present (admin commands also need Peace-xmd as admin).'
+      : /^admins only/i.test(text) ? 'A group admin can run it here — ask one, or check .gcsettings for what is on.'
+      : /make peace-xmd an admin/i.test(text) ? 'Promote Peace-xmd to group admin, then tap the command again.'
+      : 'Only the owner can run this one.';
+    reply.text = [`┌─ム ${boldSans(cmd.toUpperCase())} · ${meta.category}`,
+      ...(meta.desc ? [`│ ${meta.desc}`] : []),
+      `│ ${text}`, `│ ▶ ${where}`, '╰──────────────────╯'].join('\n');
+    reply.buttons = ['.menu', '.house'];
+    return reply;
+  }
   if (/^(🤖|🛟)/.test(text) && !/usage:/i.test(text)) return reply; // AI/support answers pass, usage enriches
   if (text.includes('┌─ム') && text.length > 200) return reply; // already framed
 
@@ -157,6 +168,18 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
     return reply;
   }
 
+  // Thin success (daily/work/cultivate): Septorch standard is
+  // result + live state + next step, never a one-line dead end.
+  if (meta && text.length < 90 && !/^(⏳|⚠️|🤖|🛟)/.test(text) && !/usage:/i.test(text)
+      && ['economy', 'jianghu', 'arcade'].includes(meta.category) && state) {
+    const NEXT = { economy: ['Shop', 'Wallet', 'Daily'], jianghu: ['Best next move', 'Today', 'Living world'],
+      arcade: ['Wallet', 'Daily', 'Richest'] };
+    const lines = [text];
+    if (!/Bank/.test(text)) { const sl = stateLine(meta.category, state); if (sl) lines.push(sl); }
+    lines.push(`▶ Next: tap ${NEXT[meta.category].join(', ')} below.`);
+    reply.text = lines.join('\n');
+    return reply;
+  }
   const isUsage = /usage:/i.test(text) && text.length < 400;
   const isThin = text.length < 140 && (THIN.test(text) || THIN_ANY.test(text));
   if (!isUsage && !isThin) return reply;

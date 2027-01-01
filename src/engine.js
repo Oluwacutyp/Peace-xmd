@@ -1301,7 +1301,7 @@ export class Peace {
       }
       default: {
         const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);
-        return sug ? R(`🤔 Unknown command .${cmd} — did you mean *.${sug}*?`, [`.${sug}`, '.menu']) : null;
+        return R(sug ? `🤔 Unknown command .${cmd} — did you mean *.${sug}*?` : `🤔 Unknown command *.${cmd}* — no close match. .menu lists every command by category.`, sug ? [`.${sug}`, '.menu'] : ['.menu', '.house']);
       }
     }
   }

@@ -35,7 +35,7 @@ const LABEL={menu:'🥷 Menu',house:'🏠 House',channel:'📡 Channel',daily:'�
  hotpotato:'🥔 Hot potato',dice:'🎲 Dice',coinflip:'🪙 Coin flip',
  squidgame:'🦑 Squid game',squidjoin:'🦑 Join squid',chanstats:'📊 Channel stats',
  chansched:'🗓️ Channel schedule',chanauto:'📡 Channel auto',chanpost:'📣 Post to channel',
- territory:'🏯 Territory',trial:'⚖️ Trial',auction:'🔨 Auction',arcade:'🎰 Arcade',
+ territory:'🏯 Territory',trial:'⚖️ Trial',auction:'🔨 Auction',arcade:'🎰 Arcade',poll:'📊 Poll',clan:'🏴‍☠️ Syndicate',gang:'⚔️ Gang',tickets:'🛟 Tickets',support:'🛟 Support',guess:'🔢 Guess',
  armoury:'🛡️ Armoury',sf:'🚀 Sci-fi arsenal',clash:'⚔️ Clash',joint:'🤝 Joint clash',
  rob:'🥷 Rob',buy:'🛒 Buy',sellall:'💰 Sell all',adminpanel:'🛠️ Admin panel',
  federation:'🤝 Federation',community:'🌌 Community',next:'➡ Next'};
@@ -67,7 +67,9 @@ export const buttonLabel=id=>{
  if(cmd==='story'&&/^\d+$/.test(args[0]))return `📖 Choice ${args[0]}`;
  if(cmd==='ttt')return `❌ Cell ${args[0]}`;
  if(cmd==='connect4')return `🔴 Column ${args[0]}`;
- if(cmd==='guess')return `🎯 Guess ${args[0]}`;
+ if(cmd==='guess')return args[0]==='quit'?'🚪 Exit game':`🎯 Guess ${args[0]}`;
+ if(cmd==='poll')return '📊 Sample poll';
+ if(cmd==='clan')return `🏴‍☠️ Syndicate · ${title(args.join(' '))}`.slice(0,40);
  if(cmd==='careers')return `💼 Careers page ${args[0]}`;
  if(args[0]==='all')return `${LABEL[cmd]||title(cmd)} — all`.slice(0,40);
  if(['on','off','status','accept','decline','confirm'].includes(args[0]))
@@ -98,7 +100,7 @@ const MOVES={
  rps:['.rps rock','.rps paper','.rps scissors'],
  ttt:[1,2,3,4,5,6,7,8,9].map(n=>`.ttt ${n}`),
  connect4:[1,2,3,4,5,6,7].map(n=>`.connect4 ${n}`),
- guess:['.guess 25','.guess 50','.guess 75','.guess 10','.guess 90'],
+ guess:['.guess 25','.guess 50','.guess 75','.guess 10','.guess 90','.guess quit'],
  wyr:['.wyrvote 1','.wyrvote 2','.wyr'],
  truth:['.truth','.dare','.wyr'], dare:['.dare','.truth','.wyr'],
  dice:['.dice','.coinflip','.slots 10000'], coinflip:['.coinflip','.dice'],
@@ -181,7 +183,6 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  if(acts.some(a=>['deleteCurrent','participants'].includes(a.type)))return reply;
  if(reply.noButtons)return reply;
  const text=String(reply.text);
- if(/^🛟/.test(text))return reply; // support queue only
  const name=String(cmd).toLowerCase();
  const cap=GRID.has(name)?(MOVES[name]||[]).length:6; // primary+doors, never a tall wall
  const usable=id=>{const m=meta.get(id.slice(1).split(/\s+/)[0].toLowerCase());
@@ -203,8 +204,9 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   return ks};
  const seen=new Set(),btns=[];
  const current='.'+name+(arg?' '+String(arg).trim().toLowerCase():'');
- const add=b=>{const id=typeof b==='string'?b:b?.id;
-  if(!id||btns.length>=cap||/[<>[\]@|]/.test(id))return;
+ const add=(b,allowSelf=true)=>{const id=typeof b==='string'?b:b?.id;
+  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.poll\b/.test(id)))return;
+  if(!allowSelf&&id==='.'+name)return;
   if(id.toLowerCase()===current&&!GRID.has(name)&&!reply.exactButtons)return; // already here (exact = retry intended)
   if(id==='.'+name&&!reply.exactButtons&&!['fun','games','reactions','arcade'].includes(category))return;
   if(!usable(id))return; // DM never gets group/admin/owner buttons
@@ -212,8 +214,9 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   ks.forEach(k=>seen.add(k));btns.push(b)};
  // Gate refusal: only valid next steps, never buttons that fail the
  // same gate (worldpulse DM offered on/off/status that all refuse).
- if(GATE.test(text.trim())){add(B('🥷 Menu','.menu'));add(B('🏠 House','.house'));}
- else if(reply.exactButtons&&(reply.buttons||[]).length){(reply.buttons||[]).forEach(add);}
+ if(GATE.test(text.trim())){add(B('🥷 Menu','.menu'));add(B('🏠 House','.house'));for(const d of DOORS[category]||[])if(btns.length<3)add(d,false);}
+ else if(reply.exactButtons&&(reply.buttons||[]).length){(reply.buttons||[]).forEach(b=>add(b));
+  if(btns.length<3)for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}}
  else{
   // Choices first: they carry the meaning label for the same payload
   // (story choice text beats the raw '.story 1' string button).
@@ -243,9 +246,18 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
      &&!/usage:/i.test(text))add(B(`🔁 ${lab('.'+name).replace(/^\S+ /,'')} again`,`.${name}`));
   for(const d of DOORS[category]||['.menu','.house'])add(d);
  }
- if(!btns.length)return reply;
+ // Floor of three doors on every surface (census: 120 one-button
+ // replies) — confirm pairs stay pure, gates already capped at 3.
+ if(btns.length<3&&!GATE.test(text.trim())
+   &&!btns.some(b=>/accept|decline|confirm/i.test(typeof b==='string'?b:b.label||'')))
+  for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}
+ if(!btns.length){reply.buttons=[];reply.choices=[];return reply;}
  reply.text=text.replace(/\n*✦ Think Creativity · Think Peace ✦\s*$/,'');
  if(reply.media?.caption)reply.media.caption=reply.text;
+ // Mention law: an @tag in text must carry its JID, or WhatsApp
+ // renders dead text instead of a real mention.
+ const tagged=[...text.matchAll(/@(\d{7,15})\b/g)].map(m=>m[1]+'@s.whatsapp.net');
+ if(tagged.length)reply.mentions=[...new Set([...(reply.mentions||[]),...tagged])];
  // Normalize: every button leaves as {label,id} with a meaning label.
  reply.buttons=btns.map(b=>typeof b==='string'?B(lab(b),b)
    :{label:b.label&&!String(b.label).startsWith('.')?b.label:lab(b.id),id:b.id});

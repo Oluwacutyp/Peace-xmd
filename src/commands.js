@@ -117,7 +117,7 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
     const loser = challengerWins ? ctx.u : challenger;
     winner.wallet += m.bet * 2;
     recordGame(winner, 'win', m.bet); recordGame(loser, 'loss', -m.bet);
-    return R(`✊ ${challenger.name}: ${m.choice} · ${ctx.u.name}: ${choice}\n🏆 *${winner.name} wins*${m.bet ? ` ₦${(m.bet*2).toLocaleString()}` : ''}!`,
+    return R(`✊ @${m.from.split('@')[0]}: ${m.choice} · @${ctx.from.split('@')[0]}: ${choice}\n🏆 *@${winner === challenger ? m.from.split('@')[0] : ctx.from.split('@')[0]} wins*${m.bet ? ` ₦${(m.bet*2).toLocaleString()}` : ''}!`,
       { mentions: [m.from, ctx.from] });
   }
   if (!choice) return R('Usage: .rps rock|paper|scissors · PvP: .rps @user rock [bet]');
@@ -127,11 +127,19 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
 });
 cmd('guess', 'games', 'Guess the number 1-100', ctx => {
   const g = games(ctx);
-  if (!g.guess) { g.guess = 1 + Math.floor(ctx.peace.rng() * 100); return R('🔢 I picked 1–100. Guess: .guess <number>'); }
+  if ((ctx.args[0] || '').toLowerCase() === 'quit') {
+    const was = g.guess; delete g.guess; delete g.guessState;
+    return R(was ? `🚪 *Guess exited.* The number was *${was}*. New game: \`.guess\`` : '🚪 No guess game running. Start: `.guess`');
+  }
+  if (!g.guess) { g.guess = 1 + Math.floor(ctx.peace.rng() * 100); g.guessState = { lo: 1, hi: 100, tries: 0 };
+    return R('🔢 *Guess the number* — I picked one between *1–100*.\n• 🎯 Range: 1–100 · tries: 0\n• 🚪 To leave: `.guess quit`\nTap a guess below or type `.guess <number>`.'); }
   const n = parseInt(ctx.args[0]);
-  if (!n) return R('Usage: .guess <number>');
-  if (n === g.guess) { delete g.guess; ctx.u.wallet += 5000; return R(`🎉 Correct! +₦5,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
-  return R(n < g.guess ? '⬆️ Higher' : '⬇️ Lower');
+  if (!n) return R('Usage: .guess <number> · exit: `.guess quit`');
+  const st = g.guessState || (g.guessState = { lo: 1, hi: 100, tries: 0 }); st.tries++;
+  if (n === g.guess) { delete g.guess; delete g.guessState; ctx.u.wallet += 5000;
+    return R(`🎉 *Correct in ${st.tries} ${st.tries === 1 ? 'try' : 'tries'}!* +₦5,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
+  if (n < g.guess) st.lo = Math.max(st.lo, n + 1); else st.hi = Math.min(st.hi, n - 1);
+  return R(`${n < g.guess ? '⬆️ *Higher*' : '⬇️ *Lower*'} — range now *${st.lo}–${st.hi}* · tries: ${st.tries}\n• 🚪 To leave: \`.guess quit\``);
 });
 cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx => {
   const g = games(ctx);
