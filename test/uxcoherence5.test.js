@@ -76,7 +76,8 @@ test('revoke/delete/voalbum/fakecall/rps unknown args change nothing', async () 
   r = await say(p, '.voalbum 5'); assert.equal(r.action?.type, 'voalbum');
   r = await say(p, '.voalbum'); assert.equal(r.action?.type, 'voalbum');
   r = await say(p, '.fakecall banana');
-  assert.match(r.text, /Usage: \.fakecall/);
+  assert.match(r.text, /no call was started/);
+  assert.match(r.text, /\.fakecall settings/);
   assert.notEqual(r.action?.type, 'fakecall');
   r = await say(p, '.fakecall stop'); assert.equal(r.action?.type, 'fakecall');
   r = await say(p, '.rps rock 500');

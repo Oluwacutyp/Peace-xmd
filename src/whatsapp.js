@@ -78,7 +78,10 @@ import { prewarmYtdlp } from './download.js';
 import { lowMem, startMemTimeline, memLine, rssMbSafe, memLevel,
   nextDegrade, cardFallback, conversionDecision, outputBound,
   vvRevealDecision } from './lowmem.js';
-import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
+import { callTarget, placeFakeCall, stopFakeCall, fakeCallState,
+  fcUser, fcSettings, fcList, fcAddVideo, fcSelect, fcRemove, fcSelected,
+  fcDir, probeMedia, prepareFakeCallMedia, fakeCallHelp, fakeCallListCard,
+  FC_MAX_BYTES } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd, userPackFiles,
   packUser, stickerExif, sendNativeStickerPack } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -697,46 +700,186 @@ async function runAction(action, msg, chat, replyText = '') {
         caption: `🌌 ${pack.name} — native pack could not send, import this in a sticker-maker app to install the whole pack` });
       break; }
     case 'fakecall': {
-      if (action.arg === 'stop') {
+      // Library/settings live per sender; media files on disk under
+      // the data dir (db keeps metadata only — no video in json).
+      const sender = callTarget(msg.key, { selfJid: sock.user?.id })
+        || msg.key.participant || chat;
+      const db = peace.db;
+      const settings = fcSettings(db, sender);
+      const lib = () => fcList(db, sender);
+      const say = (text, buttons = ['.fakecall list', '.fakecall preview', '.fakecall settings']) =>
+        sendActionText(chat, text, { buttons });
+      const q = quotedOf(msg);
+      const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
+      const quotedVideo = inner?.videoMessage ? q : (msg.message?.videoMessage ? msg : null);
+      const quotedAudio = inner?.audioMessage ? q : (msg.message?.audioMessage ? msg : null);
+      if (action.sub === 'stop') {
         const s = await stopFakeCall();
-        await sock.sendMessage(chat, { text: s.ok
-          ? '📵 Fake call ended.' : `📵 ${s.why}. Reply to a video with \`.fakecall\` to start one.` },
-          { quoted: msg });
+        await say(s.ok ? '📵 Fake call ended.'
+          : `📵 ${s.why}. \`.fakecall\` rings you with your saved video.`);
+        break;
+      }
+      if (action.sub === 'settings') { await say(fakeCallHelp(settings, lib())); break; }
+      if (action.sub === 'list') { await say(fakeCallListCard(lib())); break; }
+      if (action.sub === 'on' || action.sub === 'off') {
+        fcSettings(db, sender, { enabled: action.sub === 'on' }); peace.save();
+        await say(action.sub === 'on'
+          ? '📞 Fake call *ON* — `.fakecall` rings you with your saved video.'
+          : '📵 Fake call *OFF* — `.fakecall on` re-enables. Library and settings kept.');
+        break;
+      }
+      if (['mode', 'frame', 'speed', 'loop', 'mute', 'audio', 'zoom', 'pos'].includes(action.sub)) {
+        const key = action.sub;
+        const next = fcSettings(db, sender, { [key]: action.value }); peace.save();
+        await say(`📞 Fake call ${key} → *${action.value}*` +
+          (key === 'frame' && action.value === 'stretch'
+            ? '\n⚠️ Stretch distorts the picture. `frame smart` keeps your clip shape.'
+            : '') +
+          `\n${fakeCallHelp(next, lib()).split('\n')[0]}`,
+          ['.fakecall preview', '.fakecall', '.fakecall settings']);
+        break;
+      }
+      if (action.sub === 'duration') {
+        fcSettings(db, sender, { durationSec: action.value }); peace.save();
+        await say(action.value
+          ? `📞 Fake call auto-hangup after *${action.value}s*.`
+          : '📞 Fake call runs until either side hangs up.');
+        break;
+      }
+      if (action.sub === 'pan') {
+        fcSettings(db, sender, action.value); peace.save();
+        await say(`📞 Fake call pan → x ${action.value.panX}% y ${action.value.panY}%. \`.fakecall preview\` checks framing.`);
+        break;
+      }
+      if (action.sub === 'use') {
+        const r = fcSelect(db, sender, action.index); peace.save();
+        await say(r.ok ? `🎬 Now using *${r.video.name}* for fake calls.`
+          : `⚠️ ${r.why}`);
+        break;
+      }
+      if (action.sub === 'delete') {
+        const r = fcRemove(db, sender, action.index);
+        if (r.ok && r.video.file) fs.promises.unlink(r.video.file).catch(() => {});
+        peace.save();
+        await say(r.ok ? `🗑️ Deleted *${r.video.name}* from your fake-call library.`
+          : `⚠️ ${r.why}`);
+        break;
+      }
+      if (action.sub === 'set') {
+        const srcMsg = action.audio ? (quotedAudio || quotedVideo) : quotedVideo;
+        if (!srcMsg) {
+          await say(action.audio
+            ? '🔊 Reply to an audio/voice note with `.fakecall set audio` to save it as your call soundtrack.'
+            : '🎬 Reply to a video with `.fakecall set [name]` — it is saved and reused for every fake call.');
+          break;
+        }
+        const buf = await dlMedia(srcMsg, FC_MAX_BYTES / 1048576);
+        if (!buf?.length || buf.length > FC_MAX_BYTES) {
+          await say(`⚠️ That media is over ${FC_MAX_BYTES / 1048576}MB — trim/compress it, then \`.fakecall set\` again.`);
+          break;
+        }
+        const dir = fcDir(sender);
+        await fs.promises.mkdir(dir, { recursive: true });
+        if (action.audio) {
+          const file = path.join(dir, 'soundtrack.bin');
+          await fs.promises.writeFile(file, buf);
+          fcUser(db, sender).audioFile = file; peace.save();
+          await say('🔊 Soundtrack saved — fake calls play it instead of the clip audio. `.fakecall audio none` mutes, delete it by saving another.');
+          break;
+        }
+        const tmp = path.join(dir, `incoming-${Date.now()}.mp4`);
+        await fs.promises.writeFile(tmp, buf);
+        const probe = await probeMedia(tmp);
+        const r = fcAddVideo(db, sender, { name: action.name || 'clip',
+          file: tmp, ...probe, bytes: buf.length });
+        if (!r.ok) { fs.promises.unlink(tmp).catch(() => {}); await say(`⚠️ ${r.why}`); break; }
+        const file = path.join(dir, `${r.video.id}.mp4`);
+        await fs.promises.rename(tmp, file).catch(() => {});
+        r.video.file = file; peace.save();
+        await say(`🎬 Saved *${r.video.name}*${probe.width ? ` ${probe.width}×${probe.height}` : ''}` +
+          `${probe.durationSec ? ` ${probe.durationSec}s` : ''} — it now loops on every fake call.\n` +
+          `\`.fakecall preview\` checks framing · \`.fakecall\` rings you · frame is *${settings.frame}*` +
+          `${probe.width && probe.height && probe.height > probe.width && settings.frame === 'smart' ? ' (portrait clip → portrait call frame, no stretch)' : ''}`,
+          ['.fakecall preview', '.fakecall', '.fakecall list']);
+        break;
+      }
+      // preview + call share source resolution: replied video wins
+      // one-off, else the saved selection.
+      let sourceFile = null, sourceMeta = null, oneOffBuf = null;
+      const saved = fcSelected(db, sender);
+      if (quotedVideo) {
+        oneOffBuf = await dlMedia(quotedVideo, 64);
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peace-fakecall-src-'));
+        sourceFile = path.join(dir, 'src.mp4');
+        fs.writeFileSync(sourceFile, oneOffBuf);
+        sourceMeta = await probeMedia(sourceFile);
+      } else if (saved?.file && fs.existsSync(saved.file)) {
+        sourceFile = saved.file; sourceMeta = saved;
+      }
+      if (action.sub === 'preview') {
+        if (!sourceFile) {
+          await say('🎬 Nothing to preview — reply to a video with `.fakecall set`, or reply to one with `.fakecall preview`.');
+          break;
+        }
+        try {
+          const prep = await prepareFakeCallMedia({ input: sourceFile,
+            settings, source: sourceMeta, previewSec: 3 });
+          await sock.sendMessage(chat, {
+            video: fs.readFileSync(prep.videoFile), gifPlayback: true,
+            caption: `🎬 *Framing preview* ${prep.width}×${prep.height} · frame ${settings.frame} · speed ${settings.speed}× · zoom ${settings.zoom} · pos ${settings.pos}\nThis shape is what the call camera sends. Adjust with \`.fakecall frame|zoom|pos|pan\`, then \`.fakecall\`.` },
+            { quoted: msg });
+          fs.rmSync(prep.dir, { recursive: true, force: true });
+        } catch (e) {
+          await say(`⚠️ Preview could not render (${String(e.message || e).slice(0, 120)}). The call itself would use the raw clip letterboxed.`);
+        }
+        break;
+      }
+      // call
+      if (!settings.enabled) {
+        await say('📵 Fake call is *OFF* for you — `.fakecall on` re-enables it.');
         break;
       }
       if (fakeCallState().active) {
-        await sock.sendMessage(chat, { text:
-          '📞 A fake call is already ringing/live. \`.fakecall stop\` ends it, then reply to a video with \`.fakecall\`.' },
-          { quoted: msg });
-        break;
-      }
-      const q = quotedOf(msg);
-      const inner = q?.message?.viewOnceMessageV2?.message || q?.message?.viewOnceMessage?.message || q?.message;
-      const src = inner?.videoMessage ? q : (msg.message?.videoMessage ? msg : null);
-      if (!src) {
-        await sock.sendMessage(chat, { text:
-          '📹 *Fake video call*\nSend a video, then reply to it with \`.fakecall\` — the bot rings you and that video loops as its camera after you answer.\n\`.fakecall stop\` hangs up.' },
-          { quoted: msg });
+        await say('📞 A fake call is already ringing/live. `.fakecall stop` ends it first.');
         break;
       }
       const target = callTarget(msg.key, { selfJid: sock.user?.id });
       if (!target) {
-        await sock.sendMessage(chat, { text:
-          '📵 Cannot ring the bot itself — run \`.fakecall\` from your personal number replying to a video.' },
-          { quoted: msg });
+        await say('📵 Cannot ring the bot itself — run `.fakecall` from your personal number.');
         break;
       }
-      const videoBuf = await dlMedia(src, 64);
-      const r = await placeFakeCall({ sock, target, videoBuf });
+      const soundtrack = lib().audioFile && fs.existsSync(lib().audioFile)
+        ? lib().audioFile : null;
+      if (!sourceFile && !(settings.mode === 'voice' && soundtrack)) {
+        await say(fakeCallHelp(settings, lib()));
+        break;
+      }
+      let prep = null, prepError = null;
+      if (sourceFile) {
+        try {
+          prep = await prepareFakeCallMedia({ input: sourceFile, settings,
+            source: sourceMeta });
+        } catch (e) { prepError = String(e.message || e).slice(0, 120); }
+      }
+      const r = await placeFakeCall({ sock, target, mode: settings.mode,
+        videoFile: prep?.videoFile || sourceFile,
+        videoBuf: prep ? null : oneOffBuf,
+        audioFile: settings.mute || settings.audio === 'none' ? null
+          : (soundtrack || prep?.audioFile || null),
+        width: prep?.width || 640, height: prep?.height || 360,
+        loop: settings.loop, durationSec: settings.durationSec });
       if (r.ok) {
-        await sock.sendMessage(chat, { text:
-          '📞 Ringing you now — answer the video call and your video loops as the camera. \`.fakecall stop\` ends it.' },
-          { quoted: msg });
+        await say(settings.mode === 'voice'
+          ? '📞 Ringing you now — answer the voice call and your saved audio plays. `.fakecall stop` ends it.'
+          : `📞 Ringing you now — answer the video call and ${saved && !quotedVideo ? `*${saved.name}*` : 'your video'} loops as the camera (${prep ? `${prep.width}×${prep.height} ${settings.frame}` : 'raw clip, letterboxed'}). \`.fakecall stop\` ends it.`,
+          ['.fakecall stop', '.fakecall settings']);
       } else {
         // Honest fallback: no ring happened; looping video in chat.
-        await sock.sendMessage(chat, { video: videoBuf, gifPlayback: true,
-          caption: `📵 Call could not ring: ${r.error}\nLooping your video here instead — reply \`.fakecall\` to retry.` },
+        const fb = oneOffBuf || (sourceFile ? fs.readFileSync(sourceFile) : null);
+        if (fb) await sock.sendMessage(chat, { video: fb, gifPlayback: true,
+          caption: `📵 Call could not ring: ${r.error}${prepError ? ` (framing: ${prepError})` : ''}\nLooping your video here instead — reply \`.fakecall\` to retry.` },
           { quoted: msg });
+        else await say(`📵 Call could not ring: ${r.error}`);
       }
       break; }
     case 'livephoto': {

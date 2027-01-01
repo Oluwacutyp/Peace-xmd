@@ -55,6 +55,7 @@ import { DOCTHUMB_COMMANDS } from './docthumb.js';
 import { GROUPFOCUS_COMMANDS, mintMoney } from './groupfocus.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { cleanBizName } from './vcard.js';
+import { parseFakeCallArgs } from './fakecall.js';
 
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -478,13 +479,15 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
     return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns }); }
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
 }, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|mine|list|add|remove <n>]' });
-cmd('fakecall', 'makers', 'Fake video call: reply to a video → bot rings you, video loops as its camera', ctx => {
-  const a = (ctx.arg || '').trim().toLowerCase();
-  if (a && a !== 'stop')
-    return R(`📞 Unknown option *${a}* — no call was started. Usage: .fakecall (reply to a video) · .fakecall stop`);
-  return R('', { action: { type: 'fakecall', arg: a } });
+cmd('fakecall', 'makers', 'Fake call: saved/replied video loops as camera (smart framing, voice mode, library)', ctx => {
+  const p = parseFakeCallArgs(ctx.arg || '');
+  if (p.error)
+    return R(`📞 ${p.error} — no call was started.\n\`.fakecall settings\` shows every door: set/list/use/delete/preview, on/off, mode, frame, speed, loop, mute, duration, zoom, pos.`,
+      { buttons: ['.fakecall settings', '.fakecall list', '.fakecall preview'] });
+  return R('', { action: { type: 'fakecall', ...p } });
 },
-  { aliases: ['fakevideocall', 'videocall'], usage: '.fakecall (reply to a video) · .fakecall stop' });
+  { aliases: ['fakevideocall', 'videocall'],
+    usage: '.fakecall [set|list|use <n>|delete <n>|preview|on|off|mode video|voice|frame smart|fit|fill|blur|stretch|speed|loop|mute|duration|zoom|pos|stop]' });
 cmd('livephoto', 'makers', 'Live/motion photo: reply to image (or galaxy art) → 3s zoom clip, long-press plays', ctx =>
   R('', { action: { type: 'livephoto', caption: ctx.arg } }),
   { aliases: ['motionphoto', 'live'], usage: '.livephoto [caption] (reply to image)' });
