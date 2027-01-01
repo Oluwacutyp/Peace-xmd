@@ -890,10 +890,20 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
     ['.dailyquest', '.transform', '.systemshop']);
 }, ['sys']);
 cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
-  const j = ensureJ(ctx.u);
-  if ((ctx.args[0] || '').toLowerCase() === 'add') {
+  const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  // Value-door coherence: bogus subs/stats were status/usage-refused
+  // unnamed, extra words were ignored while a point spent, and
+  // inherited keys (constructor/__proto__) passed `in j.stats` and
+  // burned a point into NaN. Name the word, nothing done.
+  if (sub && sub !== 'add')
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .sysstats [add <stat>]`);
+  if (sub === 'add') {
     const stat = (ctx.args[1] || '').toLowerCase();
-    if (!(stat in j.stats)) return R('Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil');
+    if (ctx.args.length > 2)
+      return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .sysstats add <stat>`);
+    if (stat && !['str', 'agi', 'vit', 'int', 'luck', 'per', 'cha', 'wil'].includes(stat))
+      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil`);
+    if (!stat) return R('Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil');
     if (j.statPoints <= 0) return R('No stat points. Level up: .dailyquest .cores absorb');
     if (j.stats[stat] >= statCapFor(j)) return R(`🧬 ${stat.toUpperCase()} is capped at ${statCapFor(j)} by your evolution vessel — points cannot pour past it. Evolve to widen the cap: .evolve · .statcap`);
     j.statPoints--; j.stats[stat]++;
@@ -1051,8 +1061,19 @@ export const ABILITIES = {
 };
 cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase(), id=(ctx.args[1]||'').toLowerCase();
+  // Value-door coherence: bogus subs fell through to the list unnamed,
+  // bogus ids usage-refused unnamed (train even advised buying the
+  // bogus book), extra words were ignored while stones/books spent,
+  // and inherited keys (constructor) passed ABILITIES[id] and spent
+  // stones into undefined/NaN state. Name the word, nothing done.
+  if (sub && !['book', 'original', 'train'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .ability [book|original|train <id>]`);
+  if (sub && ctx.args.length > 2)
+    return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .ability ${sub} <id>`);
+  if (sub && id && !Object.hasOwn(ABILITIES, id))
+    return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .ability ${sub} <${Object.keys(ABILITIES).join('|')}>`);
   if (sub==='book' || sub==='original') {
-    if (!ABILITIES[id]) return R('Usage: .ability book|original <'+Object.keys(ABILITIES).join('|')+'>');
+    if (!id) return R('Usage: .ability book|original <'+Object.keys(ABILITIES).join('|')+'>');
     const original = sub==='original';
     const cost = original?200:40; // stones; originals teach deeper, books cap sublevel gain
     if (j.stones<cost) return R(`${original?'Original':'Ability book'} costs ${cost} stones (have ${j.stones}).`);

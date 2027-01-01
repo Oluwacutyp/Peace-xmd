@@ -27848,6 +27848,17 @@ const novelHandDoor = (name, ctx) => {
   if (consignAt >= 0 && args[consignAt] !== undefined
     && !['crystals', 'cores', 'herbs', 'ore'].includes(String(args[consignAt]).toLowerCase()))
     return bad(args[consignAt], `.${name} ${sub === 'consign' ? 'consign' : sub + ' consign'} <crystals|cores|herbs|ore> <qty> <reserveStones>`);
+  // Missionhall numeric doors: junk ids were unnamed ("No such
+  // mission" / masked behind take-first/poster checks) and partial
+  // numbers acted — take/complete/cancel 1abc, 1.9, 01, +1 all hit
+  // mission #1; post 10000abc escrowed 10000. Canonical ids/pay only,
+  // bogus named, nothing done; bare doors keep in-body usage.
+  if (name === 'missionhall' && ['take', 'complete', 'cancel'].includes(sub)
+    && args[1] !== undefined && !/^[1-9]\d*$/.test(String(args[1])))
+    return bad(args[1], `.missionhall ${sub} <mission#>`);
+  if (name === 'missionhall' && sub === 'post' && args[1] !== undefined
+    && !novelCanonInt(args[1]))
+    return bad(args[1], '.missionhall post <pay≥10000> <job title>');
   // Forgery appeal voices find piece/side in any order past an optional
   // @holder; every other word, and any second piece/side, is named.
   if (name === 'forgeryappeal' && ['vote', 'judge'].includes(sub)) {
