@@ -895,7 +895,7 @@ export class Peace {
         new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(raw));
       if (fhit && !isOwnerEarly) return { text: fhit[1], buttons: [], mentions: [] };
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
-      if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${afkHit.afk}`, buttons: [], mentions };
+      if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${String(afkHit.afk).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').slice(0, 200)}`, buttons: [], mentions };
       // No-prefix game answers: active scramble/maths/trivia in this chat.
       const gstate = this.db.games[chat] || {};
       if (gstate.scramble && /^[a-z]+$/i.test(raw))

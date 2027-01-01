@@ -233,6 +233,8 @@ export const AHMED_COMMANDS = [
   cmd('jid', 'tools', 'Chat/user JID .jid [@user]', (ctx) => (ctx.arg && !ctx.mentions?.length) ? R(`⚠️ Unknown "${ctx.arg.slice(0, 40)}" — .jid takes a mention or nothing. Usage: .jid [@user]`) : R(`🆔 Chat: \`${ctx.chat}\`${ctx.mentions?.[0] ? `\nUser: \`${ctx.mentions[0]}\`` : ''}\nYou: \`${ctx.from}\``)),
   cmd('unit', 'tools', 'Convert units .unit <value> <from> <to>', (ctx) => {
     const [v, from, to, ...extra] = (ctx.arg || '').trim().split(/\s+/); const n = Number(v);
+    if (!Number.isFinite(n) || Math.abs(n) > 1e15)
+      return R('⚠️ That value is out of range — nothing converted. Usage: .unit 5 km mi');
     if (extra.length) return R(`⚠️ Extra "${extra.join(' ').slice(0, 40)}" — nothing converted. Usage: .unit 5 km mi`);
     if (!n || !from || !to) return R('Usage: .unit 5 km mi — units: km mi kg lb m ft l gal cm in, c f');
     if (from === 'c' && to === 'f') return R(`${n}°C = ${(n * 9 / 5 + 32).toFixed(1)}°F`);
@@ -242,6 +244,8 @@ export const AHMED_COMMANDS = [
   }),
   cmd('setbio', 'owner', 'Set bot bio .setbio <text>', (ctx) => {
     if (!ctx.arg) return R('Usage: .setbio <text>');
+    if ([...ctx.arg].length > 139)
+      return R(`📝 That bio is ${[...ctx.arg].length} characters — WhatsApp bios cap at 139, nothing was set. Shorten it and try again.`);
     settings(ctx).bio = ctx.arg;
     return act(`📝 Bio set: ${ctx.arg}`, 'profileStatus', { text: ctx.arg });
   }, { owner: true }),

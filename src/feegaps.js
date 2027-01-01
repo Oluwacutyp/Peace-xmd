@@ -146,14 +146,16 @@ cmd('setwelcome', 'group', 'Custom welcome text (@user placeholder)', ctx => {
   if ([...ctx.arg].length > 500)
     return R(`👋 That welcome text is ${[...ctx.arg].length} characters — over the 500 cap, nothing was set. Shorten it and try again.`);
   if (!ctx.arg) return R('Usage: .setwelcome Welcome @user to the family!');
-  const g = gset(ctx); g.welcome = true; g.welcomeText = ctx.arg;
+  const g = gset(ctx); g.welcome = true;
+  g.welcomeText = ctx.arg.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
   return R('👋 Welcome text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setwelcome <text>' });
 cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
   if ([...ctx.arg].length > 500)
     return R(`👋 That goodbye text is ${[...ctx.arg].length} characters — over the 500 cap, nothing was set. Shorten it and try again.`);
   if (!ctx.arg) return R('Usage: .setgoodbye @user left us.');
-  const g = gset(ctx); g.goodbye = true; g.goodbyeText = ctx.arg;
+  const g = gset(ctx); g.goodbye = true;
+  g.goodbyeText = ctx.arg.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
   return R('👋 Goodbye text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
 const GC_KEYS = ['antilink', 'antibadword', 'antitag',

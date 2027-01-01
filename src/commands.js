@@ -577,19 +577,27 @@ cmd('logo', 'makers', 'Logo text image', makerCmd('logo'), { usage: '.logo <text
 cmd('quotemaker', 'makers', 'Quote image', makerCmd('quote'), { usage: '.quotemaker <text>', aliases: ['qmaker'] });
 cmd('meme', 'makers', 'Meme text image', makerCmd('meme'), { usage: '.meme <text>' });
 cmd('attp', 'makers', 'Animated-style text sticker image', makerCmd('attp'), { usage: '.attp <text>', aliases: ['ttp'] });
-cmd('qr', 'makers', 'QR code for text/link', ctx => ctx.arg
-  ? media('image', `https://api.qrserver.com/v1/create-qr-code/?size=512x512&data=${encodeURIComponent(ctx.arg)}`, '📷 QR code')
-  : R('Usage: .qr <text/link>'), { usage: '.qr <text>' });
+cmd('qr', 'makers', 'QR code for text/link', ctx => !ctx.arg
+  ? R('Usage: .qr <text/link>')
+  : [...ctx.arg].length > 1000
+    ? R(`📷 That text is ${[...ctx.arg].length} characters — over the 1000 cap, no QR made. Shorten it and try again.`)
+    : media('image', `https://api.qrserver.com/v1/create-qr-code/?size=512x512&data=${encodeURIComponent(ctx.arg)}`, '📷 QR code'),
+  { usage: '.qr <text>' });
 cmd('fancy', 'makers', 'Fancy unicode text', ctx => {
   if (!ctx.arg) return R('Usage: .fancy <text>');
+  if ([...ctx.arg].length > 200)
+    return R(`✨ That text is ${[...ctx.arg].length} characters — over the 200 cap, nothing styled. Shorten it and try again.`);
   const map = (s, base) => [...s].map(c => /[a-z]/.test(c) ? String.fromCodePoint(base + c.charCodeAt(0) - 97)
     : /[A-Z]/.test(c) ? String.fromCodePoint(base - 26 + c.charCodeAt(0) - 65) : c).join('');
   return R(`${map(ctx.arg, 0x1D41A)}\n${map(ctx.arg, 0x1D5BA)}\n${[...ctx.arg].map(c => c + '̶').join('')}`);
 }, { usage: '.fancy <text>' });
-cmd('tts', 'makers', 'Text to voice note', ctx => ctx.arg
-  ? { text: '', buttons: [], media: { type: 'audio', ptt: true,
-      url: `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(ctx.arg.slice(0, 200))}` } }
-  : R('Usage: .tts <text>'), { usage: '.tts <text>' });
+cmd('tts', 'makers', 'Text to voice note', ctx => !ctx.arg
+  ? R('Usage: .tts <text>')
+  : [...ctx.arg].length > 200
+    ? R(`🎙️ That text is ${[...ctx.arg].length} characters — over the 200 cap, no voice note made. Shorten it and try again.`)
+    : { text: '', buttons: [], media: { type: 'audio', ptt: true,
+        url: `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=${encodeURIComponent(ctx.arg)}` } },
+  { usage: '.tts <text>' });
 
 // ── Search & tools ───────────────────────────────────────────────────────
 cmd('weather', 'search', 'Weather for a city', async ctx => {
@@ -671,6 +679,8 @@ cmd('ai', 'search', 'Ask the AI brain', guarded(async ctx => {
   return R(`🤖 ${scrubEnvLeak(j.choices?.[0]?.message?.content || 'No answer.').slice(0, 2000)}`);
 }), { usage: '.ai <question>', aliases: ['gpt', 'ask'] });
 cmd('calc', 'tools', 'Calculator', ctx => {
+  if (ctx.arg.length > 100)
+    return R(`🧮 That expression is ${ctx.arg.length} characters — over the 100 cap, nothing calculated. Shorten it and try again.`);
   if (!/^[\d+\-*/(). %]+$/.test(ctx.arg)) return R('Usage: .calc 2+3*4');
   try { const v = Function(`"use strict";return(${ctx.arg})`)();
     if (typeof v !== 'number' || !Number.isFinite(v))
@@ -678,9 +688,13 @@ cmd('calc', 'tools', 'Calculator', ctx => {
     return R(`🧮 ${ctx.arg} = *${v}*`); }
   catch { return R('Bad expression.'); }
 }, { usage: '.calc <expr>' });
-cmd('b64', 'tools', 'Base64 encode', ctx => R(Buffer.from(ctx.arg).toString('base64') || 'Usage: .b64 <text>'));
+cmd('b64', 'tools', 'Base64 encode', ctx => [...ctx.arg].length > 1000
+  ? R(`🔤 That text is ${[...ctx.arg].length} characters — over the 1000 cap, nothing encoded. Shorten it and try again.`)
+  : R(Buffer.from(ctx.arg).toString('base64') || 'Usage: .b64 <text>'));
 cmd('unb64', 'tools', 'Base64 decode', ctx => {
   const a = (ctx.arg || '').trim();
+  if (a.length > 2000)
+    return R(`🔤 That input is ${a.length} characters — over the 2000 cap, nothing decoded. Shorten it and try again.`);
   if (!a || !/^[A-Za-z0-9+/]+={0,2}$/.test(a) || a.length % 4 === 1)
     return R('⚠️ Not valid base64 — nothing decoded. Usage: .unb64 <base64>');
   return R(Buffer.from(a, 'base64').toString() || 'Usage: .unb64 <text>');
@@ -770,7 +784,12 @@ cmd('adminbadge', 'group', 'Admin badge + member label in this group (owner)', c
 }, { aliases: ['badge', 'goldlabel'], usage: '.adminbadge on|off [label] · .adminbadge gold|crown|royal [name] · .adminbadge status|clear', ownerOnly: true, groupOnly: true });
 cmd('repo', 'tools', 'Source code', () => R('💻 https://github.com/Oluwacutyp/Peace-xmd'));
 cmd('afk', 'tools', 'Set AFK status', ctx => {
-  ctx.u.afk = ctx.arg || 'away';
+  // One line, capped: AFK text is echoed to anyone who mentions
+  // you, so a wall / fake-owner line must never be stored.
+  const clean = (ctx.arg || 'away').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim() || 'away';
+  if ([...clean].length > 200)
+    return R(`💤 That AFK text is ${[...clean].length} characters — over the 200 cap, nothing was set. Shorten it and try again.`);
+  ctx.u.afk = clean;
   return R(`💤 ${ctx.name} is AFK: ${ctx.u.afk}`);
 });
 cmd('remind', 'tools', 'Set a reminder', ctx => {
@@ -1129,9 +1148,12 @@ cmd('anticall', 'owner', 'Reject incoming calls on/off', ctx => {
   return R(`📵 Anti-call ${on} — incoming calls will ${on === 'on' ? 'be rejected' : 'ring through'}.`,
     { buttons: doors(on === 'on'), exactButtons: true });
 }, { ownerOnly: true, usage: '.anticall on|off|status' });
-cmd('broadcast', 'owner', 'Broadcast to all groups', ctx => ctx.arg
-  ? R('📢 Broadcasting…', { action: act('broadcast', { text: ctx.arg }) })
-  : R('Usage: .broadcast <message>'), { ownerOnly: true, usage: '.broadcast <msg>', aliases: ['bc'] });
+cmd('broadcast', 'owner', 'Broadcast to all groups', ctx => !ctx.arg
+  ? R('Usage: .broadcast <message>')
+  : [...ctx.arg].length > 700
+    ? R(`📢 That message is ${[...ctx.arg].length} characters — over the 700 cap, nothing was broadcast. Shorten it and try again.`)
+    : R('📢 Broadcasting…', { action: act('broadcast', { text: ctx.arg }) }),
+  { ownerOnly: true, usage: '.broadcast <msg>', aliases: ['bc'] });
 cmd('block', 'owner', 'Block a user', ctx => {
   const t = resolveGroupTargets(ctx).targets[0];
   if (!t) return R('🚫 Who? .block @user, reply to their message with .block, or .block 2348012345678 by number. Nothing done.');

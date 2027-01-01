@@ -286,6 +286,9 @@ cmd('agecalc', 'tools', 'Age from birthdate', ctx => {
   const d = new Date(ctx.args[0] || '');
   if (isNaN(d)) return R('Usage: .age 2000-01-15');
   const now = new Date();
+  if (d > now) return R('🎂 That birthdate is in the future — nothing calculated. Usage: .age 2000-01-15');
+  if (now.getFullYear() - d.getFullYear() > 150)
+    return R('🎂 That birthdate is over 150 years ago — not a living age, nothing calculated. Usage: .age 2000-01-15');
   let years = now.getFullYear() - d.getFullYear();
   if (now < new Date(now.getFullYear(), d.getMonth(), d.getDate())) years--;
   const days = Math.floor((now - d) / 86400e3);
