@@ -9,4 +9,4 @@ COPY src ./src
 COPY assets ./assets
 ENV NODE_ENV=production PORT=8080 PEACE_DATA=/data/peace.json PEACE_CREDS=/data/.creds
 EXPOSE 8080
-CMD ["node", "--max-old-space-size=128", "--max-semi-space-size=4", "src/whatsapp.js"]
+CMD ["node", "--max-old-space-size=96", "--max-semi-space-size=4", "src/whatsapp.js"]

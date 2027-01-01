@@ -10,7 +10,7 @@ import { parseStatusReactCommand } from './statusreact.js';
 import { JIANGHU_COMMANDS } from './jianghu.js';
 import { LIVING_COMMANDS } from './livingworld.js';
 import { WORK_COMMANDS } from './workloops.js';
-import { NOVEL_COMMANDS } from './novelsystems.js';
+import { NOVEL_LAZY_COMMANDS as NOVEL_COMMANDS } from './novellazy.js'; // lazy: 5.6MB module loads on first novel command
 import { NOVELGAP_COMMANDS } from './novelgaps.js';
 import { NOVELGAP2_COMMANDS } from './novelgaps2.js';
 import { FEE_COMMANDS } from './feegaps.js';

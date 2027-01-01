@@ -1,16 +1,21 @@
 // Keeps peace.json small: ensureNovel() gives each player thousands of
 // default fields. Don't write defaults to disk; put them back on load.
-import { ensureNovel } from './novelsystems.js';
+// Defaults come from the generated noveldefaults.json (sync, ~543KB,
+// parsed on first save/load) — importing novelsystems for them cost
+// ~+45MB RSS at boot on the 256MB host.
+import fs from 'node:fs';
 
 let DEFAULTS = null;
 const defaults = () => {
   if (!DEFAULTS) {
-    const u = {}; ensureNovel(u);
-    DEFAULTS = new Map(Object.entries(u.jianghu.novel)
+    const raw = JSON.parse(fs.readFileSync(
+      new URL('./noveldefaults.json', import.meta.url), 'utf8'));
+    DEFAULTS = new Map(Object.entries(raw)
       .map(([k, v]) => [k, { v, json: JSON.stringify(v) }]));
   }
   return DEFAULTS;
 };
+export function preloadSavecodec() { /* defaults load sync on first use */ }
 
 function isDefault(v, d) {
   if (v === d.v) return true;                       // primitives and null
@@ -32,7 +37,18 @@ export function compactReplacer(key, value) {
 }
 
 export function rehydrate(db) {
+  const users = [];
   for (const scope of Object.values(db.scopes || {}))
     for (const u of Object.values(scope.users || {}))
-      if (u.jianghu?.novel) ensureNovel(u);
+      if (u.jianghu?.novel) users.push(u);
+  if (!users.length) return; // no novel state: defaults stay unloaded
+  const def = defaults();
+  for (const u of users) {
+    const n = u.jianghu.novel;
+    for (const [k, d] of def)
+      if (n[k] === undefined) n[k] = structuredClone(d.v);
+    // derived default ensureNovel also applies; handlers re-run it anyway
+    if (n.citizen && n.citizen.lifetime === undefined)
+      n.citizen.lifetime = n.citizen.pts;
+  }
 }

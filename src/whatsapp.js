@@ -59,6 +59,7 @@ import { sendLivePhoto, makeZoomClip } from './livephoto.js';
 import { sendProductList } from './products.js';
 import { revealViewOnce } from './viewonce.js';
 import { prewarmYtdlp } from './download.js';
+import { lowMem, startMemTimeline, memLine } from './lowmem.js';
 import { callTarget, placeFakeCall, stopFakeCall, fakeCallState } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -189,14 +190,16 @@ async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
   }
   return sent;
 }
+let pulseTicks = 0;
 setInterval(async () => {
+  pulseTicks++;
   pulseTick(peace, async (chat, text) => {
     // Pulse announces carry next-action buttons too (raid/world/nextmove).
     if (sock && connected) await sendReply(
       decorateReply({ text, buttons: [] }, { cmd: 'pulse', category: 'jianghu', known: KNOWN_CMDS, isGroup: true,
         meta: META_CMDS }),
       null, chat);
-  }).then(() => peace.save()).catch(() => {});
+  }).then(() => { if (!lowMem() || pulseTicks % 4 === 0) peace.save(); }).catch(() => {}); // lowmem: whole-db stringify every 60s, not 15s
   if (sock && connected) {
     for (const post of dueChanPosts(peace.db)) {
       try { await postToChannel(post); peace.save(); }
@@ -228,7 +231,7 @@ setInterval(async () => {
     }
     peace.save();
   }
-}, 15000).unref?.();
+}, lowMem() ? 60000 : 15000).unref?.(); // lowmem pulse cadence
 setInterval(async () => {
   const bio = peace.db.settings?.autobio;
   if (bio && sock && connected) {
@@ -1162,7 +1165,11 @@ async function start() {
       // yt-dlp warm-up waits out the connect/initial-sync window —
       // provisioning at boot spiked RSS into the 256MB OOM kill.
       if (!prewarmScheduled) { prewarmScheduled = true;
-        setTimeout(() => prewarmYtdlp().then(src => src &&
+        // Low-mem (256MB): NO prewarm — the 180s binary download +
+        // --version exec was the ~4-5min OOM kill. .play provisions
+        // on demand instead, when the user actually asks.
+        if (lowMem()) console.log('yt-dlp prewarm skipped (low-mem profile); provisions on first .play');
+        else setTimeout(() => prewarmYtdlp().then(src => src &&
           console.log('yt-dlp engine ready via', src)), 180000).unref?.(); }
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
@@ -1257,7 +1264,10 @@ async function start() {
     // drop was the dead status automation). History-sync chat
     // messages in append batches stay ignored below.
     if (type !== 'notify' && type !== 'append') return;
-    for (const msg of messages) {
+    // Low-mem: offline status backlog is capped per batch — hundreds
+    // of append statuses each doing receipt+react+save was a spike.
+    const batch = type === 'append' && lowMem() ? messages.slice(-30) : messages;
+    for (const msg of batch) {
       if (type !== 'append') rememberWaMsg(msg);
       try {
         const chat = msg.key.remoteJid;
@@ -1273,7 +1283,7 @@ async function start() {
           const auto = await handleStatusAuto({ sock, db: peace.db,
             msg, type }).catch(e => ({ errors: [e.message] }));
           if (auto?.viewed || auto?.reacted) peace.save?.();
-          if (st.statussaver && peace.owner && msg.key.participant &&
+          if (st.statussaver && !(type === 'append' && lowMem()) && peace.owner && msg.key.participant &&
               (msg.message?.imageMessage || msg.message?.videoMessage ||
                msg.message?.audioMessage)) {
             const kind = msg.message.imageMessage ? 'image'
@@ -1439,4 +1449,5 @@ async function start() {
     }
   });
 }
+startMemTimeline();
 start().catch(e => { console.error(e); process.exit(1); });

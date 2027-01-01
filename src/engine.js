@@ -2,7 +2,7 @@
 // systems into a standalone, testable core. No WhatsApp imports here: the
 // adapter (src/whatsapp.js) feeds messages in and sends replies out.
 import fs from 'node:fs';
-import { compactReplacer, rehydrate } from './savecodec.js';
+import { compactReplacer, rehydrate, preloadSavecodec } from './savecodec.js';
 import path from 'node:path';
 import { findCommand, COMMANDS } from './commands.js';
 import { fedBanHit } from './useful.js';
@@ -202,6 +202,7 @@ export class Peace {
   withChatScope(chat, isGroup, fn) {
     return this.withScope(scopeFor(this.db, chat, isGroup), fn); }
   save() { // debounced async-path: bursts coalesce, disk stays calm
+    preloadSavecodec();
     if (!this.file || this._saveTimer) return;
     this._saveTimer = setTimeout(() => { this._saveTimer = null; this.saveNow(); }, 200);
     this._saveTimer.unref?.();

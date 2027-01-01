@@ -11,9 +11,9 @@ const read = p => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 test('launch surfaces cap the heap for a 256MB host', () => {
   const pkg = JSON.parse(read('package.json'));
-  assert.match(pkg.scripts.start, /--max-old-space-size=128/);
+  assert.match(pkg.scripts.start, /--max-old-space-size=96/);
   assert.match(pkg.scripts.start, /--max-semi-space-size=4/);
-  assert.match(read('Dockerfile'), /--max-old-space-size=128/);
+  assert.match(read('Dockerfile'), /--max-old-space-size=96/);
 });
 
 test('socket refuses full-history sync (initial-sync spike)', () => {

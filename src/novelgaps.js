@@ -9,11 +9,13 @@
 // stages, loyal follower binding, blueprint/taming pact).
 // Original text. VIP dormant, gear combat-only, body levels.
 import { ensureJ, attributes } from './jianghu.js';
-import { ensureNovel } from './novelsystems.js';
+import { loadNovel } from './novellazy.js';
+let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
 const C = [];
-const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc, run,
+const cmd = (name, desc, run) => C.push({ name, category: 'jianghu', desc,
+  run: async ctx => { ensureNovel ??= (await loadNovel()).ensureNovel; return run(ctx); },
   usage: `.${name}`, aliases: [], ownerOnly: false, groupOnly: false, adminOnly: false });
 
 function gaps(u) {
