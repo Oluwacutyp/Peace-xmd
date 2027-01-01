@@ -24,7 +24,7 @@ const rich = (p, id = 'u@s.whatsapp.net', name = 'Peace') => {
 };
 const openGate = async (p, j) => { j.realm = 10; await say(p, '.ascension claim'); };
 
-test('registry carries wave 5, 3421 commands, no alias collisions', () => {
+test('registry carries wave 5, 3430 commands, no alias collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['nativewar', 'raidrole', 'decree', 'scarmutation',
     'poisoncraft', 'petmythic', 'betrayal', 'rivalheir'])
