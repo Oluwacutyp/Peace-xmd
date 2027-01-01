@@ -28,7 +28,7 @@ import { Peace } from './engine.js';
 import { ALL_COMMANDS } from './registry.js';
 import { mediaPayload } from './menucard.js';
 import { cardTextFallback, scrubIncoherent } from './coherence.js';
-import { ensureMedia, sniffMime, cleanupMediaFile, readBoundedBody,
+import { ensureMedia, sniffMime, inspectArt, cleanupMediaFile, readBoundedBody,
   readBoundedJson, readBoundedText, boundedMediaDownload } from './mediaguard.js';
 import { formatPairingCode, pairingInstructions, sessionStatus, resolvePairConfig,
   requestPairingCodeWithRetry, normalizeCustomCode, normalizePhone,
@@ -326,9 +326,14 @@ const conversionGate = (kind, bytes) => {
 };
 const toSticker = async buf => {
   conversionGate('sticker', buf?.length);
-  const out = await ffmpegPipe(['-i', 'pipe:0', '-vf',
-    'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
-    '-f', 'webp', 'pipe:1'], buf);
+  // Animated-creation bounds: a long/high-fps video must not
+  // become an unbounded animated sticker on the 256MB host.
+  const out = await ffmpegPipe(['-t', '10', '-i', 'pipe:0', '-vf',
+    'fps=12,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+    '-frames:v', '120', '-loop', '0', '-f', 'webp', 'pipe:1'], buf);
+  const art = inspectArt(out);
+  if (!art.ok || art.width !== 512 || art.height !== 512)
+    throw new Error('That sticker came back unreadable — try a shorter clip or a still image.');
   const bound = outputBound('sticker', { bytes: out.length });
   if (!bound.ok) throw new Error(bound.message);
   return out;

@@ -175,6 +175,61 @@ export function sniffMime(buf) {
   return null;
 }
 
+// Art inspection before sending (Stephanie: per-item photoreal
+// images inspected before sending). Magic bytes alone let junk
+// buffers, 1x1 placeholders and decode-bomb canvases ride as
+// "photoreal" art. Bounded header parse only — never decode.
+export function imageInfo(buf) {
+  if (!buf || buf.length < 24) return null;
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  const mime = sniffMime(b);
+  let width = 0, height = 0;
+  if (mime === 'image/png') {
+    if (b.toString('ascii', 12, 16) !== 'IHDR') return null;
+    width = b.readUInt32BE(16); height = b.readUInt32BE(20);
+  } else if (mime === 'image/gif') {
+    width = b.readUInt16LE(6); height = b.readUInt16LE(8);
+  } else if (mime === 'image/webp') {
+    const kind = b.toString('ascii', 12, 16);
+    if (kind === 'VP8X' && b.length >= 30) {
+      width = 1 + (b[24] | (b[25] << 8) | (b[26] << 16));
+      height = 1 + (b[27] | (b[28] << 8) | (b[29] << 16));
+    } else if (kind === 'VP8 ' && b.length >= 30) {
+      width = b.readUInt16LE(26) & 0x3fff; height = b.readUInt16LE(28) & 0x3fff;
+    } else if (kind === 'VP8L' && b.length >= 25) {
+      const v = b.readUInt32LE(21);
+      width = 1 + (v & 0x3fff); height = 1 + ((v >> 14) & 0x3fff);
+    } else return null;
+  } else if (mime === 'image/jpeg') {
+    let i = 2;
+    while (i + 9 < b.length && i < 262144) {
+      if (b[i] !== 0xff) return null;
+      const marker = b[i + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        height = b.readUInt16BE(i + 5); width = b.readUInt16BE(i + 7); break;
+      }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) { i += 2; continue; }
+      const len = b.readUInt16BE(i + 2);
+      if (len < 2) return null;
+      i += 2 + len;
+    }
+    if (!width) return null;
+  } else return null;
+  if (!width || !height) return null;
+  return { mime, width, height };
+}
+export const ART_MIN = 32, ART_MAX_SIDE = 8192, ART_MAX_PIXELS = 40_000_000;
+export function inspectArt(buf) {
+  const info = imageInfo(buf);
+  if (!info) return { ok: false, why: 'the art came back unreadable (not a real image)' };
+  if (info.width < ART_MIN || info.height < ART_MIN)
+    return { ok: false, why: `the art came back as a ${info.width}x${info.height} placeholder, not a real image` };
+  if (info.width > ART_MAX_SIDE || info.height > ART_MAX_SIDE
+      || info.width * info.height > ART_MAX_PIXELS)
+    return { ok: false, why: `the art canvas (${info.width}x${info.height}) is too large to send safely` };
+  return { ok: true, ...info };
+}
+
 function fail(reply, why) {
   const caption = reply.media?.caption || '';
   reply.media = null;
@@ -196,6 +251,13 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
     if (buf.length < MIN_BYTES && m.mimetype !== 'image/svg+xml')
       return fail(reply, 'the file came back empty');
     m.buffer = buf;
+    if ((m.type === 'image' || m.type === 'sticker')
+        && m.mimetype !== 'image/svg+xml') {
+      const art = inspectArt(buf);
+      if (!art.ok) return fail(reply, art.why);
+      m.mimetype = art.mime; m.width = art.width; m.height = art.height;
+      return reply;
+    }
     if (!m.mimetype) m.mimetype = sniffMime(buf) ||
       (m.type === 'image' ? 'image/jpeg' : m.type === 'video' ? 'video/mp4'
         : m.type === 'audio' ? 'audio/mpeg' : 'application/octet-stream');
@@ -276,6 +338,11 @@ export async function ensureMedia(reply, fetchImpl = fetch) {
       const ext = { 'application/zip': 'zip', 'application/pdf': 'pdf' }[m.mimetype] || 'bin';
       m.fileName = `peace-file.${ext}`;
     }
+  }
+  if ((m.type === 'image' || m.type === 'sticker') && !filePath) {
+    const art = inspectArt(buf);
+    if (!art.ok) return fail(reply, art.why);
+    m.width = art.width; m.height = art.height;
   }
   if (filePath) { m.filePath = filePath; m.fileSize = total; m.buffer = null; }
   else m.buffer = buf;
