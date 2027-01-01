@@ -1509,19 +1509,31 @@ async function start() {
         const heavyCmd = /^\.(play|song|video|ytmp3|ytmp4|download|tiktok|instagram|livephoto|imagine|flux|draw)\b/i.test(body.trim());
         const heavyT0 = Date.now();
         if (heavyCmd) { console.log(`heavy start ${body.trim().slice(0, 60)} chat=${chat}`);
-          await sock.sendMessage(chat,
-          { text: '⏳ Working on it — downloading/generating, give me a moment…' },
-          { quoted: msg }).catch(() => {}); }
+          // Ack bounded: it sat awaited BEFORE dispatch, so a hung
+          // ack send meant the handler never ran (ack-then-silence
+          // family). Dispatch log separates ack from handler start.
+          await sendBounded(chat,
+            { text: '⏳ Working on it — downloading/generating, give me a moment…' },
+            { quoted: msg }, 'heavy ack', 10000).catch(() => {});
+          console.log(`heavy dispatch ${body.trim().split(/\s+/)[0]} chat=${chat}`); }
         const reply = await withTimeout(peace.handle({ from, altId: msg.key.participantAlt || msg.key.remoteJidAlt || '',
           name: msg.pushName || '', chat,
           text: body, mentions, isGroup, isAdmin, botAdmin, botJid: me, msgKind, statusMention,
           quotedFrom: msg.message?.extendedTextMessage?.contextInfo?.participant || '' }),
-          heavyCmd ? 120000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.' } });
+          heavyCmd ? 90000 : 20000, { label: 'command', fallback: { text: '⏳ That command took too long and was cut off — the bot is still alive, try again or .menu.', __heavyTimeout: !!heavyCmd } });
         if (heavyCmd) console.log(`heavy handle done ms=${Date.now() - heavyT0} reply=${reply ? (reply.media ? 'media:' + (reply.media.type || '') : 'text') : 'none'}`);
         const finalReply = ensureDotReply(body, reply);
         if (/^[.!/#]\s*\w+/.test(body.trim()))
           console.log(`cmd ${body.trim().split(/\s+/)[0]} self=${selfCmd ? 1 : 0} reply=${finalReply ? (finalReply.nativeCard ? 'nativeCard' : finalReply.media ? 'media' : finalReply.action ? 'action' : 'text') : 'none'} chat=${chat}`);
-        if (finalReply) await sendReply(finalReply, msg, chat);
+        if (finalReply?.__heavyTimeout) {
+          // Timeout fallback goes DIRECT (ack shape, proven): queued
+          // behind other send tasks it arrived minutes late / never
+          // (live .play 19:36, ack then 5min silence).
+          delete finalReply.__heavyTimeout;
+          await sendBounded(chat, { text: finalReply.text },
+            { quoted: msg }, 'heavy fallback', 10000)
+            .catch(e => console.error('heavy fallback', e.message));
+        } else if (finalReply) await sendReply(finalReply, msg, chat);
         if (isGroup && st.gcpresence)
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
       } catch (e) {
@@ -1533,9 +1545,9 @@ async function start() {
         if (chatJid && chatJid !== 'status@broadcast'
             && (!msg.key?.fromMe || selfCmdMsg)
             && /^[.!/#]\s*\w+/.test(rawBody.trim()))
-          await sock.sendMessage(chatJid, { text:
-            '⚠️ That hit a snag on my side — try again, or .menu for another route.' })
-            .catch(() => {});
+          await sendBounded(chatJid, { text:
+            '⚠️ That hit a snag on my side — try again, or .menu for another route.' },
+            undefined, 'snag send', 10000).catch(() => {});
       }
     }
   });

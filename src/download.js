@@ -11,6 +11,12 @@ import { lowMem } from './lowmem.js';
 // low-mem — .play ack-then-nothing for 3min was this ladder.
 export const YTDLP_TIMEOUTS = { versionMs: 5000, fetchMs: 30000,
   execMs: 45000, pipLowMem: false };
+// Composed .play budget (live 2026-12-31 19:36 ack-then-5min-silence):
+// per-rung bounds stacked past the 120s handle cap (InnerTube worst
+// 90s + provision ~40s + exec 45s), so the fallback itself queued
+// late. One deadline governs API rung + yt-dlp exec together.
+export const PLAY_BUDGET_MS = 75000;
+export const API_RUNG_BUDGET_MS = 25000;
 
 // Child RSS cap (low-mem): node already sits ~158MB on the 256MB
 // host; an uncapped PyInstaller yt-dlp child took the cgroup over
@@ -64,7 +70,10 @@ function findVideoRenderers(node, out = [], depth = 0) {
   }
   return out;
 }
-export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem() } = {}) {
+export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem(),
+  budgetMs = API_RUNG_BUDGET_MS } = {}) {
+  const deadline = Date.now() + budgetMs;
+  const left = () => deadline - Date.now();
   if (process.env.PEACE_PLAY_API === 'off') throw new Error('api rung off');
   let candidates = [];
   const direct = youtubeVideoId(target);
@@ -74,7 +83,7 @@ export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem()
     if (/^https?:\/\//.test(q)) throw new Error('not a YouTube target');
     const res = await fetchImpl(
       `https://www.youtube.com/youtubei/v1/search?key=${INNERTUBE_KEY}`,
-      { method: 'POST', signal: AbortSignal.timeout(15000),
+      { method: 'POST', signal: AbortSignal.timeout(Math.max(1000, Math.min(8000, left()))),
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ query: q, context: { client:
           { clientName: 'WEB', clientVersion: '2.20241201.00.00' } } }) });
@@ -87,11 +96,12 @@ export async function innertubeAudio(target, { fetchImpl = fetch, low = lowMem()
   // Top hit can be login-walled while the next plays (Asake live
   // probe) — walk candidates before surrendering to yt-dlp.
   let lastErr = null;
-  for (const { videoId, title } of candidates) {
+  for (const { videoId, title } of candidates.slice(0, 3)) {
+    if (left() < 1500) throw lastErr || new Error('innertube budget spent');
     try {
       const res = await fetchImpl(
         `https://www.youtube.com/youtubei/v1/player?key=${INNERTUBE_KEY}`,
-        { method: 'POST', signal: AbortSignal.timeout(15000),
+        { method: 'POST', signal: AbortSignal.timeout(Math.max(1000, Math.min(8000, left()))),
           headers: { 'content-type': 'application/json' },
           // ANDROID_VR verified live 2026-12-31: direct audio URLs,
           // no LOGIN_REQUIRED (ANDROID 400, ANDROID_MUSIC walled).
@@ -290,11 +300,16 @@ export function prewarmYtdlp() {
     .catch(e => { console.error('yt-dlp provision fail:', String(e.message || e).slice(0, 200)); return null; });
 }
 function specRunner(exec, ensure) {
-  return async args => {
+  return async (args, opts = {}) => {
     const spec = await ensure();
+    // Provisioning eats the same budget: exec gets what is left of
+    // the deadline, not a fresh full timeout after a 40s provision.
+    if (opts.deadline) opts = { ...opts,
+      timeout: Math.max(3000, opts.deadline - Date.now()) };
     try {
       return await exec(spec.file, [...spec.prefix, ...args],
-        { env: { ...process.env, ...(spec.env || {}) } });
+        { timeout: opts.timeout,
+          env: { ...process.env, ...(spec.env || {}) } });
     } catch (err) {
       // Hosts behind a TLS-intercepting proxy / broken CA bundle fail
       // every extraction with CERTIFICATE_VERIFY_FAILED; one retry
@@ -304,7 +319,8 @@ function specRunner(exec, ensure) {
         const sep = retry.indexOf('--');
         retry.splice(sep >= 0 ? sep : retry.length, 0, '--no-check-certificates');
         return exec(spec.file, [...spec.prefix, ...retry],
-          { env: { ...process.env, ...(spec.env || {}) } });
+          { timeout: opts.timeout,
+            env: { ...process.env, ...(spec.env || {}) } });
       }
       throw new Error(friendlyYtdlpError(err?.message || err, args[args.length - 1]));
     }
@@ -329,8 +345,14 @@ export function makeDownloader(run = null, deps = {}) {
         console.log(`download api rung miss (${String(e.message || e).slice(0, 100)}) — yt-dlp rung`);
       }
     }
+    const remaining = PLAY_BUDGET_MS - (Date.now() - t0);
+    if (low && remaining < 10000)
+      throw new Error('download timed out — budget spent on earlier rungs, try again');
+    console.log(`download rung=ytdlp elapsed=${Date.now() - t0}ms budgetLeft=${remaining}ms`);
     try {
-      const got = parseYtdlp(await exec(ytdlpArgs(target, kind, low)));
+      const got = parseYtdlp(await exec(ytdlpArgs(target, kind, low),
+        { timeout: Math.max(5000, Math.min(YTDLP_TIMEOUTS.execMs, remaining)),
+          deadline: t0 + PLAY_BUDGET_MS }));
       console.log(`download ok kind=${kind} ms=${Date.now() - t0} title=${got.title.slice(0, 60)}`);
       return got;
     } catch (err) {
