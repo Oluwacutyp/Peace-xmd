@@ -118,7 +118,8 @@ const pairCtl = new PairingController({ request: (number, customCode) =>
 const presenceCache = new Map(); // jid -> lastKnownPresence
 // Group metadata: cached/coalesced (60s, negative 10s, bounded) —
 // inbound no longer awaits a fresh fetch per group message.
-// Invalidated on participant updates, admin actions, reconnect.
+// Invalidated on participant updates, admin actions, reconnect;
+// groups.update patches subject/desc/settings changed by others.
 const metaCache = new GroupMetaCache();
 const groupMeta = (chat, opts) => metaCache.get(chat, () =>
   withTimeout(sock.groupMetadata(chat), 5000,
@@ -1682,6 +1683,13 @@ async function start() {
     if (!peace.db.settings.anticall) return;
     for (const c of calls) if (c.status === 'offer')
       await sock.rejectCall(c.id, c.from).catch(() => {});
+  });
+
+  // Subject/description/settings changed by others: patch or
+  // invalidate the metadata cache at once instead of reading the
+  // old name/desc for the rest of the 60s TTL.
+  sock.ev.on('groups.update', updates => {
+    metaCache.applyGroupUpdates(updates);
   });
 
   sock.ev.on('group-participants.update', async ({ id, participants: rawParts, action, author: rawAuthor }) => {

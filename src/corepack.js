@@ -289,6 +289,66 @@ export class GroupMetaCache {
     while (this.tomb.size > this.max)
       this.tomb.delete(this.tomb.keys().next().value);
   }
+  // Baileys 'groups.update': partial metadata for changes made by
+  // OTHERS (rename, description, announce/restrict settings). Without
+  // this, cached subject/desc read stale for the whole 60s TTL.
+  // Whitelisted scalar fields patch the cached entry in place (no
+  // refetch, participants and TTL untouched); anything structural,
+  // invalid, unknown or uncached invalidates instead, so the next
+  // read refetches and a mid-flight stale fetch cannot repopulate.
+  // Bounded: batch scan capped, no new unbounded state (256MB host).
+  applyGroupUpdates(updates) {
+    const out = { seen: 0, patched: 0, invalidated: 0 };
+    if (!Array.isArray(updates)) return out;
+    for (const u of updates.slice(0, 1000)) {
+      const id = u && typeof u === 'object' ? u.id : null;
+      if (typeof id !== 'string' || id.length > 64 ||
+          !id.endsWith('@g.us') || id.length <= 5) continue;
+      out.seen++;
+      const entry = this.map.get(id);
+      const patch = {};
+      let ok = !!entry?.value && typeof entry.value === 'object';
+      if ('participants' in u || 'linkedParent' in u ||
+          'isCommunityAnnounce' in u) ok = false; // structural: refetch
+      if ('subject' in u) {
+        if (typeof u.subject === 'string' && u.subject.length >= 1 &&
+            u.subject.length <= 512) patch.subject = u.subject;
+        else ok = false;
+      }
+      if ('desc' in u) {
+        if (u.desc === null) patch.desc = undefined;
+        else if (typeof u.desc === 'string' && u.desc.length <= 4096)
+          patch.desc = u.desc;
+        else ok = false;
+      }
+      for (const k of ['announce', 'restrict']) {
+        if (k in u) {
+          if (typeof u[k] === 'boolean') patch[k] = u[k];
+          else ok = false;
+        }
+      }
+      if ('ephemeralDuration' in u) {
+        if (Number.isFinite(u.ephemeralDuration) &&
+            u.ephemeralDuration >= 0 && u.ephemeralDuration <= 7776000)
+          patch.ephemeralDuration = u.ephemeralDuration;
+        else ok = false;
+      }
+      if (ok && Object.keys(patch).length) {
+        Object.assign(entry.value, patch);
+        // Tombstone without dropping the entry: a fetch started
+        // before this update must not overwrite the patched fields.
+        this.tomb.delete(id); this.tomb.set(id, this.now());
+        while (this.tomb.size > this.max)
+          this.tomb.delete(this.tomb.keys().next().value);
+        out.patched++;
+      } else {
+        this.invalidate(id);
+        out.invalidated++;
+      }
+    }
+    this.stats.groupUpdates = (this.stats.groupUpdates || 0) + out.seen;
+    return out;
+  }
   clear() { this.map.clear(); this.tomb.clear(); }
 }
 const lev = (a, b) => {
