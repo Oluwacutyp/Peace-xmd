@@ -666,6 +666,42 @@
    "prompt": "photorealistic doppelganger beast mirroring warrior in misty swamp duel",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-manaki.jpg": {
+   "sha256": "c366062e7e61f65c913839bd92df45cccf09f1ef5e686ad1c6e394b19a816fe4",
+   "bytes": 123075,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic cultivator holding blue mana orb and golden ki flame in balance",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-pointstore.jpg": {
+   "sha256": "e304628da4475f44aa4953406e4aa62d3badecab1278815dd185be04a8e13672",
+   "bytes": 140029,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic secret sect point store with golden pills and spirit blades behind glass, lantern light",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-alphavow.jpg": {
+   "sha256": "aa50264e8bc2bd489411c67da702f2edf4c960e48f7ee6b9915c4946cb721260",
+   "bytes": 117399,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic alpha werewolf pack vowing under full moon in pine forest",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/novel-apocalypsestage.jpg": {
+   "sha256": "b9fc73e24a075e55ff3e16f044e389c47b6b0192027d5aa30821e4fd9a3b4c56",
+   "bytes": 122850,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic evolving apocalypse world with stronger beasts approaching walled settlement at dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
