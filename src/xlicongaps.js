@@ -232,6 +232,9 @@ cmd('groupstatus', 'group', 'Post a silent group status (text or quoted media)',
     chat = ctx.args[0];
     text = ctx.args.slice(1, GST_COLORS[last] ? -1 : undefined).join(' ');
   }
+  if (!String(text || '').trim() && !ctx.quotedFrom)
+    return R('Usage: in-group .groupstatus <text> [colour] · DM .groupstatus <groupJid> <text> [colour]. Reply to media to post it.',
+      { buttons: [{ id: '.groupstatus Galaxy rising purple', text: '📣 Try a status' }] });
   return R('📣 Posting group status…',
     { action: { type: 'groupStatus', chat, text, color } });
 }, { ownerOnly: true, aliases: ['gstatus'],

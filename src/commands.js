@@ -904,8 +904,11 @@ cmd('house', 'tools', 'peacethefirst house — every product + links', ctx =>
     : houseReply('house', ctx.args[0] ? +ctx.args[0] : 1),
   { aliases: ['peacethefirst'], usage: '.house [1|2]' });
 cmd('channel', 'tools', 'House channels — Telegram, GitHub, X', () => houseReply('channel'), { aliases: ['channels'] });
-cmd('products', 'tools', 'Native product list — bot catalog if set up, else Peace showcase (pass/bot/credits)', () =>
-  R('', { action: { type: 'products' } }), { aliases: ['catalog', 'productlist'], usage: '.products' });
+cmd('products', 'tools', 'Native product list — bot catalog if set up, else Peace showcase (pass/bot/credits)', ctx =>
+  ctx.arg ? R(`🛍️ .products takes no argument — \"${ctx.arg.slice(0, 40)}\" was not searched. Tap below for the native product list.`,
+      { buttons: [{ id: '.products', text: '🛍️ Product list' }, { id: '.house', text: '🏠 House' }], exactButtons: true })
+    : R('', { action: { type: 'products' } }),
+  { aliases: ['catalog', 'productlist'], usage: '.products' });
 C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name

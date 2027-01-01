@@ -37,6 +37,8 @@ const SAMPLE_CMD = {
   age: '2000-01-01', morse: 'Peace', unit: '5 km mi',
   gfilter: '234', exif: 'Peace|Galaxy', readmore: 'Peace|hidden part',
   support: 'the wallet button did nothing', suggest: 'a daily quiz',
+  statusreact: '🔥 Galaxy rising', enccomment: 'Galaxy thread | first comment',
+  groupstatus: 'Galaxy rising purple',
 };
 const SAMPLE_PH = [
   // Specific shapes first: "country code" must not fall into the
@@ -72,7 +74,7 @@ function examplesFor(cmd, usage, state, retry = false) {
   const out = [], seen = new Set();
   const push = (c, button = true) => {
     c = c.trim(); if (!c || seen.has(c) || out.length >= 3) return;
-    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) && (['poll','exif','readmore'].includes(cmd) || !c.includes('|')) });
+    seen.add(c); out.push({ cmd: c, button: button && !/[<>\[\]@]/.test(c) && (['poll','exif','readmore','enccomment'].includes(cmd) || !c.includes('|')) });
   };
   // Fetch failed: tap to retry — with the working sample when the
   // command needs an argument (.weather alone just re-asks usage).

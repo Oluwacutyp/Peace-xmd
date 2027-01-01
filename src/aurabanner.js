@@ -46,13 +46,23 @@ const styleOf = s => Object.hasOwn(AURA_STYLES, s) ? s : 'aura';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 export function parseAura(arg = '') {
-  const word = clean(arg, 30).toLowerCase();
-  if (!word) return { style: 'aura' };
-  if (Object.hasOwn(AURA_STYLES, word)) return { style: word };
-  return { error: `🌌 No banner style "${word}". Styles: ` +
-    Object.entries(AURA_STYLES)
-      .map(([n, s]) => `\`.aurabanner ${n}\` (${s.width}×${s.height})`).join(' · ') +
-    '\nReply to a video to banner that clip, or send bare for the Galaxy loop.' };
+  const words = clean(arg, 60).toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return { style: 'aura' };
+  const styles = [];
+  for (const word of words) {
+    if (word === 'all' || word === 'gallery') {
+      for (const n of Object.keys(AURA_STYLES))
+        if (!styles.includes(n)) styles.push(n);
+    } else if (Object.hasOwn(AURA_STYLES, word)) {
+      if (!styles.includes(word)) styles.push(word);
+    } else return { error: `🌌 No banner style "${word}". Styles: ` +
+      Object.entries(AURA_STYLES)
+        .map(([n, s]) => `\`.aurabanner ${n}\` (${s.width}×${s.height})`).join(' · ') +
+      '\nReply to a video to banner that clip, or send bare for the Galaxy loop.' +
+      '\nAdd `all` for the 3-style gallery.' };
+  }
+  return styles.length === 1 ? { style: styles[0] }
+    : { style: styles[0], styles: styles.slice(0, 3) };
 }
 
 export function buildAuraVideoMessage(prepared, style = 'aura', thumb = null) {
@@ -132,15 +142,36 @@ export async function sendAuraBanner({ chat, botJid, videoBuf, stillBuf,
   }
 }
 
+// Gallery: sequential (256MB-safe, same buffers), one honest
+// fallback only when NO style relayed — never three fallback videos.
+export async function sendAuraBanners({ styles = ['aura'], sendFallback,
+  ...rest } = {}) {
+  const list = [...new Set((Array.isArray(styles) ? styles : [styles])
+    .map(styleOf))].slice(0, 3);
+  const results = [];
+  for (const style of list)
+    results.push(await sendAuraBanner({ ...rest, style }));
+  const sent = results.filter(r => r.mode === 'banner');
+  if (!sent.length) {
+    const why = results[0]?.why || 'aura banner failed';
+    if (sendFallback) { try { await sendFallback(why); } catch {} }
+    return { mode: 'fallback', why, sent: 0, styles: list, results };
+  }
+  return { mode: sent.length === list.length ? 'banner' : 'partial',
+    sent: sent.length, styles: list, results,
+    why: results.find(r => r.mode !== 'banner')?.why || '' };
+}
+
 export const AURABANNER_COMMANDS = [{
   name: 'aurabanner', category: 'makers', aliases: ['widebanner', 'auravid'],
   desc: 'Wide aura banner video (declared 2000×100 + strip thumbnail protocol)',
-  usage: '.aurabanner [aura|banner|ribbon] (reply to a video/image, or bare = Galaxy loop)',
+  usage: '.aurabanner [aura|banner|ribbon|all] (reply to a video/image, or bare = Galaxy loop)',
   ownerOnly: false, groupOnly: false, adminOnly: false,
   run: ctx => {
     const p = parseAura(ctx?.arg);
     if (p.error) return R(p.error, { buttons: Object.keys(AURA_STYLES)
-      .map(n => ({ id: `.aurabanner ${n}`, text: `🌌 ${n} banner` })) });
-    return R('', { action: { type: 'auraBanner', style: p.style } });
+      .map(n => ({ id: `.aurabanner ${n}`, text: `🌌 ${n} banner` }))
+        .concat({ id: '.aurabanner all', text: '🌌 All styles' }) });
+    return R('', { action: { type: 'auraBanner', style: p.style, styles: p.styles } });
   },
 }];

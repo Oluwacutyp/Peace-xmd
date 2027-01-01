@@ -39,7 +39,7 @@ import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
-import { sendAuraBanner } from './aurabanner.js';
+import { sendAuraBanners } from './aurabanner.js';
 import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
 import { sendDocThumbs } from './docthumb.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent,
@@ -1223,8 +1223,8 @@ async function runAction(action, msg, chat, replyText = '') {
         if (inner?.imageMessage) stillBuf = await downloadMediaMessage(q, 'buffer', {});
         if (!videoBuf) videoBuf = fs.readFileSync(new URL('../assets/menu/menu-loop.mp4', import.meta.url));
         if (!stillBuf) stillBuf = fs.readFileSync(new URL('../assets/menu/galaxy-ridge.jpg', import.meta.url));
-        const r = await sendAuraBanner({ chat, botJid: sock.user?.id,
-          videoBuf, stillBuf, style: action.style,
+        const r = await sendAuraBanners({ chat, botJid: sock.user?.id,
+          videoBuf, stillBuf, styles: action.styles || [action.style],
           prepare: prepareWAMessageMedia, upload: sock.waUploadToServer,
           generate: generateWAMessageFromContent,
           relay: (c, m, o) => sock.relayMessage(c, m, o),
@@ -1234,7 +1234,9 @@ async function runAction(action, msg, chat, replyText = '') {
                 'Reply to a video with `.aurabanner` to retry.' }, { quoted: msg });
           } });
         if (r.mode === 'banner')
-          console.log(`auraBanner ${r.style} ${r.width}x${r.height} thumb=${r.thumb} id=${r.id}`);
+          console.log(`auraBanner ${r.styles.join(',')} sent=${r.sent}`);
+        else if (r.mode === 'partial')
+          await sendActionText(chat, `🌌 ${r.sent} of ${r.styles.length} banner styles sent — the rest hit a relay snag (${r.why}). \`.aurabanner all\` to retry the gallery.`);
       } catch (e) {
         await sock.sendMessage(chat, { text:
           friendlyActionError('auraBanner', e) }, { quoted: msg });

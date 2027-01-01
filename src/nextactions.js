@@ -232,7 +232,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  const seen=new Set(),btns=[];
  const current='.'+name+(arg?' '+String(arg).trim().toLowerCase():'');
  const add=(b,allowSelf=true)=>{const id=typeof b==='string'?b:b?.id;
-  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.(poll|exif|readmore)\b/.test(id)))return;
+  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.(poll|exif|readmore|enccomment)\b/.test(id)))return;
   if(!allowSelf&&id==='.'+name)return;
   if(id.toLowerCase()===current&&!GRID.has(name)&&!reply.exactButtons)return; // already here (exact = retry intended)
   // Bare self WITH an arg is the parent door (.menu galaxy -> .menu).
