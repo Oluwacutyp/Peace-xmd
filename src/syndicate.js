@@ -1,0 +1,183 @@
+// Syndicate dossier (Septorch benchmark, built beyond): the gang IS the
+// syndicate — one connected system over Galaxy/gang/economy. Vault
+// diamonds are minted from treasury deposits (₦1,000 = 1💎) and burned
+// on withdraw/share, so heist/rob tithe money and clan money are the
+// same money. Ranks step one at a time; officer power feeds raid power
+// alongside members' Galaxy realm, level and units.
+const R=(text,extra={})=>({text,buttons:[],...extra});
+const C=[]; const cmd=(name,cat,desc,run,opts={})=>C.push({name,category:cat,desc,run,usage:opts.usage||`.${name}`,aliases:opts.aliases||[],ownerOnly:!!opts.ownerOnly,groupOnly:!!opts.groupOnly,adminOnly:!!opts.adminOnly});
+export const RANKS=[
+ {id:'boss',label:'Boss',icon:'👑',power:20,perk:'withdraw, share, promote, raid, upgrade, close/open'},
+ {id:'coboss',label:'Co-Boss',icon:'🥈',power:15,perk:'withdraw, share, promote below Co-Boss, raid, upgrade'},
+ {id:'lieutenant',label:'Lieutenant',icon:'🎖️',power:10,perk:'raid, shield, safehouse, invite'},
+ {id:'enforcer',label:'Enforcer',icon:'🔫',power:5,perk:'+raid power, heat decays faster'},
+ {id:'operative',label:'Operative',icon:'🕶️',power:0,perk:'deposit, earn shares, climb by promotion'}];
+const rankIdx=id=>RANKS.findIndex(r=>r.id===id);
+export const MAX_OPERATIVES=75;
+const fmt=n=>'₦'+Math.round(n||0).toLocaleString();
+const slug=s=>String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+export function ensureSyndicate(g){
+ if(!g) return g;
+ g.treasury??=0; g.vaultDiamonds??=Math.floor(g.treasury/1000); g.wins??=0; g.losses??=0;
+ g.fortressTier??=1; g.turrets??=0; g.armory??=0; g.heat??=0; g.heatAt??=Date.now();
+ g.shieldUntil??=0; g.safehouse??=false; g.closed??=false; g.ranks??={}; g.log??=[];
+ if(g.leader) g.ranks[g.leader]='boss';
+ for(const m of g.members||[]) g.ranks[m]??=(m===g.leader?'boss':'operative');
+ // heat decays 1/hr, safehouse doubles it, enforcers+ shave extra
+ const hrs=Math.floor((Date.now()-g.heatAt)/3600e3);
+ if(hrs>0){ const officers=Object.values(g.ranks).filter(r=>rankIdx(r)<=3).length;
+   g.heat=Math.max(0,g.heat-hrs*(g.safehouse?2:1)-Math.min(5,officers)); g.heatAt=Date.now(); }
+ return g;
+}
+const gangs=ctx=>(ctx.peace.db.gangs??={});
+const mineOf=ctx=>{const g=Object.values(gangs(ctx)).find(x=>x.members?.includes(ctx.from));return g?ensureSyndicate(g):null;};
+const rankOf=(g,jid)=>RANKS[rankIdx(g.ranks?.[jid]||'operative')]||RANKS[4];
+const officerPower=g=>Object.entries(g.ranks||{}).filter(([j])=>g.members.includes(j)).reduce((s,[,r])=>s+(RANKS[rankIdx(r)]?.power||0),0);
+export function syndicatePower(ctx,g){ ensureSyndicate(g);
+ const crew=g.members.reduce((s,jid)=>{const u=ctx.peace.db.users[jid];
+  return s+10+(u?.level||1)*5+(u?.jianghu?.realm||0)*25+(u?.jianghu?.stage||0)*2+Object.values(u?.units||{}).reduce((a,n)=>a+n,0);},0);
+ return crew+officerPower(g)*10+g.turrets+g.armory+g.fortressTier*20; }
+const log=(g,type,by,note)=>{g.log.push({at:Date.now(),type,by,note}); if(g.log.length>100)g.log=g.log.slice(-100);};
+const nameOf=(ctx,jid)=>ctx.peace.db.users[jid]?.name||'Operative';
+function dossier(ctx,g){
+ const shield=g.shieldUntil>Date.now()?`ACTIVE ✅ (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left)`:'OFF';
+ return R([`╭┄〔 🏴‍☠️ *SYNDICATE DOSSIER: ${g.name.toUpperCase()}* 〕┄⊱`,
+ `┆ 👑 *Syndicate Boss:* ${nameOf(ctx,g.leader)}`,
+ `┆ 👥 *Active Operatives:* *${g.members.length}/${MAX_OPERATIVES} Members* ${g.closed?'🔒 *(CLOSED)*':'🟢 *(OPEN)*'}`,
+ `┆ 🏛️ *Headquarters Level:* *Tier-${g.fortressTier} Fortress*`,
+ `┆┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈`,
+ `┆ 🏦 *War Chest (Vault):* *${g.vaultDiamonds.toLocaleString()} 💎 Diamonds* · treasury ${fmt(g.treasury)}`,
+ `┆ 🔥 *Task Force Heat:* *${g.heat}/100* ${g.heat>=75?'⚠️ (HIGH RISK)':g.heat>=40?'🟠 (WATCHED)':'🟢 (LOW)'}`,
+ `┆ 🛡️ *12h Vault Shield:* ${shield} | 🏠 *Safehouse:* ${g.safehouse?'ON ✅':'OFF'}`,
+ `┆ ⚔️ *War Record:* *${g.wins} Wins* | *${g.losses} Losses* · 🏴 territory ${g.territoryPts||0}pts · rep ${g.rep||0}`,
+ `┆ 🎖️ *Officer Command Power:* *+${officerPower(g)} Power*`,
+ `┆ 🛡️ *Turret Defense:* *+${g.turrets} Power*`,
+ `┆ 🔫 *Heavy Armory:* *+${g.armory} Power*`,
+ `┆ 💪 *Total Syndicate Power:* *${syndicatePower(ctx,g).toLocaleString()}* (crew Galaxy realm/level/units + officers + fortress)`,
+ `╰━━━━━━━━━━━━━━━━━━━⊷`,'',
+ `⚡ *Syndicate Actions:*`,
+ `• Deposit into vault: \`.clan deposit <amount>\` (₦1,000 = 1💎)`,
+ `• Withdraw (Boss/Co-Boss): \`.clan withdraw <amount> [@member]\``,
+ `• Share loot equally: \`.clan share [amount|all]\``,
+ `• Ranks & promotions: \`.clan promote @member\` • \`.clan demote @member\` • \`.clan ranks\` • \`.clan roster\``,
+ `• Fortress upgrades: \`.clan upgrade <turrets|armory|fortress>\` _(₦2M–₦50M power & +slots!)_`,
+ `• Raid a rival syndicate: \`.clan raid <clanName | @user>\``,
+ `• Defence & heat: \`.clan shield\` • \`.clan safehouse\` • \`.clan lowkey\` • \`.clan heat\` • \`.lawyer\``,
+ `• Membership: \`.clan close\` • \`.clan open\` • \`.clan invite @member\``,
+ `🌌 Peace-xmd Galaxy Season`].join('\n'),
+ {buttons:['.clan roster','.clan ranks','.clan upgrade turrets','.clan shield','.clan heat','.gang list']});
+}
+const needMine=ctx=>mineOf(ctx)||null;
+const noClan=()=>R('🏴‍☠️ No syndicate yet. Found one: `.gang create <name>` · join open one: `.gang list` then `.gang join <id>` — your gang becomes your syndicate, vault and all.',{buttons:['.gang list','.gang create Syndicate']});
+const amt=(s,fallback)=>{ if(!s) return fallback; if(/^all$/i.test(s)) return Infinity;
+ const m=String(s).replace(/[,₦]/g,'').match(/^([\d.]+)([km])?$/i); if(!m) return NaN;
+ return Math.floor(parseFloat(m[1])*(m[2]?.toLowerCase()==='m'?1e6:m[2]?1e3:1)); };
+
+cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, raid (.clan deposit|withdraw|share|promote|upgrade|raid|shield|heat)',ctx=>{
+ const g=needMine(ctx); const [sub,...rest]=ctx.args; const s=(sub||'').toLowerCase();
+ if(!g) return noClan();
+ const myRank=rankOf(g,ctx.from); const bossTier=rankIdx(myRank.id)<=1;
+ if(!s||s==='info'||s==='dossier') return dossier(ctx,g);
+ if(s==='ranks') return R('🎖️ *SYNDICATE RANKS* — promotion steps ONE rank at a time\n'+
+   RANKS.map(r=>`│ ${r.icon} *${r.label}* +${r.power} Power — ${r.perk}`).join('\n')+
+   `\n👥 Roster cap ${MAX_OPERATIVES} operatives. Boss promotes anyone; Co-Boss promotes below Co-Boss.\n▶ .clan promote @member · .clan demote @member · .clan roster`,
+   {buttons:['.clan roster','.clan']});
+ if(s==='roster'||s==='members'){ const page=Math.max(1,parseInt(rest[0])||1); const per=25;
+   const rows=[...g.members].sort((a,b)=>rankIdx(g.ranks[a])-rankIdx(g.ranks[b]));
+   const slice=rows.slice((page-1)*per,page*per);
+   return R(`👥 *${g.name} roster* ${g.members.length}/${MAX_OPERATIVES} ${g.closed?'🔒 CLOSED':'🟢 OPEN'} · page ${page}/${Math.max(1,Math.ceil(rows.length/per))}\n`+
+    slice.map((j,i)=>`│ ${(page-1)*per+i+1}. ${rankOf(g,j).icon} ${nameOf(ctx,j)} — ${rankOf(g,j).label} (+${rankOf(g,j).power})`).join('\n')+
+    `\n▶ .clan roster ${page+1} · .clan ranks`,{buttons:['.clan ranks','.clan']}); }
+ if(s==='deposit'){ const n=amt(rest[0]); if(!(n>0)) return R('🏦 Usage: `.clan deposit <amount>` — from your wallet into the vault (₦1,000 = 1💎). Example: .clan deposit 500k');
+   if(ctx.u.wallet<n) return R(`🏦 Wallet ${fmt(ctx.u.wallet)} — short ${fmt(n-ctx.u.wallet)}. Earn: .work · .heist lagos · .daily`);
+   ctx.u.wallet-=n; g.treasury+=n; const dia=Math.floor(n/1000); g.vaultDiamonds+=dia; log(g,'deposit',ctx.from,fmt(n));
+   return R(`🏦 *Deposited ${fmt(n)}* → vault +${dia.toLocaleString()}💎\nWar chest: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)} · wallet ${fmt(ctx.u.wallet)}`,{buttons:['.clan','.clan share 100k']}); }
+ if(s==='withdraw'){ if(!bossTier) return R('👑 Withdraw is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. Earn promotion: .clan ranks');
+   const n=Math.min(amt(rest[0]),g.treasury); if(!(n>0)) return R('🏦 Usage: `.clan withdraw <amount> [@member]` — Boss/Co-Boss only.');
+   const target=ctx.mentions[0]||ctx.from; const tu=ctx.peace.db.users[target]??={wallet:0,bank:0,name:nameOf(ctx,target)};
+   tu.wallet=(tu.wallet||0)+n; g.treasury-=n; g.vaultDiamonds=Math.max(0,g.vaultDiamonds-Math.floor(n/1000)); log(g,'withdraw',ctx.from,fmt(n));
+   return R(`🏦 *Withdrawn ${fmt(n)}* → ${nameOf(ctx,target)} wallet.\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan']}); }
+ if(s==='share'){ if(!bossTier) return R('👑 Share is Boss/Co-Boss rank only. Your rank: '+myRank.label);
+   let n=rest[0]?Math.min(amt(rest[0]),g.treasury):Math.floor(g.treasury*0.1);
+   if(!(n>=g.members.length)) return R('💎 Usage: `.clan share [amount|all]` — splits treasury equally across every operative.');
+   const each=Math.floor(n/g.members.length); const total=each*g.members.length;
+   for(const j of g.members){ const u=ctx.peace.db.users[j]??={wallet:0,bank:0}; u.wallet=(u.wallet||0)+each; }
+   g.treasury-=total; g.vaultDiamonds=Math.max(0,g.vaultDiamonds-Math.floor(total/1000)); log(g,'share',ctx.from,fmt(total));
+   return R(`💎 *Loot shared:* ${fmt(total)} split equally — ${fmt(each)} each to ${g.members.length} operative(s).\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan','.wallet']}); }
+ if(s==='promote'||s==='demote'){ if(!bossTier) return R('🎖️ Promote/demote is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. .clan ranks');
+   const target=ctx.mentions[0]; if(!target||!g.members.includes(target)) return R(`🎖️ Usage: \`.clan ${s} @member\` — steps ONE rank ${s==='promote'?'up':'down'}. .clan roster`);
+   if(target===g.leader) return R('👑 The Boss rank moves only by gang leadership transfer.');
+   const cur=rankIdx(g.ranks[target]||'operative');
+   if(s==='promote'&&myRank.id==='coboss'&&cur<=2) return R('🥈 Co-Boss can promote up to Lieutenant only — Boss makes Co-Bosses.');
+   const next=s==='promote'?Math.max(1,cur-1):Math.min(4,cur+1);
+   if(next===cur) return R(`🎖️ ${nameOf(ctx,target)} is already ${RANKS[cur].label} — no further step that way.`);
+   g.ranks[target]=RANKS[next].id; log(g,s,ctx.from,nameOf(ctx,target));
+   return R(`🎖️ *${nameOf(ctx,target)} ${s==='promote'?'promoted':'demoted'}:* ${RANKS[cur].label} → ${RANKS[next].icon} *${RANKS[next].label}* (+${RANKS[next].power} Power)\nPerk: ${RANKS[next].perk} · Officer power now +${officerPower(g)}`,{buttons:['.clan roster','.clan ranks']}); }
+ if(s==='upgrade'){ if(rankIdx(myRank.id)>2) return R('🏛️ Upgrades need Lieutenant rank or above. Your rank: '+myRank.label);
+   const kind=(rest[0]||'').toLowerCase();
+   if(!['turrets','armory','fortress'].includes(kind)) return R('🏛️ Usage: `.clan upgrade <turrets|armory|fortress>`\n🛡️ Turrets +200 defence · 🔫 Armory +200 raid · 🏛️ Fortress +1 tier (max Tier-100, +slots/power). Costs scale ₦2M–₦50M from treasury.');
+   if(kind==='fortress'&&g.fortressTier>=100) return R('🏛️ Tier-100 Fortress — maximum headquarters. Nothing left to build.');
+   const lvl=kind==='fortress'?g.fortressTier:Math.floor((kind==='turrets'?g.turrets:g.armory)/200);
+   const cost=Math.min(50000000,2000000+Math.floor(lvl*lvl*50000));
+   if(g.treasury<cost) return R(`🏛️ ${kind} upgrade costs ${fmt(cost)} from treasury (have ${fmt(g.treasury)}). Deposit: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k · heist together: .heist lagos`);
+   g.treasury-=cost; g.vaultDiamonds=Math.max(0,g.vaultDiamonds-Math.floor(cost/1000));
+   if(kind==='turrets')g.turrets+=200; else if(kind==='armory')g.armory+=200; else g.fortressTier++;
+   log(g,'upgrade',ctx.from,kind);
+   return R(`🏛️ *${kind==='fortress'?`Fortress Tier-${g.fortressTier}`:kind==='turrets'?`Turret Defense +${g.turrets} Power`:`Heavy Armory +${g.armory} Power`}* — paid ${fmt(cost)}.\n💪 Syndicate power ${syndicatePower(ctx,g).toLocaleString()} · vault ${g.vaultDiamonds.toLocaleString()}💎`,{buttons:['.clan','.clan upgrade armory']}); }
+ if(s==='shield'){ if(rankIdx(myRank.id)>2) return R('🛡️ Shield needs Lieutenant rank or above.');
+   const cost=1000000; if(g.shieldUntil>Date.now()) return R(`🛡️ Vault shield already ACTIVE (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left) — raids bounce off.`);
+   if(g.treasury<cost) return R(`🛡️ 12h vault shield costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). .clan deposit`);
+   g.treasury-=cost; g.shieldUntil=Date.now()+12*3600e3; log(g,'shield',ctx.from,'12h');
+   return R(`🛡️ *12h Vault Shield ACTIVE* — rival raids cannot loot the war chest until it drops. Paid ${fmt(cost)}.`,{buttons:['.clan','.clan heat']}); }
+ if(s==='safehouse'){ if(rankIdx(myRank.id)>2) return R('🏠 Safehouse needs Lieutenant rank or above.');
+   g.safehouse=!g.safehouse; return R(`🏠 *Safehouse ${g.safehouse?'ON ✅':'OFF'}* — ${g.safehouse?'heat decays twice as fast, raid loot taken -25%':'heat decays at normal rate'}.`,{buttons:['.clan heat','.clan']}); }
+ if(s==='heat') return R(`🔥 *Task Force Heat: ${g.heat}/100* ${g.heat>=75?'⚠️ HIGH RISK — raids/heists draw fines, go lowkey or call .lawyer':g.heat>=40?'🟠 watched':'🟢 low'}\nDecays 1/hr${g.safehouse?' ×2 safehouse':''} · .clan lowkey (-15, ₦500k treasury) · .lawyer (personal heat/bounty)`,{buttons:['.clan lowkey','.lawyer','.clan safehouse']});
+ if(s==='lowkey'){ const cost=500000; if(g.heat<=0) return R('🌑 Already ice cold — heat 0/100.');
+   if(g.treasury<cost) return R(`🌑 Lowkey costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}).`);
+   g.treasury-=cost; g.heat=Math.max(0,g.heat-15); log(g,'lowkey',ctx.from,'-15');
+   return R(`🌑 *Lowkey.* Heat burned down to ${g.heat}/100. Paid ${fmt(cost)} — routes changed, phones swapped.`,{buttons:['.clan heat','.clan']}); }
+ if(s==='close'||s==='open'){ if(!bossTier) return R('🔒 Closing/opening roster is Boss/Co-Boss rank only.');
+   g.closed=s==='close'; return R(g.closed?`🔒 *${g.name} roster CLOSED* — ${g.members.length}/${MAX_OPERATIVES}. New operatives need .clan invite @member.`:`🟢 *${g.name} roster OPEN* — anyone can .gang join ${g.id} until ${MAX_OPERATIVES}.`,{buttons:['.clan roster','.clan']}); }
+ if(s==='invite'){ if(rankIdx(myRank.id)>2) return R('✉️ Invite needs Lieutenant rank or above.');
+   const target=ctx.mentions[0]; if(!target) return R('✉️ Usage: `.clan invite @member`');
+   if(g.members.length>=MAX_OPERATIVES) return R(`👥 Roster full ${MAX_OPERATIVES}/${MAX_OPERATIVES}.`);
+   if(Object.values(gangs(ctx)).some(x=>x.members.includes(target))) return R('✉️ They already run with a syndicate.');
+   g.members.push(target); g.ranks[target]='operative'; log(g,'invite',ctx.from,nameOf(ctx,target));
+   return R(`✉️ *${nameOf(ctx,target)} recruited* into ${g.name} as Operative — ${g.members.length}/${MAX_OPERATIVES}.`,{mentions:[target],buttons:['.clan roster']}); }
+ if(s==='raid'){ if(rankIdx(myRank.id)>2) return R('⚔️ Raid needs Lieutenant rank or above. Your rank: '+myRank.label);
+   let target=ctx.mentions[0]?Object.values(gangs(ctx)).find(x=>x.members.includes(ctx.mentions[0])):gangs(ctx)[slug(rest.join(' '))];
+   if(!target) return R('⚔️ Usage: `.clan raid <clanName | @user>` — .gang list shows rivals.');
+   target=ensureSyndicate(target);
+   if(target.id===g.id) return R('⚔️ You cannot raid your own syndicate.');
+   if(target.shieldUntil>Date.now()){ g.heat=Math.min(100,g.heat+3);
+     return R(`🛡️ *${target.name} vault shield is ACTIVE* — raid bounced, heat +3 (${g.heat}/100). Wait out the shield or pick another target: .gang list`,{buttons:['.gang list','.clan heat']}); }
+   const pa=syndicatePower(ctx,g)*(0.8+ctx.peace.rng()*0.4);
+   const pd=(syndicatePower(ctx,target)+target.turrets)*(0.8+ctx.peace.rng()*0.4);
+   g.heat=Math.min(100,g.heat+5);
+   if(pa<=pd){ g.losses++; target.wins++; log(g,'raid-loss',ctx.from,target.name);
+     return R(`⚔️ *Raid on ${target.name} repelled.* Their turrets held (power ${Math.round(pd).toLocaleString()} vs ${Math.round(pa).toLocaleString()}).\nWar record ${g.wins}W/${g.losses}L · heat ${g.heat}/100. Upgrade: .clan upgrade armory`,{buttons:['.clan upgrade armory','.clan heat']}); }
+   let loot=Math.min(target.treasury,Math.floor(target.treasury*0.15)+50000);
+   if(target.safehouse) loot=Math.floor(loot*0.75);
+   const dia=Math.floor(loot/1000);
+   target.treasury-=loot; target.vaultDiamonds=Math.max(0,target.vaultDiamonds-dia);
+   g.treasury+=loot; g.vaultDiamonds+=dia; g.wins++; target.losses++;
+   g.rep=(g.rep||0)+5; g.territoryPts=(g.territoryPts||0)+10;
+   target.territoryPts=Math.max(0,(target.territoryPts||0)-5);
+   log(g,'raid-win',ctx.from,target.name);
+   return R(`🏴‍☠️ *${g.name} breaches ${target.name}!*\n💎 Loot ${fmt(loot)} + ${dia.toLocaleString()}💎 into the war chest (vault ${g.vaultDiamonds.toLocaleString()}💎).\n⚔️ War record ${g.wins}W/${g.losses}L · heat ${g.heat}/100 · territory ${g.territoryPts}pts\nShare it: .clan share ${Math.max(1000,Math.floor(loot/2/1000))}k`,{buttons:['.clan share 100k','.clan','.clan lowkey']}); }
+ if(s==='log'){ const rows=g.log.slice(-10).reverse();
+   return R(`📜 *${g.name} syndicate log*\n`+(rows.length?rows.map(e=>`│ ${e.type} — ${e.note||''} by ${nameOf(ctx,e.by)}`).join('\n'):'│ empty — deposit, raid, promote to write history.'),{buttons:['.clan']}); }
+ return dossier(ctx,g);
+},{aliases:['syndicate'],usage:'.clan [deposit|withdraw|share|promote|demote|ranks|roster|upgrade|raid|shield|safehouse|lowkey|heat|close|open|invite|log]'});
+
+cmd('lawyer','economy','Lawyer: burn personal + syndicate heat/bounty for a fee (.lawyer)',ctx=>{
+ const g=mineOf(ctx); const j=ctx.u.jianghu??={};
+ const heat=g?g.heat:0, bounty=j.bounty||0, chaos=j.chaos||0;
+ if(!heat&&!bounty&&!chaos) return R('⚖️ *Lawyer on retainer.* No heat, bounty or chaos on your name — nothing to bury. Raid/heist first, then call me.',{buttons:['.clan heat','.heist lagos']});
+ const cost=250000+heat*10000+bounty*50000;
+ if(ctx.u.wallet<cost) return R(`⚖️ Lawyer wants ${fmt(cost)} (heat ${heat}, bounty ${bounty}). Wallet ${fmt(ctx.u.wallet)} — .work · .daily · ask Boss .clan share`);
+ ctx.u.wallet-=cost;
+ if(g)g.heat=Math.max(0,g.heat-20); j.bounty=0; j.chaos=Math.max(0,chaos-2);
+ return R(`⚖️ *Lawyer handled it.* Paid ${fmt(cost)} — syndicate heat ${g?g.heat+'/100':'—'}, your bounty cleared, chaos ${j.chaos}. Paperwork says you were never there.`,{buttons:['.clan heat','.wallet']});
+},{usage:'.lawyer'});
+export const SYNDICATE_COMMANDS=C;

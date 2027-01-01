@@ -203,6 +203,8 @@ cmd('gang', 'group', 'Gangs: create / join / leave / list / info — then .gangw
     const g = gangs(ctx)[slug(rest.join(' '))];
     if (!g) return R('⚔️ No gang by that name. .gang list shows gangs and join ids.');
     if (mine && mine.id !== g.id) return R(`⚔️ Already in *${mine.name}* — .gang leave first.`);
+    if (g.closed && !g.members.includes(ctx.from)) return R(`🔒 *${g.name}* roster is CLOSED (${g.members.length}/75) — an officer must .clan invite you.`);
+    if (g.members.length >= 75 && !g.members.includes(ctx.from)) return R(`👥 *${g.name}* roster full 75/75.`);
     if (!g.members.includes(ctx.from)) g.members.push(ctx.from);
     return R(`⚔️ *${ctx.u.name} joined ${g.name}* — ${g.members.length} member(s), power ${gangPower(ctx, g)}.`,
       { buttons: ['.gang info', '.gang list'] });
