@@ -4,27 +4,42 @@
 // Every number shown is the number applied: losses are deducted from
 // real units, blocked % is deducted from real gross loot.
 import { cultPower } from './wiring.js';
-const num = n => Math.round(n).toLocaleString('en-NG');
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (v, cap) => [...String(v ?? '').replace(BAD, '')
+  .replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
+const qty = v => { const x = Number(v);
+  return Number.isFinite(x) && x > 0 ? Math.min(Math.floor(x), 1e9) : 0; };
+const fin = v => { const x = Number(v);
+  return Number.isFinite(x) ? Math.max(0, Math.min(x, 1e15)) : 0; };
+const num = n => Math.round(fin(n)).toLocaleString('en-NG');
+const obj = v => v && typeof v === 'object' ? v : {};
+const entries = v => Object.entries(obj(v)).slice(0, 200);
 export const UNIT_EMOJI = { bodyguard: '🕴️', militant: '🪖', pmc: '🎖️',
   safecracker: '🔓', mechpilot: '🤖', assassin: '🥷' };
 
 // Power split so the report can say "incl. +X from 6W/5V" honestly:
 // gear bonus is gear atk/def after the armoury/SF multiplier, same
 // multiplier power() applies to the total.
-export function powerBreakdown(u, UNITS, findItem) {
+export function powerBreakdown(uIn, UNITS, findItem) {
+  const u = obj(uIn), units = obj(UNITS);
+  const find = typeof findItem === 'function' ? findItem : () => null;
   let atk = 10, def = 10, gearAtk = 0, gearDef = 0, weapons = 0, vests = 0;
-  for (const [id, q] of Object.entries(u.items || {})) {
-    const i = findItem(id); if (!i || !q) continue;
-    gearAtk += (i.atk || 0) * q; gearDef += (i.def || 0) * q;
+  for (const [id, qRaw] of entries(u.items)) {
+    const q = qty(qRaw); if (!q) continue;
+    const i = find(id); if (!i) continue;
+    gearAtk += fin(i.atk) * q; gearDef += fin(i.def) * q;
     if (i.cat === 'weapons') weapons += q;
     if (i.cat === 'defence') vests += q;
   }
-  for (const [id, q] of Object.entries(u.units || {})) {
-    const i = UNITS[id]; if (!i || !q) continue;
-    atk += i.atk * q; def += i.def * q;
+  for (const [id, qRaw] of entries(u.units)) {
+    const q = qty(qRaw); if (!q) continue;
+    const i = Object.hasOwn(units, id) ? units[id] : null; if (!i) continue;
+    atk += fin(i.atk) * q; def += fin(i.def) * q;
   }
-  const cult = cultPower(u);
-  const mult = (1 + (u.armouryLv || 0) * 0.1) * (1 + (u.sfLv || 0) * 0.15) * cult.mult;
+  const cultRaw = obj(cultPower(u));
+  const cult = { ...cultRaw, mult: fin(cultRaw.mult) || 1, flat: fin(cultRaw.flat) };
+  const mult = (1 + Math.min(qty(u.armouryLv), 100) * 0.1)
+    * (1 + Math.min(qty(u.sfLv), 100) * 0.15) * cult.mult;
   return { atk: Math.ceil((atk + gearAtk) * mult) + cult.flat,
     def: Math.ceil((def + gearDef) * mult) + cult.flat, mult, cult,
     gearAtk: Math.round(gearAtk * mult), gearDef: Math.round(gearDef * mult),
@@ -32,20 +47,23 @@ export function powerBreakdown(u, UNITS, findItem) {
 }
 
 export function arsenalLine(users, findItem) {
-  const counts = {};
-  for (const u of users)
-    for (const [id, q] of Object.entries(u.items || {}))
-      if (q) counts[id] = (counts[id] || 0) + q;
-  const parts = Object.entries(counts)
-    .map(([id, q]) => `${findItem(id)?.name || id} x${q}`);
+  const counts = new Map();
+  const find = typeof findItem === 'function' ? findItem : () => null;
+  for (const u of (Array.isArray(users) ? users.slice(0, 20) : []))
+    for (const [id, qRaw] of entries(obj(u).items)) {
+      const q = qty(qRaw); if (q) counts.set(id, (counts.get(id) || 0) + q);
+    }
+  const parts = [...counts.entries()].slice(0, 30)
+    .map(([id, q]) => `${clean(find(id)?.name || id, 40)} x${q}`);
   return parts.length ? parts.join(', ') : 'bare hands — .quicktrade';
 }
 
 // Bodyguards block a share of loot; attacker's Safe Crackers cut the
 // block. Shown % = applied %.
 export function blockMath(attackers, defender) {
-  const bg = defender.units?.bodyguard || 0;
-  const sc = attackers.reduce((s, u) => s + (u.units?.safecracker || 0), 0);
+  const bg = qty(obj(defender).units?.bodyguard);
+  const sc = (Array.isArray(attackers) ? attackers.slice(0, 20) : [])
+    .reduce((s, u) => s + qty(obj(u).units?.safecracker), 0);
   const blockPct = Math.min(40, Math.round(bg * 1.25));
   const cutPct = Math.min(blockPct, 15, sc * 3);
   return { blockPct, cutPct, netPct: blockPct - cutPct, bg, sc };
@@ -55,43 +73,62 @@ export function blockMath(attackers, defender) {
 // A side that fielded units and lost the exchange always loses >=1.
 export function applyLosses(u, rate, rng, UNITS, { minOne = false } = {}) {
   const lost = [];
-  for (const [id, q] of Object.entries(u.units || {})) {
+  if (!u || typeof u !== 'object' || !u.units || typeof u.units !== 'object')
+    return lost;
+  const r = Number.isFinite(rate) ? Math.max(0, Math.min(rate, 1)) : 0;
+  const roll = typeof rng === 'function' ? rng : () => 0.5;
+  for (const [id, qRaw] of entries(u.units)) {
+    const q = qty(qRaw); u.units[id] = q;
     if (!q) continue;
-    let n = Math.min(q, Math.round(q * rate * (0.5 + rng())));
+    const jitter = Number(roll());
+    const j = Number.isFinite(jitter) ? Math.max(0, Math.min(jitter, 1)) : 0.5;
+    let n = Math.min(q, Math.round(q * r * (0.5 + j)));
     if (n > 0) { u.units[id] = q - n; lost.push([id, n]); }
   }
   if (minOne && !lost.length) {
-    const fielded = Object.entries(u.units || {}).filter(([, q]) => q > 0)
+    const fielded = entries(u.units).filter(([, q]) => q > 0)
       .sort((a, b) => b[1] - a[1])[0];
     if (fielded) { u.units[fielded[0]]--; lost.push([fielded[0], 1]); }
   }
   return lost;
 }
 
-export const lossesLine = (lost, UNITS) => lost.length
-  ? lost.map(([id, n]) => `${n} ${UNIT_EMOJI[id] || '⚔️'} ${UNITS[id]?.name || id}`).join(', ')
-  : 'none';
+export const lossesLine = (lost, UNITS) => {
+  const units = obj(UNITS);
+  const rows = (Array.isArray(lost) ? lost : []).slice(0, 30)
+    .map(row => Array.isArray(row) ? [clean(row[0], 40), qty(row[1])] : ['', 0])
+    .filter(([id, n]) => id && n > 0);
+  return rows.length
+    ? rows.map(([id, n]) => `${n} ${Object.hasOwn(UNIT_EMOJI, id) ? UNIT_EMOJI[id] : '⚔️'} ${clean(Object.hasOwn(units, id) ? units[id]?.name || id : id, 40)}`).join(', ')
+    : 'none';
+};
 
 // Full report. loot: {label, gross, net, block, insured} or null.
 // extra: trailing lines (fine, split, record...).
-export function battleReport({ title, attackerName, defenderName, atk, def,
-  rollA, rollD, arsenalA, arsenalD, loot = null, lossesA, lossesD,
-  UNITS, fmt, extra = [] }) {
+export function battleReport(args) {
+  const { title, attackerName, defenderName, rollA, rollD,
+    arsenalA, arsenalD, loot = null, lossesA, lossesD,
+    UNITS, fmt, extra = [] } = obj(args);
+  const atk = obj(args?.atk), def = obj(args?.def);
+  const money = typeof fmt === 'function'
+    ? v => clean(fmt(fin(v)), 40) : v => num(v);
   const lines = [
-    title, '',
-    `🪖 *Attacker:* ${attackerName} (ATK Power: *${num(atk.atk)}* _(incl. +${num(atk.gearAtk)} from ${atk.weapons}W/${atk.vests}V)_ | Roll: *${num(rollA)}*)`,
-    `🛡️ *Defender:* ${defenderName} (DEF Power: *${num(def.def)}* _(incl. +${num(def.gearDef)} from ${def.weapons}W/${def.vests}V)_ | Roll: *${num(rollD)}*)`,
+    clean(title, 120), '',
+    `🪖 *Attacker:* ${clean(attackerName, 40)} (ATK Power: *${num(atk.atk)}* _(incl. +${num(atk.gearAtk)} from ${qty(atk.weapons)}W/${qty(atk.vests)}V)_ | Roll: *${num(rollA)}*)`,
+    `🛡️ *Defender:* ${clean(defenderName, 40)} (DEF Power: *${num(def.def)}* _(incl. +${num(def.gearDef)} from ${qty(def.weapons)}W/${qty(def.vests)}V)_ | Roll: *${num(rollD)}*)`,
     '',
-    `🚀 *Attacker Arsenal:* ${arsenalA}`,
-    `🛡️ *Defender Arsenal:* ${arsenalD}`,
+    `🚀 *Attacker Arsenal:* ${clean(arsenalA, 500)}`,
+    `🛡️ *Defender Arsenal:* ${clean(arsenalD, 500)}`,
     '',
   ];
-  if (loot) {
-    const b = loot.block;
-    lines.push(`🏝️ *${loot.label}:* *+${fmt(loot.net)}* _(gross ${fmt(loot.gross)} · Bodyguards ${b.blockPct}% blocked${b.cutPct ? `, Safe Crackers -${b.cutPct}%` : ''} → ${b.netPct}% blocked${loot.insured ? ' · insurance cut 80%' : ''})_`);
+  if (loot && typeof loot === 'object') {
+    const b = obj(loot.block);
+    const pct = v => Math.max(0, Math.min(100, Math.round(fin(v))));
+    lines.push(`🏝️ *${clean(loot.label, 60)}:* *+${money(loot.net)}* _(gross ${money(loot.gross)} · Bodyguards ${pct(b.blockPct)}% blocked${pct(b.cutPct) ? `, Safe Crackers -${pct(b.cutPct)}%` : ''} → ${pct(b.netPct)}% blocked${loot.insured ? ' · insurance cut 80%' : ''})_`);
   }
   lines.push(`💀 *Attacker Losses:* ${lossesLine(lossesA, UNITS)}`);
   lines.push(`💀 *Defender Losses:* ${lossesLine(lossesD, UNITS)}`);
-  lines.push(...extra);
-  return lines.join('\n');
+  lines.push(...(Array.isArray(extra) ? extra.slice(0, 10) : [])
+    .map(x => clean(x, 300)).filter(Boolean));
+  return [...lines.join('\n')].slice(0, 4096).join('');
 }

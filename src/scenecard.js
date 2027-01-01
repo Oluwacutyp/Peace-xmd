@@ -47,8 +47,11 @@ export function sceneCardSvg(sceneIn) {
 </svg>`;
 }
 export function sceneReply(scene, caption, buttons) {
-  return { text: caption,
+  const cap = [...String(caption ?? '').replace(/[^\P{Cc}\n]/gu, '').replace(/[\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')].slice(0, 4096).join('');
+  const btns = (Array.isArray(buttons) ? buttons : [])
+    .map(b => clean(b, 120)).filter(Boolean).slice(0, 3);
+  return { text: cap,
     media: { type: 'image', buffer: Buffer.from(sceneCardSvg(scene)),
-      mimetype: 'image/svg+xml', caption },
-    buttons };
+      mimetype: 'image/svg+xml', caption: cap },
+    buttons: btns };
 }

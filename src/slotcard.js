@@ -6,10 +6,11 @@ const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\
 const clean = (s, cap) => { const t = String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim();
   return [...t].slice(0, cap).join(''); };
 
-const money = v => Number.isFinite(v) && v >= 0 ? '₦' + Math.floor(v).toLocaleString() : '₦—';
+const money = v => Number.isFinite(v) && v >= 0 ? '₦' + Math.floor(Math.min(v, 1e15)).toLocaleString() : '₦—';
+const multFmt = m => Number.isFinite(m) && m >= 0 && m <= 1e6 ? ` (${Math.round(m * 100) / 100}×)` : '';
 const esc = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 export function slotCardSvg({ spin, bet, win, mult, wallet, name = '' } = {}) {
-  const m = Number.isFinite(mult) && mult >= 0 ? ` (${mult}×)` : '';
+  const m = multFmt(mult);
   const outcome = win ? `WON ${money(win)}${m}` : `LOST ${money(bet)}`;
   // Drawn symbols, not emoji: ffmpeg/librsvg has no colour-emoji font and
   // mangles 💎/🍒 into black shards (verified by rendering). These glyphs
@@ -17,7 +18,7 @@ export function slotCardSvg({ spin, bet, win, mult, wallet, name = '' } = {}) {
   const FACE = { '🍒': ['●●', '#FF4D6D', 'CHERRY'], '🍋': ['◐', '#FFD60A', 'LEMON'],
     '💎': ['◆', '#4DE3FF', 'DIAMOND'], '⭐': ['★', '#FFD700', 'STAR'],
     '🔔': ['♫', '#FFB703', 'BELL'], '7️⃣': ['7', '#FFD700', 'SEVEN'] };
-  const cells = (Array.isArray(spin) ? spin.slice(0, 3) : []).map((f, i) => { const [g, col, label] = FACE[f] || ['★', '#FFD700', ''];
+  const cells = (Array.isArray(spin) ? spin.slice(0, 3) : []).map((f, i) => { const [g, col, label] = Object.hasOwn(FACE, f) ? FACE[f] : ['★', '#FFD700', ''];
     return `
     <rect x="${70 + i * 190}" y="150" width="170" height="170" rx="24" fill="#211739" stroke="#D4AF37" stroke-width="4"/>
     <text x="${155 + i * 190}" y="262" font-size="96" font-weight="bold" fill="${col}" text-anchor="middle">${g}</text>
@@ -42,10 +43,10 @@ export function slotCardSvg({ spin, bet, win, mult, wallet, name = '' } = {}) {
 }
 export function slotReply({ spin, bet, win, mult, wallet, name } = {}) {
   const faces = (Array.isArray(spin) ? spin.slice(0, 3) : []).map(f => clean(f, 8));
-  const m = Number.isFinite(mult) && mult >= 0 ? ` (${mult}×)` : '';
+  const m = multFmt(mult);
   const caption = `🎰 ${faces.join(' | ')}\n${win ? `Won ${money(win)}${m}` : `Lost ${money(bet)}`}. Wallet: ${money(wallet)}`;
   return { text: caption,
     media: { type: 'image', buffer: Buffer.from(slotCardSvg({ spin, bet, win, mult, wallet, name })),
       mimetype: 'image/svg+xml', caption },
-    buttons: [Number.isFinite(bet) && bet > 0 ? `🎰 Spin again: .slots ${Math.floor(bet)}` : '🎰 Spin again: .slots', '👑 Forbes: .forbes'] };
+    buttons: [Number.isFinite(bet) && bet > 0 ? `🎰 Spin again: .slots ${Math.floor(Math.min(bet, 1e15))}` : '🎰 Spin again: .slots', '👑 Forbes: .forbes'] };
 }
