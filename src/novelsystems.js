@@ -27534,9 +27534,187 @@ const claimRoyaltyPools = (ctx, w, o) => {
     o.buttons || []);
 };
 
+// Hand-written novel commands (213): per-command sub-door whitelist.
+// Generated delegating waves are guarded in their helpers (novelDoor);
+// these bodies fell through to status on bogus subs and acted on extra
+// words. Map is name:sub<maxArgs>,... (99 = free-text door, '' = no-arg
+// command, '@' = mention-first door), derived from each body's own
+// sub-doors and validated against every advertised button/usage/test
+// invocation. Bare stays status/action; bogus/extra named, nothing done.
+const NOVEL_DOORS = {};
+for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,immunity2,quest2;ascension:claim1,enter1;' +
+  'auctionhouse:bid3,close2,consign4,info1;beastcrystal:convert2,hunt2,sink2;' +
+  'beasthuman:advance1,hunter1,manufactured1,natural1;beasttide:defend1,start1;betrayal:betray2,ransom3;' +
+  'bloodbank:beast1,dragon1,human1,moon1,noble1;' +
+  'bondforfeit:claim1,forfeit1,protect1,protection1,withdraw1;' +
+  'buybackbid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
+  'buybackcompound:auction3,bid3,compound1,grow1;' +
+  'capstonesynergy:activate1,dividend1,draw1,synergy1,wake1;chessgrade:earn1,promote1;' +
+  'claimbid:cite2,claim1,precedent2,royalty1;claimlaw:cite2,claim1,precedent2,royalty1;' +
+  'companion:contract2;counteroverride:override2,prime2,quadruple2,restore2;' +
+  'counterveto:counter2,prime2,revoke2,triple2;curse:accept99,care1,remove1;' +
+  'cursefusion:fuse2,fusion2,nominate2,pick2;curseoverride:combo2,override2,prime2,restore2;' +
+  'cursephase:ban2,rite2,transfer2;curseveto:veto2;deathodds:cure1;decree:issue2,recall1,revoke1;' +
+  'disciple:promote1,rules1,stipend1;dissentappeal:appeal2,claim2,file2,judge2,royalty2,vote2;' +
+  'dissentauction:auction3,bid3,compound1,grow1;dissentbid:auction3,bid3,compound1,grow1;' +
+  'dissentclaim:claim1,claimroyalty1,compoundclaim1,royalty1;' +
+  'dissentcompound:cite2,compound1,grow1,precedent2;dissentoverrule:citation2,cite2,overrule2,strike2;' +
+  'dissentprecedent:cite2,compound2,grow2,precedent2;' +
+  'dissentroyalty:claim1,claimpool2,compound2,compoundclaim2,royalty1;' +
+  'dividendbid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
+  'dividendcompound:cite2,claim1,compound2,grow2,precedent2,royalty1;dualpath:mana1,purge1,qi1;' +
+  'elderlaw:@1,proxy2;endowmentbid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
+  'endowmentlaw:cite2,claim1,compound1,grow1,precedent2,royalty1;enlighten:0;' +
+  'factionpact:accept3,ally3,steal2,theft2,tribute3,truce3;factionwar:declare1,defend1,strike1;' +
+  'fame:bond2,title1;forfeitappeal:appeal1,claim1,file1,judge1,stipend1,vote2;' +
+  'forfeitbid:auction3,bid3,cite2,claim1,precedent2,royalty1;' +
+  'forfeitclaim:auction3,bid3,claim1,compoundclaim1;forfeitcompound:compound1,draw1,grow1,yield1;' +
+  'forfeitprecedent:cite2,precedent2,stipend1,tier1;forfeitroyalty:claim1,endow2,endowment2,royalty1;' +
+  'forgeryappeal:appeal1,buy2,buyout2,file1,judge2,vote2;forgerybid:cite2,claim1,precedent2,royalty1;' +
+  'forgeryclaim:auction4,buyback4,claim1,compoundclaim1;forgerycompound:buy2,buyback2,compound1,grow1;' +
+  'forgerylaw:cite2,claim1,precedent2,royalty1;forgeryprecedent:cite2,counter3,counterbid3,precedent2;' +
+  'forgeryroyalty:auction2,claim1,close2,royalty1;gen10syndicate:buyback2,hire2,join2,list2,sell2;' +
+  'graduationbid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
+  'graduationlaw:auction3,bid3,cite2,claim1,precedent2,royalty1;guildboard:take2;' +
+  'guildraid:join1,open1,start1,strike1;guildtag:assess1;' +
+  'hallcapstone:build2,capstone2,report2,solvency2,tier2;' +
+  'hallpool:build2,contribute4,pool4,underwrite4,upgrade2;' +
+  'halltier:build2,cancel2,reinsurance2,reinsure2,tier2,upgrade2;' +
+  'heirduel:accept2,answer2,challenge2,decline2,dispute2,rule2;' +
+  'heirfaction:buy4,contribute2,join2,list4,memory4,skirmish1;' +
+  'heirinherit:abdicate1,citations1,cite2,designate2,name2,pass1,precedent2;' +
+  'heirpact:accept2,auth4,authenticate4,guild4,join4,propose2,treaty2;' +
+  'heirset:attempt1,law1,precedent2,precedents1,trial1;' +
+  'heirtourney:arbitrate4,coronation1,crown1,enter2,host2,join2,open2,panel4,start2,vote4;' +
+  'heirwar:declare1,forge2,open1,strike1;higherfaction:pledge2,tribute3;' +
+  'higherworld:explore1,home1,return1,travel2;hunger:buy2,eat1;' +
+  'hunterguild:contract2,fraud2,investigate2,join1;' +
+  'hunterhall:build2,contribute2,cover2,fund2,underwrite2;hunterrank:bond3,promote1,trial1;' +
+  'immortalsect:bid4,close4,consign4,join2,market5,stipend1,tribute3;knights:appoint2,dismiss2;' +
+  'ladders:0;leaguedivision:dowry2,pay2;leagueplayoff:dowry3,enter1,escrow3,join1,race3,run3;' +
+  'lineageschool:claim1,found1,join1,royalty1,school2;' +
+  'lockbid:auction3,bid3,cite2,claim1,precedent2,royalty1;lockbreak:break2,cash1,cashout1,unlock2;' +
+  'lockcompound:cite2,claim1,compound1,grow1,precedent2,royalty1;' +
+  'lockprecedent:cite2,fold1,precedent2,reinvest1;lockroyalty:claim1,fold1,prime1,royalty1,ultimate1;' +
+  'majorquest:choose2,start1;manual:borrow2,convert2,donate2,learn2,library1,sell2;' +
+  'mayor:close1,repair2,run1,salary1,stand1,vote2;' +
+  'mayorbudget:allocate3,audit1,claim2,crisis2,resolve2,set3,spend2,support2;' +
+  'mayorlaw:charge1,defend1,deposit4,impeach1,spend4,treasury4,vote2;' +
+  'mayortax:appoint2,regent2,schedule2,set2;meritvault:deed2,unlock2;' +
+  'missionhall:cancel2,complete2,post99,take2;moon:howl1;' +
+  'mountrace:accept2,challenge2,decline2,found2,household99,train2;' +
+  'mutbreed:breed99,imbue2,infuse2,purge2;mutlineage:ascend1,mount1,servant1;' +
+  'nativewar:bid4,close4,consign4,declare2,defend1,sealed5,strike1;' +
+  'overridelock:chain1,chains1,lock2,seal2;packrules:break1,promise99,set99;' +
+  'panellaw:cite2,claim1,precedent2,royalty1;pastlife:bequeath1,quest1,remember1;' +
+  'patentcompulsory:compulsory99,grant99,license99;patentmarket:boost1,booster1,buy2,list99,sell99;' +
+  'patentsuit:answer2,file99,sue99,vaccinate1,vaccine1;patentterm:booster2,renew99,variant2;' +
+  'pet:adopt99,evolve2,feed1;petbreed:breed99,evolve2,feed2;petdao:buy4,fuse99,list4,share4;' +
+  'petfusion:buy4,fuse99,list4,market4;petgen10:dividend4,fuse99,reinvest4;' +
+  'petmythic:fuse99,hire4,list4,stud4;petorigin:auction4,bid4,close4,fuse99,list4;' +
+  'petprimordial:appraise2,fuse99,hire4,list4,pedigree2,stud4;' +
+  'petsource:close4,fuse99,hire4,join4,list4,syndicate4;petvoid:claim4,dividend4,dividends4,fuse99;' +
+  'pillforge:brew2,use1;pillpoison:detox1,vent1;' +
+  'playoffrelegation:dowry1,enter1,interest1,join1,race1,run1;poisoncraft:brew1,coat2,extract1,strike2;' +
+  'poisonpatent:challenge4,duel4,license99,patent99,register99;precedentchain:overrule2,vote2;' +
+  'precedentdissent:appeal2,chain2,dissent2,opinion2,vote3;' +
+  'provenancetrial:auction3,challenge2,reserve3,trial2;qistage:train1;raidbanphase:ban2,break1,rite1;' +
+  'raiddraft:ban2,curse2,open1,pick2,start1,ult2,ultimate2;raidhard:affix2,set2;' +
+  'raidrole:boss1,support1,tactician1,vanguard1;recipe:corepill1,fangblade1,scalemail1;' +
+  'regaliarelic:auction3,bid3,close2,decree2,dismiss2,issue2,list3,regency2,regent2,sell3;' +
+  'regentappeal:appeal1,ledger2,public2,publish2,support1;regentaudit:audit1,remove1,term1;' +
+  'regentrecall:appeal1,recall1,support1,vote1;reincarnate:claim1,heir99,prepare99,spend2;' +
+  'releasebid:claim1,compound1,grow1,royalty1;' +
+  'releaselaw:cite2,claim1,compound2,grow2,precedent2,royalty1;' +
+  'relicprovenance:escrow4,provenance1,set4,stamp2,succession2,verify2,vote2;' +
+  'removalbond:blow1,bond2,post2,whistle1;renewalratify:appeal2,auth3,panel2,ratify1,vote1;' +
+  'renewalsunset:cite2,invoke1,precedent2,sunset1;reprieve:compound1,dowry2,enter1,join1,race1,run1;' +
+  'reprievebond:bond2,dowry2,stake2,tier1;reprieveclaim:claim2,compound1,compoundclaim2,grow1;' +
+  'reprievecompound:claim1,compound2,grow2,royalty1;reprievedividend:cite2,dividend2,mark2,precedent2;' +
+  'reprievelaw:auction3,bid3,cite2,claim1,precedent2,royalty1;' +
+  'reprievepool:back2,dowry1,pool2,tier1,tier31;resonanceclaim:claim1,compound1,compoundclaim1,grow1;' +
+  'resonancecompound:cite2,claim1,compound1,grow1,precedent2,royalty1;' +
+  'resonancedividend:claim1,dividend1,draw1,yieldclaim1;resonancelaw:cite2,claim1,precedent2,royalty1;' +
+  'resonancetier:compound1,deepen1,resonate1,tier1,yield1;reunionbid:cite2,claim1,precedent2,royalty1;' +
+  'reunioncompound:claim2,compound2,dividend2,grow2;reuniondividend:auction4,dividend2,feeauction4,pay2;' +
+  'reunionreinvest:claim2,fold2,reinvest2,royalty2;' +
+  'reunionyield:auction4,dividend2,draw2,royaltyauction4;' +
+  'rivalheir:challenge1,duel1,name99,raise99,steal2;' +
+  'royaltyappeal:appeal99,file99,judge99,school2,teach2,vote99;royaltyaudit:audit99,course2,cross2;' +
+  'royaltybid:cite2,claim1,precedent2,royalty1;royaltyclaim:claim1,compoundclaim1,graduate1,graduation1;' +
+  'royaltyclaimlaw:cite2,claim1,course2,precedent2,royalty1,study1;' +
+  'royaltycompound:compound1,course2,grow1,study1;royaltyprecedent:cite2,lineage2,pass2,precedent2;' +
+  'royaltysuit:course2,master2,sue99,suit99;scarmutation:embrace1,hunt1,purge1;sectexam:attempt1,start1;' +
+  'sectregalia:appeal4,claim2,decree2,forge2,issue2;sectshop:buy2;settlement:claim1,serve1;' +
+  'settlementbuild:build2,repair2,upgrade2;soulhunt:boar1,fox1,hawk1,orb1,serpent1,wolf1,wraith1;' +
+  'spirittree:artifact1,harvest1,plant1,tend1;splitreunion:fee2,lend2,lendfee2,merge2,reunion2,reunite2;' +
+  'stablebreed:breed99,foal99,household2,promote2,rank2;' +
+  'stableleague:accept2,divorce2,enter1,join1,marry2,propose2,race2,run2;starchase:chase1,close1,start2;' +
+  'statcap:0;sunsetappeal:appeal1,claim1,restore1,royalty1;sunsetbid:auction3,bid3,claim1,royalty1;' +
+  'sunsetclaim:auction3,bid3,claim1,compoundclaim1;' +
+  'sunsetcompound:cite2,claim1,compound1,grow1,precedent2,royalty1;' +
+  'sunsetprecedent:cite2,compound1,precedent2,royaltycompound1;' +
+  'sunsetroyalty:claim1,claimpool1,compoundclaim1,royalty1;' +
+  'syndicatemerger:auction4,buyback4,merge3,merger3;syndicatesplit:lend2,loan2,split2,splitoff2;' +
+  'synergyresonance:resonance1,resonate1,wake1,yield1,yields1;' +
+  'synergytier:activate1,compound1,reinvest1,tier1,wake1;' +
+  'taxappeal:appeal1,close2,election2,file1,run2,support2,vote2;' +
+  'tideboss:cleanse1,defend1,start1,strike1,summon1;' +
+  'traitsteal:boar1,fox1,hawk1,monk1,noble1,player2,serpent1,wolf1,wraith1;treatylaw:appeal3,enforce1;' +
+  'treatyratify:auth2,promote2,rank2,ratify1,vote1;treatyrenewal:auth4,panel4,renew1,vote1;' +
+  'treatysunset:auth2,invoke1,rank2,sunset1,trial2;' +
+  'ultimatebid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
+  'ultimatelaw:cite2,claim1,compound1,grow1,precedent2,royalty1;' +
+  'vendettaboard:cancel2,claim2,insure2,post2;worldevo:feed3;' +
+  'yieldbid:auction3,bid3,claim1,compound1,grow1,royalty1;yieldlaw:auction3,bid3,compound1,grow1').split(';')) {
+  const [name, rest] = part.split(':');
+  NOVEL_DOORS[name] = {};
+  for (const tok of rest.split(',')) {
+    const m = tok.match(/^(.*?)(\d+)$/);
+    NOVEL_DOORS[name][m[1]] = Number(m[2]);
+  }
+}
+const novelCanonInt = v => /^(0|[1-9]\d*)$/.test(String(v ?? ''));
+const novelHandDoor = (name, ctx) => {
+  const args = ctx.args || [];
+  const sub = (args[0] || '').toLowerCase();
+  // Numeric value-first doors: canonical whole numbers only, exact arity.
+  if (name === 'absorbcore') {
+    if (args.length > 2 || args.some(a => !novelCanonInt(a)))
+      return R('⚠️ Usage: .absorbcore <coreRealm 0-16> [n] — whole numbers only, nothing absorbed.');
+    return null;
+  }
+  if (name === 'fakerating') {
+    if (args.length > 1 || (sub && sub !== 'off' && !novelCanonInt(sub)))
+      return R('⚠️ Usage: .fakerating <number> | off — nothing changed.');
+    return null;
+  }
+  if (name === 'huntlaw') {
+    if (!sub) return null;
+    if (novelCanonInt(sub) && args.length === 1) return null;
+    if (sub === 'hunt' && args.length <= 2 && (args.length === 1 || novelCanonInt(args[1]))) return null;
+    return R(`⚠️ Unknown “${String(args[0]).slice(0, 40)}” — nothing done. Usage: .huntlaw [<foeTier> | hunt <tier>]`);
+  }
+  const spec = NOVEL_DOORS[name];
+  if (!spec || !sub) return null;
+  const usage = '.' + name + (Object.keys(spec).filter(k => k).length
+    ? ' <' + Object.keys(spec).filter(k => k).join('|') + '>' : '');
+  if (sub.startsWith('@')) {
+    if ('@' in spec && args.length <= spec['@']) return null;
+    return R(`⚠️ Unknown “${String(args[0]).slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  }
+  if (!(sub in spec))
+    return R(`⚠️ Unknown “${String(args[0]).slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  if (args.length > spec[sub])
+    return R(`⚠️ Extra “${args.slice(spec[sub]).join(' ').slice(0, 40)}” — nothing done. Usage: ${usage}`);
+  return null;
+};
+
 const C = [];
 const cmd = (name, desc, run, aliases = []) =>
-  C.push({ name, category: 'jianghu', desc, run, usage: `.${name}`, aliases, ownerOnly: false, groupOnly: false, adminOnly: false });
+  C.push({ name, category: 'jianghu', desc, aliases, ownerOnly: false, groupOnly: false, adminOnly: false,
+    usage: `.${name}`,
+    run: ctx => novelHandDoor(name, ctx) || run(ctx) });
 
 // ── Cultivation Online: sect exam, disciple ranks, stipend, rules ───────
 const EXAM_STAGES = [
@@ -28292,7 +28470,12 @@ cmd('branchevolve', 'Branch evolutions: choose your evolution tree branch, pay i
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (!j.system) return R('Choose a system first: .system — branches grow from its evolutions.');
   const tree = BRANCHES[j.system];
+  if (!tree) return R('Choose a system first: .system — branches grow from its evolutions.');
   const tier = j.evolution; // branch chosen per evolution tier
+  if (sub && !tree[sub])
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .branchevolve <${Object.keys(tree).join('|')}>`);
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .branchevolve <${Object.keys(tree).join('|')}>`);
   if (tree[sub]) {
     if (n.branches[tier]) return R(`Tier ${tier} branch already chosen: *${tree[n.branches[tier]][0]}*. Branches do not re-grow — the next evolution tier branches again.`);
     const cores = 20 + tier * 20, crystals = 1 + tier;
