@@ -957,8 +957,10 @@ export class Peace {
             .then(qt => { if (qt?.text) qt.text = `⚠️ No item “${args[0] || ''}” — nothing bought. Affordable now:\n` + qt.text; return qt; });
         }
         const price = priceOf(item);
+        if (args[1] !== undefined && !['all', 'max'].includes(args[1].toLowerCase()) && !(/^[1-9]\d*$/.test(args[1])))
+          return R(`⚠️ Quantity “${args[1]}” is not a count — nothing bought. Use .buy ${item.id} <n>|all`);
         let qty = ['all', 'max'].includes((args[1] || '').toLowerCase()) ? Infinity
-          : Math.max(1, parseInt(args[1]) || 1);
+          : args[1] === undefined ? 1 : parseInt(args[1]);
         const owned = item.cat === 'land' ? (u.land[item.id] || 0) : (u.items[item.id] || 0);
         const capLeft = item.id === 'insurance' ? (u.insured ? 0 : 1) : item.cap ? item.cap - owned : Infinity;
         qty = Math.min(qty, capLeft, Math.floor((u.wallet + u.bank) / price));
@@ -999,7 +1001,7 @@ export class Peace {
         return out;
       }
       case 'buycar': {
-        u.cars ??= {}; const car=findCar(args[0])||CARS[parseInt(args[0])-1];
+        u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car) return R(`🚗 Which car? Number or name: ${CARS.map((c,i)=>`${i+1} ${c.id}`).join(' · ')} — e.g. .buycar 1`,['.cars']);
         const price=priceOf(car);
         if(price>u.wallet+u.bank) return R(`Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`,['.cars','.daily','.wallet']);
@@ -1012,12 +1014,13 @@ export class Peace {
         return out;
       }
       case 'sellcar': {
-        u.cars ??= {}; const car=findCar(args[0])||CARS[parseInt(args[0])-1];
+        u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
         const val=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
         return R(`💸 Sold ${car.name} for ${fmt(val)} (60% market). Clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day. Wallet: ${fmt(u.wallet)}`,['.garage','.cars','.wallet']);
       }
       case 'sellall': {
+        if (args[0] !== undefined) return R(`⚠️ .sellall takes no argument (“${args[0]}”) — nothing sold. Bare .sellall sells everything.`);
         let total = 0, sold = [];
         for (const [id, q] of Object.entries(u.items)) {
           const i = findItem(id); if (!i || !q) continue;
@@ -1076,8 +1079,10 @@ export class Peace {
             ['.hire all', '.trainall', '.hq', '.quicktrade']);
         }
         const owned = u.units[args[0].toLowerCase()] || 0;
+        if (args[1] !== undefined && !['all', 'max'].includes(args[1].toLowerCase()) && !(/^[1-9]\d*$/.test(args[1])))
+          return R(`⚠️ Quantity “${args[1]}” is not a count — nothing hired. Use .hire ${args[0].toLowerCase()} <n>|all`);
         let qty = ['all', 'max'].includes((args[1] || '').toLowerCase()) ? Infinity
-          : Math.max(1, parseInt(args[1]) || 1);
+          : args[1] === undefined ? 1 : parseInt(args[1]);
         qty = Math.min(qty, unit.cap - owned, Math.floor((u.wallet + u.bank) / unit.price));
         if (qty <= 0) return R(owned >= unit.cap ? `${unit.name} at cap ${unit.cap}.` : `Need ${fmt(unit.price)} each, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
         const pay = payFrom(u, unit.price * qty); u.units[args[0].toLowerCase()] = owned + qty;
@@ -1086,6 +1091,7 @@ export class Peace {
         return R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}). Power ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']);
       }
       case 'trainall': case 'hireall': {
+        if (args[0] !== undefined) return R(`⚠️ .${cmd} takes no argument (“${args[0]}”) — nothing trained. Bare .${cmd} cap-fills.`);
         let spent = 0, hired = [];
         for (const [id, unit] of Object.entries(UNITS)) {
           const owned = u.units[id] || 0;
