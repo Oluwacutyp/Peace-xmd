@@ -97,9 +97,16 @@ test('hand status/info/receipt attach; refusals + amounts clean', async () => {
       ['.sectexam info', 'sect'], ['.pet info', 'pet'],
       ['.ladders', 'fame'], ['.panelbid info', 'panel']]) {
     const r = await say(p, cmd);
-    assert.equal(r.media.mimetype, 'image/png', cmd);
-    assert.ok(!r.media.buffer.equals(
-      cardArt(`novelsystems/${fam}.jpg`)), cmd);
+    const photo = photorealCard(`novelsystems/${fam}.jpg`);
+    if (photo.length) {
+      // manifest photoreal family hall (batch30: fame)
+      assert.equal(r.media.mimetype, 'image/jpeg', cmd);
+      assert.ok(r.media.buffer.equals(photo), cmd);
+    } else {
+      assert.equal(r.media.mimetype, 'image/png', cmd);
+      assert.ok(!r.media.buffer.equals(
+        cardArt(`novelsystems/${fam}.jpg`)), cmd);
+    }
     assert.ok(inspectArt(r.media.buffer).ok, cmd);
     seen.add(crypto.createHash('sha256').update(r.media.buffer).digest('hex'));
     assert.ok(r.buttons.some(b => b.label === '🎨 Photoreal art'), cmd);

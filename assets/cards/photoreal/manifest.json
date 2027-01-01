@@ -882,6 +882,18 @@
    "source": "model-generated, visually inspected 2027-01-01",
    "width": 1024
   },
+  "novelsystems/blood.jpg": {
+   "bytes": 134612,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect bloodline hall, a cultivator in dark crimson robes standing before a glowing red ancestral crystal tree with luminous veins of light flowing through its branches, elders watching in a lantern-lit stone hall, dramatic crimson and gold light, no readable text, no watermark, no logo",
+   "sha256": "8a4da565408ea54d17ca92c652ac885f436cedbd391c34da53902f2f0f8d5e0b"
+  },
+  "novelsystems/buyback.jpg": {
+   "bytes": 129332,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect buyback hall, a merchant elder in ornate robes reclaiming a glowing jade artifact across a polished auction counter stacked with spirit stones, bidders in a grand lantern-lit hall, warm golden light, no readable text, no watermark, no logo",
+   "sha256": "ac640caf04031b5452679c15369523e9cdda4500521cb7dc08ca6826328ec7bb"
+  },
   "novelsystems/claim.jpg": {
    "bytes": 139200,
    "inspected": true,
@@ -908,6 +920,18 @@
    "inspected": true,
    "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect endowment hall, a benefactor elder pouring a stream of glowing spirit stones from a bronze vessel into an ornate foundation altar, young disciples bowing in gratitude, warm lantern light and rising golden motes, no readable text, no watermark, no logo",
    "sha256": "e404b3ed7d7883f08eb535a3589ed03c41b68dc491c27e83df5647847c998f64"
+  },
+  "novelsystems/enlighten.jpg": {
+   "bytes": 124991,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect enlightenment hall, a young cultivator meditating in lotus pose before a towering glowing stone tablet radiating golden light and floating motes, serene temple interior with incense smoke and lanterns, no readable text, no watermark, no logo",
+   "sha256": "06682baeb9f6d736e770d7cdec7d08f754fed555dc65ca41bccb22a6c845bb31"
+  },
+  "novelsystems/fame.jpg": {
+   "bytes": 156490,
+   "inspected": true,
+   "prompt": "photorealistic cinematic wide 1024x640 image, ancient Chinese sect fame hall, a celebrated cultivator in golden ceremonial robes ascending lantern-lit marble steps as crowds of disciples cheer below, banners without any writing, fireworks of golden spirit light over a mountain temple at dusk, no readable text, no watermark, no logo",
+   "sha256": "aa2fb20aee0292d3e063bf025a540e7efdf2f5b336c45fb4a67940e2537ba234"
   },
   "novelsystems/forfeit.jpg": {
    "bytes": 102624,
