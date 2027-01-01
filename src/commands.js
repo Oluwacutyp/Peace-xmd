@@ -29,7 +29,7 @@ import {
 } from './gamepools.js';
 import { houseReply } from './house.js';
 import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
-import { bumpWarn, warnCount, clearWarn, warnLimitOf, boundedQueuePush, QUEUE_PER_USER } from './defence.js';
+import { bumpWarn, warnCount, clearWarn, warnLimitOf, boundedQueuePush, QUEUE_PER_USER, sanitizeNotes, NOTE_MAX, NOTE_KEY_MAX, NOTE_TEXT_MAX } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache } from './corepack.js';
@@ -728,22 +728,32 @@ cmd('setnote', 'tools', 'Save a group note', ctx => {
   if (!key || !rest.length) return R('Usage: .setnote <key> <text>');
   if (RESERVED_NOTE_KEYS.has(key.toLowerCase()))
     return R(`📝 *${key}* is a reserved note name — nothing saved. Pick another key: .setnote <key> <text>`);
-  (gset(ctx).notes ??= {})[key.toLowerCase()] = rest.join(' ');
+  if (key.length > NOTE_KEY_MAX)
+    return R(`📝 Note key too long (max ${NOTE_KEY_MAX} chars) — nothing saved.`);
+  const text = rest.join(' ');
+  if (text.length > NOTE_TEXT_MAX)
+    return R(`📝 Note text too long (max ${NOTE_TEXT_MAX} chars) — nothing saved.`);
+  const notes = sanitizeNotes(gset(ctx));
+  const k = key.toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(notes, k)
+      && Object.keys(notes).length >= NOTE_MAX)
+    return R(`📝 Note limit reached (${NOTE_MAX} per group) — nothing saved. Delete one: .delnote <key>`);
+  notes[k] = text;
   return R(`📝 Note *${key}* saved.`);
 }, { usage: '.setnote <key> <text>' });
 cmd('getnote', 'tools', 'Read a group note', ctx => {
   if (!ctx.args[0]) return R('Usage: .getnote <key> — see keys with .notes');
-  const notes = gset(ctx).notes || {};
+  const notes = sanitizeNotes(gset(ctx));
   const key = ctx.args[0].toLowerCase();
   const note = Object.prototype.hasOwnProperty.call(notes, key) ? notes[key] : undefined;
   return R(typeof note === 'string' && note ? `📝 ${note}` : 'No such note. .notes');
 }, { usage: '.getnote <key>' });
 cmd('notes', 'tools', 'List notes', ctx => {
-  const keys = Object.keys(gset(ctx).notes || {});
+  const keys = Object.keys(sanitizeNotes(gset(ctx)));
   return R(keys.length ? `📝 Notes: ${keys.join(', ')}` : 'No notes yet. .setnote <key> <text>');
 });
 cmd('delnote', 'tools', 'Delete a note', ctx => {
-  const notes = gset(ctx).notes || {};
+  const notes = sanitizeNotes(gset(ctx));
   const key = (ctx.args[0] || '').toLowerCase();
   if (!key) return R('Usage: .delnote <key> — see keys with .notes');
   if (!Object.prototype.hasOwnProperty.call(notes, key)) return R('No such note.');

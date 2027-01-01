@@ -246,3 +246,27 @@ export function sanitizeQueue(list) {
     && Number.isFinite(e.at) && typeof e.text === 'string'
     && e.text.length <= 1000);
 }
+
+// Group notes are persisted attacker-sized state too: unbounded
+// keys/key-length/text grew peace.json + whole-db save, and the
+// .notes list reply joined every key unbounded. Cap count/key/
+// text; corrupt or legacy-oversize persisted notes prune on touch.
+export const NOTE_MAX = 50;
+export const NOTE_KEY_MAX = 40;
+export const NOTE_TEXT_MAX = 1000;
+const RESERVED_NOTE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export function sanitizeNotes(g) {
+  const raw = g?.notes;
+  const clean = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    let kept = 0, scanned = 0;
+    for (const [k, v] of Object.entries(raw)) {
+      if (kept >= NOTE_MAX || ++scanned > 1000) break;
+      if (!k || k.length > NOTE_KEY_MAX || RESERVED_NOTE_KEYS.has(k)) continue;
+      if (typeof v !== 'string' || !v) continue;
+      clean[k] = v.slice(0, NOTE_TEXT_MAX); kept++;
+    }
+  }
+  if (g && typeof g === 'object') g.notes = clean;
+  return clean;
+}
