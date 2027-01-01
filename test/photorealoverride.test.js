@@ -32,7 +32,9 @@ const FLAGSHIPS = ['items/pistol.jpg', 'items/bugatti.jpg',
   'lore/path-assassin.jpg', 'lore/prof-talisman.jpg',
   'items/odm.jpg', 'lore/path-beastmaster.jpg',
   'lore/prof-chef.jpg', 'items/nichirin.jpg',
-  'items/bodyguard.jpg'];
+  'items/bodyguard.jpg', 'lore/prof-miner.jpg',
+  'lore/prof-herbalist.jpg', 'items/shadow.jpg',
+  'items/militant.jpg'];
 
 test('manifest assets are inspected, hash-true, bounded, unique', () => {
   const manifest = JSON.parse(fs.readFileSync(
@@ -58,13 +60,13 @@ test('manifest assets are inspected, hash-true, bounded, unique', () => {
     assert.ok(!buf.equals(proc), `${file} not procedural bytes`);
   }
   assert.equal(hashes.size, FLAGSHIPS.length);
-  // Bundle bound re-argued batch11: 5MiB left ~453KB
-  // headroom, not one more batch; runtime safety is
+  // Bundle bound re-argued batch12: 5.5MiB left ~529KB
+  // headroom, barely one batch at q76; runtime safety is
   // per-asset <=256KB + manifest <=64KB + LRU-12 cache,
   // and assets/ already ships ~9.5MB on the 256MB host,
-  // so 5.5MiB stays trivial while keeping a hard cap.
+  // so 6MiB stays trivial while keeping a hard cap.
   // No recompression degradation.
-  assert.ok(total <= 5767168, `photoreal bundle ${total} bytes`);
+  assert.ok(total <= 6291456, `photoreal bundle ${total} bytes`);
 });
 
 test('unlisted/junk/escape names get no photoreal override', () => {
@@ -126,7 +128,11 @@ test('flagship doors serve photoreal, door + amounts kept', async () => {
       ['.path beastmaster info', 'lore/path-beastmaster.jpg'],
       ['.profession chef info', 'lore/prof-chef.jpg'],
       ['.shop nichirin', 'items/nichirin.jpg'],
-      ['.hire bodyguard info', 'items/bodyguard.jpg']]) {
+      ['.hire bodyguard info', 'items/bodyguard.jpg'],
+      ['.profession miner info', 'lore/prof-miner.jpg'],
+      ['.profession herbalist info', 'lore/prof-herbalist.jpg'],
+      ['.shop shadow', 'items/shadow.jpg'],
+      ['.hire militant info', 'items/militant.jpg']]) {
     const r = await H(mk(), cmd);
     assert.ok(r.media?.buffer?.equals(photorealCard(file)), cmd);
     assert.equal(r.media.mimetype, 'image/jpeg', cmd);

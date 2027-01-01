@@ -414,6 +414,42 @@
    "prompt": "photorealistic professional bodyguard in black suit earpiece, luxury Lagos hotel entrance dusk",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-miner.jpg": {
+   "sha256": "31cf632de5fcc59f5fafa8b99e9a6390b0ca1af4beeab2f91a715e503512e58c",
+   "bytes": 126051,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic miner with headlamp discovering glowing blue spirit crystals, deep ancient mine",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-herbalist.jpg": {
+   "sha256": "d0dd5b062b511ac6c82bd9b724fe28c30519008fe7ce2bf99cb9e6fc92d190da",
+   "bytes": 141165,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic herbalist gathering glowing spirit herbs, misty mountain herb garden dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/shadow.jpg": {
+   "sha256": "0dfd109ba74f10b2ef51ebdb6b2d40a71ced49f08550a6fb9f9500ff3c6355f1",
+   "bytes": 100495,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic black shadow blade wreathed in violet smoke, moonlit mountain ridge",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/militant.jpg": {
+   "sha256": "0b65bfde8d060c649e5d42aac399c2cadce75ac84b8fb687c17b3d5a7f0e36ca",
+   "bytes": 129022,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic militant fighter in tactical gear holding position behind sandbags, dusty street golden hour",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
