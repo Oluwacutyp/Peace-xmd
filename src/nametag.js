@@ -307,7 +307,9 @@ function nameByJid(users) {
 // names; a known raw JID in text stayed a JID. Render all of them
 // at this boundary; ids/urls are never touched.
 const TEXT_FIELDS = ['text', 'cardTitle', 'title', 'body', 'header',
-  'footer', 'caption', 'label', 'description', 'question'];
+  'footer', 'caption', 'label', 'description', 'question',
+  'subtitle', 'name', 'buttonText', 'displayText', 'displayName',
+  'address'];
 function collectSurfaces(reply) {
   const out = [];
   const seen = new Set();
@@ -317,7 +319,7 @@ function collectSurfaces(reply) {
     for (const [k, v] of Object.entries(obj)) {
       if (k === 'id' || k === 'url' || k === 'mentions') continue;
       if (typeof v === 'string' && TEXT_FIELDS.includes(k)) out.push([obj, k]);
-      else if (k === 'options' && Array.isArray(v))
+      else if ((k === 'options' || k === 'values') && Array.isArray(v))
         v.forEach((s, i) => { if (typeof s === 'string') out.push([v, i]); });
       else if (v && typeof v === 'object') walk(v, depth + 1);
     }
@@ -365,23 +367,36 @@ export function renderDisplayNames(reply, users) {
 // the caller's object is never mutated.
 export function renderDirectSend(content, users) {
   if (!content || typeof content !== 'object' || !users) return content;
-  const hasText = typeof content.text === 'string';
-  const hasCaption = typeof content.caption === 'string';
-  if (!hasText && !hasCaption) return content;
-  const reply = {
-    text: hasText ? content.text : undefined,
-    media: hasCaption ? { caption: content.caption } : undefined,
-    mentions: [...(content.mentions || [])],
-  };
+  // Remaining direct surfaces (2027-01-01 audit): plain-poll
+  // name/values (pollv6 non-extended + fallback), contacts
+  // displayName, list footer/title/buttonText/sections and
+  // location name/address kept raw @digits for a known person —
+  // only text/caption rendered. Clone the nested shapes that can
+  // carry text (vcard/rowId/id never touched), render the clone
+  // through the reply boundary, caller never mutated.
+  const clone = v => (v && typeof v === 'object' && !Buffer.isBuffer(v)
+    ? (Array.isArray(v) ? v.map(clone) : { ...v }) : v);
+  const reply = { mentions: [...(content.mentions || [])] };
+  const keys = ['text', 'caption', 'footer', 'title', 'buttonText',
+    'poll', 'contacts', 'sections', 'location'];
+  let any = false;
+  for (const k of keys) {
+    if (content[k] == null) continue;
+    reply[k] = clone(content[k]);
+    if (k === 'poll' && reply.poll && typeof reply.poll === 'object')
+      reply.poll = { ...reply.poll,
+        values: Array.isArray(reply.poll.values) ? [...reply.poll.values] : reply.poll.values };
+    if (k === 'sections' && Array.isArray(reply.sections))
+      reply.sections = reply.sections.map(s => ({ ...s,
+        rows: Array.isArray(s?.rows) ? s.rows.map(r => ({ ...r })) : s?.rows }));
+    any = true;
+  }
+  if (!any) return content;
+  const before = JSON.stringify(reply);
   renderDisplayNames(reply, users);
-  const text = hasText ? reply.text : content.text;
-  const caption = hasCaption ? reply.media.caption : content.caption;
-  if (text === content.text && caption === content.caption &&
-      reply.mentions.length === (content.mentions || []).length)
-    return content;
+  if (JSON.stringify(reply) === before) return content;
   const out = { ...content, mentions: reply.mentions };
-  if (hasText) out.text = text;
-  if (hasCaption) out.caption = caption;
+  for (const k of keys) if (k in reply) out[k] = reply[k];
   return out;
 }
 
@@ -401,7 +416,7 @@ export function renderDirectSend(content, users) {
 // immediately); returns it either way.
 const RELAY_TEXT_KEYS = new Set(['conversation', 'text', 'caption',
   'title', 'subtitle', 'description', 'footerText', 'buttonText',
-  'optionName', 'name', 'label', 'displayName']);
+  'optionName', 'name', 'label', 'displayName', 'address', 'message']);
 const RELAY_SKIP_KEYS = new Set(['quotedMessage', 'vcard',
   'messageContextInfo', 'encPayload', 'encIv']);
 const RELAY_MENTION_CONTAINERS = new Set(['extendedTextMessage',

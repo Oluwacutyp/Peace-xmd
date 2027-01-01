@@ -40,9 +40,13 @@ test('directnames: unknown / Player keep honest @digits, same object', () => {
 test('directnames: non-text payloads untouched', () => {
   for (const payload of [
     { delete: { id: 'x' } }, { react: { text: '🥷🏼', key: {} } },
-    { sticker: Buffer.from('x') }, { poll: { name: '@2348000000002', values: ['a'] } },
+    { sticker: Buffer.from('x') },
     { pin: {}, type: 1 }, null, undefined, 'text',
   ]) assert.equal(renderDirectSend(payload, users), payload);
+  // namenotjid2: plain-poll name/values now render (was the stale pin)
+  assert.equal(renderDirectSend(
+    { poll: { name: '@2348000000002', values: ['a'] } }, users).poll.name,
+    '@Stephanie Devon');
 });
 
 test('directnames: no-tag text untouched, extra fields preserved', () => {
