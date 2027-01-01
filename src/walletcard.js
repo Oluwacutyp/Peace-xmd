@@ -6,7 +6,9 @@
 // in text (adapter drops media, keeps caption + buttons).
 const esc = s => String(s ?? '').replace(/[<>&"]/g,
   c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-const n = v => Math.round(v || 0).toLocaleString('en-NG');
+const fin = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+const n = v => Math.round(fin(v)).toLocaleString('en-NG');
+const txt = v => esc(String(v ?? '').slice(0, 40));
 
 // Deterministic starfield (no RNG — same card every render).
 const stars = Array.from({ length: 90 }, (_, i) => {
@@ -42,11 +44,11 @@ const tile = (x, y, label, value, note) => `
 <text x="${x + 98}" y="${y + 103}" font-family="sans-serif" font-size="17" fill="#B9A8FF" text-anchor="middle">${esc(note)}</text>`;
 
 export function walletCardSvg(d) {
-  const heat = Math.min(100, (d.bounty || 0) * 12 + (d.chaos || 0) * 4);
+  const heat = Math.max(0, Math.min(100, fin(d.bounty) * 12 + fin(d.chaos) * 4));
   const body = `
 <text x="450" y="168" font-family="sans-serif" font-size="22" letter-spacing="4" fill="#9BE8C8" text-anchor="middle">NET WORTH</text>
 <text x="450" y="228" font-family="sans-serif" font-size="64" font-weight="bold" fill="url(#gold)" text-anchor="middle">₦${n(d.netWorth)}</text>
-<text x="450" y="262" font-family="sans-serif" font-size="24" fill="#E9E4FF" text-anchor="middle">≈ $${n(d.netWorth / 1550)} · Lv ${d.level} · Galaxy realm ${d.realm ?? 0}</text>
+<text x="450" y="262" font-family="sans-serif" font-size="24" fill="#E9E4FF" text-anchor="middle">≈ $${n(fin(d.netWorth) / 1550)} · Lv ${txt(d.level)} · Galaxy realm ${txt(d.realm ?? 0)}</text>
 ${tile(48, 292, 'WALLET', '₦' + n(d.wallet), 'spendable · robbable')}
 ${tile(260, 292, 'BANK', '₦' + n(d.bank), 'safe from robbers')}
 ${tile(472, 292, 'LAND + ASSETS', '₦' + n(d.assets), d.landNote || 'plots + items')}
@@ -54,24 +56,24 @@ ${tile(684, 292, 'GALAXY', `${n(d.stones)} stones`, `${n(d.qi)} qi · ${n(d.core
 <text x="48" y="452" font-family="sans-serif" font-size="21" fill="#FFB3A7">BOUNTY HEAT ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}</text>
 <rect x="48" y="464" width="804" height="20" rx="10" fill="#2A1B4A"/>
 <rect x="48" y="464" width="${Math.max(8, 804 * heat / 100)}" height="20" rx="10" fill="#FF6B4A"/>`;
-  return shell('GALAXY WALLET', `${d.name} · ${d.career || 'Galaxy traveller'}`, body);
+  return shell('GALAXY WALLET', `${String(d.name ?? '').slice(0, 40)} · ${String(d.career || 'Galaxy traveller').slice(0, 40)}`, body);
 }
 
 export function profileCardSvg(d) {
   const body = `
-<text x="450" y="190" font-family="sans-serif" font-size="58" font-weight="bold" fill="url(#gold)" text-anchor="middle">Lv ${d.level}</text>
-<text x="450" y="232" font-family="sans-serif" font-size="26" fill="#E9E4FF" text-anchor="middle">${n(d.xp)} XP · Net worth ₦${n(d.netWorth)} · ${d.wins}W/${d.losses}L</text>
-${tile(48, 272, 'POWER', `${d.atk} ATK`, `${d.def} DEF`)}
+<text x="450" y="190" font-family="sans-serif" font-size="58" font-weight="bold" fill="url(#gold)" text-anchor="middle">Lv ${txt(d.level)}</text>
+<text x="450" y="232" font-family="sans-serif" font-size="26" fill="#E9E4FF" text-anchor="middle">${n(d.xp)} XP · Net worth ₦${n(d.netWorth)} · ${txt(d.wins)}W/${txt(d.losses)}L</text>
+${tile(48, 272, 'POWER', `${txt(d.atk)} ATK`, `${txt(d.def)} DEF`)}
 ${tile(260, 272, 'WALLET', '₦' + n(d.wallet), 'pocket cash')}
 ${tile(472, 272, 'BANK', '₦' + n(d.bank), 'vault')}
-${tile(684, 272, 'GALAXY', `Realm ${d.realm ?? 0}`, `stage ${d.stage ?? 1} · rep ${d.rep ?? 0}`)}`;
-  return shell('GALAXY PROFILE', d.name, body);
+${tile(684, 272, 'GALAXY', `Realm ${txt(d.realm ?? 0)}`, `stage ${txt(d.stage ?? 1)} · rep ${txt(d.rep ?? 0)}`)}`;
+  return shell('GALAXY PROFILE', String(d.name ?? '').slice(0, 40), body);
 }
 
 export function forbesCardSvg(rows) {
-  const lines = rows.slice(0, 7).map((r, i) => `
-<text x="90" y="${196 + i * 44}" font-family="sans-serif" font-size="29" fill="${i === 0 ? '#FFD700' : '#FFFFFF'}">${i + 1}. ${esc(r.name)}</text>
-<text x="810" y="${196 + i * 44}" font-family="sans-serif" font-size="29" font-weight="bold" fill="#9BE8C8" text-anchor="end">₦${n(r.worth)}</text>`).join('');
+  const lines = (Array.isArray(rows) ? rows : []).slice(0, 7).map((r, i) => `
+<text x="90" y="${196 + i * 44}" font-family="sans-serif" font-size="29" fill="${i === 0 ? '#FFD700' : '#FFFFFF'}">${i + 1}. ${esc(String(r?.name ?? '').slice(0, 40))}</text>
+<text x="810" y="${196 + i * 44}" font-family="sans-serif" font-size="29" font-weight="bold" fill="#9BE8C8" text-anchor="end">₦${n(r?.worth)}</text>`).join('');
   return shell('GALAXY FORBES', 'richest in this realm', lines ||
     '<text x="450" y="300" font-family="sans-serif" font-size="30" fill="#FFFFFF" text-anchor="middle">No players yet</text>');
 }

@@ -23,18 +23,20 @@ export function buildBizCard({ number, name = 'Peace-xmd', description = '', pil
   const digits = String(number || '').replace(/\D/g, '');
   if (digits.length < 7 || digits.length > 15) throw new Error('bizcard needs a valid phone number');
   const displayName = String(name || 'Peace-xmd').trim().slice(0, 64) || 'Peace-xmd';
-  const types = pills == null
+  if (pills != null && !Array.isArray(pills))
+    throw new Error('pills must be an array of pill types');
+  const types = [...new Set(pills == null
     ? Object.values(PILL_TYPES)
     : pills.map(p => {
         const t = typeof p === 'number' ? p : PILL_TYPES[String(p).toUpperCase()];
         if (!Object.values(PILL_TYPES).includes(t)) throw new Error(`unknown pill: ${p}`);
         return t;
-      });
+      }))];
   const vcard = [
     'BEGIN:VCARD', 'VERSION:3.0', 'N:;;;;', `FN:${esc(displayName)}`,
     `item1.TEL;waid=${digits}:+${digits}`, 'item1.X-ABLabel:Mobile',
     `X-WA-BIZ-NAME:${esc(displayName)}`,
-    `X-WA-BIZ-DESCRIPTION:${esc(description || displayName)}`,
+    `X-WA-BIZ-DESCRIPTION:${esc(String(description || displayName).slice(0, 200))}`,
     'END:VCARD',
   ].join('\n');
   return {

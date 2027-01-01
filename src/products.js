@@ -16,7 +16,32 @@ export const PEACE_PRODUCTS = [
   { id: 'PEACE-DEVON', name: 'Devon', note: 'universal personal AI OS — .house' },
 ];
 
+// Business fields from the catalog server are untrusted shapes:
+// only string/finite-number ids survive, trimmed and deduped, so a
+// forged catalog can never relay "[object Object]" product ids.
+export function normalizeProducts(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set(), out = [];
+  for (const p of list) {
+    if (!p || typeof p !== 'object' || p.isHidden) continue;
+    const raw = typeof p.id === 'string' ? p.id.trim()
+      : (typeof p.id === 'number' && Number.isFinite(p.id) ? String(p.id) : '');
+    if (!raw || raw.length > 128 || seen.has(raw)) continue;
+    seen.add(raw);
+    out.push({ id: raw,
+      name: typeof p.name === 'string' ? p.name.slice(0, 80) : undefined,
+      note: typeof p.note === 'string' ? p.note.slice(0, 120) : undefined });
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
 export function buildProductList({ products, botJid, thumb, source } = {}) {
+  products = normalizeProducts(products);
+  if (!products.length)
+    throw new Error('product list needs at least one valid product id');
+  if (!/^\d{3,15}@s\.whatsapp\.net$/.test(String(botJid || '')))
+    throw new Error('product list needs a valid business owner jid');
   const honest = source === 'bot catalog'
     ? '🌌 Peace-xmd\nChoose a product from the list'
     : '🌌 Peace-xmd\nShowcase — business catalog not set up yet, order in chat (.pass · .shop · .house)';
@@ -35,12 +60,17 @@ export function buildProductList({ products, botJid, thumb, source } = {}) {
   };
 }
 
-export const productsCard = (products, source) => [
+export const productsCard = (products, source) => {
+  const valid = normalizeProducts(products);
+  const shown = valid.length ? valid : PEACE_PRODUCTS;
+  const honestSource = valid.length ? source : 'Peace showcase';
+  return [
   '🌌 *Peace-xmd Products* 🥷🏼',
-  source === 'bot catalog' ? 'From the bot catalog:' : 'Showcase (business catalog not set up yet — order in chat):',
-  ...products.map(p => `◆ *${p.name || p.id}*${p.note ? ` — ${p.note}` : ''}`),
+  honestSource === 'bot catalog' ? 'From the bot catalog:' : 'Showcase (business catalog not set up yet — order in chat):',
+  ...shown.map(p => `◆ *${p.name || p.id}*${p.note ? ` — ${p.note}` : ''}`),
   '', '▶ .pass Galaxy Pass · .shop credits · .house every product',
-].join('\n');
+  ].join('\n');
+};
 
 export async function sendProductList({ sock, chat, headerImage, prepare, generate,
   timeoutMs = 15000 } = {}) {
@@ -48,7 +78,7 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
   if (typeof sock?.getCatalog === 'function') {
     try {
       const catalog = await withTimeout(sock.getCatalog({ limit: 30 }), timeoutMs, { label: 'catalog' });
-      products = (catalog?.products || []).filter(p => p?.id && !p.isHidden).slice(0, 30);
+      products = normalizeProducts(catalog?.products);
       if (products.length) source = 'bot catalog';
     } catch (e) { console.error('products catalog:', e.message); }
   }
@@ -70,8 +100,14 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     return { ok: true, source, count: products.length, msgId: msg.key.id };
   } catch (e) {
     console.error('products fallback:', e.message);
-    const sent = await sock.sendMessage(chat, { text: productsCard(products, source) });
-    return { ok: false, fallback: true, source, count: products.length,
-      error: e.message, msgId: sent?.key?.id || null };
+    try {
+      const sent = await sock.sendMessage(chat, { text: productsCard(products, source) });
+      return { ok: false, fallback: true, source, count: products.length,
+        error: e.message, msgId: sent?.key?.id || null };
+    } catch (e2) {
+      console.error('products fallback failed:', e2.message);
+      return { ok: false, fallback: true, source, count: products.length,
+        error: e.message, fallbackError: e2.message, msgId: null };
+    }
   }
 }
