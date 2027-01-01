@@ -1254,10 +1254,13 @@ export class Peace {
           return R(`⚠️ Usage: .give @user <amount> — “${rest.join(' ').slice(0, 40)}” is not just an amount. Nothing sent.`);
         if (mentions.length > 1)
           return R('⚠️ Usage: .give @user <amount> — one person at a time. Nothing sent.');
-        const t = target(), amt = parseInt(rest[0]) || 0;
-        if (!t || amt <= 0) return R('Usage: .give @user <amount>');
+        const amt = parseInt(rest[0]) || 0;
+        if (!mentions[0] || amt <= 0) return R('Usage: .give @user <amount>');
         if (mentions[0] === from)
           return R('🤝 Giving to yourself moves nothing and burns your daily transfer cap — nothing sent. Name someone else: .give @user <amount>');
+        if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
+          return R('🤝 Peace itself has no wallet to receive cash — nothing sent. Name someone else: .give @user <amount>');
+        const t = target();
         if (u.wallet < amt) return R(`Not enough. Wallet: ${fmt(u.wallet)}`);
         const day = Math.floor((now() + 3600e3) / 864e5);
         if (u.giveDay !== day) { u.giveDay = day; u.givenToday = 0; }
@@ -1365,7 +1368,12 @@ export class Peace {
         const robRest = args.filter(a => !/^@/.test(a));
         if (robRest.length > 1 || (robRest.length === 1 && !/^vault$/i.test(robRest[0])))
           return R(`⚠️ Usage: .rob @user [vault] — “${robRest.join(' ').slice(0, 40)}” is not a rob door. Nothing robbed.`);
-        const t = target(); if (!t) return R('Usage: .rob @user [vault]');
+        if (!mentions[0]) return R('Usage: .rob @user [vault]');
+        if (mentions[0] === from)
+          return R('🦹 Robbing yourself loots nothing and farms your own record — nothing robbed. Name someone else: .rob @user');
+        if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
+          return R('🦹 Peace itself carries no pocket to rob — nothing robbed. Name someone else: .rob @user');
+        const t = target();
         // Anti-spam without flat locks: first two rapid crimes free
         // (forces/heat), then regroup ladder 4/5/16 + return run.
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
@@ -1789,6 +1797,8 @@ export class Peace {
             ['.hq', '.clash']);
         if (allyId === from || foeId === from || allyId === foeId)
           return R('🤝 Ally and target must be two other people. .joint @ally @target', ['.hq']);
+        if ((botJid || this.botJid) && (allyId === (botJid || this.botJid) || foeId === (botJid || this.botJid)))
+          return R('🤝 Peace itself can neither ally nor be the target — no invite sent, nothing fought. .joint @ally @target', ['.hq']);
         const ally = this.user(allyId), foe = this.user(foeId);
         this.db.jointInvites[allyId] = { from, fromName: u.name, foe: foeId, at: now() };
         this.save();
@@ -1799,8 +1809,12 @@ export class Peace {
       }
       case 'shoot': {
         { const bad = args.filter(a => !/^@/.test(a)); if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — nothing shot. Usage: .shoot @user`); }
+        if (!mentions[0]) return R('🔫 *Shoot who?* .shoot @user — armed attack, consumes 1 ammo charge.', ['.shop weapons', '.hq']);
+        if (mentions[0] === from)
+          return R('🔫 Shooting yourself loots nothing and burns ammo — nothing shot. Name someone else: .shoot @user', ['.hq']);
+        if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
+          return R('🔫 Peace itself is not a target — nothing shot, no ammo spent. Name someone else: .shoot @user', ['.hq']);
         const t = target();
-        if (!t) return R('🔫 *Shoot who?* .shoot @user — armed attack, consumes 1 ammo charge.', ['.shop weapons', '.hq']);
         if (!hasWeapon(u))
           return R('🔫 *No weapon.* Bare hands do not shoot. Arm up first:',
             [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -1872,7 +1886,12 @@ export class Peace {
       }
       case 'clash': {
         { const bad = args.filter(a => !/^@/.test(a)); if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — nothing fought. Usage: .clash @user`); }
-        const t = target(); if (!t) return R('Usage: .clash @user');
+        if (!mentions[0]) return R('Usage: .clash @user');
+        if (mentions[0] === from)
+          return R('⚔️ Clashing yourself loots nothing and farms your own record — nothing fought. Name someone else: .clash @user', ['.hq']);
+        if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
+          return R('⚔️ Peace itself is not a clash opponent — nothing fought. Name someone else: .clash @user', ['.hq']);
+        const t = target();
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
           const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
