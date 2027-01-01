@@ -692,7 +692,7 @@ export class Peace {
       return R(`🐢 *Rate limit* — heavy commands (AI/media/downloads) are capped at 6/min so the bot stays alive for everyone. Retry in ${retryS}s. Light doors stay open meanwhile:`,
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🧭 Best next move', id: '.nextmove' }, { label: '🥷 Menu', id: '.menu' }]);
     }
-    if (['rob','clash','heist','shoot','joint'].includes(cmd)) u.attackedFirst = true;
+    if (['clash','heist','shoot','joint'].includes(cmd) || (cmd === 'rob' && (args.length === 0 || (args.length === 1 && /^vault$/i.test(args[0])) || (args.length === 2 && /^@/.test(args[0]) && /^vault$/i.test(args[1]))))) u.attackedFirst = true;
     if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
         [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -840,7 +840,10 @@ export class Peace {
         u.bank -= amt; u.wallet += amt; return R(`💸 Withdrew ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'give': case 'pay': {
-        const t = target(), amt = parseInt(args.find(a => /^\d+$/.test(a))) || 0;
+        const rest = args.filter(a => !/^@/.test(a));
+        if (rest.length > 1 || (rest.length === 1 && !/^\d+$/.test(rest[0])))
+          return R(`⚠️ Usage: .give @user <amount> — “${rest.join(' ').slice(0, 40)}” is not just an amount. Nothing sent.`);
+        const t = target(), amt = parseInt(rest[0]) || 0;
         if (!t || amt <= 0) return R('Usage: .give @user <amount>');
         if (u.wallet < amt) return R(`Not enough. Wallet: ${fmt(u.wallet)}`);
         const day = Math.floor((now() + 3600e3) / 864e5);
@@ -865,6 +868,7 @@ export class Peace {
         return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt)}`);
       }
       case 'daily': {
+        if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'daily', 20 * H);
         if (left) return R(`⏳ Daily in ${Peace.wait(left)}.`);
         const amt = 100000 + u.level * 10000; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt});
@@ -874,12 +878,14 @@ export class Peace {
         return R(`🎁 Daily ${fmt(amt)}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.work', '.cars', '.shop']);
       }
       case 'weekly': {
+        if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'weekly', 7 * D);
         if (left) return R(`⏳ Weekly in ${Peace.wait(left)}.`);
         const amt = 750000 + u.level * 50000; u.wallet += amt; u.last.weekly = now(); this.gain(u, 500); recordEvent(this.db,{type:'weekly.claimed',from,amount:amt});
         return R(`🎁 Weekly ${fmt(amt)}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'work': {
+        if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing earned. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'work', H);
         if (left) return R(`⏳ *WORK* — you don close for now, ${u.name}.\nNext shift in ${Peace.wait(left)}.\nMeanwhile: .shop .story .daily`,
           [{ label: '🛒 Shop', id: '.shop' }, { label: '📖 Story', id: '.story' }, { label: '🎁 Daily', id: '.daily' }]);
@@ -890,6 +896,9 @@ export class Peace {
         return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. ${lab.text}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
       }
       case 'rob': {
+        const robRest = args.filter(a => !/^@/.test(a));
+        if (robRest.length > 1 || (robRest.length === 1 && !/^vault$/i.test(robRest[0])))
+          return R(`⚠️ Usage: .rob @user [vault] — “${robRest.join(' ').slice(0, 40)}” is not a rob door. Nothing robbed.`);
         const t = target(); if (!t) return R('Usage: .rob @user [vault]');
         // Anti-spam without flat locks: first two rapid crimes free
         // (forces/heat), then regroup ladder 4/5/16 + return run.
@@ -1081,6 +1090,7 @@ export class Peace {
         return out;
       }
       case 'rent': {
+        if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing collected. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'rent', 20 * H);
         if (left) return R(`⏳ Rent again in ${Peace.wait(left)}.`);
         let total = 0;
@@ -1452,6 +1462,7 @@ export class Peace {
         return out;
       }
       case 'mine': case 'fish': case 'drill': {
+        if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing earned. Bare .${cmd} to proceed.`);
         const tool = { mine: 'pickaxe', fish: 'rod', drill: 'drill' }[cmd];
         if (!u.items[tool]) { const t = findItem(tool);
           return R(`You need a ${t.name} — ${fmt(t.price)}. Wallet: ${fmt(u.wallet)}${u.wallet >= t.price ? ', you can afford it now.' : `, short ${fmt(t.price - u.wallet)} — .daily first.`} Tap to buy, then .${cmd} again.`,
@@ -1467,6 +1478,7 @@ export class Peace {
         return R(`${{ mine: '⛏️ Mined gems', fish: '🎣 Caught fish', drill: '🛢️ Pumped petroleum' }[cmd]}: +${fmt(amt)}. ${lab.text}. Wallet: ${fmt(u.wallet)}`);
       }
       case 'buygold': case 'goldtier': case 'gold': {
+        if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing bought. Bare .buygold to proceed.`);
         if (u.gold) return R(`👑 You already hold the GOLD tier. Your tag: ${goldLabel(u.name)}`);
         if (u.wallet + u.bank < GOLD_PRICE) return R(`👑 GOLD tier is ${fmt(GOLD_PRICE)}. Pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)} — short ${fmt(GOLD_PRICE - u.wallet - u.bank)}.`, ['.daily', '.slots 10000', '.forbes']);
         const goldPay = payFrom(u, GOLD_PRICE); u.gold = now();
