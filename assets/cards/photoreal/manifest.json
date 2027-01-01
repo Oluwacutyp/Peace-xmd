@@ -342,6 +342,42 @@
    "prompt": "photorealistic glowing green jade slip on dark silk, lantern-lit sect store",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/sect-wanderer.jpg": {
+   "sha256": "7c0f8f1d90d36d35c12b9eec5cdf9ccccb63c9ea15f328fbf52e4e2c45ff0967",
+   "bytes": 145705,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic lone wanderer cultivator with staff and gourd on mountain road, golden hour",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-assassin.jpg": {
+   "sha256": "80215fb3320fef5791cc55febeb4744f5d09f6fb3469c53e7ce1ad3d88e853a5",
+   "bytes": 93494,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic assassin in black silk on moonlit rooftop overlooking ancient lantern-lit capital",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-talisman.jpg": {
+   "sha256": "3154fbf521cad8e500c8b500c52447e0bf25ffefd9a5eecc742831bd9c45ce7e",
+   "bytes": 103550,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic talisman master painting yellow talismans with cinnabar ink, lantern-lit temple",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/odm.jpg": {
+   "sha256": "f0ad1475467c95718c8f01719c8088da77ba898f1b2c78894124d6ba3c0237bd",
+   "bytes": 108184,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic omni-directional mobility gear twin blades steam jets swinging between rooftops dusk",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
