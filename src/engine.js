@@ -29,7 +29,7 @@ import { recordRecent, personalMenu, onboardingReply, contextualHelp,
   accessPrefsOf, applyAccess, invalidateHome, recordUndo,
   CONFIRM_THRESHOLD, favsOf, bestNext } from './discovery.js';
 import { antilinkMode } from './groupguards.js';
-import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue } from './defence.js';
+import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue, filterMap, touchLastCmd } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
@@ -179,7 +179,7 @@ export const SF_TIERS = ['Recruit','Operator','Ghost Unit','Galaxy Special Force
 export const ladderCost = lv => 250000 * (lv + 1) * (lv + 1);
 
 function freshUser(name) {
-  return { name: name || 'Player', wallet: 100000, bank: 0, safe: 0, xp: 0, level: 1,
+  return { name: (typeof name === 'string' && name ? name.slice(0, 64) : 'Player'), wallet: 100000, bank: 0, safe: 0, xp: 0, level: 1,
     items: {}, units: {}, land: {}, cars: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
 }
 
@@ -194,6 +194,8 @@ export const qtyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
   ? Math.floor(v) : 0;
 export function sanitizeUserState(u) {
   if (!u || typeof u !== 'object') return u;
+  if (typeof u.name !== 'string' || !u.name) u.name = 'Player';
+  else if (u.name.length > 64) u.name = u.name.slice(0, 64);
   const repaired = [];
   for (const k of ['wallet', 'bank', 'safe', 'xp']) {
     if (u[k] === undefined) { u[k] = 0; continue; }
@@ -326,7 +328,7 @@ export class Peace {
     const linkedScope = this.db.userLinks?.[this.currentScope()]?.[id];
     const users = scopeUsers(this.db, linkedScope || this.currentScope());
     if (!users[id]) users[id] = freshUser(name);
-    if (name) users[id].name = name;
+    if (typeof name === 'string' && name) users[id].name = name.slice(0, 64);
     return sanitizeUserState(users[id]);
   }
   power(u) {
@@ -698,8 +700,8 @@ export class Peace {
           (g.admins || []).some(id => mentions.includes(id)))
         return { text: `🚫 @${from.split('@')[0]} do not tag admins.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      const filt = this.db.filters || {};
-      const fmap = { ...(isGroup ? filt.group : filt.dm), ...(filt.chat?.[chat] || {}) };
+      const fmap = { ...filterMap(this.db, isGroup ? 'group' : 'dm'),
+        ...filterMap(this.db, 'chat', chat) };
       if (msgKind === 'image' && resolveSetting(this.db, 'autosticker', { chat: isGroup ? chat : '' }).value)
         return { text: '', buttons: [], mentions: [], action: { type: 'sticker' } };
       const fhit = resolveSetting(this.db, 'autoreply').value === false ? null
@@ -744,7 +746,7 @@ export class Peace {
       return null;
     }
     let cmd = m[1].toLowerCase(), arg = (m[2] || '').trim();
-    (this.db.lastCmd ??= {})[from] = '.' + cmd;
+    touchLastCmd(this.db, from, '.' + cmd);
     let args = arg.split(/\s+/).filter(Boolean);
     if (cmd === 'admin') cmd = 'adminpanel'; // .admin = dashboard; .gcsettings = toggles
     // Two-word forms resolve: ".list online" -> .listonline (owner live).
@@ -759,7 +761,7 @@ export class Peace {
     if (!selfCmd && name && this.owner && from === this.owner
         && name !== this.botName && name !== this.db.settings?.botName
         && !(this.botJid && from === this.botJid))
-      (this.db.settings ??= {}).ownerName = name;
+      (this.db.settings ??= {}).ownerName = String(name).slice(0, 64);
     const isTrueOwner = !!(this.owner && from === this.owner);
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky

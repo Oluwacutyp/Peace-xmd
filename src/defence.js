@@ -270,3 +270,61 @@ export function sanitizeNotes(g) {
   if (g && typeof g === 'object') g.notes = clean;
   return clean;
 }
+
+// Keyword filters are persisted attacker-sized state too: unbounded
+// count per chat (any DM user via .autoreply, group admin via
+// .cfilter), unbounded keyword length, and the engine builds a
+// RegExp per filter on every non-command message. Cap count/
+// keyword/reply; corrupt or legacy-oversize maps prune on touch.
+export const FILTER_MAX = 50;
+export const FILTER_KW_MAX = 60;
+export const FILTER_REPLY_MAX = 500;
+export function sanitizeFilterMap(raw) {
+  const clean = {};
+  if (isObj(raw)) {
+    let kept = 0, scanned = 0;
+    for (const [k, v] of Object.entries(raw)) {
+      if (kept >= FILTER_MAX || ++scanned > 1000) break;
+      if (!k || k.length > FILTER_KW_MAX || RESERVED.has(k)) continue;
+      if (typeof v !== 'string' || !v) continue;
+      clean[k] = v.slice(0, FILTER_REPLY_MAX); kept++;
+    }
+  }
+  return clean;
+}
+// Sanitized map for one scope ('chat' needs the chat id); the
+// pruned map is written back so persisted state shrinks.
+export function filterMap(db, scope, chat = '') {
+  if (!isObj(db.filters)) db.filters = { chat: {}, dm: {}, group: {} };
+  if (!isObj(db.filters.chat)) db.filters.chat = {};
+  if (scope === 'chat') {
+    const clean = sanitizeFilterMap(db.filters.chat[chat]);
+    db.filters.chat[chat] = clean;
+    return clean;
+  }
+  const clean = sanitizeFilterMap(db.filters[scope]);
+  db.filters[scope] = clean;
+  return clean;
+}
+export function setFilter(map, kw, reply) {
+  if (!kw || RESERVED.has(kw)) return 'reserved';
+  if (kw.length > FILTER_KW_MAX) return 'too-long';
+  if (!Object.hasOwn(map, kw) && Object.keys(map).length >= FILTER_MAX)
+    return 'full';
+  map[kw] = String(reply).slice(0, FILTER_REPLY_MAX);
+  return 'ok';
+}
+
+// db.lastCmd keyed by every distinct command sender forever,
+// persisted whole-db. LRU-cap it; corrupt shape resets.
+export const LASTCMD_MAX = 1000;
+export function touchLastCmd(db, from, cmd) {
+  if (!isObj(db.lastCmd)) db.lastCmd = {};
+  if (!from || RESERVED.has(from)) return;
+  delete db.lastCmd[from];
+  db.lastCmd[from] = cmd;
+  const keys = Object.keys(db.lastCmd);
+  if (keys.length > LASTCMD_MAX)
+    for (const k of keys.slice(0, keys.length - LASTCMD_MAX))
+      delete db.lastCmd[k];
+}

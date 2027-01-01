@@ -7,7 +7,7 @@
 // Category words (group/misc/staff/reactions/extrafun/ownersetting/
 // mainmenu) are menu labels in the mined repos, not commands — skipped.
 // No stubs: key-gated AI says so honestly when unconfigured.
-import { warnLimitOf } from './defence.js';
+import { warnLimitOf, filterMap, setFilter, FILTER_MAX, FILTER_KW_MAX } from './defence.js';
 import fs from 'node:fs';
 import { publicUrlGuard } from './smdpack.js';
 import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
@@ -238,9 +238,7 @@ cmd('checkupdate', 'owner', 'Check for a newer Peace-xmd release', guarded(async
 cmd('autoreply', 'tools',
   'Keyword auto-reply: on|off|list|del <kw>|<kw> => <reply>', ctx => {
     const s = settings(ctx);
-    const filters = (ctx.peace.db.filters ??= { chat: {}, dm: {}, group: {} });
-    filters.chat ??= {}; filters.group ??= {}; filters.dm ??= {};
-    const chatMap = (filters.chat[ctx.chat] ??= {});
+    const chatMap = filterMap(ctx.peace.db, 'chat', ctx.chat);
     const sub = (ctx.args[0] || '').toLowerCase();
     const canEdit = !ctx.isGroup || ctx.isAdmin || ctx.isOwner;
     if (sub === 'on' || sub === 'off') {
@@ -253,8 +251,8 @@ cmd('autoreply', 'tools',
     if (sub === 'list' && ctx.args.length > 1) return R('Usage: .autoreply list — nothing changed.');
     if (sub === 'list' || !ctx.arg) {
       const rows = [...Object.entries(chatMap).map(([k, v]) => `here: "${k}" → ${v.slice(0, 60)}`),
-        ...Object.keys(filters.group).map(k => `all groups: "${k}"`),
-        ...Object.keys(filters.dm).map(k => `all DMs: "${k}"`)];
+        ...Object.keys(filterMap(ctx.peace.db, 'group')).map(k => `all groups: "${k}"`),
+        ...Object.keys(filterMap(ctx.peace.db, 'dm')).map(k => `all DMs: "${k}"`)];
       return R(`💬 *Auto-reply* (${s.autoreply === false ? 'off' : 'on'})\n` +
         (rows.length ? rows.join('\n') : 'No triggers yet.') +
         '\nSet: .autoreply hi => hello · Delete: .autoreply del hi · Toggle: .autoreply on|off (owner)');
@@ -262,15 +260,20 @@ cmd('autoreply', 'tools',
     if (sub === 'del' || sub === 'delete') {
       if (!canEdit) return R('Admins only in groups.');
       const kw = ctx.args.slice(1).join(' ').toLowerCase();
-      if (!kw || !chatMap[kw]) return R(`No trigger "${kw}" here. .autoreply list`);
+      if (!kw || !Object.hasOwn(chatMap, kw)) return R(`No trigger "${kw.slice(0, 60)}" here. .autoreply list`);
       delete chatMap[kw];
-      return R(`🗑️ Auto-reply trigger "${kw}" deleted.`);
+      return R(`🗑️ Auto-reply trigger "${kw.slice(0, 60)}" deleted.`);
     }
     const m = ctx.arg.match(/^(.+?)\s*=>\s*(.+)$/s);
     if (!m) return R('Usage: .autoreply <keyword> => <reply> · .autoreply list|del <kw>|on|off');
     if (!canEdit) return R('Admins only in groups.');
-    const kw = m[1].trim().toLowerCase().slice(0, 60);
-    chatMap[kw] = m[2].trim().slice(0, 500);
+    const kw = m[1].trim().toLowerCase();
+    const gate = setFilter(chatMap, kw, m[2].trim());
+    if (gate === 'too-long')
+      return R(`⚠️ Keyword too long (max ${FILTER_KW_MAX}) — nothing set.`);
+    if (gate === 'full')
+      return R(`⚠️ Trigger limit reached (${FILTER_MAX} here) — delete one first (.autoreply list). Nothing set.`);
+    if (gate !== 'ok') return R('⚠️ That keyword is reserved — nothing set.');
     if (s.autoreply === false)
       return R(`🔑 Trigger "${kw}" saved, but auto-reply is OFF — owner: .autoreply on`);
     return R(`🔑 Auto-reply set: "${kw}" → "${chatMap[kw].slice(0, 80)}"`);

@@ -5,7 +5,7 @@
 // were mineable. No bug/crash/spam/NSFW commands.
 import { friendlyError } from './replyquality.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
-import { boundedQueuePush, QUEUE_PER_USER } from './defence.js';
+import { boundedQueuePush, QUEUE_PER_USER, filterMap, setFilter, FILTER_MAX, FILTER_KW_MAX } from './defence.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -75,42 +75,53 @@ for (const [name, label] of [
 }
 
 // ── Keyword filters (XBOT cfilter/dfilter/gfilter) ────────────────────────
-const filters = ctx => (ctx.peace.db.filters ??= { chat: {}, dm: {}, group: {} });
 const parseFilter = arg => {
   const m = String(arg).match(/^(.+?)\s*=>\s*(.+)$/s);
   return m ? [m[1].trim().toLowerCase(), m[2].trim()] : null;
 };
+const filterGate = (map, p) => {
+  const gate = setFilter(map, p[0], p[1]);
+  if (gate === 'ok') return null;
+  if (gate === 'too-long')
+    return R(`⚠️ Keyword too long (max ${FILTER_KW_MAX}) — nothing set.`);
+  if (gate === 'full')
+    return R(`⚠️ Filter limit reached (${FILTER_MAX} here) — delete one first (.listfilters). Nothing set.`);
+  return R('⚠️ That keyword is reserved — nothing set.');
+};
 cmd('cfilter', 'group', 'Auto-reply trigger in this chat: .cfilter hi => hello', ctx => {
   const p = parseFilter(ctx.arg);
   if (!p) return R('Usage: .cfilter <keyword> => <reply>');
-  (filters(ctx).chat[ctx.chat] ??= {})[p[0]] = p[1].slice(0, 500);
+  const bad = filterGate(filterMap(ctx.peace.db, 'chat', ctx.chat), p);
+  if (bad) return bad;
   return R(`🔑 Filter set: "${p[0]}" → "${p[1].slice(0, 80)}"`);
 }, { groupOnly: true, adminOnly: true, usage: '.cfilter <kw> => <reply>' });
 cmd('groupfilter', 'owner', 'Auto-reply trigger in all groups', ctx => {
   const p = parseFilter(ctx.arg);
   if (!p) return R('Usage: .groupfilter <keyword> => <reply>');
-  filters(ctx).group[p[0]] = p[1].slice(0, 500);
+  const bad = filterGate(filterMap(ctx.peace.db, 'group'), p);
+  if (bad) return bad;
   return R(`🔑 Global group filter set: "${p[0]}"`);
 }, { ownerOnly: true, usage: '.gfilter <kw> => <reply>' });
 cmd('dfilter', 'owner', 'Auto-reply trigger in all DMs', ctx => {
   const p = parseFilter(ctx.arg);
   if (!p) return R('Usage: .dfilter <keyword> => <reply>');
-  filters(ctx).dm[p[0]] = p[1].slice(0, 500);
+  const bad = filterGate(filterMap(ctx.peace.db, 'dm'), p);
+  if (bad) return bad;
   return R(`🔑 DM filter set: "${p[0]}"`);
 }, { ownerOnly: true, usage: '.dfilter <kw> => <reply>' });
 cmd('listfilters', 'group', 'List keyword filters', ctx => {
-  const f = filters(ctx);
   const rows = [
-    ...Object.keys(f.chat[ctx.chat] || {}).map(k => `chat: ${k}`),
-    ...Object.keys(f.group).map(k => `groups: ${k}`),
-    ...Object.keys(f.dm).map(k => `dm: ${k}`)];
+    ...Object.keys(filterMap(ctx.peace.db, 'chat', ctx.chat)).map(k => `chat: ${k}`),
+    ...Object.keys(filterMap(ctx.peace.db, 'group')).map(k => `groups: ${k}`),
+    ...Object.keys(filterMap(ctx.peace.db, 'dm')).map(k => `dm: ${k}`)];
   return R(rows.length ? '🔑 *Filters*\n' + rows.join('\n') : '🔑 No filters set. .cfilter hi => hello');
 }, { groupOnly: true, aliases: ['filters'] });
 cmd('delfilter', 'group', 'Delete a keyword filter', ctx => {
   const kw = ctx.arg.trim().toLowerCase();
-  const f = filters(ctx);
-  const hit = [f.chat[ctx.chat], f.group, f.dm].some(m => m && delete m[kw]);
-  return R(hit ? `🗑️ Filter "${kw}" deleted.` : `No filter "${kw}". .listfilters`);
+  const hit = [filterMap(ctx.peace.db, 'chat', ctx.chat),
+    filterMap(ctx.peace.db, 'group'), filterMap(ctx.peace.db, 'dm')]
+    .some(m => Object.hasOwn(m, kw) && delete m[kw]);
+  return R(hit ? `🗑️ Filter "${kw.slice(0, 60)}" deleted.` : `No filter "${kw.slice(0, 60)}". .listfilters`);
 }, { groupOnly: true, adminOnly: true, usage: '.delfilter <keyword>' });
 
 // ── Scheduled messages (XBOT setschedule; Peace remind is self-only) ──────
