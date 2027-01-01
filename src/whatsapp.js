@@ -35,6 +35,7 @@ import { checkForUpdate, updateMessage } from './update.js';
 import { buildVcf } from './xmdallgaps.js';
 import { webAuthorized, pairingPage } from './webpair.js';
 import { dueChanPosts, draftCaption, ensureChan } from './chanauto.js';
+import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { SendQueue, sendTimeoutForReply, metricsSnapshot, webhookEvent } from './corepack.js';
 import { pulseTick } from './pulse.js';
 import { decorateReply } from './nextactions.js';
@@ -1017,6 +1018,33 @@ async function runAction(action, msg, chat, replyText = '') {
         await sock.sendMessage(chat, { text: `📡 ${action.op} done: ${action.jid}` }, { quoted: msg });
       } catch (e) {
         await sock.sendMessage(chat, { text: `📡 ${action.op} refused: ${e.message}` }, { quoted: msg });
+      }
+      break; }
+    case 'chanPoll': {
+      // Newsletter poll vote/tally/mine — raw stanza protocol
+      // (src/chanpoll.js), verified by tally + my_addons re-read.
+      try {
+        if (action.op === 'vote') {
+          const r = await castVote(sock, action);
+          await sock.sendMessage(chat, { text:
+            `🗳️ Voted *${r.option}* on channel post ${r.serverId}` +
+            (r.verified ? ' ✅ verified in tally/my vote' :
+              ' ⚠️ stanza sent, tally has not confirmed yet — .chanauto poll tally to recheck') +
+            `\n${formatTally(r.after)}` }, { quoted: msg });
+        } else if (action.op === 'tally') {
+          const t = await fetchTally(sock, action.jid, action.serverId, action.options);
+          await sock.sendMessage(chat, { text: formatTally(t) }, { quoted: msg });
+        } else {
+          const mine = await myVote(sock, action.jid, action.serverId, action.options);
+          await sock.sendMessage(chat, { text: mine.hashes.length
+            ? `🗳️ My vote on post ${action.serverId}: ${mine.options.join(', ') ||
+                mine.hashes.map(h => h.slice(0, 8) + '…').join(', ')}`
+            : `🗳️ No vote from this account on post ${action.serverId} yet.` },
+            { quoted: msg });
+        }
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          `🗳️ Channel poll ${action.op} refused: ${e.message}` }, { quoted: msg });
       }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;

@@ -8,6 +8,7 @@
 import { HOUSE } from './house.js';
 import { aiComplete } from './aiintent.js';
 import { boldSans, smallCaps } from './unicode.js';
+import { parseChanPollArgs } from './chanpoll.js';
 
 export const CHAN_MIN_GAP_MS = 5 * 60e3;      // anti-spam floor between posts
 export const CHAN_MAX_SCHEDULES = 20;
@@ -85,8 +86,14 @@ const C = [];
 const cmd = (name, desc, run, usage) => C.push({ name, category: 'owner', desc, run,
   usage: usage || `.${name}`, aliases: [], ownerOnly: true, groupOnly: false, adminOnly: false });
 
-cmd('chanauto', 'Channel automation settings on|off|react|ai|status [channelJid]', ctx => {
+cmd('chanauto', 'Channel automation on|off|react|ai|status|poll vote/tally/mine', ctx => {
   const c = ensureChan(ctx.peace.db), sub = (ctx.args[0] || 'status').toLowerCase();
+  if (sub === 'poll') {
+    const p = parseChanPollArgs(ctx.args.slice(1), c.jid);
+    if (p.error) return R('🗳️ ' + p.error);
+    return R(`🗳️ Channel poll ${p.op} on post ${p.serverId}…`,
+      { action: { type: 'chanPoll', ...p } });
+  }
   if (sub === 'on') { c.enabled = true; if (isJid(ctx.args[1])) c.jid = ctx.args[1]; }
   else if (sub === 'off') c.enabled = false;
   else if (sub === 'react') c.autoReact = !c.autoReact;
@@ -96,8 +103,9 @@ cmd('chanauto', 'Channel automation settings on|off|react|ai|status [channelJid]
     `Channel: ${c.jid || 'not set — .chanauto on <id@newsletter> (.channelid <link> finds it)'}\n` +
     `Schedules: ${c.schedules.length} · posted: ${c.posted} · auto-react own posts: ${c.autoReact ? 'on' : 'off'} · AI draft: ${c.aiDraft ? 'on' : 'off'}\n` +
     `Only channels this account admins can be posted to. Rate floor ${CHAN_MIN_GAP_MS / 60000}m between posts.\n` +
-    `.chanpost · .chansched · .chanstats · .chanpin · .chanfollow`);
-}, '.chanauto on|off|react|ai|status [jid]');
+    `.chanpost · .chansched · .chanstats · .chanpin · .chanfollow\n` +
+    `🗳️ Polls: .chanauto poll vote <jid> <serverId> <option> · tally · mine`);
+}, '.chanauto on|off|react|ai|status|poll [jid]');
 
 cmd('chanpost', 'Post galaxy art + caption to a channel you admin now', ctx => {
   const c = ensureChan(ctx.peace.db);
