@@ -373,9 +373,20 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
 // ── Sects ────────────────────────────────────────────────────────────────
 cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  // Choose-door coherence: bogus subs fell through to the list
+  // unnamed, bogus ids usage-refused unnamed, extra words were
+  // ignored while joining/leaving, and inherited keys
+  // (constructor/__proto__) passed SECTS[id] and joined an
+  // undefined sect. Name the word, nothing done.
+  if (sub && !['join', 'leave', 'errand'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .sect [join <id>|leave|errand]`);
+  if (sub && ctx.args.length > (sub === 'join' ? 2 : 1))
+    return R(`⚠️ Extra “${ctx.args.slice(sub === 'join' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .sect ${sub}${sub === 'join' ? ' <id>' : ''}`);
   if (sub === 'join') {
     const id = (ctx.args[1] || '').toLowerCase();
-    if (!SECTS[id]) return R('Usage: .sect join <' + Object.keys(SECTS).join('|') + '>');
+    if (id && !Object.hasOwn(SECTS, id))
+      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .sect join <${Object.keys(SECTS).join('|')}>`);
+    if (!id) return R('Usage: .sect join <' + Object.keys(SECTS).join('|') + '>');
     j.sect = id; quest(ctx.u, 'sect');
     return momentReply({ kicker: 'SECT JOINED', title: SECTS[id].name, name: ctx.u.name, sect: id,
       lines: [SECTS[id].bonus, SECTS[id].desc],
@@ -403,7 +414,17 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
 // ── Skills ───────────────────────────────────────────────────────────────
 cmd('skills', 'jianghu', 'Martial arts, inner ways, mystic skills', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase(), id = (ctx.args[1] || '').toLowerCase();
+  // Choose-door coherence: bogus subs fell through to the library
+  // unnamed, bogus ids usage-refused unnamed, extra words were
+  // ignored while wallet spent, and inherited keys (constructor)
+  // passed SKILLS[id] and burned the wallet into NaN.
+  if (sub && !['learn', 'train'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .skills [learn|train <id>]`);
+  if (sub && ctx.args.length > 2)
+    return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .skills ${sub} <id>`);
   if (sub === 'learn' || sub === 'train') {
+    if (id && !Object.hasOwn(SKILLS, id))
+      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .skills learn <${Object.keys(SKILLS).join('|')}>`);
     const s = SKILLS[id]; if (!s) return R('Usage: .skills learn <' + Object.keys(SKILLS).join('|') + '>');
     const lv = j.skills[id] || 0;
     const cost = lv === 0 ? s.cost : Math.round(s.cost * 0.6 * lv) + 20000;
@@ -456,9 +477,9 @@ cmd('travel', 'jianghu', 'Travel the open world', ctx => {
   const j = ensureJ(ctx.u), id = (ctx.args[0] || '').toLowerCase();
   if (ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel <id>`);
-  if (id && !REGIONS[id])
+  if (id && !Object.hasOwn(REGIONS, id))
     return R(`⚠️ Unknown region “${id.slice(0, 40)}” — you stayed put. Bare .travel lists regions.`);
-  if (!REGIONS[id]) return R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
+  if (!Object.hasOwn(REGIONS, id)) return R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
     `${rid} — ${r.name} (danger ${'💀'.repeat(r.danger)})\n   ${r.desc}`).join('\n') + `\nYou are in ${REGIONS[j.region].name}. Travel: .travel <id>`,
     Object.keys(REGIONS).slice(0, 4).map(r => `.travel ${r}`));
   if (!spendEnergy(j, 5)) return R('⚡ Need 5 energy to travel.');
@@ -858,6 +879,14 @@ function sysGain(ctx, xp) {
 }
 cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
+  // Choose-door coherence: bogus subs fell through to status
+  // unnamed, bogus ids usage-refused unnamed, extra words were
+  // ignored while binding/promoting, and inherited keys
+  // (constructor) passed SYSTEMS[id] and bound an undefined system.
+  if (sub && !['choose', 'promote'].includes(sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .system [choose <id>|promote]`);
+  if (sub && ctx.args.length > (sub === 'choose' ? 2 : 1))
+    return R(`⚠️ Extra “${ctx.args.slice(sub === 'choose' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .system ${sub}${sub === 'choose' ? ' <id>' : ''}`);
   if (sub === 'promote') {
     if (!j.system) return R('Choose a system first: .system');
     if (j.sysXp < j.sysLevel * 100) return R(`Not at the cap: XP ${j.sysXp}/${j.sysLevel * 100}. Overflow banks once full.`);
@@ -873,7 +902,9 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   }
   if (sub === 'choose') {
     const id = (ctx.args[1] || '').toLowerCase();
-    if (!SYSTEMS[id]) return R('Usage: .system choose <' + Object.keys(SYSTEMS).join('|') + '>');
+    if (id && !Object.hasOwn(SYSTEMS, id))
+      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .system choose <${Object.keys(SYSTEMS).join('|')}>`);
+    if (!id) return R('Usage: .system choose <' + Object.keys(SYSTEMS).join('|') + '>');
     if (j.system && j.system !== id) return R(`System bound: ${SYSTEMS[j.system].name}. Paths do not switch — choose once, evolve far.`);
     j.system = id;
     return R(`${SYSTEMS[id].icon} *[SYSTEM ACTIVATED: ${SYSTEMS[id].name}]*\n${SYSTEMS[id].desc}\nDaily quests: .dailyquest · stats: .sysstats · transform: .transform`, ['.dailyquest', '.sysstats']);
@@ -957,7 +988,14 @@ cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
     statpoint:['Stat Point +1', 10, () => { j.statPoints++; }],
     xppotion:['XP Potion (+150 system XP)', 15, ctx2 => sysGain(ctx2, 150)],
     evolutionstone:['Evolution Stone (+10 cores)', 20, () => { j.cores += 10; }] };
-  if (items[sub]) {
+  // Choose-door coherence: bogus ids fell through to the shop list
+  // unnamed, extra words were ignored while stones spent, and
+  // inherited keys (constructor) passed items[sub] and threw.
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .systemshop <id>`);
+  if (sub && !Object.hasOwn(items, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .systemshop <${Object.keys(items).join('|')}>`);
+  if (Object.hasOwn(items, sub)) {
     const [label, cost, fx] = items[sub];
     if (j.stones < cost) return R(`Need ${cost} spirit stones (have ${j.stones}).`);
     j.stones -= cost; fx(ctx);
@@ -1002,9 +1040,20 @@ cmd('awaken', 'jianghu', 'Random awakening: talent grade rolled once', ctx => {
 }, ['awakening','talent']);
 cmd('path', 'jianghu', 'Choose your class/path', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
-  if (sub === 'choose' || PATHS[sub]) {
-    const id = PATHS[sub] ? sub : (ctx.args[1]||'').toLowerCase();
-    if (!PATHS[id]) return R('Usage: .path choose <'+Object.keys(PATHS).join('|')+'>');
+  // Choose-door coherence: bogus subs fell through to the list
+  // unnamed, bogus ids usage-refused unnamed, extra words were
+  // ignored while choosing (and paying the switch cost), and
+  // inherited keys (constructor) passed PATHS[sub] and chose an
+  // undefined path + system.
+  if (sub && sub !== 'choose' && !Object.hasOwn(PATHS, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .path [choose <id>]`);
+  if (sub && ctx.args.length > (sub === 'choose' ? 2 : 1))
+    return R(`⚠️ Extra “${ctx.args.slice(sub === 'choose' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .path ${sub}${sub === 'choose' ? ' <id>' : ''}`);
+  if (sub === 'choose' || Object.hasOwn(PATHS, sub)) {
+    const id = Object.hasOwn(PATHS, sub) ? sub : (ctx.args[1]||'').toLowerCase();
+    if (id && !Object.hasOwn(PATHS, id))
+      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .path choose <${Object.keys(PATHS).join('|')}>`);
+    if (!id) return R('Usage: .path choose <'+Object.keys(PATHS).join('|')+'>');
     if (j.path && j.path !== id && j.stones < 100) return R(`Path bound: ${PATHS[j.path]}. Switching costs 100 stones (have ${j.stones}).`);
     if (j.path && j.path !== id) j.stones -= 100;
     j.path = id;
@@ -1107,7 +1156,14 @@ cmd('crystalshop', 'jianghu', 'Crystal shop: auto-creates items from crystals', 
   const items={ cell:['Mutant Cell',2,()=>j.cells++], book:['Random Ability Book',2,()=>{const ids=Object.keys(ABILITIES);const id=ids[Math.floor(ctx.peace.rng()*ids.length)];j.books[id]=(j.books[id]||0)+1;j.abilities[id]??={level:1,sub:1};return id;}],
     beastweapon:['Beast Weapon (tier by crystals)',5,()=>{const tier=1+Math.floor(ctx.peace.rng()*5);j.weapon={name:`Beast Weapon T${tier}`,power:60*tier+j.realm*30,tier,beast:true};return 'T'+tier;}],
     shadowpt:['Shadow Point',3,()=>j.shadowPts++], pill:['Breakthrough Pill',2,()=>j.pills++] };
-  if (items[sub]) { const [label,cost,fx]=items[sub];
+  // Choose-door coherence: bogus ids fell through to the shop list
+  // unnamed, extra words were ignored while crystals spent, and
+  // inherited keys (constructor) passed items[sub] and threw.
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .crystalshop <id>`);
+  if (sub && !Object.hasOwn(items, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .crystalshop <${Object.keys(items).join('|')}>`);
+  if (Object.hasOwn(items, sub)) { const [label,cost,fx]=items[sub];
     if (j.crystals<cost) return R(`Need ${cost} crystals (have ${j.crystals}). Trials, mining, awakening.`);
     j.crystals-=cost; const extra=fx();
     return R(`💎 *[Crystal Shop auto-created]* ${label}${extra?' · '+extra:''} for ${cost} crystals. Power ${jPower(ctx.u)}`,['.crystalshop','.ability']);
@@ -1118,7 +1174,15 @@ cmd('crystalshop', 'jianghu', 'Crystal shop: auto-creates items from crystals', 
 const SHADOW_TREE={ cloak:'Shadow Cloak (hide power)', step:'Shadow Step (crit)', drain:'Shadow Drain (lifesteal)', domain:'Shadow Domain (aura)', ash:'Shadow Ash Form' };
 cmd('shadow', 'jianghu', 'Shadow skill tree (points from trials/abilities)', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
-  if (SHADOW_TREE[sub]) { if(j.shadowPts<=0) return R('No shadow points. Trials and ability level-ups grant them.');
+  // Choose-door coherence: bogus ids fell through to the tree
+  // unnamed, extra words were ignored while a point spent, and
+  // inherited keys (constructor/__proto__) passed SHADOW_TREE[sub]
+  // and burned a point into NaN state.
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .shadow <id>`);
+  if (sub && !Object.hasOwn(SHADOW_TREE, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .shadow <${Object.keys(SHADOW_TREE).join('|')}>`);
+  if (Object.hasOwn(SHADOW_TREE, sub)) { if(j.shadowPts<=0) return R('No shadow points. Trials and ability level-ups grant them.');
     j.shadowPts--; j.shadow[sub]=(j.shadow[sub]||0)+1;
     return R(`🌑 *${SHADOW_TREE[sub]}* Lv${j.shadow[sub]}. Shadow points left ${j.shadowPts}. Power ${jPower(ctx.u)}`,['.shadow','.trial']); }
   return R(`🌑 *SHADOW SKILL TREE* — points ${j.shadowPts}\n`+Object.entries(SHADOW_TREE).map(([id,d])=>`.shadow ${id} — ${d} (Lv${j.shadow[id]||0})`).join('\n'),['.shadow cloak','.trial']);
@@ -1141,7 +1205,14 @@ cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash',
   const forms={ alpha:['🐺 True Alpha',()=>j.system==='werewolf'||j.path==='werewolf',1.8],
     golden:['✨ Golden Form',()=>j.realm>=3||j.evolution>=2,1.7],
     shadowash:['🌑 Shadow Ash Form',()=>(j.shadow.ash||0)>=1,2.0] };
-  if (forms[sub]) { const [label,ok,mult]=forms[sub];
+  // Choose-door coherence: bogus ids fell through to the forms list
+  // unnamed, extra words were ignored while blood spent, and
+  // inherited keys (constructor) passed forms[sub] and threw.
+  if (sub && ctx.args.length > 1)
+    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .form <id>`);
+  if (sub && !Object.hasOwn(forms, sub))
+    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .form <${Object.keys(forms).join('|')}>`);
+  if (Object.hasOwn(forms, sub)) { const [label,ok,mult]=forms[sub];
     if(!ok()) return R(`${label} locked. True Alpha: werewolf path · Golden: Golden Core/evolution 2 · Shadow Ash: .shadow ash`);
     if(j.blood<40) return R(`Need 40 blood/energy (have ${j.blood}).`);
     j.blood-=40; j.form=label; j.transformUntil=Date.now()+30*60000;
