@@ -18,6 +18,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { withTimeout } from './watchdog.js';
 
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (s, cap) => [...String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
+const clampMs = (v, dflt, max) => Number.isFinite(Number(v)) ? Math.max(0, Math.min(max, Number(v))) : dflt;
 export const isNewsletterJid = s => /^\d{10,30}@newsletter$/.test(String(s || ''));
 export const optionHash = option =>
   createHash('sha256').update(String(option), 'utf8').digest();
@@ -33,8 +36,10 @@ function check(jid, serverId) {
 
 export function voteStanza({ jid, serverId, options } = {}) {
   const sid = check(jid, serverId);
-  const opts = (Array.isArray(options) ? options : [options])
-    .map(o => String(o ?? '').trim()).filter(Boolean).slice(0, 12);
+  const opts = [...new Set((Array.isArray(options) ? options : [options])
+    .map(o => String(o ?? '').trim()).filter(Boolean))].slice(0, 12);
+  if (opts.some(o => [...o].length > 255))
+    throw new Error('poll option text too long (max 255 chars, exactly as written)');
   if (!opts.length) throw new Error('need at least one poll option text, exactly as written in the poll');
   return { tag: 'message',
     attrs: { to: jid, server_id: sid, type: 'poll',
@@ -54,16 +59,19 @@ export const updatesQuery = (jid, serverId) => ({ tag: 'iq',
   content: [{ tag: 'message_updates', attrs: { count: '50', since: '0',
     after: String(Math.max(0, Number(check(jid, serverId)) - 1)) } }] });
 
-export const myAddonsQuery = jid => ({ tag: 'iq',
+export const myAddonsQuery = jid => { if (!isNewsletterJid(jid))
+    throw new Error('need a channel JID (<id>@newsletter) — .channelid <link> finds it');
+  return { tag: 'iq',
   attrs: { type: 'get', xmlns: 'newsletter', to: 's.whatsapp.net' },
-  content: [{ tag: 'my_addons', attrs: { limit: '50', jid } }] });
+  content: [{ tag: 'my_addons', attrs: { limit: '50', jid } }] }; };
 
 const kids = n => Array.isArray(n?.content) ? n.content : [];
-export function findAll(node, tag, out = []) {
-  if (!node || typeof node !== 'object') return out;
-  if (Array.isArray(node)) { for (const v of node) findAll(v, tag, out); return out; }
-  if (node.tag === tag) out.push(node);
-  for (const v of kids(node)) findAll(v, tag, out);
+export function findAll(node, tag, out = [], seen = new Set(), depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 32 || seen.has(node)) return out;
+  seen.add(node);
+  if (Array.isArray(node)) { for (const v of node.slice(0, 500)) findAll(v, tag, out, seen, depth + 1); return out; }
+  if (node.tag === tag && out.length < 500) out.push(node);
+  for (const v of kids(node).slice(0, 500)) findAll(v, tag, out, seen, depth + 1);
   return out;
 }
 export const findServerMessage = (node, serverId) =>
@@ -75,15 +83,18 @@ const toBuf = c => Buffer.isBuffer(c) ? c
 
 export function parseVoteRows(messageNode) {
   const votes = kids(messageNode).find(c => c.tag === 'votes');
-  return kids(votes).filter(c => c.tag === 'vote').map(v => {
-    const b = toBuf(v.content);
-    return { count: v.attrs?.count == null ? null : Number(v.attrs.count),
-      hash: b ? b.toString('hex') : null };
+  return kids(votes).filter(c => c?.tag === 'vote').slice(0, 50).map(v => {
+    const b = toBuf(v.content), n = Number(v.attrs?.count);
+    return { count: v.attrs?.count == null || !Number.isFinite(n) || n < 0
+        ? null : Math.floor(n),
+      hash: b && b.length === 32 ? b.toString('hex') : null };
   }).filter(r => r.hash);
 }
 
+const knownOpts = options => [...new Set((Array.isArray(options) ? options : [])
+  .filter(o => typeof o === 'string' && o.trim() && [...o].length <= 255))].slice(0, 50);
 const label = (rows, options) => {
-  const byHash = new Map((options || []).map(o => [optionHash(o).toString('hex'), o]));
+  const byHash = new Map(knownOpts(options).map(o => [optionHash(o).toString('hex'), o]));
   return rows.map(r => ({ ...r, option: byHash.get(r.hash) ?? null }));
 };
 
@@ -93,6 +104,7 @@ const label = (rows, options) => {
 export async function fetchTally(sock, jid, serverId, options = [],
   { timeoutMs = 15000 } = {}) {
   const sid = check(jid, serverId);
+  timeoutMs = clampMs(timeoutMs, 15000, 60000);
   const q = node => withTimeout(sock.query(node), timeoutMs, { label: 'chanpoll-tally' });
   let source = 'history';
   let msg = findServerMessage(await q(tallyQuery(jid, sid)).catch(() => null), sid);
@@ -108,11 +120,12 @@ export async function fetchTally(sock, jid, serverId, options = [],
 export async function myVote(sock, jid, serverId, options = [],
   { timeoutMs = 15000 } = {}) {
   const sid = check(jid, serverId);
+  timeoutMs = clampMs(timeoutMs, 15000, 60000);
   const res = await withTimeout(sock.query(myAddonsQuery(jid)), timeoutMs,
     { label: 'chanpoll-myaddons' }).catch(() => null);
   const msg = findServerMessage(res, sid);
   const hashes = msg ? parseVoteRows(msg).map(r => r.hash) : [];
-  const byHash = new Map((options || []).map(o => [optionHash(o).toString('hex'), o]));
+  const byHash = new Map(knownOpts(options).map(o => [optionHash(o).toString('hex'), o]));
   return { hashes, options: hashes.map(h => byHash.get(h)).filter(Boolean) };
 }
 
@@ -121,6 +134,7 @@ export async function myVote(sock, jid, serverId, options = [],
 // or the option count rose — a sent stanza alone proves nothing.
 export async function castVote(sock, { jid, serverId, option, options,
   settleMs = 3000, timeoutMs = 15000 } = {}) {
+  timeoutMs = clampMs(timeoutMs, 15000, 60000); settleMs = clampMs(settleMs, 3000, 10000);
   const known = options?.length ? options : [option];
   const stanza = voteStanza({ jid, serverId, options: [option] });
   const before = await fetchTally(sock, jid, serverId, known, { timeoutMs });
@@ -141,7 +155,7 @@ const USAGE = 'Usage: .chanauto poll vote <jid@newsletter> <serverId> <option te
 // Flexible args: jid may be omitted when a channel is configured;
 // tally/mine options are pipe-separated so names map back to hashes.
 export function parseChanPollArgs(args = [], configuredJid = '') {
-  const [opRaw, ...rest] = args;
+  const [opRaw, ...rest] = Array.isArray(args) ? args : [];
   const op = String(opRaw || '').toLowerCase();
   if (!['vote', 'tally', 'mine'].includes(op)) return { error: USAGE };
   let jid = configuredJid, i = 0;
@@ -151,18 +165,24 @@ export function parseChanPollArgs(args = [], configuredJid = '') {
   if (!isNewsletterJid(jid) || !/^\d{1,12}$/.test(String(serverId || '')))
     return { error: USAGE };
   if (op === 'vote') {
-    if (!tail) return { error: USAGE };
+    if (!tail || [...tail].length > 255) return { error: USAGE };
     return { op, jid, serverId: String(serverId), option: tail, options: [tail] };
   }
-  const options = tail ? tail.split('|').map(s => s.trim()).filter(Boolean) : [];
+  const options = tail ? [...new Set(tail.split('|').map(s => s.trim())
+    .filter(s => s && [...s].length <= 255))].slice(0, 50) : [];
   return { op, jid, serverId: String(serverId), option: '', options };
 }
 
 export function formatTally(t) {
-  if (!t.rows.length) return '🗳️ No votes recorded on that post yet (0).';
-  const lines = t.rows.map(r => {
-    const pct = t.total ? ` (${Math.round(100 * (r.count || 0) / t.total)}%)` : '';
-    return `• ${r.option ?? 'option ' + r.hash.slice(0, 8) + '…'} — ${r.count ?? '?'}${pct}`;
+  const rows = (Array.isArray(t?.rows) ? t.rows : []).slice(0, 50)
+    .filter(r => r && typeof r === 'object');
+  const total = rows.reduce((a, r) => a + (Number.isFinite(r.count) && r.count > 0 ? r.count : 0), 0);
+  if (!rows.length) return '🗳️ No votes recorded on that post yet (0).';
+  const lines = rows.map(r => {
+    const count = Number.isFinite(r.count) && r.count >= 0 ? Math.floor(r.count) : null;
+    const pct = total && count != null ? ` (${Math.round(100 * count / total)}%)` : '';
+    const name = clean(r.option, 100) || 'option ' + clean(r.hash, 8) + '…';
+    return `• ${name} — ${count ?? '?'}${pct}`;
   });
-  return `🗳️ *Channel poll tally* (post ${t.serverId}, ${t.total} votes)\n${lines.join('\n')}`;
+  return `🗳️ *Channel poll tally* (post ${clean(t?.serverId, 12)}, ${total} votes)\n${lines.join('\n')}`;
 }

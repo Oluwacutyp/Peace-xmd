@@ -40,12 +40,15 @@ const PREPARE_TIMEOUT_MS = 60000;
 const RELAY_TIMEOUT_MS = 20000;
 const THUMB_TIMEOUT_MS = 20000;
 
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (s, cap) => [...String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
+const styleOf = s => Object.hasOwn(AURA_STYLES, s) ? s : 'aura';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 export function parseAura(arg = '') {
-  const word = String(arg || '').trim().toLowerCase();
+  const word = clean(arg, 30).toLowerCase();
   if (!word) return { style: 'aura' };
-  if (AURA_STYLES[word]) return { style: word };
+  if (Object.hasOwn(AURA_STYLES, word)) return { style: word };
   return { error: `🌌 No banner style "${word}". Styles: ` +
     Object.entries(AURA_STYLES)
       .map(([n, s]) => `\`.aurabanner ${n}\` (${s.width}×${s.height})`).join(' · ') +
@@ -53,18 +56,22 @@ export function parseAura(arg = '') {
 }
 
 export function buildAuraVideoMessage(prepared, style = 'aura', thumb = null) {
-  const s = AURA_STYLES[style] || AURA_STYLES.aura;
+  if (!prepared || typeof prepared !== 'object' || Array.isArray(prepared))
+    throw new Error('aura banner: prepared video required');
+  const s = AURA_STYLES[styleOf(style)];
   const vm = { ...prepared, mimetype: 'video/mp4',
     width: s.width, height: s.height, gifPlayback: false };
   delete vm.caption;
   delete vm.streamingSidecar;
-  if (thumb?.length) vm.jpegThumbnail = thumb;
+  delete vm.contextInfo;
+  if (Buffer.isBuffer(thumb) && thumb.length && thumb.length <= 262144)
+    vm.jpegThumbnail = thumb;
   else delete vm.jpegThumbnail;
   return vm;
 }
 
 export function stripThumbArgs(input, output, style = 'aura') {
-  const s = AURA_STYLES[style] || AURA_STYLES.aura;
+  const s = AURA_STYLES[styleOf(style)];
   const vf = `scale=${s.thumbW}:${s.thumbH}:force_original_aspect_ratio=increase,` +
     `crop=${s.thumbW}:${s.thumbH}`;
   return ['-y', '-v', 'error', '-i', input, '-vf', vf,
@@ -83,6 +90,7 @@ const stillExt = buf => {
 // falls back to its own preview) on any failure — never a blocker.
 export async function makeStripThumb(stillBuf, style = 'aura',
   { ffmpegBin = process.env.FFMPEG_BIN || 'ffmpeg' } = {}) {
+  if (!Buffer.isBuffer(stillBuf) || stillBuf.length > 16 * 1024 * 1024) return null;
   const ext = stillExt(stillBuf);
   if (!ext) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peace-aura-'));
@@ -103,7 +111,10 @@ export async function makeStripThumb(stillBuf, style = 'aura',
 export async function sendAuraBanner({ chat, botJid, videoBuf, stillBuf,
   style = 'aura', prepare, upload, generate, relay, sendFallback,
   makeThumb = makeStripThumb } = {}) {
+  style = styleOf(style);
   try {
+    if (!Buffer.isBuffer(videoBuf) || !videoBuf.length || videoBuf.length > 64 * 1024 * 1024)
+      throw new Error('aura banner: video buffer required (max 64MB)');
     const thumb = stillBuf ? await makeThumb(stillBuf, style) : null;
     const { videoMessage } = await withTimeout(
       prepare({ video: videoBuf, mimetype: 'video/mp4' }, { upload }),
@@ -115,8 +126,8 @@ export async function sendAuraBanner({ chat, botJid, videoBuf, stillBuf,
     return { mode: 'banner', id: gen.key.id, style,
       width: vm.width, height: vm.height, thumb: !!thumb };
   } catch (e) {
-    const why = String(e?.message || e).slice(0, 160);
-    if (sendFallback) await sendFallback(why);
+    const why = clean(e?.message || e, 160) || 'aura banner failed';
+    if (sendFallback) { try { await sendFallback(why); } catch {} }
     return { mode: 'fallback', why, style };
   }
 }
@@ -127,7 +138,7 @@ export const AURABANNER_COMMANDS = [{
   usage: '.aurabanner [aura|banner|ribbon] (reply to a video/image, or bare = Galaxy loop)',
   ownerOnly: false, groupOnly: false, adminOnly: false,
   run: ctx => {
-    const p = parseAura(ctx.arg);
+    const p = parseAura(ctx?.arg);
     if (p.error) return R(p.error, { buttons: Object.keys(AURA_STYLES)
       .map(n => ({ id: `.aurabanner ${n}`, text: `🌌 ${n} banner` })) });
     return R('', { action: { type: 'auraBanner', style: p.style } });

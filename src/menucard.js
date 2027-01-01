@@ -12,6 +12,8 @@ import { HOUSE } from './house.js';
 import { boldSans, smallCaps, monoNum } from './unicode.js';
 import { menuDoors, menuChoices } from './buttons.js';
 
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (s, cap) => [...String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const MENU_VARIANTS = ['portrait', 'ridge', 'planet'];
@@ -24,6 +26,7 @@ const VIDEO = 'assets/menu/menu-loop.mp4';
 export function variantForDay(now = new Date()) {
   const pinned = process.env.PEACE_MENU_VARIANT;
   if (MENU_VARIANTS.includes(pinned)) return pinned;
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) now = new Date();
   const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
   return MENU_ROTATION[((day % MENU_ROTATION.length) + MENU_ROTATION.length) % MENU_ROTATION.length];
 }
@@ -33,12 +36,14 @@ const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', react
   jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌', yoruba: '🪘' };
 
 export const fmtUptime = s => {
-  s = Math.max(0, Math.floor(s || 0));
+  s = Number.isFinite(Number(s)) ? Math.max(0, Math.min(315576000, Math.floor(Number(s)))) : 0;
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
 };
 
-export function menuCaption({ prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = {}) {
+export function menuCaption(opts = {}) {
+  let { prefix = '.', name = '', uptimeSec = 0, mode = 'public' } = opts ?? {};
+  prefix = /^[^\w\s]{1,2}$/.test(clean(prefix, 4)) ? clean(prefix, 4) : '.'; name = clean(name, 40); mode = clean(mode, 20) || 'public';
   // One category per line: the old two-column rows wrapped the second
   // column mid-word on phone-width cards (crammed/cropped), and the
   // WhatsApp channel URL wrapped inside its label line. Long URLs get
@@ -68,12 +73,14 @@ const asset = rel => {
 
 // Main menu: art + caption. Category / "all": full registry text (the
 // caption cap can't carry 1,800 names; categories are the shop doors).
-export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 0,
-  mode = 'public', now = new Date() } = {}) {
-  const cat = String(category).trim().toLowerCase();
+export function menuReply(opts = {}) {
+  let { category = '', prefix = '.', name = '', uptimeSec = 0,
+    mode = 'public', now = new Date() } = opts ?? {};
+  prefix = /^[^\w\s]{1,2}$/.test(clean(prefix, 4)) ? clean(prefix, 4) : '.';
+  const cat = clean(category, 60).toLowerCase();
   if (cat === 'all' || cat.startsWith('all ')) return registryMenu(cat, prefix);
   if (cat && (CATEGORIES.includes(cat.split(/\s+/)[0]) || cat.split(/\s+/)[0] === 'galaxy')) return registryMenu(cat, prefix);
-  const note = cat ? `⚠️ No category “${cat.split(/\s+/)[0]}” — pick one below:\n\n` : '';
+  const note = cat ? `⚠️ No category “${clean(cat.split(/\s+/)[0], 30)}” — pick one below:\n\n` : '';
   const text = note + menuCaption({ prefix, name, uptimeSec, mode });
   const buttons = menuDoors(prefix);
   const choices = menuChoices(prefix); // reaction fallback doors
@@ -92,21 +99,27 @@ export function menuReply({ category = '', prefix = '.', name = '', uptimeSec = 
 
 // Adapter payload for a media reply — one place so gifPlayback, contextInfo
 // (other cards) and the caption footer can never drift apart.
+const MEDIA_TYPES = ['image', 'video', 'audio', 'document', 'sticker'];
 export function mediaPayload(reply, footer = '') {
-  const m = reply.media;
-  if (!m) return null;
+  const m = reply?.media;
+  if (!m || typeof m !== 'object' || !MEDIA_TYPES.includes(m.type)) return null;
+  const caption = [...String(m.caption || '')].slice(0, 1024).join('') +
+    [...String(footer || '')].slice(0, 200).join('');
+  const mentions = [...new Set((Array.isArray(reply.mentions) ? reply.mentions : [])
+    .filter(j => typeof j === 'string' && /^\d{5,20}@s\.whatsapp\.net$/.test(j)))].slice(0, 50);
   // Streamed-to-file media (mediaguard): Baileys reads the file
   // stream — no whole-file buffer on the 256MB host (.play OOM).
   const body = m.buffer || (m.filePath
-    ? { stream: createReadStream(m.filePath) } : { url: m.url });
+    ? { stream: createReadStream(m.filePath) } : { url: /^https:\/\//.test(m.url || '') ? m.url : '' });
   if (m.type === 'audio') return { audio: body,
     mimetype: m.mimetype || 'audio/mpeg', ptt: !!m.ptt,
     ...(m.contextInfo ? { contextInfo: m.contextInfo } : {}) };
   return { [m.type]: body,
-    caption: (m.caption || '') + footer,
-    mentions: reply.mentions || [],
+    caption,
+    mentions,
     ...(m.gifPlayback ? { gifPlayback: true } : {}),
     ...(m.contextInfo ? { contextInfo: m.contextInfo } : {}),
-    ...(m.type === 'document' ? { mimetype: m.mimetype || 'application/octet-stream',
-      fileName: m.fileName || 'file' } : {}) };
+    ...(m.type === 'document' ? { mimetype: /^[\w.+-]+\/[\w.+-]+$/.test(m.mimetype || '') && m.mimetype !== 'image/svg+xml'
+        ? m.mimetype : 'application/octet-stream',
+      fileName: clean(m.fileName, 100) || 'file' } : {}) };
 }

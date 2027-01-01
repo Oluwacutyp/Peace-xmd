@@ -26,9 +26,14 @@ export function breakthroughArt() {
 // librsvg-supported); wanderer/none keep the original galaxy purple-green.
 export const SECT_HUE = { wanderer: 0, none: 0, azure: -55, lotus: 55,
   iron: 130, shadow: 25, thunder: 150, flying: -80, blood: 95 };
+const BAD = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const clean = (s, cap) => [...String(s ?? '').replace(BAD, '').replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
+const fin = (v, dflt = 0, max = 1e15) => Number.isFinite(Number(v)) && typeof v !== 'boolean'
+  ? Math.max(-max, Math.min(max, Number(v))) : dflt;
 const esc = s => String(s ?? '').replace(/[<>&"]/g,
   c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
+const fmt = n => Number.isFinite(Number(n)) && typeof n !== 'boolean' && n !== null && n !== ''
+  ? '₦' + Math.round(fin(n)).toLocaleString('en-NG') : '₦—';
 
 // Robe colour by sect/path — hooded figure, not necessarily black.
 export const SECT_ROBES = {
@@ -42,7 +47,8 @@ export const SECT_ROBES = {
   blood:    { robe: '#4A1020', trim: '#FF4D6D', label: 'Blood Sect' },
   none:     { robe: '#2A1B4A', trim: '#B388FF', label: 'Galaxy' },
 };
-const robeOf = sect => SECT_ROBES[sect] || SECT_ROBES.none;
+const robeOf = sect => Object.hasOwn(SECT_ROBES, sect) ? SECT_ROBES[sect] : SECT_ROBES.none;
+const hueOf = sect => Object.hasOwn(SECT_HUE, sect) ? SECT_HUE[sect] : 0;
 
 // Deterministic starfield (seeded, no Math.random: same card every render).
 function stars(seed, w, h, n = 90) {
@@ -82,7 +88,10 @@ function galaxyBg(w, h, seedStr, accent) {
 // Hooded figure in lotus position, drawn silhouette: hood + shadowed face,
 // robe body, crossed legs on lotus petals, hands in mudra, prayer beads,
 // aura rings. cx/cy = centre, s = scale, robe/trim colours.
-export function hoodedFigure(cx, cy, s, { robe, trim }) {
+export function hoodedFigure(cx, cy, s, { robe, trim } = {}) {
+  cx = fin(cx, 360, 10000); cy = fin(cy, 360, 10000); s = Math.max(0.01, Math.min(10, fin(s, 1, 10) || 1));
+  const hex = c => /^#[0-9a-fA-F]{6}$/.test(c || '') ? c : '#3B2A6B';
+  robe = hex(robe); trim = hex(trim);
   const P = (x, y) => `${(cx + x * s).toFixed(1)},${(cy + y * s).toFixed(1)}`;
   return `<g>
   <circle cx="${cx}" cy="${cy - 30 * s}" r="${150 * s}" fill="none" stroke="${trim}" stroke-width="${3 * s}" opacity=".5"/>
@@ -111,8 +120,11 @@ const cardReply = (svg, caption, buttons) => ({ text: caption,
   media: { type: 'image', buffer: Buffer.from(svg), mimetype: 'image/svg+xml', caption },
   buttons });
 
-export function breakthroughCardSvg({ name, sect, from, to, qi, stones, level, major }) {
-  const r = robeOf(sect), hue = SECT_HUE[sect] ?? 0, art = breakthroughArt();
+export function breakthroughCardSvg(card = {}) {
+  let { name, sect, from, to, qi, stones, level, major } = card ?? {};
+  name = clean(name, 40) || 'Traveller'; from = clean(from, 60); to = clean(to, 60);
+  qi = Math.floor(fin(qi)); stones = Math.floor(fin(stones)); level = Math.max(1, Math.floor(fin(level, 1, 1e6)) || 1);
+  const r = robeOf(sect), hue = hueOf(sect), art = breakthroughArt();
   const img = art
     ? `<defs><filter id="robe"><feColorMatrix type="hueRotate" values="${hue}"/></filter>
        <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
@@ -139,7 +151,8 @@ export function breakthroughCardSvg({ name, sect, from, to, qi, stones, level, m
   <text x="360" y="918" font-family="sans-serif" font-size="25" fill="#EDE6FF" text-anchor="middle">${major ? 'Tribulation crossed · ' : ''}Qi ${qi} · +${stones} spirit stones</text>
 </svg>`;
 }
-export function breakthroughReply({ caption, buttons, ...card }) {
+export function breakthroughReply(reply = {}) {
+  const { caption, buttons, ...card } = reply ?? {};
   return cardReply(breakthroughCardSvg(card), caption, buttons);
 }
 
@@ -156,15 +169,18 @@ export const WEALTH_TIERS = [
 export const USD_RATE = 1550;
 export const FORBES_THRESHOLD = 300_000 * USD_RATE;
 export const SOVEREIGN_WORTH = 1_000_000 * USD_RATE;
-export const titleOf = worth => worth >= SOVEREIGN_WORTH ? '🌌 Galaxy Sovereign'
-  : worth >= FORBES_THRESHOLD ? '♛ Forbes' : '';
-export const tierOf = worth => (WEALTH_TIERS.find(([min]) => (worth || 0) >= min) || WEALTH_TIERS.at(-1))[1];
-export function ranksCardSvg({ title, rows, subtitle = 'Galaxy standings' }) {
+export const titleOf = worth => fin(worth, 0) >= SOVEREIGN_WORTH ? '🌌 Galaxy Sovereign'
+  : fin(worth, 0) >= FORBES_THRESHOLD ? '♛ Forbes' : '';
+export const tierOf = worth => (WEALTH_TIERS.find(([min]) => fin(worth, 0) >= min) || WEALTH_TIERS.at(-1))[1];
+export function ranksCardSvg(card = {}) {
+  let { title, rows, subtitle = 'Galaxy standings' } = card ?? {};
+  title = clean(title, 40) || 'Standings'; subtitle = clean(subtitle, 80);
   const top = (Array.isArray(rows) ? rows : []).filter(x => x && typeof x === 'object')
-    .map(x => ({ ...x, name: String(x.name || '').trim() || 'Player',
-      worth: Number.isFinite(Number(x.worth)) ? Number(x.worth) : 0,
-      level: Math.max(1, Math.floor(Number(x.level)) || 1),
-      delta: Number.isFinite(Number(x.delta)) ? Number(x.delta) : 0 }))
+    .map(x => ({ ...x, name: clean(x.name, 26) || 'Player',
+      worth: x.worth == null || x.worth === '' || !Number.isFinite(Number(x.worth)) ? null : fin(x.worth),
+      level: Math.min(1e6, Math.max(1, Math.floor(fin(x.level, 1, 1e6)) || 1)),
+      tier: clean(x.tier, 40),
+      delta: Math.floor(fin(x.delta, 0, 1e6)) }))
     .slice(0, 10);
   const h = 210 + top.length * 62;
   const body = top.map((x, i) => {
@@ -174,9 +190,9 @@ export function ranksCardSvg({ title, rows, subtitle = 'Galaxy standings' }) {
     ${x.me ? `<rect x="48" y="${y - 38}" width="624" height="54" rx="16" fill="#37E08B" opacity=".18" stroke="#37E08B" stroke-width="2"/>` : ''}
     <circle cx="92" cy="${y - 11}" r="21" fill="none" stroke="${medal}" stroke-width="3"/>
     <text x="92" y="${y - 3}" font-family="sans-serif" font-size="22" font-weight="bold" fill="${medal}" text-anchor="middle">${i + 1}</text>
-    <text x="132" y="${y - 3}" font-family="sans-serif" font-size="27" font-weight="${x.me ? 'bold' : 'normal'}" fill="#F7F0DC">${esc(String(x.name).slice(0, 26))}${x.me ? '  ◀ you' : ''}</text>
+    <text x="132" y="${y - 3}" font-family="sans-serif" font-size="27" font-weight="${x.me ? 'bold' : 'normal'}" fill="#F7F0DC">${esc(x.name)}${x.me ? '  ◀ you' : ''}</text>
     <text x="672" y="${y - 3}" font-family="sans-serif" font-size="27" font-weight="bold" fill="#37E08B" text-anchor="end">${fmt(x.worth)}</text>
-    <text x="132" y="${y + 22}" font-family="sans-serif" font-size="19" fill="#CFC4E8">Lv ${x.level} · ${esc(x.tier || tierOf(x.worth))}${x.delta ? ` · ${x.delta > 0 ? '▲' + x.delta : '▼' + Math.abs(x.delta)}` : ''}</text></g>`;
+    <text x="132" y="${y + 22}" font-family="sans-serif" font-size="19" fill="#CFC4E8">Lv ${x.level} · ${esc(x.tier || tierOf(x.worth ?? 0))}${x.delta ? ` · ${x.delta > 0 ? '▲' + x.delta : '▼' + Math.abs(x.delta)}` : ''}</text></g>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${h}" viewBox="0 0 720 ${h}">
   ${galaxyBg(720, h, title + top.map(x => x.name).join(','), '#FFD700')}
@@ -185,13 +201,17 @@ export function ranksCardSvg({ title, rows, subtitle = 'Galaxy standings' }) {
   ${body || '<text x="360" y="220" font-family="sans-serif" font-size="26" fill="#EDE6FF" text-anchor="middle">No players yet.</text>'}
 </svg>`;
 }
-export function ranksReply({ caption, buttons, ...card }) {
+export function ranksReply(reply = {}) {
+  const { caption, buttons, ...card } = reply ?? {};
   return cardReply(ranksCardSvg(card), caption, buttons);
 }
 
 // Generic trophy moment: boss slain, sect joined, clash won, pass complete.
-export function momentCardSvg({ kicker, title, name, lines = [], sect }) {
-  const r = robeOf(sect), hue = SECT_HUE[sect] ?? 0, art = breakthroughArt();
+export function momentCardSvg(card = {}) {
+  let { kicker, title, name, lines = [], sect } = card ?? {};
+  kicker = clean(kicker, 40); title = clean(title, 34); name = clean(name, 40) || 'Traveller';
+  lines = (Array.isArray(lines) ? lines : []).slice(0, 4).map(l => clean(l, 80));
+  const r = robeOf(sect), hue = hueOf(sect), art = breakthroughArt();
   const rows = lines.slice(0, 4).map((l, i) =>
     `<text x="360" y="${806 + i * 38}" font-family="sans-serif" font-size="26" fill="#EDE6FF" text-anchor="middle">${esc(l)}</text>`).join('');
   const img = art
@@ -212,13 +232,14 @@ export function momentCardSvg({ kicker, title, name, lines = [], sect }) {
   ${img}
   <rect x="14" y="14" width="692" height="952" rx="28" fill="none" stroke="url(#trim)" stroke-width="4"/>
   <text x="360" y="80" font-family="sans-serif" font-size="30" letter-spacing="6" fill="${r.trim}" text-anchor="middle">${esc(kicker)}</text>
-  <text x="360" y="134" font-family="serif" font-size="46" font-weight="bold" fill="#FFF3C4" text-anchor="middle">${esc(String(title).slice(0, 34))}</text>
+  <text x="360" y="134" font-family="serif" font-size="46" font-weight="bold" fill="#FFF3C4" text-anchor="middle">${esc(title)}</text>
   <text x="360" y="174" font-family="sans-serif" font-size="25" fill="#CFC4E8" text-anchor="middle">${esc(name)} · ${esc(r.label)}</text>
-  <rect x="60" y="756" width="600" height="${56 + Math.min(lines.length,4) * 38}" rx="24" fill="#0B0620" opacity=".72" stroke="${r.trim}" stroke-width="2"/>
+  <rect x="60" y="756" width="600" height="${56 + lines.length * 38}" rx="24" fill="#0B0620" opacity=".72" stroke="${r.trim}" stroke-width="2"/>
   ${rows}
 </svg>`;
 }
-export function momentReply({ caption, buttons, ...card }) {
+export function momentReply(reply = {}) {
+  const { caption, buttons, ...card } = reply ?? {};
   return cardReply(momentCardSvg(card), caption, buttons);
 }
 
@@ -226,7 +247,10 @@ export function momentReply({ caption, buttons, ...card }) {
 // awarding. Priority: owner-assigned > rarest earned > milestone.
 // Rarity order = array order (rarest first).
 export function earnedTitles(u, worth, { firstForbes = false, richest = false } = {}) {
-  const j = u?.jianghu || {}, out = [];
+  worth = fin(worth, 0); const j0 = u?.jianghu || {};
+  const j = { realm: Math.floor(fin(j0.realm, 0, 1e6)), questStreak: Math.floor(fin(j0.questStreak, 0, 1e9)) };
+  u = { wins: Math.floor(fin(u?.wins, 0, 1e9)), level: Math.floor(fin(u?.level, 0, 1e6)) };
+  const out = [];
   if (firstForbes) out.push(['👑 First Crown', 'first ever to enter Forbes ($300k)']);
   if (worth >= SOVEREIGN_WORTH) out.push(['🌌 Galaxy Sovereign', '$1,000,000+ net worth']);
   if ((j.realm ?? 0) >= 12) out.push(['☯️ Galaxy Ascendant', `realm ${j.realm}`]);
@@ -242,4 +266,4 @@ export function earnedTitles(u, worth, { firstForbes = false, richest = false } 
   else if ((u?.level || 0) >= 50) out.push(['⭐ Half-Century', 'level 50']);
   return out;
 }
-export const displayTitle = (assigned, earned) => assigned || earned?.[0]?.[0] || '';
+export const displayTitle = (assigned, earned) => clean(assigned, 60) || clean(earned?.[0]?.[0], 60) || '';
