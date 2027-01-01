@@ -12,7 +12,7 @@ const say = async (p, text, extra = {}) =>
 const rich = p => { const u = p.user('u@s.whatsapp.net', 'Peace');
   const j = ensureJ(u); j.energy = 9999; j.stones = 50000; j.cores = 50; ensureNovel(u); return { u, j }; };
 
-test('registry 3239, novelgaps2 commands present, no collisions', () => {
+test('registry 3248, novelgaps2 commands present, no collisions', () => {
   const names = ALL_COMMANDS.map(c => c.name);
   for (const n of ['doppelganger','energyshare','nestcrystal','celestialmark','gluttonraise',
     'alphavow','sectbuyback','contributionexchange','manaki','crystaloverfill'])
