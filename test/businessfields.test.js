@@ -27,6 +27,7 @@ test('business fields: catalog ids sanitised, deduped, never [object Object]', a
 
 test('business fields: relay and fallback failure named, not thrown silent', async () => {
   const sock = { user: { id: '234@s.whatsapp.net' },
+    getCatalog: async () => ({ products: [{ id: 'A1', name: 'Real' }] }),
     relayMessage: async () => { throw new Error('relay down'); },
     sendMessage: async () => { throw new Error('send down'); } };
   const r = await sendProductList({ sock, chat: '1@g.us', timeoutMs: 100,
@@ -34,6 +35,18 @@ test('business fields: relay and fallback failure named, not thrown silent', asy
   assert.equal(r.ok, false);
   assert.match(r.error, /relay down/);
   assert.match(r.fallbackError, /send down/);
+});
+
+test('business fields: showcase send failure named in error, not silent', async () => {
+  const sock = { user: { id: '234@s.whatsapp.net' },
+    sendMessage: async () => { throw new Error('send down'); } };
+  const r = await sendProductList({ sock, chat: '1@g.us', timeoutMs: 100,
+    generate: (chat, content) => ({ key: { id: 'X' }, message: content }) });
+  assert.equal(r.ok, false);
+  assert.equal(r.source, 'Peace showcase');
+  assert.match(r.error, /send down/);
+  assert.match(r.fallbackError, /send down/);
+  assert.equal(r.msgId, null);
 });
 
 test('business fields: bizcard pills named error, deduped, description bounded', () => {

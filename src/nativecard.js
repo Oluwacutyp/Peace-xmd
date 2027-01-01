@@ -1,6 +1,7 @@
 // Native interactive card — the shape phones actually render as a
-// card (Septorch/XMD family): viewOnceMessage-wrapped
-// interactiveMessage, header carrying a PREPARED imageMessage/
+// card (Septorch/XMD family): unwrapped interactiveMessage
+// (viewOnce-wrapped is blocked Web/iOS, live 2026-12-31), header
+// carrying a PREPARED imageMessage/
 // videoMessage (prepareWAMessageMedia upload), hasMediaAttachment,
 // dense body, footer, nativeFlow quick_reply buttons, relayed raw.
 // The previous sendMessage({interactive:{header:{image:buffer}}})

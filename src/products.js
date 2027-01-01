@@ -98,7 +98,8 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     } catch (e2) {
       console.error('products showcase fallback failed:', e2.message);
       return { ok: false, fallback: true, source,
-        count: PEACE_PRODUCTS.length, fallbackError: e2.message, msgId: null };
+        count: PEACE_PRODUCTS.length, error: e2.message,
+        fallbackError: e2.message, msgId: null };
     }
   }
   try {

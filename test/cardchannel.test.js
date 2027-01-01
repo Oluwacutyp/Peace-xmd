@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { nativeCardContent, isChannelJid, channelPayload } from '../src/nativecard.js';
 import { admitSelfMessage, SelfCommandGuard } from '../src/selfchat.js';
 
-test('native card is viewOnce-wrapped interactive with prepared header + all buttons', () => {
+test('native card is unwrapped interactive with prepared header + all buttons', () => {
   const c = nativeCardContent({ text: 'dense', cardTitle: 'Wallet',
     buttons: [{ label: 'Deposit', id: '.deposit all' }, { label: 'Galaxy', id: '.galaxy' }] },
     { imageMessage: { url: 'u', mimetype: 'image/png' } }, ['a@s.whatsapp.net']);
-  const im = c.viewOnceMessage.message.interactiveMessage;
+  // Unwrapped on purpose: viewOnce-wrapped interactive is blocked
+  // on WhatsApp Web/iOS and couldn't-load live (2026-12-31).
+  assert.equal(c.viewOnceMessage, undefined);
+  const im = c.interactiveMessage;
   assert.equal(im.header.hasMediaAttachment, true);
   assert.equal(im.header.imageMessage.url, 'u');
   assert.equal(im.body.text, 'dense');
