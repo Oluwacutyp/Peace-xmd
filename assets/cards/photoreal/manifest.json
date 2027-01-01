@@ -378,6 +378,42 @@
    "prompt": "photorealistic omni-directional mobility gear twin blades steam jets swinging between rooftops dusk",
    "inspected": true,
    "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/path-beastmaster.jpg": {
+   "sha256": "41a23cc1a2b884cadb3ae669d2c6425755f6e747c350e9693a4c3d971011fbe2",
+   "bytes": 139699,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic beastmaster cultivator with white spirit tiger and giant eagle, misty bamboo forest dawn",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "lore/prof-chef.jpg": {
+   "sha256": "88d86eef0eeaf9c6c3009f7211554119d10461c0191de03bf012135bd2dbf970",
+   "bytes": 127808,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic master chef tossing flaming wok, lantern-lit ancient palace kitchen",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/nichirin.jpg": {
+   "sha256": "eccb868309c5d8ca04c9b3842f21aae3b98dc0aa2038cd676d5de8f83d175114",
+   "bytes": 63217,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic katana with glowing crimson patterned blade on stand, embers, dark dojo",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
+  },
+  "items/bodyguard.jpg": {
+   "sha256": "a8c486f0bc3dbff04fe2ffe1fd7b98c6cebe6cf30043fe0fdf6450e8d49cb9f0",
+   "bytes": 117691,
+   "width": 1024,
+   "height": 640,
+   "prompt": "photorealistic professional bodyguard in black suit earpiece, luxury Lagos hotel entrance dusk",
+   "inspected": true,
+   "source": "model-generated, visually inspected 2027-01-01"
   }
  }
 }
