@@ -2186,6 +2186,21 @@ export function systemGate(action) {
 cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.system) return systemGate('Transformation');
+  const activeUntil = liveUntil(j.transformUntil);
+  if (activeUntil) {
+    const leftMs = activeUntil - Date.now();
+    const left = leftMs >= 60000 ? `${Math.floor(leftMs / 60000)}m ${Math.floor(leftMs % 60000 / 1000)}s` : `${Math.ceil(leftMs / 1000)}s`;
+    const doors = [{ label: '📋 Mercenary contracts', id: '.contracts', why: 'spend the ×1.5 window on danger work' }];
+    if (j.energy >= 12) doors.push({ label: '🧭 Explore (12 energy)', id: '.explore', why: 'roads pay more while the form holds' });
+    doors.push({ label: '🖥️ System status', id: '.system', why: `${SYSTEMS[j.system].resource} ${j.blood}/100 · form still burning` });
+    return doorReply(
+      `🔥 *${SYSTEMS[j.system].skills[3]} still holds* — ${left} remaining at power ×1.5 ` +
+      `(now ${jPower(ctx.u)}). Re-transforming would burn another 30 ${SYSTEMS[j.system].resource}` +
+      `${j.novel ? ' and 20 hunger' : ''} for the same form, so nothing was spent. ` +
+      `${SYSTEMS[j.system].resource} ${j.blood}/100${j.novel ? ` · hunger ${Math.floor(j.novel.hunger)}/100` : ''}. Spend the window:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, 'Form holds — applied at once');
+  }
   if (j.blood < 30) return bloodGate(j, 30, 'Transformation', SYSTEMS[j.system].resource, '.transform');
   if (j.novel && j.novel.hunger < 20) {
     const hunger = Math.floor(j.novel.hunger), doors = [];
@@ -2203,13 +2218,36 @@ cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', c
   if (j.novel) j.novel.hunger = Math.max(0, j.novel.hunger - 20);
   j.blood -= 30; j.transformUntil = Date.now() + 30 * 60000;
   const form = SYSTEMS[j.system].skills[3];
-  return R(`${SYSTEMS[j.system].icon}🔥 *${form}!* Power ×1.5 for 30 minutes — now ${jPower(ctx.u)}. Hunt while it lasts: .contracts .duel`, ['.contracts', '.explore']);
+  const doors = [{ label: '📋 Mercenary contracts', id: '.contracts', why: 'danger work while power ×1.5 holds' }];
+  if (j.energy >= 12) doors.push({ label: '🧭 Explore (12 energy)', id: '.explore', why: 'loot roads while the form burns' });
+  doors.push({ label: '🖥️ System status', id: '.system', why: `${SYSTEMS[j.system].resource} ${j.blood}/100 left` });
+  return doorReply(
+    `${SYSTEMS[j.system].icon}🔥 *${form}!* Power ×1.5 for 30 minutes — now ${jPower(ctx.u)}. ` +
+    `Burned 30 ${SYSTEMS[j.system].resource}${j.novel ? ' and 20 hunger' : ''}: ` +
+    `${SYSTEMS[j.system].resource} ${j.blood}/100${j.novel ? ` · hunger ${Math.floor(j.novel.hunger)}/100` : ''}. ` +
+    `The form fades in 30m; spend it:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Transformed — applied at once');
 }, ['transform2']);
 cmd('evolve', 'jianghu', 'Evolve your system bloodline', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.system) return systemGate('Evolution');
   const s = SYSTEMS[j.system];
-  if (j.evolution >= s.evolutions.length - 1) return R(`👑 Final evolution: ${s.evolutions[j.evolution]}.`);
+  if (j.evolution >= s.evolutions.length - 1) {
+    const doors = [];
+    if (!liveUntil(j.transformUntil) && j.blood >= 30 && !(j.novel && j.novel.hunger < 20))
+      doors.push({ label: '🔥 Transform (power ×1.5)', id: '.transform', why: `${s.resource} ${j.blood}/100 · wants 30` });
+    if (j.statPoints > 0) doors.push({ label: `📊 Spend ${j.statPoints} stat points`, id: '.sysstats', why: `vessel cap ${statCapFor(j)} per stat` });
+    doors.push({ label: '🖥️ System status', id: '.system', why: `Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}` });
+    doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'promotion still pays +3 points a level' });
+    return doorReply(
+      `👑 *Final evolution: ${s.evolutions[j.evolution]}* — the bloodline has no further tier to buy. ` +
+      `Vessel cap is ${statCapFor(j)} per stat (120 final + ${(j.realm || 0) * 5} realm); ` +
+      `realm breakthrough is the only road that widens it further, +5 a realm. ` +
+      `Cores ${j.cores} still feed absorb (+15 qi/+8 XP each). Grow sideways:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors.slice(0, 3), 'Final evolution — applied at once');
+  }
   const needLevel = (j.evolution + 1) * 5, needCores = (j.evolution + 1) * 25;
   if (j.sysLevel < needLevel || j.cores < needCores) {
     if (j.sysLevel >= needLevel) return coreGate(j, needCores, `Evolution to ${s.evolutions[j.evolution + 1]}`, '.evolve');
@@ -2229,8 +2267,23 @@ cmd('evolve', 'jianghu', 'Evolve your system bloodline', ctx => {
       doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
       `\nThen .evolve — the bloodline rewrites only fed.`, doors, 'Climb — applied at once');
   }
+  const capBefore = statCapFor(j);
   j.cores -= needCores; j.evolution++;
-  return R(`${s.icon}🧬 *EVOLUTION — ${s.evolutions[j.evolution]}!* Bloodline rewritten. Power ${jPower(ctx.u)}.`, ['.system', '.transform']);
+  const doors = [];
+  if (!liveUntil(j.transformUntil) && j.blood >= 30 && !(j.novel && j.novel.hunger < 20))
+    doors.push({ label: '🔥 Transform (power ×1.5)', id: '.transform', why: `${s.resource} ${j.blood}/100 · wants 30` });
+  if (j.statPoints > 0) doors.push({ label: `📊 Spend ${j.statPoints} stat points`, id: '.sysstats', why: `new vessel cap ${statCapFor(j)}` });
+  doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'system XP feeds the next tier' });
+  doors.push({ label: '🖥️ System status', id: '.system', why: `Lv${j.sysLevel} · evolution ${s.evolutions[j.evolution]}` });
+  const next = j.evolution < s.evolutions.length - 1
+    ? ` Next tier ${s.evolutions[j.evolution + 1]} wants Lv${(j.evolution + 1) * 5} + ${(j.evolution + 1) * 25} cores ` +
+      `(you Lv${j.sysLevel}, ${j.cores} cores — ${Math.max(0, (j.evolution + 1) * 25 - j.cores)} cores more).`
+    : ' That was the final tier; realm breakthrough alone widens the vessel further.';
+  return doorReply(
+    `${s.icon}🧬 *EVOLUTION — ${s.evolutions[j.evolution]}!* Bloodline rewritten for ${needCores} cores; ` +
+    `${j.cores} cores left. Vessel cap ${capBefore} → ${statCapFor(j)} per stat, power ${jPower(ctx.u)}.${next}\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors.slice(0, 3), 'Evolved — applied at once');
 }, ['evolution']);
 cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
@@ -2245,15 +2298,51 @@ cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .systemshop <id>`);
   if (sub && !Object.hasOwn(items, sub))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .systemshop <${Object.keys(items).join('|')}>`);
+  const shopWhy = id => id === 'bloodpack'
+    ? `${j.system ? SYSTEMS[j.system].resource : 'blood'} ${j.blood}/100 → ${Math.min(100, j.blood + 50)}/100${j.blood > 50 ? ` · ${j.blood - 50} of the +50 wasted at the cap` : ''}`
+    : id === 'statpoint' ? `stat points ${j.statPoints} → ${j.statPoints + 1} · vessel cap ${statCapFor(j)}`
+    : id === 'xppotion' ? `XP ${j.sysXp}/${j.sysLevel * 100} · +150, overflow banks`
+    : `cores ${j.cores} → ${j.cores + 10} · absorb/evolve fuel`;
   if (Object.hasOwn(items, sub)) {
     const [label, cost, fx] = items[sub];
     if (j.stones < cost) return stoneGate(j, cost, label, `.systemshop ${sub}`);
     j.stones -= cost; fx(ctx);
-    return R(`🛒 *[System Shop]* ${label} bought for ${cost} stones.`, ['.system', '.systemshop']);
+    const landed = sub === 'bloodpack' ? `${j.system ? SYSTEMS[j.system].resource : 'blood'} ${j.blood}/100`
+      : sub === 'statpoint' ? `stat points ${j.statPoints}`
+      : sub === 'xppotion' ? `XP ${j.sysXp}/${j.sysLevel * 100}${j.bankedSysXp ? ` · ${j.bankedSysXp} banked` : ''}`
+      : `cores ${j.cores}`;
+    const doors = [];
+    if (sub === 'xppotion' && j.sysXp >= j.sysLevel * 100 && j.sysLevel % 10 !== 9)
+      doors.push({ label: `⬆️ Promote to Lv${j.sysLevel + 1} (+3 points)`, id: '.system promote', why: 'XP cap full · banked XP releases' });
+    if (sub === 'statpoint') doors.push({ label: '📊 Spend stat point', id: '.sysstats', why: `${j.statPoints} held · cap ${statCapFor(j)}` });
+    if (sub === 'bloodpack' && j.system && !liveUntil(j.transformUntil) && j.blood >= 30 && !(j.novel && j.novel.hunger < 20))
+      doors.push({ label: '🔥 Transform (power ×1.5)', id: '.transform', why: `${SYSTEMS[j.system].resource} ${j.blood}/100 · wants 30` });
+    if (sub === 'evolutionstone' && j.cores > 0)
+      doors.push({ label: `🔮 Absorb ${j.cores} cores`, id: '.cores absorb', why: `+${j.cores * 15} qi · +${j.cores * 8} XP` });
+    for (const [id, [l, c]] of Object.entries(items))
+      if (id !== sub && j.stones >= c && doors.length < 3)
+        doors.push({ label: `🛒 ${l} (${c} stones)`, id: `.systemshop ${id}`, why: shopWhy(id) });
+    if (!doors.length) doors.push({ label: '🖥️ System status', id: '.system', why: `Lv${j.sysLevel} · ${j.stones} stones left` });
+    return doorReply(
+      `🛒 *[System Shop]* ${label} bought for ${cost} stones — ${landed}; ${j.stones} stones left.\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors.slice(0, 3), 'Bought — applied at once');
   }
-  return R('🛒 *[SYSTEM SHOP]* — buy: .systemshop <id> (spirit stones)\n' +
-    Object.entries(items).map(([id, [label, cost]]) => `${id} — ${label} · ${cost} stones`).join('\n') +
-    `\nYour stones: ${j.stones}`, ['.systemshop bloodpack', '.system']);
+  const doors = [];
+  for (const [id, [label, cost]] of Object.entries(items))
+    if (j.stones >= cost) doors.push({ label: `🛒 ${label} (${cost} stones)`, id: `.systemshop ${id}`, why: shopWhy(id) });
+  if (!doors.length) {
+    if (j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand', why: '15 energy · cheapest pack wants 5 stones' });
+    else if (!j.sect) doors.push({ label: '🏯 Join a sect (errands pay stones)', id: '.sect', why: 'errands pay +5–19 stones a run' });
+    if (j.energy >= 12) doors.push({ label: '🧭 Explore (12 energy)', id: '.explore', why: 'stone country pays the road' });
+    if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest', why: `energy ${Math.floor(j.energy)} — earning needs 12–15` });
+  }
+  return doorReply(
+    `🛒 *[SYSTEM SHOP]* — ${j.stones} stones in hand. Select-and-apply, only what you can pay for is offered:\n` +
+    Object.entries(items).map(([id, [label, cost]]) =>
+      `• ${id} — ${label} · ${cost} stones${j.stones >= cost ? ` · ${shopWhy(id)}` : ` · ${cost - j.stones} more stones`}`).join('\n') +
+    `\n` + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'System shop — applied at once');
 }, ['syshop']);
 
 
