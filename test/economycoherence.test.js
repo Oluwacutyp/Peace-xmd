@@ -69,7 +69,7 @@ test('economy views refuse extra words', async () => {
 test('math/ans extra words start/count nothing', async () => {
   const p = mk();
   let r = await dm(p, '.math easy extra');
-  assert.match(r.text, /no challenge started/);
+  assert.match(r.text, /nothing started/);
   assert.ok(!p.db.math[OWNER]);
   r = await dm(p, '.math easy');
   assert.match(r.text, /MATH CHALLENGE/);

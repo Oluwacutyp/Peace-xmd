@@ -1757,6 +1757,35 @@ export class Peace {
       why: 'Someone who can be hit now' };
     const storyDoor = { label: '📖 Story', id: '.story',
       why: 'Progress that needs no clock' };
+    // Scenedelta42: classic .math/.ans walls exact — live
+    // round re-shown never rerolled, waiting prize + seconds
+    // on every wall, settle buttons-only for deed narration.
+    const mathTierDoor = k => { const v = MATH_TIERS[k]; return {
+      label: `🧮 ${v.label}`, id: `.math ${k}`,
+      why: `Win ${fmt(v.prize)}–${fmt(v.prize + v.speedBonus)} in ${Math.round(v.durationMs / 1000)}s` }; };
+    const mathDoors = [{ label: '🧮 Classic ₦25,000', id: '.math',
+        why: 'First correct in 90s takes it' },
+      mathTierDoor('easy'), mathTierDoor('impossible')];
+    const mathGameOf = key => { const g = this.db.math?.[key];
+      return g && typeof g === 'object' && !Array.isArray(g)
+        && Number.isFinite(g.ans) && Number.isFinite(g.at)
+        && Number.isFinite(g.durationMs) && g.durationMs > 0
+        && Number.isFinite(g.prize) && g.prize >= 0 ? g : null; };
+    const mathLeft = g => Math.max(0,
+      Math.ceil((g.durationMs - (now() - g.at)) / 1000));
+    const mathWait = g => g.speedBonus
+      ? `${fmt(g.prize)}–${fmt(g.prize + g.speedBonus)}`
+      : fmt(g.prize);
+    const mathPrompt = g => typeof g.prompt === 'string' && g.prompt
+      ? g.prompt : 'the standing question';
+    const mathStreak = () => { const st = u.streaks?.maths;
+      return st && typeof st === 'object'
+        ? Math.min(100000, Math.floor(Number(st.cur)) || 0) : 0; };
+    const mathLiveHead = g =>
+      `🧮 *[${String(g.label || 'Classic').toUpperCase()}] MATH* still live — ${mathLeft(g)}s left, ${mathWait(g)} waiting${g.speedBonus ? ' (faster = bigger speed bonus)' : ''}, streak 🔥${mathStreak()} riding.\n*${mathPrompt(g)} = ?*\nAnswer with .ans <number> — first correct takes it, no stake lost if the clock wins.`;
+    const mathSettle = (text, doors) => { const out = R(text,
+      doors.filter(Boolean).slice(0, 3)); out.exactButtons = true;
+      return out; };
     const trailing = (max, what, usage) => args.length > max
       ? R(`⚠️ Extra “${args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
     const PHYSICAL = ['work','rob','clash','heist','shoot','joint','mine','fish','drill','clockin','duel','explore','travel','whereami','flee','nuke','raid','market','supply','territory','profession','mercenary','job','shift','cultivate','breakthrough','story','contracts'];
@@ -2994,41 +3023,77 @@ export class Peace {
         return { ...card, buttons: doors };
       }
       case 'math': {
+        const key = chat || from;
+        const live = mathGameOf(key);
+        const liveNow = live && now() - live.at <= live.durationMs;
         const tierArg = (args[0] || '').toLowerCase();
         if (args.length > 1)
-          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — no challenge started. Usage: .math [easy|medium|hard|extreme|impossible|tiers]`);
+          return doorReply(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing started${liveNow ? `, round still live (${mathLeft(live)}s left, ${mathWait(live)} waiting)` : ''}. Usage: .math [easy|medium|hard|extreme|impossible|tiers]`,
+            liveNow ? [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }] : mathDoors,
+            '🧮 Math doors');
         if (tierArg === 'tiers' || tierArg === 'help') {
           const rows = Object.entries(MATH_TIERS).map(([k, v]) =>
-            `• *${k}* — ${fmt(v.prize)} (+ up to ${fmt(v.speedBonus)} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
-          return R(`🧮 *Math Tiers* (Easy → Impossible)\n${rows.join('\n')}\nStart: .math <tier> · Answer: .ans <number>`);
+            `• *${k}* — ${fmt(v.prize)}–${fmt(v.prize + v.speedBonus)} (${fmt(v.prize)} + up to ${fmt(v.speedBonus)} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
+          return doorReply(`🧮 *Math Tiers* (Classic → Impossible) — no stake, streak 🔥${mathStreak()}${liveNow ? `\n⏳ Round still live: ${mathLeft(live)}s left, ${mathWait(live)} waiting — answer it before starting another.` : ''}\n• *classic* — ${fmt(25000)} · 90s · +80 XP\n${rows.join('\n')}\nStart: .math <tier> · Answer: .ans <number>`,
+            mathDoors, '🧮 Math tier doors');
         }
-        if (tierArg && MATH_TIERS[tierArg]) {
+        if (tierArg && !Object.prototype.hasOwnProperty.call(MATH_TIERS, tierArg))
+          return doorReply(`⚠️ Unknown tier *${tierArg.slice(0, 40)}* — nothing started${liveNow ? `, round still live (${mathLeft(live)}s left, ${mathWait(live)} waiting)` : ''}. Usage: .math [${Object.keys(MATH_TIERS).join('|')}]`,
+            liveNow ? [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }] : mathDoors,
+            '🧮 Math doors');
+        // Bare or a tier word while live re-shows the round —
+        // it used to silently reroll over the standing game.
+        if (liveNow)
+          return doorReply(mathLiveHead(live),
+            [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }],
+            '🧮 Math doors');
+        const head = live
+          ? `⌛ Time's up! Answer was *${live.ans}* — ${mathWait(live)} unclaimed, no stake lost.\n` : '';
+        if (tierArg) {
           const q = generateMathQuestion(tierArg, this.rng, this);
-          this.db.math[chat || from] = { ...q, by: from, at: now() };
-          return R(`🧮 *[${q.label.toUpperCase()}] MATH CHALLENGE* (${Math.round(q.durationMs / 1000)}s)\n*${q.prompt} = ?*\nPrize: ${fmt(q.prize)} + up to ${fmt(q.speedBonus)} speed bonus (+${q.xp} XP)\nAnswer with .ans <number>`);
+          this.db.math[key] = { ...q, by: from, at: now() };
+          return doorReply(`${head}🧮 *[${q.label.toUpperCase()}] MATH CHALLENGE* (${Math.round(q.durationMs / 1000)}s)\n*${q.prompt} = ?*\nPrize: ${fmt(q.prize)}–${fmt(q.prize + q.speedBonus)} (${fmt(q.prize)} + up to ${fmt(q.speedBonus)} speed bonus, +${q.xp} XP), streak 🔥${mathStreak()} riding.\nAnswer with .ans <number> — first correct takes it.`,
+            [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }],
+            '🧮 Math doors');
         }
-        if (tierArg) return R(`Unknown tier "${tierArg}". Tiers: ${Object.keys(MATH_TIERS).join(', ')} — e.g. .math impossible`);
         const a = 3 + Math.floor(this.rng() * 40), b = 3 + Math.floor(this.rng() * 40);
         const ops = [['+', a + b], ['-', a - b], ['×', a * b]];
         const [op, ans] = ops[Math.floor(this.rng() * ops.length)];
-        this.db.math[chat || from] = { ans, by: from, at: now(), prize: 25000, durationMs: 90000 };
-        return R(`🧮 First correct wins ${fmt(25000)}: *${a} ${op} ${b} = ?*\nAnswer with .ans <number> · Harder: .math easy|medium|hard|extreme|impossible`);
+        this.db.math[key] = { ans, by: from, at: now(), prize: 25000, durationMs: 90000, xp: 80, label: 'Classic', prompt: `${a} ${op} ${b}` };
+        return doorReply(`${head}🧮 *CLASSIC MATH* (90s) — first correct wins ${fmt(25000)} (+80 XP), streak 🔥${mathStreak()} riding:\n*${a} ${op} ${b} = ?*\nAnswer with .ans <number> · Bigger pots: .math easy|medium|hard|extreme|impossible`,
+          [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }],
+          '🧮 Math doors');
       }
       case 'ans': {
-        if (args.length > 1)
-          return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — answer not counted. Usage: .ans <number>`);
         const key = chat || from;
-        const game = this.db.math[key];
-        if (!game) return R('No live math game. .math [easy|medium|hard|extreme|impossible]');
+        const game = mathGameOf(key);
+        const liveNow = game && now() - game.at <= game.durationMs;
+        if (args.length > 1)
+          return doorReply(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — answer not counted${liveNow ? `, round still live (${mathLeft(game)}s left, ${mathWait(game)} waiting)` : ''}. Usage: .ans <number>`,
+            liveNow ? [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }] : mathDoors,
+            '🧮 Math doors');
+        if (!game) {
+          if (this.db.math && key in this.db.math) delete this.db.math[key];
+          return doorReply(`🧮 No live math game — nothing waiting. Classic pays ${fmt(25000)} in 90s, tiers climb to ${fmt(1000000)} (impossible + speed). Start one:`,
+            mathDoors, '🧮 Math doors');
+        }
         const elapsed = now() - game.at;
         const dur = game.durationMs || 90000;
         if (elapsed > dur) {
           delete this.db.math[key];
-          return R(`⌛ Time's up! Answer was *${game.ans}*. Start another: .math${game.tier ? ` ${game.tier}` : ''}`);
+          return mathSettle(`⌛ Time's up! Answer was *${game.ans}* — ${mathWait(game)} unclaimed, no stake lost, streak 🔥${mathStreak()} untouched. Run it back:`,
+            [{ label: `🧮 ${game.tier ? game.label || game.tier : 'Classic'} again`, id: `.math${game.tier ? ` ${game.tier}` : ''}` },
+             { label: '🧮 Math tiers', id: '.math tiers' }]);
         }
         const raw = String(args[0] || '').trim();
-        if (!/^-?\d+$/.test(raw)) return R('Usage: .ans <number>');
-        if (parseInt(raw, 10) !== game.ans) return R('❌ Wrong. Keep trying!');
+        if (!/^-?\d+$/.test(raw))
+          return doorReply(`⚠️ Usage: .ans <number> — round still live, ${mathLeft(game)}s left, ${mathWait(game)} waiting.\n*${mathPrompt(game)} = ?*`,
+            [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }],
+            '🧮 Math doors');
+        if (parseInt(raw, 10) !== game.ans)
+          return doorReply(`❌ Wrong — ${mathLeft(game)}s left, ${mathWait(game)} still waiting, streak 🔥${mathStreak()} riding.\n*${mathPrompt(game)} = ?*\nAnswer with .ans <number> — first correct takes it.`,
+            [{ label: '🧮 Math tiers', id: '.math tiers', why: 'Prize ranges, clocks, XP' }],
+            '🧮 Math doors');
         delete this.db.math[key];
         const speed = game.speedBonus ? computeSpeedPrize(elapsed, dur, 0, game.speedBonus) : 0;
         const total = game.prize + speed;
@@ -3037,8 +3102,11 @@ export class Peace {
         const mathPay = treasuryPay(this.db, total, { kind: 'reward', to: from, detail: 'math prize' });
         u.wallet += mathPay.paid; this.gain(u, xp); recordEvent(this.db,{type:'math.win',from,amount:total,detail:game.tier||'classic'});
         const secs = Math.max(0, Math.round(elapsed / 1000));
-        const extra = game.tier ? ` [${game.label}] (${secs}s${speed ? `, incl. ${fmt(speed)} speed bonus` : ''})` : '';
-        return R(`✅ ${u.name} wins ${fmt(mathPay.paid)}!${mathPay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''}${extra} Wallet: ${fmt(u.wallet)}`, ['.math', '.leaderboard']);
+        const extra = game.tier ? ` [${game.label}] (${secs}s${speed ? `, incl. ${fmt(speed)} speed bonus` : ''})` : ` (${secs}s)`;
+        return mathSettle(`✅ ${u.name} wins ${fmt(mathPay.paid)}!${mathPay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''}${extra} +${xp} XP, streak 🔥${mathStreak()}. Wallet: ${fmt(u.wallet)}`,
+          [{ label: '🧮 Play again', id: `.math${game.tier ? ` ${game.tier}` : ''}` },
+           { label: '🧮 Math tiers', id: '.math tiers' },
+           { label: '🏆 Leaderboard', id: '.leaderboard' }]);
       }
       case 'season': {
         if ((sub0 === 'econ' || sub0 === 'economy') && args.length > 1)

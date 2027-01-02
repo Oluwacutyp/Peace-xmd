@@ -580,19 +580,36 @@ cmd('maths', 'games', 'Tiered math challenge: easy → impossible', ctx => {
     [{ label: '🧮 Math tiers', id: '.maths tiers', why: 'Prize ranges, clocks, XP' }],
     '🧮 Maths doors');
 }, { usage: '.maths [easy|medium|hard|extreme|impossible]', aliases: ['mathquiz', 'mathrace'] });
-cmd('truth', 'games', 'Truth question', ctx => R(`🤫 *Truth:* ${drawFromPool(ctx.peace, `truth:${ctx.chat}`, TRUTH_BANK)}`));
-cmd('dare', 'games', 'Dare challenge', ctx => R(`🔥 *Dare:* ${drawFromPool(ctx.peace, `dare:${ctx.chat}`, DARE_BANK)}`));
+// Scenedelta42: truth/dare/wyr/8ball doors commit —
+// another/cross doors, no flat usage wall.
+const partyDoors = self => [
+  { label: '🤫 Truth', id: '.truth', why: 'A question nobody dodges' },
+  { label: '🔥 Dare', id: '.dare', why: 'Proof or it did not happen' },
+  { label: '🤔 Would you rather', id: '.wyr', why: 'Poll decides' },
+].sort((x, y) => (x.id === self ? -1 : y.id === self ? 1 : 0));
+cmd('truth', 'games', 'Truth question', ctx => doorReply(
+  `🤫 *Truth:* ${drawFromPool(ctx.peace, `truth:${ctx.chat}`, TRUTH_BANK)}\nAnswer out loud — the room is listening. Another, or raise it to a dare:`,
+  partyDoors('.truth'), '🤫 Truth doors'));
+cmd('dare', 'games', 'Dare challenge', ctx => doorReply(
+  `🔥 *Dare:* ${drawFromPool(ctx.peace, `dare:${ctx.chat}`, DARE_BANK)}\nDo it and drop proof — or chicken out into a truth:`,
+  partyDoors('.dare'), '🔥 Dare doors'));
 cmd('wyr', 'games', 'Would you rather', ctx => { const [a, b] = drawFromPool(ctx.peace, `wyr:${ctx.chat}`, WYR_BANK);
-  return R(`🤔 Would you rather *${a}* or *${b}*? Vote in the poll 👇`,
-    { poll: { question: `Would you rather: ${a} or ${b}?`,
-      options: [{ label: a.slice(0, 90), cmd: '.wyrvote a' }, { label: b.slice(0, 90), cmd: '.wyrvote b' }] } }); });
+  const out = doorReply(`🤔 Would you rather *${a}* or *${b}*? Vote in the poll 👇 — majority wins the bragging rights.`,
+    partyDoors('.wyr'), '🤔 WYR doors');
+  out.poll = { question: `Would you rather: ${a} or ${b}?`,
+    options: [{ label: a.slice(0, 90), cmd: '.wyrvote a' }, { label: b.slice(0, 90), cmd: '.wyrvote b' }] };
+  return out; });
 cmd('wyrvote', 'games', 'WYR poll vote receipt', ctx =>
   ctx.args.length === 1 && /^[ab]$/i.test(ctx.args[0])
-    ? R(`🗳️ Vote counted: option *${ctx.args[0].toUpperCase()}*. Majority wins the bragging rights.`)
-    : R(`⚠️ Unknown option “${ctx.args.join(' ').slice(0, 40)}” — nothing counted. Usage: .wyrvote a|b`));
+    ? doorReply(`🗳️ Vote counted: option *${ctx.args[0].toUpperCase()}*. Majority wins the bragging rights — deal the next one:`,
+        partyDoors('.wyr'), '🤔 WYR doors')
+    : doorReply(`⚠️ Unknown option “${ctx.args.join(' ').slice(0, 40)}” — nothing counted. Usage: .wyrvote a|b — or deal a fresh one:`,
+        partyDoors('.wyr'), '🤔 WYR doors'));
 cmd('8ball', 'games', 'Magic 8-ball', ctx => ctx.arg
-  ? R(`🎱 ${drawFromPool(ctx.peace, `8ball:${ctx.chat}`, EIGHTBALL_BANK)}`)
-  : R('Usage: .8ball <question>'));
+  ? doorReply(`🎱 ${drawFromPool(ctx.peace, `8ball:${ctx.chat}`, EIGHTBALL_BANK)}\nThe ball has spoken — .8ball <question> asks again. Or let the room decide:`,
+      partyDoors('.wyr'), '🎱 8-ball doors')
+  : doorReply('🎱 Usage: .8ball <question> — ask it yes-or-no and the ball answers. No question yet? Start here:',
+      partyDoors('.truth'), '🎱 8-ball doors'));
 cmd('ship', 'games', 'Ship two people', ctx => {
   const pct = Math.floor(ctx.peace.rng() * 101);
   return R(`💘 ${ctx.arg || ctx.name} — *${pct}%* compatible ${pct > 70 ? '🔥' : pct > 40 ? '💛' : '🧊'}`,
