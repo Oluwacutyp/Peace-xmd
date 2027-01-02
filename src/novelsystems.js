@@ -33,17 +33,29 @@ const novelNum = (v, dflt, key) => {
   // Live-tail law: an Until tail beyond 31d is corrupt, not capped
   // into a live benefit (servercap26).
   if (/Until$/.test(key) && v > Date.now() + 31 * DAY) return dflt;
+  // Non-timestamp novel counters/balances grow by single/double
+  // digits per door (fame +2, merit +15, citizen pts +13, legacy
+  // +8): 1e12 junk rendered and spent as real (next72 — soul
+  // orbs cracked for stones/crystals, legacy bought citizen
+  // pts). 100000 is the generous generated envelope.
   const hi = /Until$/.test(key) ? Date.now() + 31 * DAY
-    : /At$/.test(key) ? Date.now() + 10 * 365 * DAY : 1e12;
+    : /At$/.test(key) ? Date.now() + 10 * 365 * DAY : 100000;
   return Math.min(hi, Math.max(dflt < 0 ? dflt : 0, Math.floor(v)));
 };
 // Bounded generic clean for null-default fields (pet/heir/exam… hold
 // string|object|number), map values and unknown keys (gaps/deep):
 // strings capped, numbers finite-clamped, arrays/objects bounded.
-const novelGeneric = (v, depth = 0) => {
+const novelGeneric = (v, depth = 0, key = '') => {
   if (typeof v === 'string') return v.slice(0, 200);
-  if (typeof v === 'number') return Number.isFinite(v)
-    ? Math.min(4.1e12, Math.max(-1e12, v)) : 0;
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return 0;
+    // Timestamps inside null-default objects (heartInsurance.until)
+    // keep the live-tail law; every other generated number sits
+    // inside the same 100000 envelope as novelNum (next72).
+    if (/(^at$|^until$|At$|Until$)/.test(key))
+      return Math.min(Date.now() + 31 * DAY, Math.max(0, v));
+    return Math.min(100000, Math.max(-100000, v));
+  }
   if (typeof v === 'boolean' || v === null) return v;
   if (Array.isArray(v)) return depth > 4 ? []
     : v.slice(0, 1000).map(x => novelGeneric(x, depth + 1));
@@ -54,18 +66,18 @@ const novelGeneric = (v, depth = 0) => {
       // numeric-named fields inside null-default objects (exam.score,
       // pet.level, heartInsurance.until…) repair to 0, never render junk
       out[k.slice(0, 80)] = /^(score|level|xp|power|stage|gate|wins|amount|premium|cover|tier|stipend|realm|at|until|mult|pts|rank|merit|loyalty|instability|hunts|uses|gen|fragments|joinedAt|stipendAt|claimedAt|lifetime)$/.test(k)
-        && !Number.isFinite(v[k]) ? 0 : novelGeneric(v[k], depth + 1);
+        && !Number.isFinite(v[k]) ? 0 : novelGeneric(v[k], depth + 1, k);
     }
     return out;
   }
   return null;
 };
 const novelField = (v, dflt, key) => {
-  if (dflt === null) return novelGeneric(v);
+  if (dflt === null) return novelGeneric(v, 0, key);
   if (typeof dflt === 'number') {
     let out = novelNum(v, dflt, key);
     if (key === 'hunger' || key === 'weakness') out = Math.min(100, out);
-    if (key === 'generation') out = Math.max(1, out);
+    if (key === 'generation') out = Math.min(10000, Math.max(1, out));
     return out;
   }
   if (typeof dflt === 'boolean') return v === true;
@@ -75,7 +87,8 @@ const novelField = (v, dflt, key) => {
     return Array.isArray(v) ? v.slice(0, 1000).map(x => novelGeneric(x)) : [];
   if (!novelPlainObj(v)) return structuredClone(dflt);
   for (const k of Object.keys(v))
-    v[k] = k in dflt ? novelField(v[k], dflt[k], k) : novelGeneric(v[k]);
+    v[k] = k in dflt ? novelField(v[k], dflt[k], k)
+      : novelGeneric(v[k], 0, k);
   return v;
 };
 function sanitizeNovel(n) {
@@ -85,7 +98,64 @@ function sanitizeNovel(n) {
   }
   for (const k of Object.keys(n))
     n[k] = k in novelTemplate
-      ? novelField(n[k], novelTemplate[k], k) : novelGeneric(n[k]);
+      ? novelField(n[k], novelTemplate[k], k) : novelGeneric(n[k], 0, k);
+  // Exact generated shapes (next72): enum/map junk internal'd
+  // .heirfaction (HEIR_FACTIONS[banana][0]) and rendered phantom
+  // bond/title/chess/vault entries; citizen tier 99 and pts past
+  // lifetime are never door-produced. Junk drops/clamps, real
+  // records kept.
+  if (n.heirFaction !== undefined
+      && !['true', 'rival'].includes(n.heirFaction))
+    n.heirFaction = null;
+  if (n.chess !== undefined
+      && !['Pawn', 'Knight', 'Bishop', 'Rook', 'Queen', 'King']
+        .includes(n.chess))
+    n.chess = 'Pawn';
+  if (Array.isArray(n.titles))
+    n.titles = [...new Set(n.titles.filter(t =>
+      ['Village Name', 'Galaxy Whisper', 'Sect Rising Star',
+        'Kaifeng Legend', 'Living Myth'].includes(t)))];
+  if (n.activeTitle !== undefined
+      && !(Array.isArray(n.titles) && n.titles.includes(n.activeTitle)))
+    n.activeTitle = null;
+  if (novelPlainObj(n.bond))
+    for (const id of Object.keys(n.bond))
+      if (!/^\d{3,20}@(s\.whatsapp\.net|lid)$/.test(id))
+        delete n.bond[id];
+  if (novelPlainObj(n.vault))
+    for (const id of Object.keys(n.vault))
+      if (!['shield', 'mend', 'free', 'ward', 'spare', 'roar',
+          'teleport', 'scales'].includes(id) || n.vault[id] !== true)
+        delete n.vault[id];
+  if (novelPlainObj(n.citizen)) {
+    const c = n.citizen;
+    if (Number.isFinite(c.pts) && Number.isFinite(c.lifetime))
+      c.pts = Math.min(c.pts, c.lifetime);
+    if (Number.isFinite(c.lifetime))
+      c.tier = [0, 20, 60, 140, 300]
+        .reduce((acc, need, i) => (c.lifetime >= need ? i : acc), 0);
+  }
+  if (novelPlainObj(n.soul)) {
+    // Essence bank condenses at 100 (generated remainder <100);
+    // orbs crack for stones/crystals, envelope 10000.
+    if (Number.isFinite(n.soul.essence))
+      n.soul.essence = Math.min(99, Math.max(0, n.soul.essence));
+    if (Number.isFinite(n.soul.orbs))
+      n.soul.orbs = Math.min(10000, Math.max(0, n.soul.orbs));
+    if (novelPlainObj(n.soul.prey))
+      for (const id of Object.keys(n.soul.prey))
+        if (!['wolf', 'serpent', 'boar', 'wraith', 'fox', 'hawk']
+            .includes(id))
+          delete n.soul.prey[id];
+  }
+  if (novelPlainObj(n.heartInsurance)) {
+    // Insure door: cover 100–2000 stones, premium 10%.
+    const hi = n.heartInsurance;
+    if (Number.isFinite(hi.cover))
+      hi.cover = Math.min(2000, Math.max(0, hi.cover));
+    if (Number.isFinite(hi.premium))
+      hi.premium = Math.min(200, Math.max(0, hi.premium));
+  }
 }
 
 export function ensureNovel(u) {
