@@ -679,13 +679,68 @@ const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
 // ── Hub / character ──────────────────────────────────────────────────────
 cmd('galaxy', 'jianghu', 'Galaxy hub: story, sects, contracts, forge', ctx => {
   const j = ensureJ(ctx.u);
-  return R(`🌌 *GALAXY — the living world*\n${ctx.u.name} · ${realmName(j)} · Power ${jPower(ctx.u)}\n` +
-    `Qi ${j.qi}/${qiNeed(j)}${j.bankedQi ? ` · 🏦 banked ${j.bankedQi} (tempering +${Math.round(tempering(j)*100)}%)` : ''} · 🪨 ${j.stones} spirit stones · ⚡ ${j.energy} energy\n` +
-    `Sect: ${j.sect ? SECTS[j.sect].icon + ' ' + SECTS[j.sect].name : 'none — .sect'} · Region: ${REGIONS[j.region].name}\n` +
-    `Reputation ${j.rep} · Chaos ${j.chaos}${j.bounty ? ` · ⚠️ Bounty ${fmt(j.bounty)} on your head` : ''}\n\n` +
+  // Scene-delta-door: the hub opens on where you stand and what
+  // pushes back — bounty, bottleneck, empty energy, or the road
+  // itself — then gate distance, negatives as invitation, and a
+  // committing door that follows state. Directory stays below.
+  const need = qiNeed(j), full = j.qi >= need, major = j.stage >= 9;
+  const region = REGIONS[j.region] || REGIONS.qinghe;
+  const sect = j.sect && SECTS[j.sect] ? SECTS[j.sect] : null;
+  const lowEnergy = j.energy < 10;
+  const scene = j.bounty > 0
+    ? `⚠️ *Wanted.* A price of ${fmt(j.bounty)} sits on your head, and bounty hunters read the board too — every road out of ${region.name} (danger ${'💀'.repeat(region.danger)}) is watched. Safer ground or richer work: choose before they do.`
+    : full
+      ? (major
+        ? `⚡ *Bottleneck full and waiting.* Your qi has nowhere left to go in ${region.name} — the next named realm is one promotion quest away.`
+        : `⚡ *Bottleneck full and ready.* In ${region.name} the gate stands open; nothing between you and Stage ${j.stage + 1} but the crossing.`)
+      : lowEnergy
+        ? `🪫 *Running on fumes in ${region.name}.* ⚡ ${j.energy} energy — ${10 - j.energy} more energy before you can cultivate (regen 1/2min). The world does not pause, but story and contracts still answer.`
+        : `🌌 *${region.name}.* ${region.desc} Danger ${'💀'.repeat(region.danger)} · loot ${region.loot} — the road is open, and it is watching what you become.`;
+  const gate = full
+    ? (major
+      ? `Qi ${j.qi}/${need} full — .trial start, claim it, then .breakthrough. Overflow keeps banking meanwhile.`
+      : `Qi ${j.qi}/${need} full — .breakthrough crosses now, no quest stands here.`)
+    : `🌊 Qi ${j.qi}/${need} — ${need - j.qi} qi to the ${major ? 'major realm gate (promotion quest at full qi)' : `Stage ${j.stage + 1} gate`}.`;
+  const sectLine = sect
+    ? `${sect.icon} ${sect.name} (contribution ${j.contribution}) — your banner, your backing: ${sect.bonus}.`
+    : `🍃 No sect — a lone wanderer, owing nobody and backed by nobody. A sect brings bonuses and brothers; .sect shows who is recruiting.`;
+  const gearLine = j.weapon
+    ? `Weapon ${j.weapon.name} (+${j.weapon.power}) in hand.`
+    : `Bare hands — empty hands in a duel are a vulnerability; .forge can fix that.`;
+  const door = j.bounty > 0 && j.region !== 'qinghe' ? '.travel qinghe'
+    : full ? (major ? '.trial start' : '.breakthrough')
+    : lowEnergy ? '.story' : '.cultivate';
+  const second = !sect ? '.sect' : !j.weapon ? '.forge' : '.contracts';
+  const third = door === '.story' ? '.contracts' : '.story';
+  const rows = [...new Map([
+    [door, { id: door, title: door === '.breakthrough' ? '⚡ Breakthrough'
+      : door === '.trial start' ? '⚖️ Promotion quest'
+      : door === '.travel qinghe' ? '🐎 Safer ground'
+      : door === '.story' ? '📖 Story' : '🧘 Cultivate',
+      description: full ? 'Cross the gate your qi has earned'
+        : j.bounty > 0 ? 'Leave watched roads behind'
+        : lowEnergy ? 'Chapters while energy returns'
+        : `${need - j.qi} qi to the gate` }],
+    ['.story', { id: '.story', title: '📖 Story', description: 'Chapters, choices, legend' }],
+    ['.contracts', { id: '.contracts', title: '📋 Contracts', description: 'Paid work, named danger' }],
+    ['.sect', { id: '.sect', title: '🏯 Sects',
+      description: sect ? 'Your sect and its errands' : 'Join a banner — bonuses and backing' }],
+    ['.forge', { id: '.forge', title: '⚒️ Forge',
+      description: j.weapon ? 'Improve your weapon' : 'Bare hands need a blade' }],
+    ['.explore', { id: '.explore', title: '🗺️ Explore', description: `Roam ${region.name} (12 energy)` }],
+    ['.cultivator', { id: '.cultivator', title: '🧘 Cultivator', description: 'Your full profile and gate' }],
+  ]).values()];
+  return R(`🌌 *GALAXY — the living world*\n${scene}\n` +
+    `${ctx.u.name} · ${realmName(j)} · Power ${jPower(ctx.u)}\n${gate}` +
+    `${j.bankedQi ? ` · 🏦 banked ${j.bankedQi} (tempering +${Math.round(tempering(j)*100)}%)` : ''}\n` +
+    `${sectLine}\n${gearLine}\n` +
+    `🪨 ${j.stones} spirit stones · ⚡ ${j.energy} energy · Reputation ${j.rep} · Chaos ${j.chaos}\n\n` +
     `📖 .story — Season 1 chapters & choices\n🧘 .cultivate · .breakthrough · .sect · .skills\n` +
     `🗺️ .travel <region> · .explore · .contracts · .mercenary\n⚒️ .forge · .alchemy · .profession · .duel @user\n` +
-    `🏯 .sectexam · .missionhall · .enlighten · .meritvault · .soulhunt · .hunger/.moon · .ladders\n⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
+    `🏯 .sectexam · .missionhall · .enlighten · .meritvault · .soulhunt · .hunger/.moon · .ladders\n⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`,
+    [door, second, third],
+    { list: { title: '🌌 Galaxy doors', sections: [
+      { title: 'Select — applied at once', rows } ] } });
 }, ['jianghu', 'wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u); const sync = dualSync(j);
