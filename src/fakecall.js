@@ -187,6 +187,48 @@ export function videoFilter(source = {}, settings = normalizeSettings({})) {
 // ---- library (db metadata; media files on disk, never in db json) ---
 export const FC_MAX_VIDEOS = 5;
 export const FC_MAX_BYTES = 20 * 1024 * 1024;
+// Library exact shapes (next89): junk videos (10000 entries,
+// objects, 5000-char names, absurd dimensions, arbitrary
+// file paths) walled .fakecall list/settings with
+// undefined/[object Object], blocked .fakecall set forever
+// (library "full" of junk), and a junk file/audioFile path
+// was what delete/preview/call would unlink/read. Same
+// reader at every library surface: <=5 videos, 8-hex id
+// deduped, writer-sanitized name, file exactly
+// .../fakecall/<user-hash>/<id>.mp4 (or the fcDir override
+// twin), bounded dimensions/duration/bytes, selectedId
+// in-list, audioFile exactly .../<user-hash>/soundtrack.bin.
+// Over-envelope/junk drops, never points outside; real
+// records kept at face. Scan bounded like the sticker pack.
+const fcBound = (v, hi) => {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : 0;
+  return Math.min(hi, Math.max(0, Math.floor(n)));
+};
+const fcFileOk = (file, key, base) => {
+  if (typeof file !== 'string' || !file) return false;
+  if (file === path.join(fcDir(key), base)) return true;
+  const dir = path.dirname(file);
+  return path.basename(file) === base
+    && path.basename(dir) === path.basename(fcDir(key))
+    && path.basename(path.dirname(dir)) === 'fakecall';
+};
+const fcCleanVideo = (v, key) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  if (!/^[0-9a-f]{8}$/.test(v.id || '')) return null;
+  if (!fcFileOk(v.file, key, v.id + '.mp4')) return null;
+  return { id: v.id,
+    name: String(typeof v.name === 'string' ? v.name : 'clip')
+      .replace(/[^\w .'-]/g, '').slice(0, 40) || 'clip',
+    file: v.file,
+    width: fcBound(v.width, 16384),
+    height: fcBound(v.height, 16384),
+    durationSec: fcBound(v.durationSec, 86400),
+    hasAudio: v.hasAudio !== false,
+    bytes: fcBound(v.bytes, FC_MAX_BYTES),
+    addedAt: Number.isFinite(v.addedAt) && v.addedAt > 0
+      && v.addedAt <= Date.now() + 3600e3
+      ? Math.floor(v.addedAt) : 0 };
+};
 export function fcUser(db, jid) {
   if (!db || typeof db !== 'object') return null;
   if (!db.fakecall || typeof db.fakecall !== 'object'
@@ -201,6 +243,18 @@ export function fcUser(db, jid) {
       writable: true, configurable: true });
   const u = users[key];
   if (!Array.isArray(u.videos)) u.videos = [];
+  const kept = [], seen = new Set();
+  const scan = Math.min(u.videos.length, 1000);
+  for (let i = 0; i < scan && kept.length < FC_MAX_VIDEOS; i++) {
+    const v = fcCleanVideo(u.videos[i], key);
+    if (!v || seen.has(v.id)) continue;
+    seen.add(v.id); kept.push(v);
+  }
+  u.videos = kept;
+  if (!kept.some(v => v.id === u.selectedId))
+    u.selectedId = kept[0]?.id || null;
+  if (!fcFileOk(u.audioFile, key, 'soundtrack.bin'))
+    delete u.audioFile;
   u.settings = normalizeSettings(u.settings);
   return u;
 }
@@ -218,18 +272,24 @@ export function fcAddVideo(db, jid, meta = {}) {
   const u = fcUser(db, jid);
   if (u.videos.length >= FC_MAX_VIDEOS)
     return { ok: false, why: `library full (${FC_MAX_VIDEOS}) — \`.fakecall delete <n>\` first` };
-  if (meta.bytes > FC_MAX_BYTES)
+  const bytes = Number(meta?.bytes) || 0;
+  if (bytes > FC_MAX_BYTES)
     return { ok: false, why: `video over ${FC_MAX_BYTES / 1048576}MB — trim/compress it first` };
-  const video = {
-    id: randomBytes(4).toString('hex'),
-    name: String(meta.name || 'clip').replace(/[^\w .'-]/g, '').slice(0, 40) || 'clip',
-    file: String(meta.file || ''),
-    width: Number(meta.width) || 0, height: Number(meta.height) || 0,
-    durationSec: Math.round(Number(meta.durationSec) || 0),
-    hasAudio: meta.hasAudio !== false,
-    bytes: Number(meta.bytes) || 0,
+  const id = randomBytes(4).toString('hex');
+  // Writer shape only (next89): the stored file is always
+  // fcDir/<id>.mp4 — the adapter renames its incoming tmp
+  // there; a caller-supplied path never persists.
+  const video = fcCleanVideo({
+    id,
+    name: typeof meta?.name === 'string' ? meta.name : 'clip',
+    file: path.join(fcDir(jid), id + '.mp4'),
+    width: Number(meta?.width) || 0,
+    height: Number(meta?.height) || 0,
+    durationSec: Math.round(Number(meta?.durationSec) || 0),
+    hasAudio: meta?.hasAudio !== false,
+    bytes,
     addedAt: Date.now(),
-  };
+  }, norm(jid) || String(jid || 'unknown'));
   u.videos.push(video);
   u.selectedId = video.id;
   return { ok: true, video };
@@ -322,12 +382,24 @@ export async function prepareFakeCallMedia({ input, settings, source,
 }
 
 // ---- help / cards ------------------------------------------------------
+const fcCardVideos = lib => (Array.isArray(lib?.videos)
+  ? lib.videos : []).slice(0, FC_MAX_VIDEOS)
+  .filter(v => v && typeof v === 'object')
+  .map(v => ({ id: v.id,
+    name: String(typeof v.name === 'string' ? v.name : 'clip')
+      .replace(/[^\w .'-]/g, '').slice(0, 40) || 'clip',
+    width: fcBound(v.width, 16384),
+    height: fcBound(v.height, 16384),
+    durationSec: fcBound(v.durationSec, 86400),
+    hasAudio: v.hasAudio !== false }));
 export function fakeCallHelp(settings = normalizeSettings({}), lib = { videos: [] }) {
-  const sel = lib.videos.findIndex(v => v.id === lib.selectedId);
+  const videos = fcCardVideos(lib);
+  const sel = Math.max(0,
+    videos.findIndex(v => v.id === lib?.selectedId));
   return [
     `📞 *Fake call* — ${settings.enabled ? 'ON' : 'OFF'} · ${settings.mode} · frame ${settings.frame} · speed ${settings.speed}× · loop ${settings.loop ? 'on' : 'off'} · mute ${settings.mute ? 'on' : 'off'} · duration ${settings.durationSec || '∞'}s · zoom ${settings.zoom} · pos ${settings.pos}`,
-    lib.videos.length
-      ? `🎬 Library ${lib.videos.length}/${FC_MAX_VIDEOS}, using #${sel + 1} *${lib.videos[sel]?.name}*`
+    videos.length
+      ? `🎬 Library ${videos.length}/${FC_MAX_VIDEOS}, using #${sel + 1} *${videos[sel].name}*`
       : '🎬 Library empty — reply to a video with `.fakecall set` to save it for every call',
     '',
     '`.fakecall` ring me with saved/replied video · `.fakecall stop` hang up',
@@ -341,9 +413,10 @@ export function fakeCallHelp(settings = normalizeSettings({}), lib = { videos: [
   ].join('\n');
 }
 export function fakeCallListCard(lib) {
-  if (!lib.videos.length)
+  const videos = fcCardVideos(lib);
+  if (!videos.length)
     return '🎬 *Fake call library empty*\nReply to a video with `.fakecall set` — it is saved and reused for every call until you delete it.';
-  return '🎬 *Fake call library*\n' + lib.videos.map((v, i) =>
+  return '🎬 *Fake call library*\n' + videos.map((v, i) =>
     `${i + 1}. ${v.id === lib.selectedId ? '▶️' : '▫️'} *${v.name}*` +
     `${v.width ? ` ${v.width}×${v.height}` : ''}${v.durationSec ? ` ${v.durationSec}s` : ''}` +
     `${v.hasAudio ? ' 🔊' : ' 🔇'}`).join('\n') +
