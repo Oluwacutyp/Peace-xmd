@@ -2638,7 +2638,10 @@ cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx =
       `.ability ${sub} ${id}`);
     j.stones-=cost; j.books[id]=(j.books[id]||0)+(original?3:1);
     j.abilities[id] ??= {level:1,sub:1};
-    return R(`${ABILITIES[id].icon} ${original?'📕 *ORIGINAL*':'📘 Ability book'} — ${ABILITIES[id].name} Lv${j.abilities[id].level}.${j.abilities[id].sub}. Train: .ability train ${id} (books held ${j.books[id]})`,['.ability train '+id]);
+    const bd=[{label:`📘 Train ${id} now`,id:`.ability train ${id}`,why:`${j.books[id]} books held · one sublevel each`},
+      {label:'📚 All abilities',id:'.ability',why:`power ${jPower(ctx.u)} · levels and books`}];
+    return doorReply(`${ABILITIES[id].icon} ${original?'📕 *ORIGINAL*':'📘 Ability book'} — ${ABILITIES[id].name} Lv${j.abilities[id].level}.${j.abilities[id].sub} (power +${j.abilities[id].level*20+j.abilities[id].sub*3}). Paid ${cost} stones, ${j.stones} left; books held ${j.books[id]}. Train now:\n`+
+      bd.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),bd,'Abilities — applied at once');
   }
   if (sub==='train') {
     if (!id) return R('Usage: .ability train <'+Object.keys(ABILITIES).join('|')+'>');
@@ -2658,14 +2661,31 @@ cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx =
           .filter(d => d.id !== `.ability original ${id}` || j.stones >= 200),
         'Books — applied at once');
     }
-    j.books[id]--; a.sub++;
-    if (a.sub>8) { if (a.level>=8){a.sub=8; return R(`${ABILITIES[id].icon} ${ABILITIES[id].name} MAX Lv8.8`);} a.level++; a.sub=1; j.shadowPts++; }
-    gainQi(ctx.u, a.level*10);
-    return R(`${ABILITIES[id].icon} *${ABILITIES[id].name} Lv${a.level}.${a.sub}* (levels 1-8, sublevels 1-8). Power ${jPower(ctx.u)}`,['.ability','.shadow']);
+    if (a.level>=8 && a.sub>=8) { const md=[{label:'📚 All abilities',id:'.ability',why:'train another line'},
+        {label:'🌑 Shadow tree',id:'.shadow',why:`${j.shadowPts} points held`}];
+      return doorReply(`${ABILITIES[id].icon} *${ABILITIES[id].name} MAX Lv8.8* — already at the ceiling, nothing spent; your ${j.books[id]} book(s) stay in hand. Power +${8*20+8*3} from this line, total ${jPower(ctx.u)}:\n`+
+        md.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),md,'Abilities — applied at once'); }
+    j.books[id]--; a.sub++; let levelled=false;
+    if (a.sub>8) { a.level++; a.sub=1; j.shadowPts++; levelled=true; }
+    const qiBefore=j.qi, banked=gainQi(ctx.u, a.level*10);
+    const td=[];
+    if ((j.books[id]||0)>0) td.push({label:`📘 Train ${id} again`,id:`.ability train ${id}`,why:`${j.books[id]} books left · next sublevel`});
+    else if (j.stones>=40) td.push({label:`📘 Buy ${id} book (40 stones)`,id:`.ability book ${id}`,why:`lands ${j.stones-40} stones`});
+    if (levelled) td.push({label:'🌑 Shadow tree (+1 point)',id:'.shadow',why:`${j.shadowPts} points held · +15 power a level`});
+    td.push({label:'📚 All abilities',id:'.ability',why:'levels, books, power'});
+    return doorReply(`${ABILITIES[id].icon} *${ABILITIES[id].name} Lv${a.level}.${a.sub}*${levelled?' — level up, +1 shadow point':''} (power +${a.level*20+a.sub*3} from this line). Books left ${j.books[id]}. Qi ${qiBefore} → ${j.qi}${banked?` (+${banked} banked past the cap)`:''}. Power ${jPower(ctx.u)}:\n`+
+      td.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),td.slice(0,3),'Abilities — applied at once');
   }
-  return R(`📚 *ABILITIES* (Lv1-8 · sublevels .1-.8)\n`+Object.entries(ABILITIES).map(([aid,a])=>{
-    const cur=j.abilities[aid]; return `${a.icon} ${aid} — ${a.name}${cur?` Lv${cur.level}.${cur.sub}`:''} · books ${j.books[aid]||0}`;}).join('\n')+
-    `\n.ability book <id> (40 stones) · .ability original <id> (200, deeper) · .ability train <id>`,['.ability book shadow','.ability original blood']);
+  const trainable=Object.keys(ABILITIES).filter(aid=>(j.books[aid]||0)>0&&j.abilities[aid]&&!(j.abilities[aid].level>=8&&j.abilities[aid].sub>=8));
+  const ad=[];
+  if (trainable.length) ad.push({label:`📘 Train ${trainable[0]}`,id:`.ability train ${trainable[0]}`,why:`${j.books[trainable[0]]} books held · sublevel up`});
+  if (j.stones>=40) { const un=Object.keys(ABILITIES).find(aid=>!j.abilities[aid])||'shadow';
+    ad.push({label:`📘 Buy ${un} book (40 stones)`,id:`.ability book ${un}`,why:`lands ${j.stones-40} stones · then train`}); }
+  else ad.push({label:'🏯 Sect errand / hunt for stones',id:j.sect&&j.energy>=15?'.sect errand':'.explore',why:`book is 40 stones, ${40-j.stones} more`});
+  ad.push({label:'🌑 Shadow tree',id:'.shadow',why:`${j.shadowPts} points · level-ups pay +1`});
+  return doorReply(`📚 *ABILITIES* (Lv1-8 · sublevels .1-.8) — every level is +20 power, every sublevel +3; a book (40 stones) trains one sublevel, an original (200) teaches 3 books deep, level-ups pay +1 shadow point. Stones ${j.stones}${j.stones<40?`, ${40-j.stones} more to a book`:''}:\n`+Object.entries(ABILITIES).map(([aid,a])=>{
+    const cur=j.abilities[aid]; return `• ${a.icon} ${aid} — ${a.name}${cur?` Lv${cur.level}.${cur.sub} (power +${cur.level*20+cur.sub*3})`:' not learned yet'} · books ${j.books[aid]||0}${(j.books[aid]||0)>0?' · .ability train '+aid:j.stones>=40?' · .ability book '+aid:''}`;}).join('\n')+
+    `\n`+ad.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),ad,'Abilities — applied at once');
 }, ['abilities']);
 
 // Crystal gate (scenedelta31): flat "Need N (have X)" named no
@@ -2764,10 +2784,28 @@ cmd('shadow', 'jianghu', 'Shadow skill tree (points from trials/abilities)', ctx
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .shadow <id>`);
   if (sub && !Object.hasOwn(SHADOW_TREE, sub))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .shadow <${Object.keys(SHADOW_TREE).join('|')}>`);
-  if (Object.hasOwn(SHADOW_TREE, sub)) { if(j.shadowPts<=0) return R('No shadow points. Trials and ability level-ups grant them.');
+  const earnDoors=()=>{ const d=[];
+    const trainable=Object.keys(ABILITIES).find(aid=>(j.books[aid]||0)>0&&j.abilities[aid]&&j.abilities[aid].sub>=8&&j.abilities[aid].level<8);
+    if (trainable) d.push({label:`📘 Train ${trainable} (level-up +1 point)`,id:`.ability train ${trainable}`,why:'sublevel .8 · next book levels it'});
+    if (j.crystals>=3) d.push({label:'💎 Buy shadow point (3 crystals)',id:'.crystalshop shadowpt',why:`${j.crystals} crystals · lands ${j.crystals-3}`});
+    d.push({label:'📚 Abilities (level-ups pay points)',id:'.ability',why:'every ability level-up +1 shadow point'});
+    d.push({label:'⚖️ Trial claim pays points',id:'.trial',why:'major promotion trials pay 1+ shadow points'});
+    return d.slice(0,3); };
+  if (Object.hasOwn(SHADOW_TREE, sub)) { if(j.shadowPts<=0) { const d=earnDoors();
+      return doorReply(`🌑 *Shadow points 0* — ${SHADOW_TREE[sub]} wants 1 point, nothing spent. Points come from trial claims, ability level-ups (+1), major breakthroughs (+2), or 3 crystals in the crystal shop; earn one now:\n`+
+        d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n')+`\nThen .shadow ${sub}.`,d,'Earn shadow points — applied at once'); }
     j.shadowPts--; j.shadow[sub]=(j.shadow[sub]||0)+1;
-    return R(`🌑 *${SHADOW_TREE[sub]}* Lv${j.shadow[sub]}. Shadow points left ${j.shadowPts}. Power ${jPower(ctx.u)}`,['.shadow','.trial']); }
-  return R(`🌑 *SHADOW SKILL TREE* — points ${j.shadowPts}\n`+Object.entries(SHADOW_TREE).map(([id,d])=>`.shadow ${id} — ${d} (Lv${j.shadow[id]||0})`).join('\n'),['.shadow cloak','.trial']);
+    const d=[];
+    if (j.shadowPts>0) d.push({label:'🌑 Spend another point',id:'.shadow',why:`${j.shadowPts} left · +15 power a level`});
+    if (sub==='ash') d.push({label:'🌑 Shadow Ash Form (×2.0)',id:'.form shadowash',why:'ash held · 40 blood'});
+    d.push(...earnDoors());
+    return doorReply(`🌑 *${SHADOW_TREE[sub]} Lv${j.shadow[sub]}* — +15 power from this level (tree total +${Object.values(j.shadow).reduce((a,x)=>a+x*15,0)}). Shadow points left ${j.shadowPts}. Power ${jPower(ctx.u)}${sub==='ash'?' · Shadow Ash Form unlocked (×2.0, 40 blood)':''}:\n`+
+      d.slice(0,3).map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d.slice(0,3),'Shadow tree — applied at once'); }
+  const sd=j.shadowPts>0?Object.keys(SHADOW_TREE).slice(0,2).map(id=>({label:`🌑 ${SHADOW_TREE[id]} Lv${(j.shadow[id]||0)+1}`,id:`.shadow ${id}`,why:`1 point · +15 power${id==='ash'?' · unlocks form ×2.0':''}`}))
+    .concat([{label:'📚 Abilities',id:'.ability',why:'level-ups pay +1 point'}]):earnDoors();
+  return doorReply(`🌑 *SHADOW SKILL TREE* — points ${j.shadowPts}. Every level is +15 power; ash unlocks Shadow Ash Form (×2.0). Points: trial claims, ability level-ups (+1), major breakthroughs (+2), crystal shop (3 crystals):\n`+
+    Object.entries(SHADOW_TREE).map(([id,d])=>`• ${d} Lv${j.shadow[id]||0}${j.shadowPts>0?' · .shadow '+id+' (1 point)':''}`).join('\n')+
+    `\n`+sd.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),sd,'Shadow tree — applied at once');
 }, ['shadowtree']);
 cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
   const j=ensureJ(ctx.u);
@@ -2788,10 +2826,25 @@ cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
       return R(`⚠️ Extra “${extra.join(' ').slice(0, 40)}” — nothing done. Usage: .family knight @user`);
   }
   if (sub==='found') { const name=ctx.args.slice(1).join(' ')||ctx.u.name+' Family';
-    if (ctx.u.wallet<1000000) return R('Founding a family costs ₦1,000,000.');
-    ctx.u.wallet-=1000000; j.family=name; j.rep+=3;
-    return R(`🏯 *${name}* founded. Knights swear to you: .family knight @user · members .family join ${name}`,['.family']); }
-  if (sub==='join') { j.family=ctx.args.slice(1).join(' ')||'Free Family'; return R(`🏯 Joined *${j.family}*. Family honour is now yours to raise or ruin.`,['.family']); }
+    if (j.family===name) { const d=[{label:'🏯 Family card',id:'.family',why:`rep ${j.rep} · yours already`},
+        {label:'🧭 Galaxy',id:'.galaxy',why:'raise the name'}];
+      return doorReply(`🏯 *${name}* is already yours — nothing spent, no second founding fee. Rep ${j.rep}. Knights swear with .family knight @user, members join free:\n`+
+        d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
+    if (ctx.u.wallet<1000000) return cashGate(ctx.u,j,1000000,`Founding *${name}*`,`.family found ${name}`,
+      'Founding pays rep +3 and a name knights swear to; joining a family is free meanwhile.');
+    const prev=j.family; ctx.u.wallet-=1000000; j.family=name; j.rep+=3;
+    const d=[{label:'🏯 Family card',id:'.family',why:`rep ${j.rep} · knights and members`},
+      {label:'🧭 Galaxy',id:'.galaxy',why:'raise the name'}];
+    return doorReply(`🏯 *${name}* founded${prev?` — you left ${prev} behind`:''}. Paid ₦1,000,000, wallet ${fmt(ctx.u.wallet)} left; rep +3 (now ${j.rep}). Knights swear to you: .family knight @user · members .family join ${name} (free):\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
+  if (sub==='join') { const prev=j.family, name=ctx.args.slice(1).join(' ')||'Free Family';
+    const d=[{label:'🏯 Family card',id:'.family',why:`rep ${j.rep}`},
+      {label:'🧭 Galaxy',id:'.galaxy',why:'raise the name'}];
+    if (prev===name) return doorReply(`🏯 Already of *${name}* — nothing changed, joining is free. Rep ${j.rep}:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once');
+    j.family=name;
+    return doorReply(`🏯 Joined *${name}*${prev?` — left ${prev} behind`:''}. Joining is free; founding your own is ₦1,000,000 for rep +3. Family honour is now yours to raise or ruin:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
   if (sub==='knight') {
     if (ctx.mentions[0]===ctx.from)
       return R('⚔️ You cannot knight yourself — nothing done. Name another cultivator: .family knight @user');
@@ -2799,13 +2852,26 @@ cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
       return R('⚔️ Peace itself cannot be knighted — nothing done. Name another cultivator: .family knight @user');
     const t=ctx.mentions[0]?existingOperative(ctx.peace,ctx.mentions[0]):null;
     if(ctx.mentions[0]&&!t) return R('⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
-    if(!t) return R('Usage: .family knight @user — swear them as your knight (they gain rep, you gain a sword).');
+    if(!t) { const d=[{label:'🏯 Family card',id:'.family',why:j.family?`of ${j.family}`:'found or join first'},
+        {label:'🧭 Galaxy',id:'.galaxy',why:'find a cultivator to swear'}];
+      return doorReply(`⚔️ *Knighting wants a name* — tag them: .family knight @user (or reply aiming at them). They gain rep +2, you rep +1, once per oath; nothing done yet:\n`+
+        d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
     const tj=ensureJ(t);
     // Rep pays on the oath changing hands, not per repeat tap.
     const fresh=tj.knightOf!==ctx.u.name;
     tj.knightOf=ctx.u.name; if (fresh) { tj.rep+=2; j.rep+=1; }
-    return R(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}.${fresh?' Rep +2/+1.':' Already sworn — no rep paid twice.'}`,['.family']); }
-  return R(`🏯 *FAMILY* — yours: ${j.family||'none'}${j.knightOf?` · knight of ${j.knightOf}`:''}\n.family found <name> (₦1m) · .family join <name> · .family knight @user`,['.family found Peace','.galaxy']);
+    const d=[{label:'🏯 Family card',id:'.family',why:`rep ${j.rep}`},
+      {label:'🧭 Galaxy',id:'.galaxy',why:'the oath at work'}];
+    return doorReply(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}.${fresh?` Rep +2 theirs / +1 yours (yours now ${j.rep}).`:' Already sworn — no rep paid twice.'}\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
+  const fd=[];
+  if (ctx.u.wallet>=1000000) fd.push({label:'🏯 Found a family (₦1,000,000)',id:`.family found ${ctx.u.name} Family`,why:`rep +3 · lands ${fmt(ctx.u.wallet-1000000)}`});
+  else fd.push({label:'📋 Contracts — earn the founding fee',id:'.contracts',why:`${fmt(1000000-ctx.u.wallet)} more to ₦1,000,000`});
+  if (!j.family) fd.push({label:'🏯 Join Free Family (free)',id:'.family join Free Family',why:'a name now, founding later'});
+  fd.push({label:'🧭 Galaxy',id:'.galaxy',why:`rep ${j.rep}`});
+  return doorReply(`🏯 *FAMILY* — ${j.family?`yours: *${j.family}*`:'no family yet — a lone name, no banner'}${j.knightOf?` · knight of ${j.knightOf}`:''}. Rep ${j.rep}. Founding is ₦1,000,000 (rep +3, knights swear to you; wallet ${fmt(ctx.u.wallet)}${ctx.u.wallet<1000000?`, ${fmt(1000000-ctx.u.wallet)} more`:''}), joining is free, knighting pays rep +2/+1 once per oath:\n`+
+    fd.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n')+
+    `\n.family found <name> · .family join <name> · .family knight @user`,fd,'Family — applied at once');
 }, ['knight']);
 cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
