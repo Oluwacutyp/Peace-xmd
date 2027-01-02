@@ -388,8 +388,15 @@ function freshUser(name) {
 // never render ×junk, throw in rent, or NaN a wallet in sellall.
 export const qtyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
   ? Math.floor(v) : 0;
+// Top-level record junk (a bare string where a map/record lives)
+// threw "Cannot create property ... on string" on EVERY command
+// forever — the one store shape the list/queue/game/fed/settings
+// junk slices never cleaned. One plain-object reader for the
+// containers and records the engine writes into.
+export const plainObj = v => !!v && typeof v === 'object'
+  && !Array.isArray(v);
 export function sanitizeUserState(u) {
-  if (!u || typeof u !== 'object') return u;
+  if (!plainObj(u)) return u;
   if (typeof u.name !== 'string' || !u.name) u.name = 'Player';
   else if (u.name.length > 64) u.name = u.name.slice(0, 64);
   const repaired = [];
@@ -403,6 +410,27 @@ export function sanitizeUserState(u) {
   else if (typeof u.level !== 'number' || !Number.isFinite(u.level) || u.level < 1) {
     repaired.push('level'); u.level = 1;
   } else u.level = Math.floor(u.level);
+  // Map fields as bare strings crashed their doors (u.last
+  // 'banana' internal'd .daily/.work) or rendered NaN (cars
+  // 'banana' -> Clout NaN). Reset to empty maps, named repaired.
+  for (const k of ['items', 'units', 'land', 'cars', 'last']) {
+    if (u[k] === undefined) { u[k] = {}; continue; }
+    if (!plainObj(u[k])) { repaired.push(k); u[k] = {}; }
+  }
+  // Cooldown stamps: junk/negative/absurd-future values are not
+  // door-produced (longest cooldown is days); a finite stamp
+  // 10 years out locked .daily for 87620h. Drop them so the
+  // door is simply ready; real recent stamps still cool down.
+  for (const [k, v] of Object.entries(u.last)) {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0
+        || v > now() + 31 * 864e5) delete u.last[k];
+  }
+  for (const k of ['wins', 'losses']) {
+    if (u[k] === undefined) { u[k] = 0; continue; }
+    if (typeof u[k] !== 'number' || !Number.isFinite(u[k]) || u[k] < 0) {
+      repaired.push(k); u[k] = 0;
+    } else u[k] = Math.floor(u[k]);
+  }
   if (repaired.length)
     u._stateRepaired = [...new Set([...(u._stateRepaired || []), ...repaired])];
   return u;
@@ -435,7 +463,7 @@ export class Peace {
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
     for (const scope of Object.values(this.db.scopes || {}))
-      for (const u of Object.values(scope.users || {})) sanitizeUserState(u);
+      for (const u of Object.values(plainObj(scope?.users) ? scope.users : {})) sanitizeUserState(u);
     // Schema versioning (audit P1): ordered, idempotent migrations.
     this.db.schemaVersion ??= 1;
     if (this.db.schemaVersion < 2) { this.db.schemaVersion = 2;
@@ -524,6 +552,12 @@ export class Peace {
     const linkedScope = this.db.userLinks?.[this.currentScope()]?.[id];
     const users = scopeUsers(this.db, linkedScope || this.currentScope());
     if (!users[id]) users[id] = freshUser(name);
+    else if (!plainObj(users[id])) {
+      // Corrupt whole record: reset named, wallet 0 — never a
+      // vouched fresh-player mint for a record we cannot read.
+      users[id] = { ...freshUser(name), wallet: 0,
+        _stateRepaired: ['record'] };
+    }
     if (typeof name === 'string' && name) users[id].name = name.slice(0, 64);
     return sanitizeUserState(users[id]);
   }
@@ -804,7 +838,11 @@ export class Peace {
   }
   _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false, meta = null, _confirmed = '' }) {
     const raw = String(text).trim();
-    this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
+    if (!plainObj(this.db.settings))
+      this.db.settings = { mode: 'public', prefix: '.', anticall: false };
+    if (!plainObj(this.db.groups)) this.db.groups = {};
+    if (chat && this.db.groups[chat] !== undefined
+        && !plainObj(this.db.groups[chat])) this.db.groups[chat] = {};
     this.db.banned = jidList(this.db.banned);
     // Junk persisted queues/games clean at the door, like
     // sudo/banned: .getschedule crashed on a string queue,

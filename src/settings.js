@@ -122,7 +122,16 @@ export const joinCountryCode = g =>
 // returns names migrated. Data already canonical is untouched.
 export function migrateSettings(db) {
   const migrated = [];
-  db.settings ??= {};
+  // Record junk containers (bare string settings/groups) crashed
+  // load and every command; reset to empty maps, group records
+  // that are not plain objects to empty group stores.
+  const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!plain(db.settings)) { db.settings = {}; migrated.push('settings:junk->default'); }
+  if (!plain(db.groups)) { db.groups = {}; migrated.push('groups:junk->default'); }
+  for (const [chat, g] of Object.entries(db.groups))
+    if (!plain(g)) { db.groups[chat] = {}; migrated.push('group:junk->default'); }
+  if (db.accessPrefs !== undefined && !plain(db.accessPrefs)) db.accessPrefs = {};
+  if (db.personalFocus !== undefined && !plain(db.personalFocus)) db.personalFocus = {};
   for (const def of SETTINGS_SCHEMA) {
     for (const legacy of def.legacy || []) {
       if (db.settings[legacy] !== undefined) {

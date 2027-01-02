@@ -27,8 +27,17 @@ export function migrateRealms(db) {
   delete db._legacyUsers;
   return db.realmMigration || null;
 }
-export const scopeUsers = (db, scope) =>
-  (db.scopes[scope] ??= { users: {} }).users;
+// Record junk: a bare string where the scope/users map lives
+// crashed every command ("Cannot create property ... on
+// string"). Non-plain scope/users reset to empty maps here, the
+// one reader every realm access goes through.
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+export const scopeUsers = (db, scope) => {
+  if (!plainObj(db.scopes)) db.scopes = {};
+  if (!plainObj(db.scopes[scope])) db.scopes[scope] = { users: {} };
+  if (!plainObj(db.scopes[scope].users)) db.scopes[scope].users = {};
+  return db.scopes[scope].users;
+};
 
 // LID <-> phone canonical identity, persistent map learned from adapter
 // alt ids (participantAlt / remoteJidAlt). Canonical = phone JID.
