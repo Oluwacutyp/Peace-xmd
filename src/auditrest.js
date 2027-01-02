@@ -4,7 +4,7 @@
 // canonical fallback — 256MB host never carries a native module.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { onEvent } from './auditnext.js';
+import { onEvent, scheduleConsequence, worldFx } from './auditnext.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 let DatabaseSync=null;
 try{ ({DatabaseSync}=createRequire(import.meta.url)('node:sqlite')); }catch{}
@@ -37,11 +37,23 @@ export function sqliteLoad(file){
     return plain(out)&&Object.keys(out).length?out:null;
   }catch{ try{db?.close();}catch{} return null; }
 }
-export function persistenceReport(file,stats={}){
+export const humanBytes=n=>{const v=Number(n)||0;
+  return v<1024?`${v} B`:v<1048576?`${(v/1024).toFixed(1)} KB`
+    :`${(v/1048576).toFixed(2)} MB`;};
+// Human first (tapfix3): raw byte counts + engine internals are
+// owner diagnostics. Non-owners get health in plain words only.
+export function persistenceReport(file,stats={},isOwner=false){
   const sq=file?sqlitePath(file):null;
   const sqBytes=sq&&fs.existsSync(sq)?fs.statSync(sq).size:0;
   const jsonBytes=file&&fs.existsSync(file)?fs.statSync(file).size:0;
-  return `💾 *Persistence*\nJSON canonical: ${jsonBytes}B · SQLite mirror: ${DatabaseSync?(sqBytes?sqBytes+'B':'not written yet'):'unavailable on this Node (JSON+.bak carry it)'}\nSaves ${stats.saves||0} · errors ${stats.errors||0} · last ${stats.ms||0}ms/${stats.bytes||0}B\nLoad order: JSON → .bak → SQLite mirror. Corrupt JSON never means lost world.`;
+  const healthy=!(stats.errors>0);
+  if(!isOwner)return `💾 *World saving* — ${healthy?'healthy ✅':'recovering ⚠️'}\n`+
+    `Your character, wallet and realm are saved automatically with a backup copy kept. `+
+    `Last save took ${stats.ms||0} ms. Nothing for you to do — play on: .home · .wallet`;
+  return `💾 *Persistence* — ${healthy?'healthy ✅':'errors seen ⚠️'}\n`+
+    `World file ${humanBytes(jsonBytes)} · backup mirror ${DatabaseSync?(sqBytes?humanBytes(sqBytes):'not written yet'):'unavailable on this Node (backup file carries it)'}\n`+
+    `Saves ${stats.saves||0} · errors ${stats.errors||0} · last save ${stats.ms||0} ms (${humanBytes(stats.bytes)})\n`+
+    `Recovery order: main file → backup → mirror. A corrupt file never means a lost world.`;
 }
 // Event consequences: subscribers that DO something bounded —
 // journal highlight ring + per-world counters. Idempotent via
@@ -58,6 +70,20 @@ export function wireEventConsequences(){
     return `${ev.type} counted in ${w}`; };
   for(const t of ['economy.earn','economy.spend','cultivation.breakthrough','combat.result','clan.war','market.trade','quest.complete','favor.grant','favor.revoke','migration.import','automation.status','support.ticket'])
     onEvent(t,bump);
+  // Domain consequence, not just counters: a trade heats THIS
+  // world's market (shop prices read it, +10% cap) and schedules
+  // its own decay as a delayed consequence in the same world.
+  onEvent('market.trade', (ev, db) => {
+    const heat = Math.min(5000, Math.abs(ev.amount || 0) / 100);
+    if (!heat) return null;
+    const fx = worldFx(db, ev.worldId || 'arena');
+    if (fx) fx.marketHeat = Math.min(1e6, (fx.marketHeat || 0) + heat);
+    scheduleConsequence(db, { worldId: ev.worldId || 'arena',
+      kind: 'marketHeat', amount: -heat, detail: 'market cools',
+      dueAt: Date.now() + 3600000, causeEventId: ev.correlationId || '',
+      idempotencyKey: `heat-decay:${ev.correlationId || ev.at}` });
+    return `market heat +${Math.round(heat)} in ${ev.worldId || 'arena'}`;
+  });
 }
 // Layered assets: base identity → condition → equipment/title →
 // realm aura. Composition is data, renderer decides surface.
@@ -66,8 +92,16 @@ export function assetLayers(u,scope='arena'){
   const layers=[{layer:'base',label:u.name||'Player',seed:u.visualSeed||0}];
   for(const inst of [...(u.carInstances||[]),...(u.landInstances||[])].slice(0,20))
     layers.push({layer:'asset',label:inst.catalogId,condition:inst.condition??100,seed:inst.visualSeed||0,instanceId:inst.instanceId});
-  if(u.title)layers.push({layer:'title',label:String(u.title)});
-  if(u.patron)layers.push({layer:'patron',label:String(u.patron)});
+  const assets=layers.filter(l=>l.layer==='asset');
+  if(!assets.length)layers.push({layer:'asset',label:'none yet — .cars · .land to own one'});
+  const gear=[u.weapon,u.armor,u.equipment?.weapon,u.equipment?.armor]
+    .filter(Boolean).map(String);
+  layers.push({layer:'equipment',label:gear.length?gear.join(' · ')
+    :'none yet — .shop weapons · .armoury'});
+  layers.push({layer:'title',label:u.title?String(u.title)
+    :'none yet — earn one: .titles · .leaderboard'});
+  layers.push({layer:'patron',label:u.patron?String(u.patron)
+    :'none yet — .orisha bond <name>'});
   layers.push({layer:'realm',label:scope});
   return layers;
 }

@@ -15,6 +15,7 @@ import { webhookEvent, rssMbSafe, scopeFor } from './corepack.js';
 import { nukePulse } from './nuke.js';
 import { econSeasonOf, treasuryIn, treasuryPay } from './groupfocus.js';
 import { roadClosure } from './geography.js';
+import { processConsequences } from './auditnext.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -102,6 +103,7 @@ export async function pulseTick(peace, send, now = Date.now()) {
   if (!isObj(db.pulse)) db.pulse = { last: 0, ticks: 0 };
   const p = db.pulse;
   p.last = now; p.ticks = Math.max(0, Math.floor(fin(p.ticks))) + 1;
+  try { processConsequences(db, now); } catch {}
   const groups = optedGroups(db);
   // Per-realm tick (audit P0): group opted chats by their realm, tick
   // each realm inside its explicit scope, announce only to that

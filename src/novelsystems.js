@@ -15501,7 +15501,7 @@ const novelCap = (v, hi) => Number.isFinite(v)
   ? Math.min(hi, Math.max(0, Math.floor(v))) : 0;
 const novelStamp = v => Number.isFinite(v) && v > 0
   && v <= Date.now() + 60000 ? v : Date.now();
-const novelWorldClean = w => {
+const novelWorldClean = (w, scope = 'arena') => {
   const seen = new Set();
   const escrow = (list, keep) => (Array.isArray(list) ? list : [])
     .filter(x => novelPlain(x) && Number.isInteger(x.id)
@@ -15513,6 +15513,7 @@ const novelWorldClean = w => {
     m.title = novelStr(m.title); m.pay = novelCap(m.pay, 10000000);
     m.posterName = novelStr(m.posterName) || 'Someone';
     m.taker = novelJid(m.taker) ? m.taker : null;
+    m.worldId = scope; m.characterId = m.poster;
     m.at = novelStamp(m.at); return true;
   });
   w.lots = escrow(w.lots, l => {
@@ -15525,6 +15526,7 @@ const novelWorldClean = w => {
     l.sellerName = novelStr(l.sellerName) || 'Someone';
     l.bidder = novelJid(l.bidder) ? l.bidder : null;
     l.bidderName = l.bidder ? novelStr(l.bidderName) || 'Someone' : null;
+    l.worldId = scope; l.characterId = l.seller;
     l.at = novelStamp(l.at); return true;
   });
   w.bounties = escrow(w.bounties, b => {
@@ -15534,6 +15536,7 @@ const novelWorldClean = w => {
     b.posterName = novelStr(b.posterName) || 'Someone';
     b.targetName = novelStr(b.targetName) || 'Someone';
     b.vendetta = b.vendetta === true; b.at = novelStamp(b.at);
+    b.worldId = scope; b.characterId = b.poster;
     for (const k of ['bond', 'underwriteCover', 'poolCover',
         'poolReinsured'])
       if (k in b) { b[k] = novelCap(b[k], 1000000); if (!b[k]) delete b[k]; }
@@ -15884,7 +15887,7 @@ const world = ctx => {
   w.dividendCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
   w.yieldCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
   w.panelCompoundAuctionCompoundAuctionRoyaltyPools ??= [];
-  return novelWorldClean(w);
+  return novelWorldClean(w, ctx.peace.currentScope ? ctx.peace.currentScope() : 'arena');
 };
 const spendEnergy = (j, n) => { if (j.energy < n) return false; j.energy -= n; return true; };
 // ── Wave 4 shared helpers (used by composed wave 1–3 paths too) ──────────

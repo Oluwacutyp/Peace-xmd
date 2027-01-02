@@ -92,3 +92,70 @@ export function resolveFact(db,query=''){ const q=String(query).toLowerCase().tr
   const ev=eventsFor(db,'arena',3);
   if(q.includes('event')||q.includes('journal')) return {tier:2,text:ev.length?ev.map(e=>`${e.type} ${e.detail}`).join('\n'):'No committed Arena events yet.'};
   return {tier:3,text:`No local fact for "${q.slice(0,60)}" — try .find ${q.slice(0,40)} or .assistant ${q.slice(0,60)}`}; }
+
+// Delayed consequences (audit): persisted dueAt + worldId + cause +
+// idempotency key; the pulse worker processes each in ITS world,
+// never whichever chat ran last. Bounded ring, replay-safe.
+export const FX_KINDS = ['marketHeat', 'districtSupply', 'factionTrust'];
+export function scheduleConsequence(db, { worldId = 'arena', kind,
+    amount = 0, detail = '', dueAt = Date.now(), causeEventId = '',
+    idempotencyKey = '' } = {}) {
+  if (!FX_KINDS.includes(kind)) return { ok: false, why: `unknown consequence ${kind}` };
+  if (!Array.isArray(db.pendingFx)) db.pendingFx = [];
+  const key = String(idempotencyKey || `${kind}:${worldId}:${dueAt}`).slice(0, 128);
+  if (db.pendingFx.some(f => f && f.idempotencyKey === key))
+    return { ok: true, duplicate: true };
+  db.pendingFx.push({ worldId: String(worldId).slice(0, 80), kind,
+    amount: Number.isFinite(amount) ? Math.max(-1e6, Math.min(1e6, amount)) : 0,
+    detail: String(detail).slice(0, 120),
+    dueAt: Number.isFinite(dueAt) ? dueAt : Date.now(),
+    causeEventId: String(causeEventId).slice(0, 128),
+    idempotencyKey: key, at: Date.now() });
+  if (db.pendingFx.length > 200)
+    db.pendingFx = db.pendingFx.slice(-200);
+  return { ok: true, key };
+}
+export function worldFx(db, worldId) {
+  const scope = db.scopes?.[worldId];
+  if (!scope || typeof scope !== 'object') return null;
+  if (!plain(scope.world)) scope.world = {};
+  if (!plain(scope.world.fx))
+    scope.world.fx = { marketHeat: 0, districtSupply: 0, factionTrust: 0 };
+  return scope.world.fx;
+}
+export function processConsequences(db, now = Date.now()) {
+  if (!Array.isArray(db.pendingFx)) db.pendingFx = [];
+  if (!Array.isArray(db.fxApplied)) db.fxApplied = [];
+  const applied = [];
+  db.pendingFx = db.pendingFx.filter(f => {
+    if (!f || typeof f !== 'object') return false;
+    if (f.dueAt > now) return true;
+    if (db.fxApplied.includes(f.idempotencyKey)) return false;
+    const fx = worldFx(db, f.worldId);
+    if (fx && FX_KINDS.includes(f.kind)) {
+      fx[f.kind] = Math.max(0, Math.min(1e6, (fx[f.kind] || 0) + f.amount));
+      applied.push(f);
+    }
+    db.fxApplied.push(f.idempotencyKey);
+    return false;
+  });
+  if (db.fxApplied.length > 500) db.fxApplied = db.fxApplied.slice(-500);
+  return applied;
+}
+export const pendingFor = (db, worldId) =>
+  (Array.isArray(db.pendingFx) ? db.pendingFx : [])
+    .filter(f => f && f.worldId === worldId);
+// Market heat is a real consequence: trades heat this world's
+// market, shop prices read it (bounded +10%), decay is scheduled.
+export const marketHeatMult = (db, worldId) => {
+  const heat = db.scopes?.[worldId]?.world?.fx?.marketHeat || 0;
+  return 1 + Math.min(0.1, Math.max(0, heat) / 100000);
+};
+export function isolateCommunityGroup(db, id, chat) {
+  const w = ensureCommunityWorlds(db)[id];
+  if (!w) return { ok: false, why: `No community ${id}. .realm community list` };
+  w.groups = w.groups.filter(g => g !== chat);
+  if (db.realmLinks?.[chat] === communityScope(id))
+    delete db.realmLinks[chat];
+  return { ok: true, world: w };
+}

@@ -39,6 +39,7 @@ import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, F
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanceLines, outcomeText } from './worldcontract.js';
+import { marketHeatMult } from './auditnext.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
 import { emitEvent } from './auditnext.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
@@ -451,26 +452,10 @@ export const plainObj = v => !!v && typeof v === 'object'
 // (2-min window bypass); a userLinks entry naming a scope that
 // does not exist minted a fresh ₦100,000 account there. One
 // reader: junk stores reset, junk records drop, real kept.
-// Assigned-title exact shape (next93): the .title writer caps
-// 32 chars and reserves peacethefirst|owner for the owner, but
-// junk persisted titles survived the string-only check and
-// rendered raw/unbounded in .title/.titles/.profile, forging
-// owner/system lines and wearing the reserved Owner title.
-// One line, controls/bidi stripped, <=32, reserved words only
-// for the owner; real titles kept at face.
-export const cleanAssignedTitle = (t, id, ownerId = '') => {
-  if (typeof t !== 'string') return '';
-  const v = t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
-    .replace(/\s+/g, ' ').trim().slice(0, 32).trim();
-  if (!v || (/peacethefirst|owner/i.test(v) && id !== ownerId)) return '';
-  return v;
-};
-export function sanitizeDoorStores(db, ownerId = '') {
+export function sanitizeDoorStores(db) {
   if (!plainObj(db.titles)) db.titles = {};
-  for (const [id, t] of Object.entries(db.titles)) {
-    const v = cleanAssignedTitle(t, id, ownerId);
-    if (!v) delete db.titles[id]; else db.titles[id] = v;
-  }
+  for (const [id, t] of Object.entries(db.titles))
+    if (typeof t !== 'string' || !t.trim()) delete db.titles[id];
   if (!plainObj(db.jointInvites)) db.jointInvites = {};
   for (const [id, inv] of Object.entries(db.jointInvites))
     if (!plainObj(inv) || typeof inv.from !== 'string'
@@ -1126,7 +1111,7 @@ export class Peace {
     }
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
-    sanitizeDoorStores(this.db, this.owner);
+    sanitizeDoorStores(this.db);
     for (const scope of Object.values(this.db.scopes || {}))
       for (const u of Object.values(plainObj(scope?.users) ? scope.users : {})) sanitizeUserState(u);
     // Schema versioning (audit P1): ordered, idempotent migrations.
@@ -2013,7 +1998,7 @@ export class Peace {
           [{ label: `▶️ .${entry.name}`, id: `.${entry.name}`, why: 'Bare command, applied at once' },
            { label: '📖 Help', id: `.help ${entry.name}`, why: 'What this door does' }], '▶️ Bare door — applied at once');
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
-      const denied = modeDenies(wmode, entry.name, entry.category, args[0]);
+      const denied = modeDenies(wmode, entry.name, entry.category, args[0], entry.capability);
       if (denied) return R(`🌍 This group is *${profileOf(wmode).name}* mode — ${denied} capability locked here, nothing done. Admin preview/change: .worldmode blend|real|galaxy`);
       // ONE AI gate (whole-system audit): every AI-category command
       // is intent-classified before any provider call — .ai/.gemini/
@@ -2121,7 +2106,7 @@ export class Peace {
           galaxyHeader('Galaxy Treasury'),
           '┌─ム 🌌 𝗚𝗔𝗟𝗔𝗫𝗬 𝗪𝗔𝗟𝗟𝗘𝗧 · economy',
           `│ 🌌 Realm: ${realmName(this.db, this.currentScope(), chat)} — each realm its own wallet (.myaccounts)`,
-          `│ *${goldName(u)}*${displayTitle(cleanAssignedTitle(this.db.titles?.[from], from, this.owner), earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) ? ' · ' + displayTitle(cleanAssignedTitle(this.db.titles?.[from], from, this.owner), earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
+          `│ *${goldName(u)}*${displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) ? ' · ' + displayTitle(this.db.titles?.[from], earnedTitles(u, netWorth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === from })) : ''} · Lv ${u.level} · ${u.xp} XP${career ? ` · ${career.icon} ${career.name}` : ''}`,
           `│ 💰 Wallet ${fmt(u.wallet)} — pocket cash, spendable, robbable`,
           ...(u._stateRepaired?.length ? [`│ ⚠️ State repaired: ${u._stateRepaired.join(', ')} was corrupted and reset — not a balance we can vouch for. Earn again via .daily/.work.`] : []),
           `│ 🏦 Bank ${fmt(u.bank)} — vault, safe from robbers`,
@@ -2269,7 +2254,7 @@ export class Peace {
         }
         recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
         recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
-        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt - fee)}${feeNote}\n↩️ Changed your mind? .undo reverses it for 5 minutes (escrow window).`,
+        return R(`🤝 ${u.name} → ${t.name}: ${fmt(amt - fee)} in ${realmName(this.db, this.currentScope(), chat)} — both characters live in this world.${feeNote}\n↩️ Changed your mind? .undo reverses it for 5 minutes (escrow window).`,
           [{ label: '↩️ Undo transfer', id: '.undo' },
            { label: '💰 Wallet', id: '.wallet' }]);
       }
@@ -2447,7 +2432,8 @@ export class Peace {
           return Promise.resolve(this._handle({ from, name, chat, text: '.quicktrade', mentions, isGroup, isAdmin, botAdmin, botJid }))
             .then(qt => { if (qt?.text) qt.text = `⚠️ No item “${args[0] || ''}” — nothing bought. Affordable now:\n` + qt.text; return qt; });
         }
-        const price = priceOf(item);
+        const heatMult = marketHeatMult(this.db, this.currentScope());
+        const price = Math.round(priceOf(item) * heatMult);
         if (args[1] !== undefined && !['all', 'max'].includes(args[1].toLowerCase()) && !(/^[1-9]\d*$/.test(args[1])))
           return R(`⚠️ Quantity “${args[1]}” is not a count — nothing bought. Use .buy ${item.id} <n>|all`);
         let qty = ['all', 'max'].includes((args[1] || '').toLowerCase()) ? Infinity
@@ -2476,7 +2462,7 @@ export class Peace {
         else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo = Math.min(AMMO_CAP, qtyOf(u.ammo) + AMMO_CHARGES[item.id] * qty); else ammoOf(u); } }
         this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`}); this.emit('market.trade',{actor:from,amount:-price*qty,detail:item.id});
         treasuryIn(this.db, price * qty, { kind: 'sink', from, detail: `shop buy ${qty}x ${item.id}` });
-        const receipt=`✅ Bought ${qty}× ${item.name}${loreOf(item.id) ? `\n🎙️ ${loreOf(item.id)[0]}` : ''} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const receipt=`✅ Bought ${qty}× ${item.name}${loreOf(item.id) ? `\n🎙️ ${loreOf(item.id)[0]}` : ''} · price paid ${fmt(price * qty)}${heatMult > 1 ? ` (market heat +${Math.round((heatMult - 1) * 100)}% in this world)` : ''}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
         attachItemArt(out,item.id,`✅ ${item.name}`);
         if(!out.media){ const artFile=item.cat==='land'?'land-market.jpg':(item.cat==='weapons'||item.cat==='defence')?'weapon.jpg':null;
@@ -2541,14 +2527,11 @@ export class Peace {
         { const tr = trailing(1, 'sold', '.sellcar <id|number>'); if (tr) return tr; }
         u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
-        const want=Math.round(priceOf(car)*0.6);
-        const soldInst=syncInstances(u,'car',u.cars).filter(x=>x.catalogId===car.id).sort((a,b)=>a.condition-b.condition)[0];
-        u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; syncInstances(u,'car',u.cars);
+        const want=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; syncInstances(u,'car',u.cars);
         const val=treasuryPay(this.db,want,{kind:'sink',to:from,detail:`car sellback ${car.id}`}).paid;
         u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
         return R(outcomeText({ title:`💸 Sold ${car.name} for ${fmt(val)} (60% market)`,
-          changes:[`Wallet +${fmt(val)} (now ${fmt(u.wallet)})`,
-            ...(soldInst?[`Instance ${soldInst.instanceId} · condition ${soldInst.condition}% retired (worst of the fleet first)`]:[])],
+          changes:[`Wallet +${fmt(val)} (now ${fmt(u.wallet)})`],
           consequences:[`clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day`],
           next:['.garage','.cars','.wallet'] }),['.garage','.cars','.wallet']);
       }
@@ -2709,7 +2692,7 @@ export class Peace {
       case 'joint': {
         { const bad = args.filter(a => !/^@/.test(a) && !/^(accept|decline)$/i.test(a));
           if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — no invite sent, nothing fought. Usage: .joint @ally @target`); }
-        sanitizeDoorStores(this.db, this.owner);
+        sanitizeDoorStores(this.db);
         const sub = (args[0] || '').toLowerCase();
         if (sub === 'accept' || sub === 'decline') {
           const inv = this.db.jointInvites[from];
@@ -3286,7 +3269,7 @@ export class Peace {
         const worth = netWorthOf(this.db, tid, t).total;
         const earned = earnedTitles(t, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === tid });
         const assignedRaw = this.db.titles?.[tid];
-        const assigned = cleanAssignedTitle(assignedRaw, tid, this.owner) || null;
+        const assigned = typeof assignedRaw === 'string' ? assignedRaw : null;
         const lines = [`🏷️ *${goldName(t)}* titles`,
           assigned ? `👑 Owner-assigned: *${assigned}* (displays first)` : null,
           ...earned.map(([x, how]) => `${x} — ${how}`)].filter(Boolean);
@@ -3296,14 +3279,14 @@ export class Peace {
       case 'title': {
         // Owner-assigned titles (Septorch shape: The Architect, Black
         // Mamba). Global scope, owner/sudo only, owner title reserved.
-        sanitizeDoorStores(this.db, this.owner);
+        sanitizeDoorStores(this.db);
         if (mentions.length > 1)
           return R('⚠️ Extra second person — nothing assigned. Usage: .title @user <title>');
         const t = target();
         if (!t && mentions[0]) return noAccount('.title @user <title>');
         if (!t && args.length)
           return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing shown or assigned. Usage: .title · .title @user <title>`);
-        if (!t) { const mine = cleanAssignedTitle(this.db.titles[from], from, this.owner);
+        if (!t) { const mine = this.db.titles[from];
           return R(mine ? `🏷️ Your title: *${mine}*` : 'No title yet. Owner assigns: .title @user <title>', ['.profile', '.forbes']); }
         if (!isOwner) return R('Owner only — titles are assigned by the owner.');
         const tid = mentions[0];
@@ -3335,7 +3318,7 @@ export class Peace {
           .filter(([, x]) => x && typeof x === 'object')
           .map(([id, x]) => { const worth = netWorthOf(this.db, id, x).total;
             const et = earnedTitles(x, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === id });
-            const dt = displayTitle(cleanAssignedTitle(this.db.titles?.[id], id, this.owner), et);
+            const dt = displayTitle(this.db.titles?.[id], et);
             const level = Math.max(1, Math.floor(Number(x.level)) || 1);
             return { id, name: goldName(x, id) + (dt ? ` · ${dt}` : ''), worth, level, me: id === from, tier: tierOf(worth) }; })
           .sort(rankCompare)
@@ -3389,8 +3372,7 @@ export class Peace {
         if (mentions[0] && !target()) return noAccount(`.${cmd} [@user]`);
         const t = target() || u, p = this.power(t);
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
-        const pTitle = cleanAssignedTitle(this.db.titles?.[tId], tId, this.owner);
-        const pText = `👤 *${goldName(t)}*${pTitle ? ' · ' + pTitle : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(plainObj(t.cars)?t.cars:{}).reduce((a,q)=>a+qtyOf(q),0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
+        const pText = `👤 *${goldName(t)}*${typeof this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] === 'string' ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(plainObj(t.cars)?t.cars:{}).reduce((a,q)=>a+qtyOf(q),0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
         const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
         pr.exactButtons = true; pr.nativeCard = true; pr.cardTitle = '👤 Galaxy Profile';
         pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,

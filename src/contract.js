@@ -73,6 +73,12 @@ export function validateCommands(list) {
     if (c.cost !== undefined &&
         !['free', 'coins', 'heavy'].includes(c.cost))
       problems.push('invalid cost');
+    // Declared capability (audit): a command may state the world
+    // capability it needs; inference is only the default.
+    if (c.capability !== undefined &&
+        !['cultivation','crime','economy','social','group','tools',
+          'games','trading','moderation'].includes(c.capability))
+      problems.push('invalid capability');
     if (problems.length) {
       quarantined.push({ name: label, problems });
       continue;
