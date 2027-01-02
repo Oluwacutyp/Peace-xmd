@@ -37,7 +37,7 @@ test('profile: owner, mapped partner, hashed stranger', () => {
   const p = jobforgeProfile(ctx(), {});
   assert.match(p, /^wa-[0-9a-f]{10}$/);
   assert.ok(!p.includes('2348'));
-  assert.equal(jobforgeUrl({}), ''); // unset = embedded rung, no localhost wall
+  assert.equal(jobforgeUrl({}), 'http://127.0.0.1:8765');
   assert.equal(jobforgeUrl({ JOBFORGE_URL: 'http://x:9/' }), 'http://x:9');
 });
 
@@ -48,8 +48,7 @@ test('bridge reply renders meaning labels, payload ids', async () => {
       { label: '.jobs draft 3', payload: 'rm -rf' }],
     profile: 'owner', intent: 'list' });
   const r = await callJobForge(ctx({ isOwner: true }),
-    '.jobs search accountant',
-    { fetchImpl, env: { JOBFORGE_URL: 'http://127.0.0.1:8765' } });
+    '.jobs search accountant', { fetchImpl, env: {} });
   assert.match(r.text, /Accountant/);
   assert.deepEqual(r.buttons, [
     { label: 'Draft application', id: '.jobs draft 3' },
@@ -60,13 +59,12 @@ test('bridge reply renders meaning labels, payload ids', async () => {
       platform: 'whatsapp' });
 });
 
-test('host down + embed off = honest unavailable, never fake jobs', async () => {
+test('host down = honest unavailable, never fake jobs', async () => {
   const fetchImpl = async () => {
     const e = new Error('connect ECONNREFUSED');
     e.cause = { code: 'ECONNREFUSED' }; throw e;
   };
-  const r = await callJobForge(ctx(), '.jobs list',
-    { fetchImpl, env: { JOBFORGE_URL: 'http://127.0.0.1:8765', JOBFORGE_EMBED: 'off' } });
+  const r = await callJobForge(ctx({ isOwner: true }), '.jobs list', { fetchImpl, env: {} });
   assert.match(r.text, /host not running/);
   assert.match(r.text, /nothing was faked/);
   assert.match(r.text, /python -m jobforge\.jobsearch serve/);
@@ -77,7 +75,6 @@ test('host down + embed off = honest unavailable, never fake jobs', async () => 
 test('401 names the token wall', async () => {
   const fetchImpl = async () => ({ ok: false, status: 401,
     json: async () => ({ error: 'unauthorized' }) });
-  const r = await callJobForge(ctx(), '.jobs list',
-    { fetchImpl, env: { JOBFORGE_URL: 'http://x:9', JOBFORGE_EMBED: 'off' } });
+  const r = await callJobForge(ctx({ isOwner: true }), '.jobs list', { fetchImpl, env: {} });
   assert.match(r.text, /JOBFORGE_API_TOKEN/);
 });

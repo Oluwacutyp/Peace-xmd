@@ -324,7 +324,7 @@ export function fillReply(keyOrSpec, answers, keyHint) {
       `• ${f.label}: ${done[i] || '—'}`);
     return R(`📋 *${spec.title}* received ✅\n${rows.join('\n')}`,
       { exactButtons: true, exactOnly: true, buttons: [
-        { id: `.nativeform ${key === 'custom' ? 'feedback' : key}`,
+        { id: `.nativeform restart ${key === 'custom' ? 'feedback' : key}`,
           text: '📋 Send another' },
         { id: '.menu', text: '🌌 Menu' }] });
   }
@@ -339,12 +339,15 @@ export function fillReply(keyOrSpec, answers, keyHint) {
       buttons: f.options.slice(0, 4).map(o =>
         ({ id: `${base}|${o}`, text: o })) });
   return R(`📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}` +
-    `${f.required === false ? ' (optional — type - to skip)' : ''}\n` +
-    'Type your answer here.',
+    `${f.required === false ? ' (optional)' : ''}\n` +
+    'Type your answer here' +
+    `${f.required === false ? ', or tap Skip note' : ''}.`,
     { exactButtons: true, exactOnly: true, buttons: [
-      { id: `.nativeform ${key === 'custom' ? 'feedback' : key}`,
-        text: '📋 Restart form' },
-      { id: '.menu', text: '🌌 Menu' }] });
+      ...(f.required === false
+        ? [{ id: `${base}|—`, text: '⏭️ Skip note' }] : []),
+      { id: '.nativeform cancel', text: '✖️ Cancel form' },
+      { id: `.nativeform restart ${key === 'custom' ? 'feedback' : key}`,
+        text: '📋 Restart form' }] });
 }
 
 // A plain typed message from someone mid-form. Returns a reply
@@ -398,6 +401,16 @@ export const NATIVEFORM_COMMANDS = [
     usage: '.nativeform feedback|order|apply · .nativeform custom <title> | <field> | <field:a/b> · .nativeform card feedback',
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: ctx => {
+      if (/^(cancel|off|disable|stop)$/i.test(String(ctx.arg || '').trim())) {
+        const open = textFormSessions.get(ctx.chat, ctx.from);
+        textFormSessions.clear(ctx.chat, ctx.from);
+        return R(open ? `📋 *${open.spec.title}* cancelled — nothing was sent.`
+          : '📋 No form open here — .nativeform feedback starts one.',
+          { exactButtons: true, exactOnly: true, buttons: [
+            { id: '.nativeform restart feedback', text: '📋 Feedback form' },
+            { id: '.menu', text: '🌌 Menu' }] });
+      }
+      const restart = String(ctx.arg || '').match(/^restart\s+([\s\S]+)$/i);
       const fill = String(ctx.arg || '').match(/^fill\s+(\w+)((?:\|[^|]*)*)$/);
       if (fill) {
         const key = fill[1].toLowerCase();
@@ -419,13 +432,31 @@ export const NATIVEFORM_COMMANDS = [
       // Card is opt-in: Web renders it buttonless, so the text
       // chain above it must stand alone either way.
       const cardArg = String(ctx.arg || '').match(/^card\s+([\s\S]+)$/i);
-      const spec = parseFormSpec(cardArg ? cardArg[1] : ctx.arg);
+      const spec = parseFormSpec(restart ? restart[1]
+        : cardArg ? cardArg[1] : ctx.arg);
       if (spec.error) return R(`${FORM_USAGE}\n⚠️ ${spec.error}`,
         { exactButtons: true, exactOnly: true,
           buttons: [{ id: '.nativeform feedback', text: '📋 Feedback form' },
             { id: '.nativeform apply', text: '🥷🏼 Clan application' }] });
       const key = Object.keys(FORM_TEMPLATES)
         .find(k => FORM_TEMPLATES[k].title === spec.title) || 'custom';
+      // Conflict guard: a second form never silently overwrites
+      // an open one (answers lost mid-step). Continue, discard,
+      // or cancel — explicit doors only.
+      const open = restart ? null
+        : textFormSessions.get(ctx.chat, ctx.from);
+      // same-form retype = restart intent; only a DIFFERENT form conflicts
+      if (open && open.key !== key) return R(
+        `📋 *${open.spec.title}* is still open — step ` +
+        `${open.answers.length + 1}/${open.spec.fields.length}. ` +
+        `Starting *${spec.title}* would discard it.`,
+        { exactButtons: true, exactOnly: true, buttons: [
+          { id: `.nativeform fill ${open.key}` +
+              (open.answers.length ? '|' + open.answers.join('|') : ''),
+            text: '▶️ Continue open form' },
+          { id: `.nativeform restart ${key === 'custom' ? 'feedback' : key}`,
+            text: '🗑️ Discard & start new' },
+          { id: '.nativeform cancel', text: '✖️ Cancel form' }] });
       textFormSessions.arm(ctx.chat, ctx.from, spec, key, []);
       const first = spec.fields[0];
       return R(formFallbackText(spec),
@@ -434,7 +465,9 @@ export const NATIVEFORM_COMMANDS = [
           buttons: first?.options
             ? first.options.slice(0, 4).map(o =>
               ({ id: `.nativeform fill ${key}|${o}`, text: o }))
-            : [{ id: '.menu', text: '🌌 Menu' }] });
+            : [...(first?.required === false
+                ? [{ id: `.nativeform fill ${key}|—`, text: '⏭️ Skip note' }] : []),
+              { id: '.nativeform cancel', text: '✖️ Cancel form' }] });
     } },
   { name: 'webview', category: 'makers', aliases: ['inapp'],
     desc: 'Open an https link inside WhatsApp (webview CTA button)',

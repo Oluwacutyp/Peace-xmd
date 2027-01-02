@@ -70,7 +70,15 @@ export const exampleQty = price => { const p = Number(price);
 const usd = fmtUsd;
 const ngn = n => '₦' + Math.round(Number(n)).toLocaleString('en-NG');
 const chg = n => Number.isFinite(n)
-  ? ` ${n >= 0 ? '🟢 +' : '🔴 '}${n.toFixed(2)}% 24h` : '';
+  ? ` ${n >= 0 ? '🟢+' : '🔴'}${n.toFixed(2)}%` : '';
+// Compact ₦ (proportional font: full ₦150,000,000 rows wrapped
+// the desk box and the bubble vanished on Web). ₦150m / ₦4.5m.
+export const ngnShort = n => { const v = Number(n);
+  if (!Number.isFinite(v)) return '₦0';
+  const a = Math.abs(v);
+  const s = a >= 1e9 ? (v/1e9).toFixed(2)+'b' : a >= 1e6 ? (v/1e6).toFixed(1)+'m'
+    : a >= 1e3 ? (v/1e3).toFixed(1)+'k' : String(Math.round(v));
+  return '₦' + s.replace(/\.0+([bmk])$/, '$1'); };
 
 // next88: folio/watch exact generated shapes. Legacy junk
 // (qty/avg 1e18/string/negative/NaN, non-object holding,
@@ -150,17 +158,19 @@ export const TRADING_COMMANDS = [
           getJSON(ctx, 'https://open.er-api.com/v6/latest/USD').catch(() => null),
           getJSON(ctx, 'https://api.gold-api.com/price/XAU').catch(() => null)]);
         const rows = ids.filter(id => prices[id]).map(id =>
-          `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${usd(prices[id].usd)} · ${ngn(prices[id].ngn)}${chg(prices[id].usd_24h_change)}`);
+          `🪙 *${SYM[id] || id.toUpperCase()}* ${usd(prices[id].usd)}${chg(prices[id].usd_24h_change)} · ${ngnShort(prices[id].ngn)}`);
         cleanFolio(u);
         const folio = Object.keys(u.folio).length
-          ? `│ 💼 Portfolio: ${Object.keys(u.folio).length} holding(s) — .portfolio for live PnL`
-          : '│ 💼 Portfolio empty — .portfolio add btc 0.01 starts paper trading';
-        return R(['╭─ 📈 *TRADING DESK* · live', ...rows,
-          fx?.rates?.NGN ? `│ 💱 USD/NGN *${ngn(fx.rates.NGN)}* · EUR/NGN ${ngn(fx.rates.NGN / fx.rates.EUR)} · GBP/NGN ${ngn(fx.rates.NGN / fx.rates.GBP)}` : '│ 💱 FX source down — .forex retries',
-          gold?.price ? `│ 🥇 XAUUSD *${usd(gold.price)}* /oz` : '│ 🥇 Gold source down — .goldprice retries',
-          folio,
-          '│ Doors: .crypto <coin> · .portfolio · .forex · .goldprice · .desk watch btc',
-          '╰──────────────────╯'].join('\n'), { buttons: doors });
+          ? `💼 ${Object.keys(u.folio).length} holding(s) — tap Portfolio`
+          : '💼 Empty — .portfolio add btc 0.01';
+        // No box frame / long rules: proportional font wrapped
+        // them and the interactive bubble vanished on Web.
+        // Short rows + exact 3 doors = renders everywhere.
+        return R(['📈 *TRADING DESK* · live', ...rows,
+          fx?.rates?.NGN ? `💱 $1 = *${ngn(fx.rates.NGN)}* · €1 = ${ngn(fx.rates.NGN / fx.rates.EUR)}` : '💱 FX down — .forex retries',
+          gold?.price ? `🥇 XAUUSD *${usd(gold.price)}*/oz` : '🥇 Gold down — .goldprice retries',
+          folio].join('\n'),
+          { exactButtons: true, buttons: doors.slice(1) });
       } catch (e) { return fail(e); }
     } },
   { name: 'portfolio', category: 'trading', aliases: ['folio', 'holdings'],
@@ -222,18 +232,18 @@ export const TRADING_COMMANDS = [
         let totUsd = 0, totCost = 0, totNgn = 0;
         const rows = ids.map(id => {
           const h = u.folio[id], p = prices[id];
-          if (!p) return `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${fmtQty(h.qty)} · price source missed it`;
+          if (!p) return `🪙 *${SYM[id] || id.toUpperCase()}* ${fmtQty(h.qty)} · no price`;
           const val = h.qty * p.usd, pnl = val - h.qty * h.avg;
           totUsd += val; totCost += h.qty * h.avg; totNgn += h.qty * p.ngn;
-          return `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${fmtQty(h.qty)} @ ${usd(p.usd)} = *${usd(val)}* (${ngn(h.qty * p.ngn)})\n` +
-            `│    avg ${usd(h.avg)} · PnL ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)}${chg(p.usd_24h_change)}`;
+          return `🪙 *${SYM[id] || id.toUpperCase()}* ${fmtQty(h.qty)} = *${usd(val)}* (${ngnShort(h.qty * p.ngn)})\n` +
+            `   avg ${usd(h.avg)} · PnL ${pnl >= 0 ? '🟢+' : '🔴'}${usd(pnl)}`;
         });
         const pnl = totUsd - totCost;
-        return R(['╭─ 💼 *PORTFOLIO* · live paper', ...rows,
-          `│ Σ Value *${usd(totUsd)}* · ${ngn(totNgn)}`,
-          `│ Σ PnL ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)}${totCost ? ` (${(pnl / totCost * 100).toFixed(2)}%)` : ''}`,
-          '│ .portfolio add <coin> <qty> · .portfolio sell <coin> all',
-          '╰──────────────────╯'].join('\n'), { buttons: doors });
+        return R(['💼 *PORTFOLIO* · live paper', ...rows,
+          `Σ *${usd(totUsd)}* · ${ngnShort(totNgn)}`,
+          `Σ PnL ${pnl >= 0 ? '🟢+' : '🔴'}${usd(pnl)}${totCost ? ` (${(pnl / totCost * 100).toFixed(2)}%)` : ''}`,
+          '.portfolio add <coin> <qty>'].join('\n'),
+          { exactButtons: true, buttons: [doors[0], doors[2], doors[3]] });
       } catch (e) { return fail(e); }
     } },
   { name: 'forex', category: 'trading', aliases: ['fxrates', 'rates'],
@@ -249,12 +259,13 @@ export const TRADING_COMMANDS = [
         const cur = (ctx.args[1] || 'USD').toUpperCase();
         const conv = amt > 0 && r[cur]
           ? `\n💱 ${amt} ${cur} = *${ngn(amt / r[cur] * r.NGN)}*` : '';
-        return R(['╭─ 💱 *FX DESK* · live',
-          `│ 🇺🇸 USD/NGN *${ngn(r.NGN)}*`,
-          `│ 🇪🇺 EUR/NGN *${ngn(r.NGN / r.EUR)}* · 🇬🇧 GBP/NGN *${ngn(r.NGN / r.GBP)}*`,
-          `│ 🇨🇳 CNY/NGN ${ngn(r.NGN / r.CNY)} · 🇦🇪 AED/NGN ${ngn(r.NGN / r.AED)} · 🇿🇦 ZAR/NGN ${ngn(r.NGN / r.ZAR)}`,
-          `│ Convert: .forex 100 eur · .fx 100 USD NGN${conv}`,
-          '╰──────────────────╯'].join('\n'), { buttons: doors });
+        return R(['💱 *FX DESK* · live',
+          `🇺🇸 $1 = *${ngn(r.NGN)}*`,
+          `🇪🇺 €1 = *${ngn(r.NGN / r.EUR)}*`,
+          `🇬🇧 £1 = *${ngn(r.NGN / r.GBP)}*`,
+          `🇨🇳 ¥1 = ${ngn(r.NGN / r.CNY)} · 🇦🇪 AED ${ngn(r.NGN / r.AED)}`,
+          `Convert: .forex 100 eur${conv}`].join('\n'),
+          { exactButtons: true, buttons: [doors[0], doors[1], doors[3]] });
       } catch (e) { return fail(e); }
     } },
   { name: 'goldprice', category: 'trading', aliases: ['xauusd', 'goldspot'],
@@ -270,12 +281,12 @@ export const TRADING_COMMANDS = [
         const perGram = g.price / 31.1035;
         const grams = parseFloat(ctx.args[0]);
         const ngnRate = fx?.rates?.NGN;
-        return R(['╭─ 🥇 *GOLD · XAUUSD* · live spot',
-          `│ 1 oz *${usd(g.price)}*${ngnRate ? ` · ${ngn(g.price * ngnRate)}` : ''}`,
-          `│ 1 gram ${usd(perGram)}${ngnRate ? ` · ${ngn(perGram * ngnRate)}` : ''}`,
-          grams > 0 ? `│ ${grams}g = *${usd(grams * perGram)}*${ngnRate ? ` · ${ngn(grams * perGram * ngnRate)}` : ''}` : '│ Value yours: .goldprice 10 (grams)',
-          `│ Updated ${g.updatedAtReadable || 'just now'} · GoldenSwing trades this metal`,
-          '╰──────────────────╯'].join('\n'), { buttons: doors });
+        return R(['🥇 *GOLD · XAUUSD* · live',
+          `1 oz *${usd(g.price)}*${ngnRate ? ` · ${ngnShort(g.price * ngnRate)}` : ''}`,
+          `1g ${usd(perGram)}${ngnRate ? ` · ${ngnShort(perGram * ngnRate)}` : ''}`,
+          grams > 0 ? `${grams}g = *${usd(grams * perGram)}*${ngnRate ? ` · ${ngnShort(grams * perGram * ngnRate)}` : ''}` : 'Yours: .goldprice 10 (grams)',
+          `Updated ${g.updatedAtReadable || 'just now'}`].join('\n'),
+          { exactButtons: true, buttons: doors.slice(0, 3) });
       } catch (e) { return fail(e); }
     } },
 ];

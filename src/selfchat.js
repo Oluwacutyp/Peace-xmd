@@ -75,9 +75,15 @@ export class SelfCommandGuard {
     this.sentTexts.set(t, (this.sentTexts.get(t) || 0) + 1);
     if (this.sentTexts.size > 100) this.sentTexts.delete(this.sentTexts.keys().next().value);
   }
-  admit({ id, body } = {}) {
+  admit({ id, body, formOpen = false } = {}) {
     const text = String(body || '').trim();
-    if (!DOT_CMD_RE.test(text)) return { ok: false, why: 'not-dot-command' };
+    // Plain self text stays notes/AI chat — EXCEPT an open text
+    // form for this person in this chat: its free-text/number
+    // step is answered by plain typing, and dot-only admission
+    // left step 3 dead in self-chat (owner live). Bot echo /
+    // sent-id / footer / dedupe guards below still apply.
+    if (!DOT_CMD_RE.test(text) && !formOpen)
+      return { ok: false, why: 'not-dot-command' };
     if (FOOTER_RE.test(text) || BUTTON_FOOTER_RE.test(text))
       return { ok: false, why: 'bot-footer' };
     if (id && this.sentIds.has(id)) return { ok: false, why: 'bot-sent-id' };
@@ -102,7 +108,7 @@ export const selfReplyEnabled = settings => settings?.selfreply === true;
 // eligible; groups/DMs only while the toggle is on; status and
 // broadcast lists never. Everything admitted still passes the loop
 // guard (dot-only, bot-sent ids, reply echo, footer, dedupe).
-export function admitSelfMessage({ key, body, settings, user, guard } = {}) {
+export function admitSelfMessage({ key, body, settings, user, guard, formOpen = false } = {}) {
   if (!key?.fromMe) return { ok: false, why: 'not-from-me' };
   const selfChat = isSelfChatKey(key, user);
   if (!selfChat) {
@@ -112,7 +118,7 @@ export function admitSelfMessage({ key, body, settings, user, guard } = {}) {
         && !chat.endsWith('@lid') && !chat.endsWith('@newsletter'))
       return { ok: false, why: 'not-group-or-dm' };
   }
-  const r = guard.admit({ id: key.id, body });
+  const r = guard.admit({ id: key.id, body, formOpen });
   return { ...r, selfChat };
 }
 

@@ -51,7 +51,7 @@ import { webAuthorized, pairingPage, resolvePort, routePath } from './webpair.js
 import { dueChanPosts, completeChanPost, noteChanPostFailure, CHAN_ART, isChannelJid as isNewsletterJid, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
-import { sendNativeForm, parseFormAnswer, formSessions, webviewContent, iconButtons } from './nativeform.js';
+import { sendNativeForm, parseFormAnswer, formSessions, textFormSessions, webviewContent, iconButtons } from './nativeform.js';
 import { sendAuraBanners } from './aurabanner.js';
 import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
 import { sendDocThumbs } from './docthumb.js';
@@ -2487,9 +2487,13 @@ async function start() {
             || msg.message?.imageMessage?.caption
             || msg.message?.videoMessage?.caption
             || buttonTapId(msg.message) || '';
+          const formFroms = [peace.owner, normalizeJid(sock.user?.id),
+            chat, msg.key.participant].filter(Boolean);
+          const formOpen = formFroms.some(f =>
+            textFormSessions.get(chat, f));
           if (!admitSelfMessage({ key: msg.key, body: selfBody,
             settings: peace.db.settings, user: sock.user,
-            guard: selfGuard }).ok) continue;
+            guard: selfGuard, formOpen }).ok) continue;
           selfCmd = true;
           selfCmdMsg = true;
         }
@@ -2649,7 +2653,7 @@ async function start() {
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
         let effBody=body;
-        if(body&&!/^[.!/#]/.test(body.trim())&&outfitSessions.has(chat+':'+from)) effBody='.outfit '+body.trim();
+        if(body&&!/^[.!/#]/.test(body.trim())&&!textFormSessions.get(chat,from)&&outfitSessions.has(chat+':'+from)) effBody='.outfit '+body.trim(); // open form claims plain text first
         const heavyCmd = /^\.(play|song|video|ytmp3|ytmp4|download|tiktok|instagram|livephoto|imagine|flux|draw|outfit|clothes)\b/i.test(effBody.trim());
         const heavyT0 = Date.now();
         if (heavyCmd) { console.log(`heavy start ${body.trim().slice(0, 60)} chat=${chat}`);

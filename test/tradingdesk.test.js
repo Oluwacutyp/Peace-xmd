@@ -25,7 +25,7 @@ test('finder: crypto/portfolio/fx/gold land on desk doors', () => {
     assert.ok(findCommands(q,5).some(h=>h.name===want),q);
 });
 test('desk + forex + gold live-shaped', async () => {
-  assert.match((await cmd('desk').run(ctx())).text,/TRADING DESK[\s\S]*BTC[\s\S]*USD\/NGN[\s\S]*XAUUSD/);
+  assert.match((await cmd('desk').run(ctx())).text,/TRADING DESK[\s\S]*BTC[\s\S]*\$1 =[\s\S]*XAUUSD/);
   assert.match((await cmd('forex').run(ctx(['100','eur']))).text,/100 EUR = \*₦166,667\*/);
   assert.match((await cmd('goldprice').run(ctx(['10']))).text,/10g =/);
 });

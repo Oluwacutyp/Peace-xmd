@@ -1655,6 +1655,11 @@ export class Peace {
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
     if (!m) {
+      // Open form claims plain text FIRST (conflict guard):
+      // antilink/antibadword/filter/AFK must not eat a form
+      // answer (a note with a link is still the answer).
+      const formFirst = takeTextFormAnswer(chat, from, raw);
+      if (formFirst) return formFirst;
       const g = this.db.groups[chat];
       const linkMode = isGroup && g && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw)
         ? antilinkMode(g) : 'off';
@@ -1720,8 +1725,6 @@ export class Peace {
       // only button payloads advanced .nativeform). An open
       // form for THIS person in THIS chat claims their plain
       // text before games/natural routing; cancel stops it.
-      const formReply = takeTextFormAnswer(chat, from, raw);
-      if (formReply) return formReply;
       // No-prefix game answers: active scramble/maths/trivia in this chat.
       cleanGameChat(this.db, chat, from);
       const gstate = this.db.games[chat] || {};
