@@ -796,17 +796,64 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
 }, ['meditate', 'qi']);
 cmd('breakthrough', 'jianghu', 'Face the bottleneck (quest only at major realm, Stage 9)', ctx => {
   const j = ensureJ(ctx.u);
-  if (j.qi < qiNeed(j)) return R(`Not yet: qi ${j.qi}/${qiNeed(j)}${j.bankedQi ? ` · banked ${j.bankedQi}` : ''}. .cultivate, .explore, .story for qi.`);
-  if (j.realm >= REALMS.length - 1 && j.stage >= 9) return R('👑 Mahayana peak. The heavens themselves take notes.');
+  if (j.qi < qiNeed(j)) {
+    const need = qiNeed(j), missing = need - j.qi, doors = [];
+    const target = j.stage >= 9 ? `${REALMS[j.realm + 1] || 'next realm'} · Stage 1` : `${REALMS[j.realm]} · Stage ${j.stage + 1}`;
+    if (j.cores > 0) doors.push({ label: `🔮 Absorb ${j.cores} cores (+${j.cores * 15} qi)`, id: '.cores absorb',
+      why: j.cores * 15 >= missing ? `closes the ${missing} qi gap · +${j.cores * 8} system XP too`
+        : `lands qi ${j.qi + j.cores * 15}/${need} · ${missing - j.cores * 15} qi still owed` });
+    if (j.energy >= 10) doors.push({ label: '🧘 Cultivate (10 energy)', id: '.cultivate',
+      why: `${missing} qi to the gate · overflow banks, never lost` });
+    if (j.energy >= 12) doors.push({ label: '⚔️ Explore for qi + cores', id: '.explore',
+      why: '12 energy · victory pays qi and monster cores' });
+    if (!doors.length) doors.push({ label: '🛌 Rest & recover energy', id: '.rest',
+      why: `energy ${Math.floor(j.energy)} — cultivate wants 10` });
+    if (doors.length < 3 && (j.mats?.herbs || 0) >= 2) doors.push({ label: '🍲 Cook stew (+20 qi)', id: '.cook',
+      why: `2 herbs held · lands qi ${Math.min(need, j.qi + 20)}/${need}` });
+    return doorReply(
+      `⚡ *Bottleneck not full* — qi ${j.qi}/${need}, ${missing} more qi to face ` +
+      `${target}${j.bankedQi ? ` · banked ${j.bankedQi} qi tempers meanwhile` : ''}. ` +
+      `${j.stage >= 9 ? 'Major crossing: promotion quest gates it once full.' : 'Minor stage: no quest, fill and cross.'} ` +
+      `Chance when full rides body, pill and tempering — gear adds nothing. Fill now:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+      `\nThen .breakthrough.`, doors, 'Fill qi — applied at once');
+  }
+  if (j.realm >= REALMS.length - 1 && j.stage >= 9) return doorReply(
+    `👑 *${REALMS[j.realm]} · Stage 9 — the named road ends here.* No higher realm ` +
+    `stands in the ledger; banked qi ${j.bankedQi || 0} still tempers the body. ` +
+    `Power now is for sect, story and the living world:\n` +
+    `• Contracts — paid danger at your grade\n• Story — Season 1 chapters\n• Cultivator — your full card`,
+    [{ label: '📋 Contracts', id: '.contracts', why: 'paid danger at your grade' },
+     { label: '📖 Story', id: '.story', why: 'Season 1 chapters & choices' },
+     { label: '🧘 Cultivator card', id: '.cultivator', why: 'realm, qi, power, doors' }],
+    'Peak — applied at once');
   const major = j.stage >= 9;
   const promo = j.promotion?.gate === 'realm' && j.promotion.realm === j.realm && j.promotion.stage === j.stage;
   const trialReady = j.trial && (!j.trial.gate || j.trial.gate === 'realm') && j.trial.forRealm === j.realm
     && (j.trial.forStage === undefined || j.trial.forStage === j.stage) && trialDone(j);
   if (major && !promo && !trialReady)
-    return R(`⚖️ *Major realm — promotion quest first.* Stage 9 → ${REALMS[j.realm+1]||'next realm'} is a named-realm crossing, the only kind a quest gates. Minor stages never need one. .trial start — difficulty scales with your level.\nMeanwhile overflow qi banks and tempers your body (+${Math.round(tempering(j)*100)}% body power).`,
-      ['.trial start', '.cultivate', '.contracts']);
+    return doorReply(
+      `⚖️ *Major realm — promotion quest first.* Qi ${j.qi}/${qiNeed(j)} full, ` +
+      `Stage 9 → ${REALMS[j.realm + 1] || 'next realm'} is a named-realm crossing, ` +
+      `the only kind a quest gates. Minor stages never need one. Difficulty scales ` +
+      `with your level; overflow qi banks and tempers your body ` +
+      `(+${Math.round(tempering(j) * 100)}% body power) meanwhile:\n` +
+      `• Trial start — earn the promotion, then breakthrough\n` +
+      `• Cultivate — overflow banks as tempering\n• Contracts — paid danger meanwhile`,
+      [{ label: '⚖️ Trial start', id: '.trial start', why: 'earn the promotion, then .breakthrough' },
+       { label: '🧘 Cultivate (bank overflow)', id: '.cultivate', why: 'overflow tempers the body' },
+       { label: '📋 Contracts', id: '.contracts', why: 'paid danger meanwhile' }],
+      'Major gate — applied at once');
   if (major && j.realm >= 1 && (j.novel?.enlightenment || 0) < 40)
-    return R(`🪷 *Enlightenment gate.* A full qi bar does not cross a realm — comprehension is ${(j.novel?.enlightenment || 0)}%/40%. Sit with the tablet: .enlighten`, ['.enlighten', '.cultivate']);
+    return doorReply(
+      `🪷 *Enlightenment gate.* Qi ${j.qi}/${qiNeed(j)} full, but comprehension is ` +
+      `${(j.novel?.enlightenment || 0)}%/40% — ${40 - (j.novel?.enlightenment || 0)}% more ` +
+      `before ${REALMS[j.realm + 1] || 'the next realm'} opens. The bar stays full; ` +
+      `overflow banks meanwhile:\n• Enlighten — sit with the tablet\n` +
+      `• Cultivate — overflow banks as tempering`,
+      [{ label: '🪷 Enlighten', id: '.enlighten', why: `${40 - (j.novel?.enlightenment || 0)}% comprehension owed` },
+       { label: '🧘 Cultivate (bank overflow)', id: '.cultivate', why: 'overflow tempers the body' }],
+      'Enlightenment — applied at once');
   if (major && j.novel) j.novel.enlightenment = 0;
   j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
   const pillUsed = j.pills > 0;
@@ -1737,12 +1784,36 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
     return R(`⚠️ Extra “${ctx.args.slice(sub === 'choose' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .system ${sub}${sub === 'choose' ? ' <id>' : ''}`);
   if (sub === 'promote') {
     if (!j.system) return systemGate('Promotion');
-    if (j.sysXp < j.sysLevel * 100) return R(`Not at the cap: XP ${j.sysXp}/${j.sysLevel * 100}. Overflow banks once full.`);
+    if (j.sysXp < j.sysLevel * 100) {
+      const cap = j.sysLevel * 100, missing = cap - j.sysXp, doors = [];
+      if (j.cores > 0) doors.push({ label: `🔮 Absorb ${j.cores} cores (+${j.cores * 8} XP)`, id: '.cores absorb',
+        why: j.cores * 8 >= missing ? `closes the ${missing} XP gap · +${j.cores * 15} qi too`
+          : `lands XP ${j.sysXp + j.cores * 8}/${cap} · ${missing - j.cores * 8} XP still owed` });
+      if (j.stones >= 15) doors.push({ label: '🧪 XP potion (+150 XP)', id: '.systemshop xppotion',
+        why: `15 stones · ${missing} XP owed to Lv${j.sysLevel + 1}` });
+      doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest',
+        why: 'up to 130 XP a day on claim' });
+      return doorReply(
+        `🖥️ *${SYSTEMS[j.system].name} Lv${j.sysLevel}* — XP ${j.sysXp}/${cap}, ` +
+        `${missing} more XP to the cap, then promotion to Lv${j.sysLevel + 1} pays ` +
+        `+3 stat points${j.sysLevel % 10 === 9 ? ' after the major promotion quest' : ' (minor level, no quest)'}. ` +
+        `Overflow banks once full, never lost. Earn XP now:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+        `\nThen .system promote.`, doors.slice(0, 3), 'Earn system XP — applied at once');
+    }
     const promo = j.promotion?.gate === 'system' && j.promotion.level === j.sysLevel;
     const trialReady = j.trial?.gate === 'system' && j.trial.level === j.sysLevel && trialDone(j);
     const sysMajor = j.sysLevel % 10 === 9; // Lv9->10, 19->20: major only
     if (sysMajor && !promo && !trialReady)
-      return R(`⚖️ *Major level — promotion quest first.* Lv${j.sysLevel} → Lv${j.sysLevel + 1} crosses a decade, the only kind a quest gates. .trial start. Banked XP (${j.bankedSysXp}) keeps tempering meanwhile.`, ['.trial start']);
+      return doorReply(
+        `⚖️ *Major level — promotion quest first.* XP ${j.sysXp}/${j.sysLevel * 100} full, ` +
+        `Lv${j.sysLevel} → Lv${j.sysLevel + 1} crosses a decade, the only kind a quest gates; ` +
+        `promotion then pays +3 stat points. Banked XP (${j.bankedSysXp || 0}) keeps ` +
+        `tempering meanwhile:\n• Trial start — earn the promotion, then promote\n` +
+        `• Daily quests — XP banks past the cap`,
+        [{ label: '⚖️ Trial start', id: '.trial start', why: 'earn the promotion, then .system promote' },
+         { label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'XP banks past the cap' }],
+        'Major level — applied at once');
   j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
     j.sysLevel++; j.statPoints += 3; j.sysXp = 0;
     const released = Math.min(j.bankedSysXp || 0, j.sysLevel * 100);
@@ -1770,11 +1841,27 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
     Object.keys(SYSTEMS).map(id => `.system choose ${id}`));
   const s = SYSTEMS[j.system];
   const unlocked = s.skills.filter((_, i) => j.sysLevel >= i * 3 + 1);
-  return R(`${s.icon} *[${s.name}]* Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}\n` +
-    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100${j.bankedSysXp ? ` · 🏦 banked XP ${j.bankedSysXp} (tempering +${Math.round(tempering(j)*100)}%)` : ''}${j.sysXp >= j.sysLevel * 100 ? '\n⚖️ At cap — ' + (j.sysLevel%10===9?'major promotion quest: .trial start, then .system promote':'minor level — no quest, just .system promote') : ''}\n` +
-    `STR ${j.stats.str} AGI ${j.stats.agi} VIT ${j.stats.vit} INT ${j.stats.int} · stat points ${j.statPoints} (.sysstats add str)\n` +
-    `Skills unlocked: ${unlocked.join(', ')}${liveUntil(j.transformUntil) ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}`,
-    ['.dailyquest', '.transform', '.systemshop']);
+  const cap = j.sysLevel * 100, missing = Math.max(0, cap - j.sysXp), doors = [];
+  if (missing === 0) doors.push(j.sysLevel % 10 === 9
+    ? { label: '⚖️ Trial start (major quest)', id: '.trial start', why: `Lv${j.sysLevel} → Lv${j.sysLevel + 1} crosses a decade` }
+    : { label: `⬆️ Promote to Lv${j.sysLevel + 1} (+3 points)`, id: '.system promote', why: 'XP cap full · minor level, no quest' });
+  else doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest',
+    why: `${missing} XP to cap · promote pays +3 points` });
+  if (j.statPoints > 0) doors.push({ label: `📊 Spend ${j.statPoints} stat points`, id: '.sysstats',
+    why: `cap ${statCapFor(j)} per stat · points held` });
+  if (j.blood >= 30) doors.push({ label: '🔥 Transform (power ×1.5)', id: '.transform',
+    why: `${s.resource} ${j.blood}/100 · wants 30` });
+  else doors.push({ label: '🛒 System shop', id: '.systemshop',
+    why: `${s.resource} ${j.blood}/100 · transform wants 30` });
+  return doorReply(
+    `${s.icon} *[${s.name}]* Lv${j.sysLevel} · XP ${j.sysXp}/${cap}` +
+    `${missing ? ` — ${missing} XP to the cap, promote then pays +3 stat points` : ' — cap full'}\n` +
+    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100` +
+    `${j.bankedSysXp ? ` · 🏦 banked XP ${j.bankedSysXp} (tempering +${Math.round(tempering(j) * 100)}%)` : ''}\n` +
+    `STR ${j.stats.str} AGI ${j.stats.agi} VIT ${j.stats.vit} INT ${j.stats.int} · stat points ${j.statPoints}\n` +
+    `Skills unlocked: ${unlocked.join(', ')}${liveUntil(j.transformUntil) ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'System — applied at once');
 }, ['sys']);
 cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
@@ -1807,7 +1894,24 @@ cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
         doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
         `\nThen .sysstats add ${stat}.`, doors, 'Earn stat points — applied at once');
     }
-    if (j.stats[stat] >= statCapFor(j)) return R(`🧬 ${stat.toUpperCase()} is capped at ${statCapFor(j)} by your evolution vessel — points cannot pour past it. Evolve to widen the cap: .evolve · .statcap`);
+    if (j.stats[stat] >= statCapFor(j)) {
+      const cap = statCapFor(j);
+      const nextCap = j.evolution < 3 ? [25, 50, 80, 120][j.evolution + 1] + (j.realm || 0) * 5 : cap + 5;
+      const doors = [];
+      for (const st of ['str','agi','vit','int','luck','per','cha','wil'])
+        if (st !== stat && j.stats[st] < cap && doors.length < 2)
+          doors.push({ label: `📊 ${st.toUpperCase()} ${j.stats[st]} → ${j.stats[st] + 1}`,
+            id: `.sysstats add ${st}`, why: `${j.statPoints} points held · cap ${cap}` });
+      doors.push({ label: '🧬 Evolve (widen vessel)', id: '.evolve',
+        why: j.evolution < 3 ? `cap ${cap} → ${nextCap} at next evolution` : `final evolution · realm breakthrough raises cap to ${nextCap}` });
+      return doorReply(
+        `🧬 *${stat.toUpperCase()} ${j.stats[stat]}/${cap} — vessel full, capped at ${cap}.* Points cannot pour ` +
+        `past the evolution cap; your ${j.statPoints} stat points stay held, none spent. ` +
+        `Next vessel cap is ${nextCap} (${j.evolution < 3 ? 'next evolution' : 'next realm'}); ` +
+        `gear never raises it. Spend or widen:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+        doors, 'Vessel capped — applied at once');
+    }
     j.statPoints--; j.stats[stat]++;
     return R(`📊 ${stat.toUpperCase()} → ${j.stats[stat]}. Points left ${j.statPoints}. Power ${jPower(ctx.u)}.`, ['.sysstats']);
   }
@@ -1815,6 +1919,12 @@ cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
   if (j.statPoints > 0) for (const st of ['str','agi','vit','int','luck','per','cha','wil'])
     if (j.stats[st] < cap) doors.push({ label: `📊 ${st.toUpperCase()} ${j.stats[st]} → ${j.stats[st] + 1}`,
       id: `.sysstats add ${st}`, why: `${j.statPoints} point${j.statPoints === 1 ? '' : 's'} held · cap ${cap}` });
+  const allCapped = ['str','agi','vit','int','luck','per','cha','wil'].every(st => j.stats[st] >= cap);
+  if (!doors.length && allCapped && j.statPoints > 0) {
+    doors.push({ label: '🧬 Evolve (widen vessel)', id: '.evolve',
+      why: `every stat capped at ${cap} · ${j.statPoints} points banked` });
+    doors.push({ label: '🧬 Stat caps ledger', id: '.statcap', why: `cap ${cap} · evolution widens it` });
+  }
   if (!doors.length) doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest',
     why: `${Math.max(0, j.sysLevel * 100 - j.sysXp)} XP to cap · promote pays +3 points` });
   doors.push({ label: '🖥️ System', id: '.system', why: `Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}` });
@@ -1822,7 +1932,8 @@ cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
     `📊 *System stats* — STR ${j.stats.str} · AGI ${j.stats.agi} · VIT ${j.stats.vit} · INT ${j.stats.int} · ` +
     `LUK ${j.stats.luck} · PER ${j.stats.per} · CHA ${j.stats.cha} · WIL ${j.stats.wil} (cap ${cap})\n` +
     `Stat points: ${j.statPoints}` +
-    (j.statPoints > 0 ? ' — spend one now:' : ` — ${Math.max(0, j.sysLevel * 100 - j.sysXp)} XP to the cap, promote pays +3:`) +
+    (allCapped && j.statPoints > 0 ? ` — every stat capped at ${cap}, points banked until the vessel widens:`
+      : j.statPoints > 0 ? ' — spend one now:' : ` — ${Math.max(0, j.sysLevel * 100 - j.sysXp)} XP to the cap, promote pays +3:`) +
     `\n` + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
     doors, 'Stats — applied at once');
 });
