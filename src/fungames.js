@@ -139,16 +139,39 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
       return R(`Extra word "${rest.find(a => !/^\d+$/.test(a)) || rest[1]}" — nothing changed. Usage: .connect4 @user [bet]`);
     const bet = Math.max(0, parseInt(rest[0]) || 0);
     if (bet > ctx.u.wallet) return R(`Bet ${fmt(bet)} exceeds wallet ${fmt(ctx.u.wallet)}.`);
+    // Escrow law: a standing game is never overwritten — a live pot
+    // would vanish. Only the challenger may replace their own
+    // pending (unescrowed) challenge.
+    const standing = g.c4;
+    if (standing && !(standing.state === 'pending' && standing.red === ctx.from))
+      return R(`🔴 A Connect 4 game is already ${standing.state}${standing.state === 'live' && standing.bet ? ` with ${fmt(standing.bet * 2)} pot escrowed` : ''} — nothing challenged, pot untouched. ${standing.state === 'live' ? 'Players exit with .connect4 resign (forfeits the pot).' : 'Challenger cancels with .connect4 cancel, opponent answers .connect4 accept|decline.'}`);
     g.c4 = { red: ctx.from, yellow: target, bet, state: 'pending',
       board: Array.from({ length: 6 }, () => Array(7).fill('')), turn: ctx.from };
     return R(`🔴 *CONNECT 4 challenge!* @${target.split('@')[0]} — ${ctx.u.name} challenges you${bet ? ` for ${fmt(bet)} (escrow on accept)` : ''}.\nAccept: .connect4 accept · Decline: .connect4 decline`,
       { mentions: [target] });
   }
   const m = g.c4;
-  if (!m) return R('Usage: .connect4 @user [bet]');
+  if (!m) return R(arg === 'cancel' || arg === 'resign'
+    ? '🔴 No Connect 4 game standing — nothing changed, no escrow moved.'
+    : 'Usage: .connect4 @user [bet]');
   if (ctx.args.length > 1)
     return R(`Extra word "${ctx.args[1]}" — nothing changed. Usage: .connect4 accept|decline|<1-7>`);
   if (arg === 'decline' && ctx.from === m.yellow) { delete g.c4; return R('🟡 Challenge declined.'); }
+  if (arg === 'cancel' || arg === 'resign') {
+    if (ctx.from !== m.red && ctx.from !== m.yellow)
+      return R('🔴 That Connect 4 game is not yours to exit — nothing changed, pot untouched.');
+    if (m.state === 'pending') { delete g.c4;
+      return R(ctx.from === m.red ? '🔴 Challenge cancelled — no escrow had moved.' : '🟡 Challenge declined.'); }
+    if (arg === 'cancel')
+      return R('🔴 A live game cannot be cancelled — .connect4 resign forfeits the pot to your opponent. Nothing changed.');
+    const winnerJid = ctx.from === m.red ? m.yellow : m.red;
+    const winner = ctx.peace.user(winnerJid);
+    winner.wallet += m.bet * 2;
+    recordGame(winner, 'win', m.bet); recordGame(ctx.u, 'loss', -m.bet);
+    delete g.c4;
+    return R(`🔴🟡 ${ctx.u.name} resigns — @${winnerJid.split('@')[0]} takes the pot${m.bet ? ` ${fmt(m.bet * 2)}` : ''}.`,
+      { mentions: [winnerJid] });
+  }
   if (arg === 'accept' && ctx.from === m.yellow && m.state === 'pending') {
     const red = ctx.peace.user(m.red);
     if (m.bet && (red.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.c4; return R('💸 Someone cannot cover the bet. Challenge void.'); }

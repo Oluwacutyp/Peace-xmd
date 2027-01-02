@@ -111,7 +111,7 @@ const cmd = (name, category, desc, run, opts = {}) =>
 cmd('dice', 'games', 'Roll a dice', ctx => R(`🎲 You rolled *${1 + Math.floor(ctx.peace.rng() * 6)}*`));
 cmd('coinflip', 'games', 'Flip a coin', ctx => R(`🪙 *${ctx.peace.rng() < 0.5 ? 'Heads' : 'Tails'}*`), { aliases: ['cf', 'flip'] });
 cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user rock [bet]', ctx => {
-  const extra = ctx.args.filter(a => !['rock','paper','scissors','decline'].includes(a.toLowerCase()) && !/^\d+$/.test(a) && !a.startsWith('@'));
+  const extra = ctx.args.filter(a => !['rock','paper','scissors','decline','cancel'].includes(a.toLowerCase()) && !/^\d+$/.test(a) && !a.startsWith('@'));
   if (extra.length) return R(`⚠️ Extra “${extra.join(' ').slice(0, 40)}” — nothing played. Usage: .rps [@user] rock|paper|scissors [bet]`);
   const g = games(ctx);
   const choice = ctx.args.map(a => a.toLowerCase()).find(a => ['rock','paper','scissors'].includes(a));
@@ -120,6 +120,15 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
   if ((ctx.args[0] || '').toLowerCase() === 'decline' && g.rpsPvp?.to === ctx.from) {
     ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet; delete g.rpsPvp;
     return R('✊ Challenge declined, escrow refunded.');
+  }
+  // Escrow exit law: the challenger can always take their locked
+  // money back — an opponent who never answers holds nothing hostage.
+  if ((ctx.args[0] || '').toLowerCase() === 'cancel') {
+    if (!g.rpsPvp) return R('✊ No RPS challenge standing — nothing cancelled, nothing moved.');
+    if (g.rpsPvp.from !== ctx.from && g.rpsPvp.to !== ctx.from)
+      return R('✊ That RPS challenge is not yours to cancel — nothing changed, escrow untouched.');
+    const bet = g.rpsPvp.bet; ctx.peace.user(g.rpsPvp.from).wallet += bet; delete g.rpsPvp;
+    return R(`✊ Challenge cancelled${bet ? `, ₦${bet.toLocaleString()} escrow refunded` : ''}.`);
   }
   if (target && ctx.botJid && target === ctx.botJid)
     return R('✊ Peace itself cannot answer a PvP challenge — nothing wagered, no escrow locked. Solo: .rps rock · PvP: .rps @user rock [bet]');
@@ -131,7 +140,7 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
     if (g.rpsPvp?.bet) ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet;
     ctx.u.wallet -= bet; // escrow challenger
     g.rpsPvp = { from: ctx.from, to: target, choice, bet, at: Date.now() };
-    return R(`✊ *RPS challenge!* @${target.split('@')[0]} — ${ctx.u.name} locked in${bet ? ` ₦${bet.toLocaleString()} escrow` : ''}. Answer: .rps rock|paper|scissors · decline: .rps decline`,
+    return R(`✊ *RPS challenge!* @${target.split('@')[0]} — ${ctx.u.name} locked in${bet ? ` ₦${bet.toLocaleString()} escrow` : ''}. Answer: .rps rock|paper|scissors · decline: .rps decline · challenger cancel: .rps cancel`,
       { mentions: [target] });
   }
   if (g.rpsPvp && g.rpsPvp.to === ctx.from && choice) {
@@ -189,12 +198,34 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
   if (target && target !== ctx.from) {
     const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
     if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
+    // Escrow law: a standing game is never overwritten — a live pot
+    // would vanish. Only the challenger may replace their own
+    // pending (unescrowed) challenge.
+    const standing = g.tttPvp;
+    if (standing && !(standing.state === 'pending' && standing.x === ctx.from))
+      return R(`❌⭕ A TTT game is already ${standing.state}${standing.state === 'live' && standing.bet ? ` with ₦${(standing.bet * 2).toLocaleString()} pot escrowed` : ''} — nothing challenged, pot untouched. ${standing.state === 'live' ? 'Players exit with .ttt resign (forfeits the pot).' : 'Challenger cancels with .ttt cancel, opponent answers .ttt accept|decline.'}`);
     g.tttPvp = { x: ctx.from, o: target, bet, board: Array(9).fill(''), turn: ctx.from, state: 'pending' };
     return R(`❌⭕ *TTT challenge!* @${target.split('@')[0]} — ${ctx.u.name} challenges you${bet ? ` for ₦${bet.toLocaleString()} (escrow on accept)` : ''}.\nAccept: .ttt accept · Decline: .ttt decline`,
       { mentions: [target] });
   }
   const m = g.tttPvp;
   if (m && arg === 'decline' && ctx.from === m.o) { delete g.tttPvp; return R('❌⭕ Challenge declined.'); }
+  if (arg === 'cancel' || arg === 'resign') {
+    if (!m) return R('❌⭕ No PvP TTT game standing — nothing changed, no escrow moved.');
+    if (ctx.from !== m.x && ctx.from !== m.o)
+      return R('❌⭕ That TTT game is not yours to exit — nothing changed, pot untouched.');
+    if (m.state === 'pending') { delete g.tttPvp;
+      return R(ctx.from === m.x ? '❌⭕ Challenge cancelled — no escrow had moved.' : '❌⭕ Challenge declined.'); }
+    if (arg === 'cancel')
+      return R('❌⭕ A live game cannot be cancelled — .ttt resign forfeits the pot to your opponent. Nothing changed.');
+    const winnerJid = ctx.from === m.x ? m.o : m.x;
+    const winner = ctx.peace.user(winnerJid);
+    winner.wallet += m.bet * 2;
+    recordGame(winner, 'win', m.bet); recordGame(ctx.u, 'loss', -m.bet);
+    delete g.tttPvp;
+    return R(`❌⭕ ${ctx.u.name} resigns — @${winnerJid.split('@')[0]} takes the pot${m.bet ? ` ₦${(m.bet * 2).toLocaleString()}` : ''}.`,
+      { mentions: [winnerJid] });
+  }
   if (m && arg === 'accept' && ctx.from === m.o && m.state === 'pending') {
     const x = ctx.peace.user(m.x);
     if (m.bet && (x.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.tttPvp; return R('💸 Someone cannot cover the bet. Challenge void.'); }
