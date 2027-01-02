@@ -25,6 +25,9 @@ test('rps: Peace cannot hold your escrow hostage', async () => {
   assert.equal(rec(p, SELF).wallet, 100000, 'no escrow locked');
   assert.equal(rec(p, BOT), null, 'no seeded Peace account');
   // Door kept: PvP vs a person still escrows and settles.
+  // UX38: the person must have played — a stranger challenge
+  // locks no escrow. Stale pin updated to a played target.
+  await say(p, '.wallet', { from: OTHER, name: 'Ola' });
   const ok = await say(p, '.rps @other rock 1000', { mentions: [OTHER] });
   assert.match(ok.text, /RPS challenge/);
   assert.equal(rec(p, SELF).wallet, 99000);
@@ -41,7 +44,9 @@ test('ttt/connect4: Peace is not a PvP opponent, no dead challenge', async () =>
   assert.match(q.text, /Peace itself/i);
   assert.equal(rec(p, SELF).wallet, 100000);
   assert.equal(rec(p, BOT), null, 'no seeded Peace account');
-  // Doors kept: challenging a person still opens.
+  // Doors kept: challenging a person still opens (UX38:
+  // played target; stale pin updated).
+  await say(p, '.wallet', { from: OTHER, name: 'Ola' });
   assert.match((await say(p, '.ttt @other 1000', { mentions: [OTHER] })).text, /TTT challenge/);
   assert.match((await say(p, '.connect4 @other 1000', { mentions: [OTHER] })).text, /CONNECT 4 challenge/);
 });

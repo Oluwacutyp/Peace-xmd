@@ -2,11 +2,18 @@
 // hotpotato. State per chat in db.games, rotating banks from gamepools
 // (shuffled-bag, no back-to-back repeats). Wagers escrowed, never minted.
 import { rankCompare } from './coherence.js';
+import { existingOperative } from './geography.js';
 import { drawFromPool, WORDLE_WORDS, RIDDLE_BANK, EMOJI_BANK, recordGame, computeSpeedPrize } from './gamepools.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
 const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
+// UX38: PvP doors read existing operatives only (commands.js
+// sibling) — no escrow against a stranger, no seeded pot/refund
+// for a legacy Peace/stranger participant.
+const pvpOperative = (ctx, id) => (!id || (ctx.botJid && id === ctx.botJid))
+  ? null : existingOperative(ctx.peace, id);
+const pvpBetOf = v => (Number.isInteger(v) && v >= 0 && v <= 1e15 ? v : 0);
 const norm = s => String(s || '').toLowerCase().trim().replace(/[^a-z0-9 ]/g, '');
 const C = [];
 const cmd = (name, desc, run, opts = {}) =>
@@ -134,6 +141,8 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
   if (target && ctx.botJid && target === ctx.botJid)
     return R('🔴 Peace itself cannot accept a PvP challenge — nothing challenged, no escrow moved. PvP: .connect4 @user [bet]');
   if (target && target !== ctx.from) {
+    if (!pvpOperative(ctx, target))
+      return R('🔴 They have no account here yet — never played, so nothing was challenged and no escrow moved. Their own first command creates their account. PvP: .connect4 @user [bet]');
     const rest = ctx.args.filter(a => !a.startsWith('@'));
     if (rest.length > 1 || (rest[0] && !/^\d+$/.test(rest[0])))
       return R(`Extra word "${rest.find(a => !/^\d+$/.test(a)) || rest[1]}" — nothing changed. Usage: .connect4 @user [bet]`);
@@ -165,7 +174,9 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
     if (arg === 'cancel')
       return R('🔴 A live game cannot be cancelled — .connect4 resign forfeits the pot to your opponent. Nothing changed.');
     const winnerJid = ctx.from === m.red ? m.yellow : m.red;
-    const winner = ctx.peace.user(winnerJid);
+    const winner = pvpOperative(ctx, winnerJid); m.bet = pvpBetOf(m.bet);
+    if (!winner) { delete g.c4;
+      return R('🔴🟡 Game void — your opponent has no account here, nothing was paid.'); }
     winner.wallet += m.bet * 2;
     recordGame(winner, 'win', m.bet); recordGame(ctx.u, 'loss', -m.bet);
     delete g.c4;
@@ -173,7 +184,8 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
       { mentions: [winnerJid] });
   }
   if (arg === 'accept' && ctx.from === m.yellow && m.state === 'pending') {
-    const red = ctx.peace.user(m.red);
+    const red = pvpOperative(ctx, m.red); m.bet = pvpBetOf(m.bet);
+    if (!red) { delete g.c4; return R('🔴 Challenge void — the challenger has no account here, nothing was escrowed.'); }
     if (m.bet && (red.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.c4; return R('💸 Someone cannot cover the bet. Challenge void.'); }
     red.wallet -= m.bet; ctx.u.wallet -= m.bet; m.state = 'live';
     return R(`🔴🟡 *CONNECT 4 LIVE*${m.bet ? ` · pot ${fmt(m.bet * 2)} escrowed` : ''}\n${c4Board(m.board)}\n@${m.red.split('@')[0]} (🔴) drops first: .connect4 <1-7>`,
@@ -190,15 +202,19 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
   m.board[row][col] = piece;
   const board = c4Board(m.board);
   if (c4Win(m.board, piece)) {
-    const loser = ctx.peace.user(ctx.from === m.red ? m.yellow : m.red);
+    const loser = pvpOperative(ctx, ctx.from === m.red ? m.yellow : m.red);
+    m.bet = pvpBetOf(m.bet);
     ctx.u.wallet += m.bet * 2;
-    recordGame(ctx.u, 'win', m.bet); recordGame(loser, 'loss', -m.bet);
+    recordGame(ctx.u, 'win', m.bet); if (loser) recordGame(loser, 'loss', -m.bet);
     delete g.c4;
     return R(`${board}\n🏆 *CONNECT FOUR!* ${ctx.u.name} wins${m.bet ? ` ${fmt(m.bet * 2)}` : ''}!`);
   }
   if (m.board.every(r => r.every(Boolean))) {
-    ctx.peace.user(m.red).wallet += m.bet; ctx.peace.user(m.yellow).wallet += m.bet;
-    recordGame(ctx.peace.user(m.red), 'draw'); recordGame(ctx.peace.user(m.yellow), 'draw');
+    m.bet = pvpBetOf(m.bet);
+    for (const id of [m.red, m.yellow]) {
+      const u = id === ctx.from ? ctx.u : pvpOperative(ctx, id);
+      if (u) { u.wallet += m.bet; recordGame(u, 'draw'); }
+    }
     delete g.c4;
     return R(`${board}\n🤝 Board full — draw, bets refunded.`);
   }
@@ -210,11 +226,15 @@ cmd('connect4', 'Connect 4 PvP: .connect4 @user [bet], drop with .connect4 <1-7>
 cmd('hotpotato', 'Hot potato: join, start, pass before it blows', ctx => {
   const g = games(ctx), arg = (ctx.args[0] || '').toLowerCase();
   const settle = hp => {
-    const holder = ctx.peace.user(hp.holder);
-    const survivors = hp.players.filter(p => p !== hp.holder);
+    const holder = hp.holder === ctx.from ? ctx.u : pvpOperative(ctx, hp.holder);
+    const survivors = [...new Set(hp.players)].filter(p => p !== hp.holder
+      && (p === ctx.from || pvpOperative(ctx, p)));
     const prize = 5000;
-    for (const p of survivors) { ctx.peace.user(p).wallet += prize; recordGame(ctx.peace.user(p), 'win', prize); }
-    recordGame(holder, 'loss');
+    for (const p of survivors) {
+      const u = p === ctx.from ? ctx.u : pvpOperative(ctx, p);
+      u.wallet += prize; recordGame(u, 'win', prize);
+    }
+    if (holder) recordGame(holder, 'loss');
     delete g.hotpotato;
     return R(`💥🥔 *BOOM!* The potato exploded on @${hp.holder.split('@')[0]}!\nSurvivors +${fmt(prize)} each: ${survivors.map(p => '@' + p.split('@')[0]).join(' ') || 'none'}`,
       { mentions: hp.players });

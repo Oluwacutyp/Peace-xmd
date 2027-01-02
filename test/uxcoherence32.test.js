@@ -19,6 +19,7 @@ const as = (p, jid, text, extra = {}) => say(p, text, { from: jid, name: 'X', ..
 
 test('rps: challenger can cancel, escrow refunded, no hostage', async () => {
   const p = mk(); await say(p, '.wallet');
+  await as(p, OTHER, '.wallet'); // UX38: played target, stale pin updated
   await say(p, '.rps @o rock 50000', { mentions: [OTHER] });
   assert.equal(rec(p, SELF).wallet, 50000);
   const stranger = await as(p, THIRD, '.rps cancel');

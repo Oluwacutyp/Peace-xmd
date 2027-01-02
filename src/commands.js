@@ -47,7 +47,7 @@ import { PACKS, packById, packsCard, userPackRemove, packUser,
 import { SMD_COMMANDS } from './smdpack.js';
 import { SYNDICATE_COMMANDS } from './syndicate.js';
 import { NUKE_COMMANDS } from './nuke.js';
-import { GEO_COMMANDS } from './geography.js';
+import { GEO_COMMANDS, existingOperative } from './geography.js';
 import { MEDIAVAULT_COMMANDS } from './mediavault.js';
 import { ENCCOMMENT_COMMANDS } from './enccomment.js';
 import { AURABANNER_COMMANDS } from './aurabanner.js';
@@ -73,6 +73,18 @@ const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
 const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0] : (ctx.arg || ctx.name || 'you');
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
+// UX38: PvP doors read existing operatives only. A challenge to a
+// stranger locked escrow / blocked the standing game on someone who
+// never played, and a legacy row naming Peace/a stranger seeded a
+// fresh 100k wallet and paid it the pot/refund on settle.
+const pvpOperative = (ctx, id) => (!id || (ctx.botJid && id === ctx.botJid))
+  ? null : existingOperative(ctx.peace, id);
+const pvpBetOf = v => (Number.isInteger(v) && v >= 0 && v <= 1e15 ? v : 0);
+const pvpPay = (ctx, id, amt) => {
+  const u = id === ctx.from ? ctx.u : pvpOperative(ctx, id);
+  if (u && amt) u.wallet += amt;
+  return u;
+};
 
 const apiCache = new TtlCache(60000, 60); // bounded for 256MB hosts // TTL + in-flight dedupe, free-deploy friendly
 async function getJSON(ctx, url, opts) {
@@ -120,7 +132,7 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
   const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
   const target = ctx.mentions[0];
   if ((ctx.args[0] || '').toLowerCase() === 'decline' && g.rpsPvp?.to === ctx.from) {
-    ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet; delete g.rpsPvp;
+    pvpPay(ctx, g.rpsPvp.from, pvpBetOf(g.rpsPvp.bet)); delete g.rpsPvp;
     return R('✊ Challenge declined, escrow refunded.');
   }
   // Escrow exit law: the challenger can always take their locked
@@ -129,27 +141,30 @@ cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user ro
     if (!g.rpsPvp) return R('✊ No RPS challenge standing — nothing cancelled, nothing moved.');
     if (g.rpsPvp.from !== ctx.from && g.rpsPvp.to !== ctx.from)
       return R('✊ That RPS challenge is not yours to cancel — nothing changed, escrow untouched.');
-    const bet = g.rpsPvp.bet; ctx.peace.user(g.rpsPvp.from).wallet += bet; delete g.rpsPvp;
+    const bet = pvpBetOf(g.rpsPvp.bet); pvpPay(ctx, g.rpsPvp.from, bet); delete g.rpsPvp;
     return R(`✊ Challenge cancelled${bet ? `, ₦${bet.toLocaleString()} escrow refunded` : ''}.`);
   }
   if (target && ctx.botJid && target === ctx.botJid)
     return R('✊ Peace itself cannot answer a PvP challenge — nothing wagered, no escrow locked. Solo: .rps rock · PvP: .rps @user rock [bet]');
   if (target && target !== ctx.from) {
+    if (!pvpOperative(ctx, target))
+      return R('✊ They have no account here yet — never played, so nothing was wagered and no escrow locked. Their own first command creates their account. PvP: .rps @user rock [bet]');
     if (!choice) return R('Usage: .rps @user rock|paper|scissors [bet]');
     if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
     // Escrow settle law: overwriting a live challenge refunds the
     // old escrow first — a new challenge never eats locked money.
-    if (g.rpsPvp?.bet) ctx.peace.user(g.rpsPvp.from).wallet += g.rpsPvp.bet;
+    if (g.rpsPvp?.bet) pvpPay(ctx, g.rpsPvp.from, pvpBetOf(g.rpsPvp.bet));
     ctx.u.wallet -= bet; // escrow challenger
     g.rpsPvp = { from: ctx.from, to: target, choice, bet, at: Date.now() };
     return R(`✊ *RPS challenge!* @${target.split('@')[0]} — ${ctx.u.name} locked in${bet ? ` ₦${bet.toLocaleString()} escrow` : ''}. Answer: .rps rock|paper|scissors · decline: .rps decline · challenger cancel: .rps cancel`,
       { mentions: [target] });
   }
   if (g.rpsPvp && g.rpsPvp.to === ctx.from && choice) {
-    const m = g.rpsPvp; delete g.rpsPvp;
-    if (m.bet > ctx.u.wallet) { ctx.peace.user(m.from).wallet += m.bet; return R('💸 You cannot cover the bet. Challenge void, escrow refunded.'); }
+    const m = g.rpsPvp; delete g.rpsPvp; m.bet = pvpBetOf(m.bet);
+    const challenger = pvpOperative(ctx, m.from);
+    if (!challenger) return R('✊ Challenge void — the challenger has no account here, nothing was wagered or paid.');
+    if (m.bet > ctx.u.wallet) { challenger.wallet += m.bet; return R('💸 You cannot cover the bet. Challenge void, escrow refunded.'); }
     ctx.u.wallet -= m.bet;
-    const challenger = ctx.peace.user(m.from);
     const beats = { rock:'scissors', paper:'rock', scissors:'paper' };
     if (choice === m.choice) {
       challenger.wallet += m.bet; ctx.u.wallet += m.bet;
@@ -198,6 +213,8 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
   if (target && ctx.botJid && target === ctx.botJid)
     return R('❌⭕ Peace itself cannot accept a PvP challenge — nothing challenged, no escrow moved. Solo: .ttt · PvP: .ttt @user [bet]');
   if (target && target !== ctx.from) {
+    if (!pvpOperative(ctx, target))
+      return R('❌⭕ They have no account here yet — never played, so nothing was challenged and no escrow moved. Their own first command creates their account. PvP: .ttt @user [bet]');
     const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
     if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
     // Escrow law: a standing game is never overwritten — a live pot
@@ -221,7 +238,10 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
     if (arg === 'cancel')
       return R('❌⭕ A live game cannot be cancelled — .ttt resign forfeits the pot to your opponent. Nothing changed.');
     const winnerJid = ctx.from === m.x ? m.o : m.x;
-    const winner = ctx.peace.user(winnerJid);
+    const winner = pvpOperative(ctx, winnerJid);
+    m.bet = pvpBetOf(m.bet);
+    if (!winner) { delete g.tttPvp;
+      return R('❌⭕ Game void — your opponent has no account here, nothing was paid.'); }
     winner.wallet += m.bet * 2;
     recordGame(winner, 'win', m.bet); recordGame(ctx.u, 'loss', -m.bet);
     delete g.tttPvp;
@@ -229,7 +249,8 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
       { mentions: [winnerJid] });
   }
   if (m && arg === 'accept' && ctx.from === m.o && m.state === 'pending') {
-    const x = ctx.peace.user(m.x);
+    const x = pvpOperative(ctx, m.x); m.bet = pvpBetOf(m.bet);
+    if (!x) { delete g.tttPvp; return R('❌⭕ Challenge void — the challenger has no account here, nothing was escrowed.'); }
     if (m.bet && (x.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.tttPvp; return R('💸 Someone cannot cover the bet. Challenge void.'); }
     x.wallet -= m.bet; ctx.u.wallet -= m.bet; m.state = 'live';
     return R(`❌⭕ *TTT LIVE*${m.bet ? ` · pot ₦${(m.bet*2).toLocaleString()} escrowed` : ''}\n${tttBoard(m.board)}\n@${m.x.split('@')[0]} (X) moves first: .ttt <1-9>`,
@@ -242,8 +263,11 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
     m.board[pos] = ctx.from === m.x ? 'X' : 'O';
     const w = tttWinner(m.board), board = tttBoard(m.board);
     if (w) {
-      const x = ctx.peace.user(m.x), o = ctx.peace.user(m.o);
+      const x = m.x === ctx.from ? ctx.u : pvpOperative(ctx, m.x);
+      const o = m.o === ctx.from ? ctx.u : pvpOperative(ctx, m.o);
+      m.bet = pvpBetOf(m.bet);
       delete g.tttPvp;
+      if (!x || !o) return R(`${board}\n❌⭕ Game void — a player has no account here, nothing was paid.`);
       if (w === 'draw') {
         x.wallet += m.bet; o.wallet += m.bet; recordGame(x, 'draw'); recordGame(o, 'draw');
         return R(`${board}\n🤝 Draw — bets refunded.`);
