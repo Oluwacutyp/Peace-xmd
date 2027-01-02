@@ -15028,6 +15028,28 @@ const novelCleanPools = list => {
   if (list.length > 1000) list.splice(0, list.length - 1000);
   return list;
 };
+// UX43: reprieveBondPools is the one *Pools world key that is a
+// rider-keyed MAP, not a list. The world() sweep below ran it
+// through novelCleanPools, which returns [] for non-arrays — so a
+// pooled escrow was wiped by the very next novel command, and the
+// array form handlers then wrote rider props onto never survived
+// JSON persistence. Clean it as a map (legacy array props migrate).
+const novelCleanBondPools = v => {
+  const out = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, bp] of Object.entries(v).slice(0, 1000)) {
+    if (!novelPlain(bp) || !novelStr(k, 120)) continue;
+    const contributors = {};
+    if (novelPlain(bp.contributors))
+      for (const [ck, cv] of Object.entries(bp.contributors).slice(0, 1000))
+        if (novelStr(ck, 120) && novelInt(cv)) contributors[ck] = novelInt(cv);
+    const total = novelInt(bp.total);
+    if (!total && !Object.keys(contributors).length) continue;
+    out[k] = { ...bp, total, contributors,
+      riderName: novelStr(bp.riderName) || 'Someone' };
+  }
+  return out;
+};
 const novelTrailing = (ctx, max, usage) => ctx.args.length > max
   ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing done. Usage: ${usage}`) : null;
 const novelDoor = (ctx, usage, subs) => {
@@ -15155,7 +15177,8 @@ const world = ctx => {
   if (!novelPlain(w)) w = ctx.peace.db.novelWorld = { missions: [], lots: [], library: {}, seq: 1 };
   const ww = w;
   for (const k of Object.keys(ww))
-    if (/(Pools|Precedents)$/.test(k)) ww[k] = novelCleanPools(ww[k]);
+    if (k === 'reprieveBondPools') ww[k] = novelCleanBondPools(ww[k]);
+    else if (/(Pools|Precedents)$/.test(k)) ww[k] = novelCleanPools(ww[k]);
   ww.chronicle2 = (Array.isArray(ww.chronicle2) ? ww.chronicle2 : [])
     .filter(x => typeof x === 'string').slice(0, 200);
   w.worldQi ??= 0; w.gateOpen ??= false; w.firstAscendant ??= null;
