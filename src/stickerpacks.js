@@ -86,7 +86,10 @@ export const PACKS = [
 // Manifest (audit): every sticker declares pack/tags/rights/safety.
 // House art only — original/owner assets, no third-party packs.
 export const STICKER_MANIFEST = PACKS.flatMap(p => p.stickers.map((s, i) => ({
-  stickerId: `${p.id}-${i + 1}`, packId: p.id, tags: s.emojis,
+  stickerId: `${p.id}-${i + 1}`, packId: p.id,
+  // Tags carry label words too, not emoji only — search reads them.
+  tags: [...s.emojis, ...String(s.label).toLowerCase()
+    .split(/[^a-z0-9]+/).filter(w => w.length > 2)],
   label: s.label, file: s.file, attribution: p.publisher,
   rights: 'house-original', safeForGroups: true, enabled: true,
   language: 'en/yo', tone: p.id === 'savage' ? 'savage' : 'galaxy',
@@ -99,6 +102,26 @@ export const STICKER_EVENTS = { welcome: 'peacethefirst-1',
   moderation: 'savage-1' };
 export const stickerForEvent = (group, event) =>
   group?.stickerEvents?.[event] ? STICKER_EVENTS[event] || null : null;
+// Searchable manifest (audit remainder): the manifest was
+// write-only — declared, never read. Bounded, junk-safe,
+// deterministic; group reads only safe+enabled entries, so
+// safeForGroups is enforced here, not just declared.
+export function searchStickers(query, { group = false, limit = 8 } = {}) {
+  const q = cleanPackText(query, 80).toLowerCase();
+  if (!q) return [];
+  const cap = Number.isInteger(limit)
+    ? Math.min(30, Math.max(1, limit)) : 8;
+  const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
+  return STICKER_MANIFEST
+    .filter(s => s.enabled && (!group || s.safeForGroups))
+    .filter(s => {
+      const hay = `${s.label} ${s.packId} ${s.tone} ` +
+        `${s.useCases.join(' ')} ${s.tags.join(' ')}`.toLowerCase();
+      return words.every(w => hay.includes(w));
+    })
+    .sort((a, b) => a.stickerId.localeCompare(b.stickerId))
+    .slice(0, cap);
+}
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)
   || (['xmd', 'bot'].includes(String(id).toLowerCase()) ? PACKS[1] : null);

@@ -44,7 +44,7 @@ import { INVENT_COMMANDS } from './invent.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
 import { recordStreak } from './gamepools.js';
 import { PACKS, packById, packsCard, userPackRemove, packUser,
-  userPackListCard } from './stickerpacks.js';
+  userPackListCard, searchStickers } from './stickerpacks.js';
 import { SMD_COMMANDS } from './smdpack.js';
 import { SYNDICATE_COMMANDS } from './syndicate.js';
 import { NUKE_COMMANDS } from './nuke.js';
@@ -782,7 +782,7 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
       { id: '.stickerpack list', title: '🔢 My numbers', description: 'Numbered list for remove' }] }] };
   // Extra words never ride a pack door silently: a mistyped door
   // used to send a pack anyway. Name it, send nothing.
-  const arity = sub === 'remove' ? 2 : 1;
+  const arity = sub === 'remove' ? 2 : sub === 'find' ? 7 : 1;
   if (sub && ctx.args.length > arity)
     return R(`⚠️ Extra words after \`.stickerpack ${sub}\` — nothing sent.\n\n${packsCard()}`,
       { buttons: packBtns, exactButtons: true, list: packList });
@@ -797,12 +797,23 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
       : `⚠️ ${r.why}. \`.stickerpack list\` shows the numbers.`,
       { buttons: ['.stickerpack list', '.stickerpack mine'] }); }
   if (sub === 'mine') return R('', { action: { type: 'stickerpackMine' } });
+  if (sub === 'find') {
+    const q = ctx.args.slice(1).join(' ');
+    const hits = searchStickers(q, { limit: 8 });
+    if (!hits.length)
+      return R(`🔍 No sticker matches "${q.slice(0, 40) || 'that'}". Try \`.stickerpack find galaxy\`, \`find thunder\` or \`find savage\`.`,
+        { buttons: packBtns, exactButtons: true, list: packList });
+    return R(`🔍 *Sticker search:* ${q.slice(0, 40)}\n` + hits.map(s =>
+      `• ${s.label} — *${s.packId}* pack (\`.stickerpack ${s.packId}\`)`).join('\n'),
+      { buttons: [...new Set(hits.map(s => s.packId))]
+        .map(id => ({ id: `.stickerpack ${id}`, text: `🌌 ${id}` })) });
+  }
   const pack = packById(sub);
   if (!pack) { const shown = /@|\.whatsapp|\d{7,}/.test(sub) ? 'that pack'
     : sub.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 40);
     return R(`⚠️ No pack "${shown}".\n\n${packsCard()}`, { buttons: packBtns, exactButtons: true, list: packList }); }
   return R('', { action: { type: 'stickerpack', pack: pack.id } });
-}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|savage|mine|list|add|remove <n>]' });
+}, { aliases: ['stickers', 'pack'], usage: '.stickerpack [peacethefirst|peacexmd|orisha|savage|mine|list|add|remove <n>|find <words>]' });
 cmd('fakecall', 'makers', 'Fake call: saved/replied video loops as camera (smart framing, voice mode, library)', ctx => {
   const p = parseFakeCallArgs(ctx.arg || '');
   if (p.error)
