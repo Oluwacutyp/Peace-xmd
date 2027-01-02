@@ -8,6 +8,7 @@ import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
   from './groupfocus.js';
 import { locationOf } from './geography.js';
 import { syncTreasury } from './coherence.js';
+import { sameIdentity } from './corepack.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0
@@ -42,6 +43,36 @@ const bounded = (db, key, cap = 50) => {
     for (const k of keys.slice(0, keys.length - cap))
       if (db[key][k]?.state !== 'open') delete db[key][k];
   return db[key];
+};
+// UX35 escrow coherence: Peace is never a race/arena rival, and an
+// open escrow is only live with a finite wager and an expiry inside
+// its own window (race 1h, arena 24h). Corrupt/legacy rows expire
+// and refund the sanitized wager to a person — never mint, never
+// lock money forever, never seed/pay Peace.
+const isPeace = (ctx, jid) => !!(jid && ctx.botJid &&
+  sameIdentity(ctx.peace.db, jid, ctx.botJid));
+const escrowLive = (ctx, r, windowMs, now = Date.now()) =>
+  r?.state === 'open' && intOf(r.wager) > 0 && r.from && r.to &&
+  !isPeace(ctx, r.from) && !isPeace(ctx, r.to) &&
+  !sameIdentity(ctx.peace.db, r.from, r.to) &&
+  typeof r.expiresAt === 'number' && Number.isFinite(r.expiresAt) &&
+  r.expiresAt > now && r.expiresAt <= now + windowMs + 60e3;
+const expireEscrows = (ctx, store, windowMs, kind) => {
+  let refunded = 0;
+  for (const r of Object.values(store))
+    if (r?.state === 'open' && !escrowLive(ctx, r, windowMs)) {
+      r.state = 'expired';
+      const wager = intOf(r.wager);
+      if (wager > 0 && r.from && !isPeace(ctx, r.from)) {
+        const from = ctx.peace.user(r.from);
+        if (from) from.wallet = intOf(from.wallet) + wager;
+        recordLedger(ctx.peace.db, { kind: 'transfer',
+          from: `escrow:${kind}`, to: r.from, amount: wager,
+          detail: `${kind} escrow expiry refund` });
+      }
+      refunded++;
+    }
+  return refunded;
 };
 const powerOf = u => 10 + intOf(u?.level, 1) * 5 +
   intOf(u?.jianghu?.realm) * 25 + intOf(u?.jianghu?.stage) * 2 +
@@ -244,16 +275,7 @@ cmd('vehicle', 'economy',
     const car = bestCar(u);
     const sub = (ctx.args[0] || '').toLowerCase();
     const races = bounded(db, 'vehicleRaces');
-    const expire = () => {
-      for (const r of Object.values(races))
-        if (r.state === 'open' && r.expiresAt < Date.now()) {
-          r.state = 'expired';
-          const from = ctx.peace.user(r.from);
-          if (from) from.wallet = intOf(from.wallet) + r.wager;
-          recordLedger(db, { kind: 'transfer', from: 'escrow:race',
-            to: r.from, amount: r.wager, detail: 'race escrow expiry refund' });
-        }
-    };
+    const expire = () => expireEscrows(ctx, races, 3600e3, 'race');
     if (!sub) {
       expire();
       if (!car) return R('🚗 No car yet — .cars to buy one. Then .vehicle races, fuel, insurance and business runs make it earn.',
@@ -323,6 +345,9 @@ cmd('vehicle', 'economy',
       if (!target || target === ctx.from || !(wager > 0))
         return R('🏁 Usage: `.vehicle race @user <wager>` — wager escrows now, rival accepts with .vehicle accept (1h expiry, full refund).',
           { buttons: ['.vehicle', '.cars'] });
+      if (isPeace(ctx, target))
+        return R('🏁 Peace cannot race you — nothing escrowed, no challenge opened. Challenge a person: .vehicle race @user <wager>',
+          { buttons: ['.vehicle', '.cars'] });
       if (Object.values(races).some(r => r.state === 'open' &&
         (r.from === ctx.from || r.to === ctx.from)))
         return R('🏁 You already have an open race escrow — settle or let it expire first. Nothing escrowed twice.',
@@ -340,6 +365,7 @@ cmd('vehicle', 'economy',
         { buttons: ['.vehicle accept', '.vehicle'], mentions: [target] });
     }
     if (sub === 'accept') {
+      expire();
       const r = Object.values(races).find(x => x.state === 'open' &&
         x.to === ctx.from);
       if (!r) {
@@ -403,20 +429,7 @@ cmd('arena', 'jianghu',
     const sub = (ctx.args[0] || '').toLowerCase();
     const store = bounded(db, 'arenaChallenges');
     u.arena ??= { rating: 1000, wins: 0, losses: 0 };
-    const expire = () => {
-      let refunded = 0;
-      for (const ch of Object.values(store))
-        if (ch.state === 'open' && ch.expiresAt < Date.now()) {
-          ch.state = 'expired';
-          const from = ctx.peace.user(ch.from);
-          if (from) from.wallet = intOf(from.wallet) + ch.wager;
-          recordLedger(db, { kind: 'transfer', from: 'escrow:arena',
-            to: ch.from, amount: ch.wager,
-            detail: 'arena escrow expiry refund' });
-          refunded++;
-        }
-      return refunded;
-    };
+    const expire = () => expireEscrows(ctx, store, 24 * 3600e3, 'arena');
     if (sub === 'challenge') {
       expire();
       const target = ctx.mentions[0];
@@ -424,6 +437,9 @@ cmd('arena', 'jianghu',
         !a.startsWith('@')));
       if (!target || target === ctx.from || !(wager > 0))
         return R('⚔️ Usage: `.arena challenge @user <wager>` — escrow now, they answer later (.arena accept, 24h expiry, full refund). Async: nobody must be online together.',
+          { buttons: ['.arena rank', '.duel'] });
+      if (isPeace(ctx, target))
+        return R('⚔️ Peace cannot answer an arena challenge — nothing escrowed, no challenge opened. Challenge a person: .arena challenge @user <wager>',
           { buttons: ['.arena rank', '.duel'] });
       if (Object.values(store).some(ch => ch.state === 'open' &&
         ch.from === ctx.from))
@@ -442,6 +458,7 @@ cmd('arena', 'jianghu',
           mentions: [target] });
     }
     if (sub === 'accept') {
+      expire();
       const ch = Object.values(store).find(x => x.state === 'open' &&
         x.to === ctx.from);
       if (!ch) {
