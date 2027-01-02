@@ -311,7 +311,7 @@ export function pursuitOdds({ u, heat: heatIn = 0, stakes: stakesIn = 0, node = 
     + n.police * 0.03
     + (efccTier && n.efcc ? 0.05 : 0)
     + (federal && n.fbi ? 0.08 : 0)
-    - (u?.lawyer && (!u.lawyerUntil || liveUntil(u.lawyerUntil)) ? 0.1 : 0)
+    - (u?.lawyer && liveUntil(u.lawyerUntil) ? 0.1 : 0)
     + fatiguePenalty(u) * 0.1; // tired crews get caught: fatigue feeds pursuit
   if (crimeState && crimeState !== n.state && !efccTier) intercept *= 0.5;
   if (u?.manifestHeat === n.id) intercept += 0.1;
@@ -647,7 +647,7 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
     if (Number.isFinite(courtAt) && Date.now() < courtAt)
       return R(`⚖️ Trial in ~${Math.ceil((courtAt - Date.now()) / 60000)} min at ${nodeOf(c.node).name} court. Evidence ${ev}% and decaying — waiting is a defence. Bail door: \`.court bail\` (${fmt(bail)}).`,
         [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail' }, { label: '⚖️ Case', id: '.court' }]);
-    const convictOdds = clamp(ev - (u.lawyer ? 25 : 0), 5, 95);
+    const convictOdds = clamp(ev - (u.lawyer && liveUntil(u.lawyerUntil) ? 25 : 0), 5, 95);
     const convicted = Math.random() * 100 < convictOdds;
     delete u.case;
     if (convicted) {
@@ -666,7 +666,7 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
   }
   const courtAt2 = fin(c.courtAt, NaN);
-  return R(`┌─ム ⚖️ *CASE FILE — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'}*\n│ Arresting force: ${typeof c.force === 'string' && c.force ? c.force.slice(0, 60) : 'Police'} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(bail)} — closes the case, heat −20\n│ Trial: ${!Number.isFinite(courtAt2) || Date.now() >= courtAt2 ? 'ready — `.court trial`' : `in ~${Math.ceil((courtAt2 - Date.now()) / 60000)} min`}\n╰──────────────────╯`,
+  return R(`┌─ム ⚖️ *CASE FILE — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'}*\n│ Arresting force: ${typeof c.force === 'string' && c.force ? c.force.slice(0, 60) : 'Police'} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer && liveUntil(u.lawyerUntil) ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(bail)} — closes the case, heat −20\n│ Trial: ${!Number.isFinite(courtAt2) || Date.now() >= courtAt2 ? 'ready — `.court trial`' : `in ~${Math.ceil((courtAt2 - Date.now()) / 60000)} min`}\n╰──────────────────╯`,
     [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail' },
      { label: '⚖️ Face Trial', id: '.court trial' }, { label: '📍 Where Am I', id: '.whereami' }]);
 });

@@ -29,7 +29,11 @@ const novelSeen = new WeakSet();
 let novelTemplate = null, novelBuilding = false;
 const novelNum = (v, dflt, key) => {
   if (!Number.isFinite(v)) return dflt;
-  const hi = /(At|Until)$/.test(key) ? Date.now() + 10 * 365 * DAY : 1e12;
+  // Live-tail law: an Until tail beyond 31d is corrupt, not capped
+  // into a live benefit (servercap26).
+  if (/Until$/.test(key) && v > Date.now() + 31 * DAY) return dflt;
+  const hi = /Until$/.test(key) ? Date.now() + 31 * DAY
+    : /At$/.test(key) ? Date.now() + 10 * 365 * DAY : 1e12;
   return Math.min(hi, Math.max(dflt < 0 ? dflt : 0, Math.floor(v)));
 };
 // Bounded generic clean for null-default fields (pet/heir/exam… hold
@@ -28829,7 +28833,9 @@ cmd('settlement', 'Settlement citizen tiers: serve, rise, draw citizen stipend',
     if (decree?.id === 'tax') {
       const schedule = w.taxSchedules?.[j.region];
       // Wave 9 tax bracket appeals (.taxappeal): relief halves the levy.
-      const relief = n.taxReliefUntil > Date.now();
+      const relief = typeof n.taxReliefUntil === 'number'
+        && Number.isFinite(n.taxReliefUntil) && n.taxReliefUntil > Date.now()
+        && n.taxReliefUntil <= Date.now() + 31 * DAY;
       const cut = relief ? Math.ceil(bracketTax(stipend, tier, schedule) / 2)
         : bracketTax(stipend, tier, schedule);
       n.lastTax = { amount: cut, tier, region: j.region, stipend,
@@ -34243,7 +34249,7 @@ cmd('taxappeal', 'Tax bracket appeals + regency elections', ctx => {
   }
   const appeals = Object.values(w.taxAppeals);
   const election = w.regencyElections[region];
-  return R(`🏛️🧾⚖️👑 *TAX APPEALS / REGENCY ELECTIONS — ${REGIONS[region].name}* · treasury ${fmt(treasury.balance)} · regent ${town.regent ? `*${town.regentName}*` : 'none'} · your appeals won ${n.taxAppeals}${n.taxReliefUntil > Date.now() ? ' · bracket relief live (next levy halved)' : ''}\n` +
+  return R(`🏛️🧾⚖️👑 *TAX APPEALS / REGENCY ELECTIONS — ${REGIONS[region].name}* · treasury ${fmt(treasury.balance)} · regent ${town.regent ? `*${town.regentName}*` : 'none'} · your appeals won ${n.taxAppeals}${typeof n.taxReliefUntil === 'number' && Number.isFinite(n.taxReliefUntil) && n.taxReliefUntil > Date.now() && n.taxReliefUntil <= Date.now() + 31 * DAY ? ' · bracket relief live (next levy halved)' : ''}\n` +
     (n.lastTax ? `Your last levy: ${fmt(n.lastTax.amount)} (${CITIZEN_TIERS[n.lastTax.tier][0]} bracket)${n.lastTax.appealed ? ' — appealed' : ' — appeal it: .taxappeal appeal'}\n` : 'No levy on your record yet (tax decree + .settlement claim writes one).\n') +
     (appeals.length ? appeals.map(a => `⚖️ ${a.appellantName} appeals ${fmt(a.amount)} (${Object.keys(a.support).length}/${TAX_APPEAL_SUPPORTERS} supporters) — .taxappeal support @${a.appellantName}`).join('\n') + '\n' : '') +
     (election && Object.keys(election.candidates).length

@@ -567,7 +567,7 @@ export function naturalRoute(text) {
 // Newbie shield + power-gap steal cap.
 export const SHIELD_MS = 48 * 3600e3;
 export const shielded = (u, nowMs = Date.now(), gap = Infinity) =>
-  u && gap > 10 && (u.wallet||0) < 750000 && ((u.shieldUntil && nowMs < u.shieldUntil) ||
+  u && gap > 10 && (u.wallet||0) < 750000 && ((typeof u.shieldUntil === 'number' && Number.isFinite(u.shieldUntil) && nowMs < u.shieldUntil && u.shieldUntil <= nowMs + 31 * 864e5) ||
     (!u.attackedFirst && u.created && nowMs - u.created < SHIELD_MS));
 export function stealCap(attackerPower, victimPower, loot) {
   const gap = attackerPower / Math.max(1, victimPower);

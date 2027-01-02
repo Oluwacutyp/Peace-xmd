@@ -26,6 +26,8 @@ const door = (ctx, usage, subs) => {
 const plain = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 const int = (v, lo, hi, dflt) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : dflt;
 const str = (v, cap) => typeof v === 'string' && v.trim() ? v.slice(0, cap) : null;
+const liveUntil = (v, now = Date.now()) =>
+  typeof v === 'number' && Number.isFinite(v) && v > now && v <= now + 31 * 864e5 ? v : null;
 const C = [];
 export const NOVEL_LORE = {
   pointstore: ['Hidden shelves, honest prices — when the last pill goes, the clerk just shrugs.', 'photorealistic secret sect point store with golden pills and spirit blades behind glass, lantern light'],
@@ -101,7 +103,7 @@ function gaps(u) {
   g.blueprints = (Array.isArray(g.blueprints) ? g.blueprints : [])
     .filter(b => str(b, 80)).slice(0, 50).map(b => b.slice(0, 80));
   g.tierPts = int(g.tierPts, 0, 1000, 0);
-  g.elementBoostUntil = int(g.elementBoostUntil, 0, Number.MAX_SAFE_INTEGER, 0);
+  g.elementBoostUntil = liveUntil(g.elementBoostUntil) ?? 0;
   return g;
 }
 export const markSlotsFree = g => 5 - g.marks.length;
@@ -239,12 +241,12 @@ cmd('resist20', 'Resistance skills: 20% of your attribute points, half-mana elem
   const g = gaps(ctx.u), a = attributes(ctx.u);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'boost') {
-    if (Date.now() < g.elementBoostUntil) return R('🔥 Element already doubled — 30 minute window running.');
+    if (liveUntil(g.elementBoostUntil)) return R('🔥 Element already doubled — 30 minute window running.');
     g.elementBoostUntil = Date.now() + 30 * 60e3;
     g.pool.total = Math.max(20, Math.floor(g.pool.total / 2));
     return R(`🔥 *HALF MANA BURNED* — fire skills + resistance doubled for 30 min. Pool now ${g.pool.total}.`, ['.resist20']);
   }
-  const boosted = Date.now() < g.elementBoostUntil ? 2 : 1;
+  const boosted = liveUntil(g.elementBoostUntil) ? 2 : 1;
   return R(`🛡️ *RESISTANCE* — 20% of attribute points${boosted > 1 ? ' (DOUBLED)' : ''}\nSTR resist ${resistanceOf(a.str) * boosted} · AGI resist ${resistanceOf(a.agi) * boosted} · VIT resist ${resistanceOf(a.vit) * boosted}\nBurn half mana to double element: .resist20 boost`, ['.resist20 boost']);
 });
 

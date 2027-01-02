@@ -145,6 +145,10 @@ const _jSeen = new WeakSet();
 const _plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const _num = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v)) ? Math.min(hi, Math.max(lo, Math.floor(v))) : d;
 const _str = (v, cap) => typeof v === 'string' ? v.slice(0, cap) : null;
+// Live-tail law (servercap24-26): benefit tails are finite, future,
+// <=31d, never coerced; corrupt tails grant nothing.
+const liveUntil = (v, now = Date.now()) =>
+  typeof v === 'number' && Number.isFinite(v) && v > now && v <= now + 31 * 864e5 ? v : null;
 function _bounded(v, depth = 0) {
   if (typeof v === 'number') return Number.isFinite(v) ? Math.max(-1e12, Math.min(1e12, v)) : 0;
   if (typeof v === 'string') return v.slice(0, 500);
@@ -168,7 +172,8 @@ function sanitizeJ(j) {
   if ('vip' in j) j.vip = _num(j.vip, 0, 0, 100);
   if ('evolution' in j) j.evolution = _num(j.evolution, 0, 0, 3);
   if ('sysLevel' in j) j.sysLevel = _num(j.sysLevel, 1, 1, 9999);
-  for (const k of ['energyAt','transformUntil']) if (k in j) j[k] = _num(j[k], 0, 0, now + 10 * 365 * 864e5);
+  if ('energyAt' in j) j.energyAt = _num(j.energyAt, 0, 0, now + 10 * 365 * 864e5);
+  if ('transformUntil' in j) j.transformUntil = liveUntil(j.transformUntil, now) ?? 0;
   if (!Object.hasOwn(SECTS, j.sect)) j.sect = null;
   if (!Object.hasOwn(REGIONS, j.region)) j.region = 'qinghe';
   if (!STORY.some(x => x.id === j.story)) j.story = 'prologue';
@@ -295,7 +300,7 @@ export function jPower(u) { // combat power: body + gear + servants
   let p = bodyPower(u) + j.servants.reduce((sum, x) => sum + x.power, 0) + (j.soulbound?.power || 0);
   if (j.weapon) p += j.weapon.power;
   if (j.armor) p += j.armor.power * 0.6;
-  if (j.transformUntil > Date.now()) p *= 1.5;
+  if (liveUntil(j.transformUntil)) p *= 1.5;
   const sect = SECTS[j.sect];
   if (sect && (sect.stat === 'atk' || sect.stat === 'def')) p *= sect.mult;
   return Math.round(p);
@@ -1151,7 +1156,7 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   return R(`${s.icon} *[${s.name}]* Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}\n` +
     `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100${j.bankedSysXp ? ` · 🏦 banked XP ${j.bankedSysXp} (tempering +${Math.round(tempering(j)*100)}%)` : ''}${j.sysXp >= j.sysLevel * 100 ? '\n⚖️ At cap — promotion quest: .trial start, then .system promote' : ''}\n` +
     `STR ${j.stats.str} AGI ${j.stats.agi} VIT ${j.stats.vit} INT ${j.stats.int} · stat points ${j.statPoints} (.sysstats add str)\n` +
-    `Skills unlocked: ${unlocked.join(', ')}${j.transformUntil > Date.now() ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}`,
+    `Skills unlocked: ${unlocked.join(', ')}${liveUntil(j.transformUntil) ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}`,
     ['.dailyquest', '.transform', '.systemshop']);
 }, ['sys']);
 cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
