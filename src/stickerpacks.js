@@ -88,7 +88,17 @@ export const PACKS = [
 export const STICKER_MANIFEST = PACKS.flatMap(p => p.stickers.map((s, i) => ({
   stickerId: `${p.id}-${i + 1}`, packId: p.id, tags: s.emojis,
   label: s.label, file: s.file, attribution: p.publisher,
-  rights: 'house-original', safeForGroups: true, enabled: true })));
+  rights: 'house-original', safeForGroups: true, enabled: true,
+  language: 'en/yo', tone: p.id === 'savage' ? 'savage' : 'galaxy',
+  useCases: ['welcome', 'celebration', 'reaction'] })));
+// Event → sticker mapping (audit): group admins opt in per
+// category via group setting stickerEvents; default off.
+export const STICKER_EVENTS = { welcome: 'peacethefirst-1',
+  goodbye: 'peacethefirst-2', celebration: 'orisha-1',
+  helpful: 'peacexmd-1', reminder: 'peacexmd-2',
+  moderation: 'savage-1' };
+export const stickerForEvent = (group, event) =>
+  group?.stickerEvents?.[event] ? STICKER_EVENTS[event] || null : null;
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)
   || (['xmd', 'bot'].includes(String(id).toLowerCase()) ? PACKS[1] : null);

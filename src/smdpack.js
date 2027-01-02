@@ -274,7 +274,7 @@ cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]'
         text: `🛟 Your ticket #${t.id} (${ticketLabel(t.intent)}) is closed${t.note ? `: ${t.note}` : ''}. Thank you.` }] });
   }
   const sub = (args[0] || '').toLowerCase();
-  if (['patch', 'approve', 'reject', 'packet'].includes(sub)) {
+  if (['patch', 'approve', 'reject', 'packet', 'move'].includes(sub)) {
     const t = findTicket(ctx.peace.db, args[1]);
     if (!t) return R(`🛟 No ticket #${args[1] || '?'}. .tickets`);
     if (sub === 'packet') { if (!ctx.isOwner) return R('🛟 Owner only.'); const pk=patchPacket(t); return R(pk.ok?pk.text:pk.why); }
@@ -285,9 +285,26 @@ cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]'
           'Owner gate: .ticket approve ' + t.id + ' marks it approved for MANUAL apply — generated code is never auto-executed or auto-deployed.'
         : `🧠 Ticket #${t.id} has no patch draft (${t.patchStatus || 'none yet'}).`);
     }
+    if (sub === 'move') {
+      if (!ctx.isOwner) return R('🛟 Owner only — ticket lifecycle is the owner gate.');
+      const to = (args[2] || '').toLowerCase();
+      const moved = moveTicket(t, to, args.slice(3).join(' '));
+      if (!moved) return R(`🛟 Ticket #${t.id} cannot move ${t.status} → ${to || '?'} — legal next states are enforced by the state machine. .ticket ${t.id}`);
+      const out = R(`🛟 Ticket #${t.id} → *${to}*. Reporter notified.`);
+      if (t.from && t.from !== ctx.from) out.actions =
+        [{ type: 'dmNotice', target: t.from,
+           text: `🛟 Your ticket #${t.id} moved to *${to}*. Track it: .ticket ${t.id}` }];
+      return out;
+    }
     if (!ctx.isOwner) return R('🛟 Owner only — patch approval is the owner gate. Nothing changed.');
     if (!t.patchDraft) return R(`🛟 Ticket #${t.id} has no patch draft to ${sub}.`);
     t.patchStatus = sub === 'approve' ? 'approved-manual' : 'rejected';
+    if (sub === 'approve') { // approval binds the immutable draft hash
+      let h = 0; for (const ch of String(t.patchDraft))
+        h = ((h * 31) + ch.codePointAt(0)) >>> 0;
+      t.patchHash = h.toString(16).padStart(8, '0');
+      moveTicket(t, 'owner_review'); moveTicket(t, 'approved');
+    }
     t.patchDecidedAt = Date.now();
     return R(sub === 'approve'
       ? `✅ Ticket #${t.id} patch approved for manual apply by the owner/team — not auto-executed, not auto-deployed. Ship-proof after landing: .shipproof`

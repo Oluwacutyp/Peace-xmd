@@ -4,7 +4,7 @@
 // canonical fallback — 256MB host never carries a native module.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { onEvent } from './auditnext.js';
+import { onEvent, scheduleConsequence, worldFx } from './auditnext.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 let DatabaseSync=null;
 try{ ({DatabaseSync}=createRequire(import.meta.url)('node:sqlite')); }catch{}
@@ -70,6 +70,20 @@ export function wireEventConsequences(){
     return `${ev.type} counted in ${w}`; };
   for(const t of ['economy.earn','economy.spend','cultivation.breakthrough','combat.result','clan.war','market.trade','quest.complete','favor.grant','favor.revoke','migration.import','automation.status','support.ticket'])
     onEvent(t,bump);
+  // Domain consequence, not just counters: a trade heats THIS
+  // world's market (shop prices read it, +10% cap) and schedules
+  // its own decay as a delayed consequence in the same world.
+  onEvent('market.trade', (ev, db) => {
+    const heat = Math.min(5000, Math.abs(ev.amount || 0) / 100);
+    if (!heat) return null;
+    const fx = worldFx(db, ev.worldId || 'arena');
+    if (fx) fx.marketHeat = Math.min(1e6, (fx.marketHeat || 0) + heat);
+    scheduleConsequence(db, { worldId: ev.worldId || 'arena',
+      kind: 'marketHeat', amount: -heat, detail: 'market cools',
+      dueAt: Date.now() + 3600000, causeEventId: ev.correlationId || '',
+      idempotencyKey: `heat-decay:${ev.correlationId || ev.at}` });
+    return `market heat +${Math.round(heat)} in ${ev.worldId || 'arena'}`;
+  });
 }
 // Layered assets: base identity → condition → equipment/title →
 // realm aura. Composition is data, renderer decides surface.
@@ -103,5 +117,5 @@ export function assetLayersText(u,scope){
 export function patchPacket(t){
   if(!plain(t)||!t.patchDraft)return {ok:false,why:'No patch draft on this ticket.'};
   if(t.patchStatus!=='approved-manual')return {ok:false,why:`Owner gate first: .ticket approve ${t.id} (status ${t.patchStatus||'draft'})`};
-  return {ok:true,text:`🧠 *Patch packet #${t.id}* (approved, manual apply)\nBranch: peace/ticket-${t.id}\n${String(t.patchDraft).slice(0,2500)}\nGate: failing-first test → neighbours → census → deploy → phone tap. Peace never auto-executes generated code.`};
+  return {ok:true,text:`🧠 *Patch packet #${t.id}* (approved, manual apply)\nBranch: peace/ticket-${t.id} · draft hash ${t.patchHash||'unbound — re-approve to bind'}\n${String(t.patchDraft).slice(0,2500)}\nRepro stub: test/ticket-${t.id}.test.js — failing-first case from the report, neighbours, census.\nGate: failing-first test → neighbours → census → deploy → phone tap → .ticket move ${t.id} verified. Rollback: revert the branch commit + redeploy previous head; ticket → rolled_back. Peace never auto-executes generated code.`};
 }

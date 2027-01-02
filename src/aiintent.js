@@ -1,4 +1,5 @@
 import { aiDownText, scrubEnvLeak } from './replyquality.js';
+import { resolveFact } from './auditnext.js';
 import { createTicket, ticketLabel } from './smdpack.js';
 import { readBoundedJson } from './mediaguard.js';
 import { embodiedSystem, buildBodyContext } from './embodied.js';
@@ -213,6 +214,10 @@ cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
     return R(`🛟 Ticket #${t.id} — ${ticketLabel(cls.intent)} (${t.grade}) queued. Track it: .ticket ${t.id}`);
   }
   if (!ctx.arg) return R('🤖 Usage: .aiask <question>');
+  // Tiered resolver first (audit): local facts/rules answer at
+  // zero tokens; the provider only sees what local knowledge can't.
+  const fact = resolveFact(ctx.peace.db, ctx.arg);
+  if (fact.tier === 1) return R(`🧠 ${fact.text}`);
   const out = await aiComplete(ctx.arg.slice(0, 2000),
     { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
       system: embodiedSystem(ctx, ctx.arg) });
@@ -235,7 +240,9 @@ const supportCmd = (name, forced) => cmd(name,
     const intent = cls.intent.startsWith('support') ? cls.intent : forced;
     const grade = gradeSupport(ctx.arg);
     const lastCmd = ctx.peace.db.lastCmd?.[ctx.from] || '';
-    const context = { lastCmd, chat: ctx.isGroup ? 'group' : 'dm',
+    const context = { lastCmd, worldId: ctx.peace.currentScope ? ctx.peace.currentScope() : 'arena',
+      expected: 'command works as described', actual: ctx.arg.slice(0, 200),
+      notify: 'dm-on-transition', chat: ctx.isGroup ? 'group' : 'dm',
       role: ctx.isOwner ? 'owner' : ctx.isAdmin ? 'admin' : 'member',
       at: new Date().toISOString() };
     const t = createTicket(ctx.peace.db, { from: ctx.from, intent, grade, text: ctx.arg,

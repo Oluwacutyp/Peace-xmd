@@ -1234,7 +1234,14 @@ export class Peace {
       if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak');
       fs.renameSync(tmp, this.file); // atomic + .bak recovery
       if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
-      this._sqlite = sqliteMirror(this.file, payload);
+      // Mirror off the save path + skipped when unchanged (audit:
+      // synchronous full-DB mirror taxed every save).
+      const hash = payload.length + ':' + payload.slice(0, 64) +
+        payload.slice(-64);
+      if (hash !== this._mirrorHash) { this._mirrorHash = hash;
+        const file = this.file;
+        setImmediate(() => { try {
+          this._sqlite = sqliteMirror(file, payload); } catch {} }); }
       this._saves++;
     } catch (e) { this._saveErrors++; console.error('save failed', e.message); }
   }
@@ -1921,13 +1928,27 @@ export class Peace {
         return R(`⚠️ No command “${want}” — .menu all lists every command, .help <command> explains one.`,
           [{ label: '📋 All commands', id: '.menu all' }, { label: '🥷 Menu', id: '.menu' }]);
     }
-    if (cmd === 'menu' && !arg) {
+    const browsePage = cmd === 'menu'
+      ? (arg.trim().toLowerCase().match(/^browse(\d*)$/) || [])[1] : undefined;
+    if (cmd === 'menu' && (!arg || browsePage !== undefined)) {
       const style = menuStyleOf(u, this.db.groups[chat] || {});
-      if (style === 4) { // Browse: native single-select ALONE (anti-mix law), categories paginated by the 10-row cap
-        const rows = CATEGORIES.slice(0, 10).map(c => ({ id: `.menu ${c === 'jianghu' ? 'galaxy' : c}`,
-          title: c === 'jianghu' ? '🌌 galaxy' : c,
-          description: `${ALL_COMMANDS.filter(x => x.category === c).length} commands — tap to open` }));
-        return { text: '🥷 *Peace-xmd — Browse*\nPick a category from the list. Full index: .menu all · styles: .menustyle 1|2|3|4',
+      if (style === 4 || browsePage !== undefined) {
+        // Browse: native single-select ALONE (anti-mix law). 18
+        // categories, 10-row cap: 9 categories + next-page row,
+        // every category reachable (.menu browse2, browse3…).
+        const per = 9, pages = Math.ceil(CATEGORIES.length / per);
+        const page = Math.min(pages, Math.max(1,
+          parseInt(browsePage || '1', 10) || 1));
+        const rows = CATEGORIES.slice((page - 1) * per, page * per)
+          .map(c => ({ id: `.menu ${c === 'jianghu' ? 'galaxy' : c}`,
+            title: c === 'jianghu' ? '🌌 galaxy' : c,
+            description: `${ALL_COMMANDS.filter(x => x.category === c).length} commands — tap to open` }));
+        if (page < pages) rows.push({ id: `.menu browse${page + 1}`,
+          title: `➡️ More categories (${page + 1}/${pages})`,
+          description: 'Next page of the native list' });
+        else if (pages > 1) rows.push({ id: '.menu browse',
+          title: '⬅️ First page', description: 'Back to page 1' });
+        return { text: `🥷 *Peace-xmd — Browse* (page ${page}/${pages})\nPick a category from the list. Full index: .menu all · styles: .menustyle 1|2|3|4`,
           buttons: [], exactButtons: true,
           list: { title: '📋 Categories', sections: [{ title: 'Browse — tap a category', rows }] } };
       }
@@ -1987,7 +2008,7 @@ export class Peace {
       if (entry.adminOnly && isGroup && !botAdmin) return R('Make Peace-xmd an admin first.');
       // Display/no-arg doors: an extra token used to be ignored and
       // the door executed anyway (.restart banana restarted).
-      const NO_ARG = ['dice','coinflip','truth','dare','wyr','joke','fact','quote','advice','pickup','waifu','neko','husbando','uuid','time','runtime','owner','repo','notes','grouplink','groupinfo','admins','stats','restart','channel',
+      const NO_ARG = ['dice','coinflip','truth','dare','wyr','joke','quote','advice','pickup','waifu','neko','husbando','uuid','time','runtime','owner','repo','notes','grouplink','groupinfo','admins','stats','restart','channel',
         // Pack display/action doors (handlers take no argument):
         'news','arcade','alive','device','totalgc','foreigners','requests','listonline','inactive','topmembers','listinactive','sudolist','banlist','allvar','privacy','blocklist',
         'sticker','toimg','viewonce','approveall','rejectall','pin','unpin','clearchat','transcribe','hdimage','cleartmp','leavegc','fullpp','save',

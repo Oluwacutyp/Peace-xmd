@@ -60,7 +60,7 @@ Next-action buttons, sticky owner stop, atomic JSON persistence.
 npm install   # also needs yt-dlp + ffmpeg on PATH for downloaders/makers
 PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start   # scan QR
 PEACE_PAIRING=2348xxxxxxxxx PEACE_OWNER=2348xxxxxxxxx@s.whatsapp.net npm start
-npm test      # full offline suite (739 test files; census pins included)
+npm test      # full offline suite (test/ files; census pins included)
 ```
 
 ## Host

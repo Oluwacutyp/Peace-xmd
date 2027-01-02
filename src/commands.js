@@ -4,6 +4,7 @@
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { parsePollArgs } from './pollv6.js';
 import { jidList, modeOf } from './settings.js';
+import { resolveFact } from './auditnext.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { parseAdminBadge, readAdminBadge, recordAdminBadge, clearAdminBadge } from './adminbadge.js';
@@ -63,7 +64,7 @@ import { WORLDSIM_COMMANDS } from './worldsim.js';
 import { BATCH5_COMMANDS } from './batch5.js';
 import { OUTFIT_COMMANDS } from './outfit.js';
 import { NATIVEFORM_COMMANDS } from './nativeform.js';
-import { TRADING_COMMANDS, coinId, fmtUsd, SYM } from './tradingdesk.js';
+import { TRADING_COMMANDS, coinId } from './tradingdesk.js';
 import { validateCommands, contractReport } from './contract.js';
 import { cleanBizName } from './vcard.js';
 import { parseFakeCallArgs } from './fakecall.js';
@@ -627,7 +628,13 @@ cmd('joke', 'fun', 'Random joke', async ctx => {
   const [setup, delivery] = drawFromPool(ctx.peace, `joke:${ctx.chat}`, JOKES_BANK);
   return R(`😂 ${setup}\n${delivery}`);
 });
-cmd('fact', 'fun', 'Random fact', ctx => R(`💡 ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}`));
+cmd('fact', 'fun', 'Fact: bare = random, .fact <topic> = local knowledge first', ctx => {
+  const q = (ctx.arg || '').trim();
+  if (q) { const f = resolveFact(ctx.peace.db, q);
+    if (f.tier < 3) return R(`🧠 ${f.text}`);
+    return R(`💡 No local fact for “${q.slice(0, 60)}” — random instead: ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}\nTry .find ${q.slice(0, 40)} or .assistant ${q.slice(0, 60)}`); }
+  return R(`💡 ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}`);
+});
 // Proverbs are their own bank (alias .proverb/.proverbs — XMD staple
 // Peace was missing): local, rotating, works when the quote API is
 // down; .quote falls back to the same bank instead of a raw error.
@@ -915,8 +922,7 @@ cmd('crypto', 'trading', 'Live crypto price $/₦ + 24h — .crypto btc · desk:
   if (!j[id]) return R(`🪙 Unknown coin “${ctx.args[0]}”. Try .crypto btc · .crypto eth · .crypto sol — or .desk for the board.`,
     { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '🪙 BTC price', id: '.crypto btc' }] });
   const c = j[id].usd_24h_change;
-  const tick = SYM[id] || id.toUpperCase();
-  return R(`🪙 *${tick}* ${fmtUsd(j[id].usd)} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${c >= 0 ? '🟢 +' : '🔴 '}${Number.isFinite(c) ? c.toFixed(2) : '0.00'}%\nPaper-trade it: .portfolio add ${tick.toLowerCase()} 0.01 · board: .desk`,
+  return R(`🪙 *${id}*: $${j[id].usd.toLocaleString()} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${c >= 0 ? '🟢 +' : '🔴 '}${c?.toFixed(2)}%\nPaper-trade it: .portfolio add ${ctx.args[0] || 'btc'} 0.01 · board: .desk`,
     { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '💼 My portfolio', id: '.portfolio' },
       { label: '💱 FX rates', id: '.forex' }, { label: '🥇 Gold', id: '.goldprice' }] });
 }), { usage: '.crypto <coin> — btc/eth/sol…', aliases: ['coin', 'coins', 'cryptoprice'] });

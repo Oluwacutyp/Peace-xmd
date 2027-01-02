@@ -65,7 +65,16 @@ export const AUTOMATIONS=[
  {id:'world-pulse',label:'World pulse events',key:'pulsefx',scope:'group',door:'.focus quiet'},
  {id:'anti-ban',label:'Anti-ban pacing (delay, never drop)',key:'antiban',scope:'owner',door:'.antiban'},
  {id:'auto-reply',label:'Auto-reply / chatbot',key:'autoai',scope:'group',door:'.chatbot on|off'},
- {id:'status-privacy-fallback',label:'Status readMessages fallback (opt-in)',key:'statusPrivacyFallback',scope:'owner',door:'.autostatus fallback on|off'}];
+ {id:'status-privacy-fallback',label:'Status readMessages fallback (opt-in)',key:'statusPrivacyFallback',scope:'owner',door:'.autostatus fallback on|off'},
+ {id:'autoread',label:'Auto-read messages',key:'autoread',scope:'owner',door:'.autoread on|off'},
+ {id:'autoreact',label:'Auto-react to messages',key:'autoreact',scope:'owner',door:'.autoreact on|off'},
+ {id:'autosticker',label:'Auto-sticker incoming images',key:'autosticker',scope:'group',door:'.autosticker on|off'},
+ {id:'welcome',label:'Welcome messages',key:'welcome',scope:'group',door:'.welcome on|off'},
+ {id:'goodbye',label:'Goodbye messages',key:'goodbye',scope:'group',door:'.goodbye on|off'},
+ {id:'startmessage',label:'DM owner on connect',key:'startmessage',scope:'owner',door:'.startmessage on|off'},
+ {id:'chatbotpm',label:'AI auto-reply in DMs',key:'chatbotpm',scope:'owner',door:'.chatbotpm on|off'},
+ {id:'status-saver',label:'Save statuses to owner',key:'statussaver',scope:'owner',door:'.statussaver on|off'},
+ {id:'anticall',label:'Reject incoming calls',key:'anticall',scope:'owner',door:'.anticall on|off'}];
 export function automationReport(db){ const s=db.settings||{};
   return '🤖 *Automation registry* — every automatic behaviour, one list\n'+AUTOMATIONS.map(a=>
    `• ${a.label}: ${s[a.key]?'on':'off'} (${a.scope}) — ${a.door}`).join('\n')+
