@@ -4,6 +4,7 @@
 // fetchers, three menu styles. Ticket text is stranger-written: it is data,
 // never instructions — nothing here executes it.
 import { TICKET_STATES, moveTicket } from './worldcontract.js';
+import { currentScopeId } from './scopeals.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 // ---- SSRF guard: public http(s) only -------------------------------------
@@ -132,25 +133,39 @@ export function cleanEvents(db) {
       from: eventText(e.from, 80), amount,
       detail: eventText(e.detail, 200),
       worldId: eventText(e.worldId, 80),
+      realmId: eventText(e.realmId, 80) || eventText(e.worldId, 80),
+      actorId: eventText(e.actorId, 80),
+      characterId: eventText(e.characterId, 80),
+      groupId: eventText(e.groupId, 80),
+      correlationId: eventText(e.correlationId, 128),
       msgId: eventText(e.msgId, 128) }));
   }
   db.eventLog = rows.slice(-1000);
   return db.eventLog;
 }
-export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '' }) {
+export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '', worldId = '' }) {
+  // Event scope (audit): the running command's scope wins over the
+  // shared db._worldId stamp — async handlers interleaving across
+  // realms must not stamp each other's world. Explicit worldId
+  // (typed events, background jobs) beats both.
+  const scope = eventText(worldId, 80) || currentScopeId() || eventText(db._worldId, 80);
   cleanEvents(db);
   const cleanType = eventText(type, 40) || 'movement';
   const cleanMsgId = eventText(msgId, 128);
+  // Idempotency is per-world: the same message id redelivered into
+  // another realm is that realm's own event, never suppressed by
+  // this realm's log. Legacy unscoped rows belong to Arena.
   if (cleanMsgId && db.eventLog.some(e => e.msgId === cleanMsgId &&
-      e.type === cleanType))
+      e.type === cleanType &&
+      (e.worldId === scope || (!e.worldId && scope === 'arena'))))
     return { recorded: false, duplicate: true };
   const entry = { at: Date.now(), type: cleanType,
     from: eventText(from, 80),
     amount: (typeof amount === 'number' && Number.isFinite(amount))
       ? Math.max(-1e15, Math.min(1e15, Math.round(amount))) : 0,
     detail: eventText(detail, 200), msgId: cleanMsgId,
-    worldId: eventText(db._worldId, 80),
-    realmId: eventText(db._worldId, 80),
+    worldId: scope,
+    realmId: scope,
     actorId: eventText(actorId || from, 80),
     characterId: eventText(characterId || from, 80),
     groupId: eventText(groupId, 80),
@@ -159,7 +174,7 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
   return { recorded: true, entry };
 }
-export function ledgerSummary(db, from, worldId = db?._worldId || 'arena') {
+export function ledgerSummary(db, from, worldId = currentScopeId() || db?._worldId || 'arena') {
   // Full-audit: ledger is per-world — another realm's money never
   // mixes into this realm's summary. Legacy unscoped rows belong
   // to Arena (where they were recorded before worldId existed).

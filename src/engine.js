@@ -203,11 +203,11 @@ import { resolveByName, isTargetCommand, subcommandDoorOffset,
 import { CAREERS } from './careers.js';
 import { goldLabel, recordAdminBadge } from './adminbadge.js';
 import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } from './gamepools.js';
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { scopeAls } from './scopeals.js';
 import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
   learnIdentity, canonicalJid, RateLimiter, fuzzySuggest, naturalRoute,
   shielded, stealCap, shieldExpiry, leftText } from './corepack.js';
-const scopeAls = new AsyncLocalStorage();
+// scopeAls lives in scopeals.js so event/ledger writers share it.
 const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','outfit','clothes','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
 const PLACEHOLDER_NAMES = new Set(['', 'player', 'undefined', 'null', 'nan', 'unknown', 'traveller']);

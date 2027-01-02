@@ -1,6 +1,7 @@
 // Audit remaining (both files): CommunityWorld entities, typed domain
 // events + subscribers, unified automation registry, local fact layer.
 // Zero-token, bounded, junk-tolerant persisted state.
+import {recordEvent} from './smdpack.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function ensureCommunityWorlds(db){ if(!plain(db.communityWorlds))db.communityWorlds={};
   for(const [id,w] of Object.entries(db.communityWorlds)){ if(!plain(w)){delete db.communityWorlds[id];continue;}
@@ -37,12 +38,19 @@ export function onEvent(type,fn){ if(!EVENT_TYPES[type])throw new Error(`unknown
   return ()=>{const a=subscribers.get(type);const i=a.indexOf(fn);if(i>=0)a.splice(i,1);}; }
 export function emitEvent(db,{type,worldId='arena',actor='',character='',group='',amount=null,detail='',correlationId=''}={}){
   if(!EVENT_TYPES[type]) return {ok:false,why:`Unknown event type ${type}`};
-  if(!Array.isArray(db.eventLog))db.eventLog=[];
-  const ev={type,worldId:String(worldId||'arena'),actor:String(actor||''),character:String(character||actor||''),
-    group:String(group||''),amount:Number.isFinite(amount)?amount:null,
-    detail:String(detail||'').slice(0,200),correlationId:String(correlationId||`${Date.now().toString(36)}-${db.eventLog.length}`),at:Date.now()};
-  db.eventLog.push(ev); if(db.eventLog.length>2000)db.eventLog.splice(0,db.eventLog.length-2000);
-  const consequences=[]; for(const fn of subscribers.get(type)||[]){ try{const r=fn(ev,db); if(r)consequences.push(r);}catch{} }
+  // Typed events ride the ONE canonical log (audit event-scope):
+  // same shape/cap/cleaning as recordEvent, so journal + ledger see
+  // them and cleanEvents never mangles them. A supplied
+  // correlationId is the idempotency key — replay in the same
+  // world/type records nothing and re-fires no consequence.
+  const corr=String(correlationId||'').slice(0,128);
+  if(corr && Array.isArray(db.eventLog) && db.eventLog.some(e=>e&&e.correlationId===corr&&e.type===type&&e.worldId===String(worldId||'arena')))
+    return {ok:true,duplicate:true,consequences:[]};
+  const r=recordEvent(db,{type,from:actor,amount:Number.isFinite(amount)?amount:0,detail,
+    actorId:actor,characterId:character||actor,groupId:group,worldId:String(worldId||'arena'),
+    correlationId:corr||`${Date.now().toString(36)}-${Array.isArray(db.eventLog)?db.eventLog.length:0}`});
+  const ev=r.entry; ev.actor=ev.actorId; ev.character=ev.characterId; ev.group=ev.groupId;
+  const consequences=[]; for(const fn of subscribers.get(type)||[]){ try{const c=fn(ev,db); if(c)consequences.push(c);}catch{} }
   return {ok:true,event:ev,consequences}; }
 export const eventsFor=(db,worldId,limit=12)=>(Array.isArray(db.eventLog)?db.eventLog:[])
   .filter(e=>e&&e.worldId===worldId).slice(-limit).reverse();
