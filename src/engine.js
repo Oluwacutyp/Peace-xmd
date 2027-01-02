@@ -303,7 +303,8 @@ export const CARS=[
 export const findCar=id=>CARS.find(c=>c.id===String(id||'').toLowerCase());
 export const AMMO_CHARGES={pistol:12,rifle:30,odm:20,nichirin:25,shadow:25,plasma:10,sarmat:2,tsar:1};
 export const hasWeapon=u=>Object.entries(u.items||{}).some(([id,q])=>q>0&&AMMO_CHARGES[id]);
-export const ammoOf=u=>{ if(u.ammo===undefined) u.ammo=Object.entries(u.items||{}).reduce((a,[id,q])=>a+(AMMO_CHARGES[id]||0)*q,0); return u.ammo; };
+export const AMMO_CAP=100000;
+export const ammoOf=u=>{ if(u.ammo===undefined) u.ammo=Object.entries(u.items||{}).reduce((a,[id,q])=>a+(AMMO_CHARGES[id]||0)*qtyOf(q),0); u.ammo=Math.min(AMMO_CAP,qtyOf(u.ammo)); return u.ammo; };
 export const cloutOf=u=>Object.entries(plainObj(u.cars)?u.cars:{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*qtyOf(q),0);
 export const upkeepOf=u=>Object.entries(plainObj(u.cars)?u.cars:{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*qtyOf(q),0);
 const JOBS = [['Okada rider', 8000], ['POS agent', 15000], ['Tailor', 22000], ['Crypto trader', 60000], ['Landlord', 120000]];
@@ -840,7 +841,20 @@ export function sanitizeUserState(u) {
   u.sfLv = Number.isFinite(u.sfLv)
     ? Math.max(0, Math.min(SF_TIERS.length - 1,
         Math.floor(u.sfLv))) : 0;
-  if (u.ammo !== undefined) u.ammo = qtyOf(u.ammo);
+  // Consumable quantities (next85): junk ammo 1e18 was free
+  // shots/heists forever; junk convictions rendered an absurd
+  // record; a junk dome stamp past the 31d live-tail window
+  // persisted. Same reader: ammo inside the 100k count
+  // envelope, convictions inside the writer's 1e6 cap, dome
+  // stamp finite and inside the live window or dropped.
+  if (u.ammo !== undefined) u.ammo = Math.min(100000, qtyOf(u.ammo));
+  if (u.convictions !== undefined)
+    u.convictions = Math.min(1000000, qtyOf(u.convictions));
+  if (u.nukeshieldUntil !== undefined
+      && !(Number.isFinite(u.nukeshieldUntil)
+        && u.nukeshieldUntil <= t + 31 * 864e5)) {
+    repaired.push('nukeshieldUntil'); delete u.nukeshieldUntil;
+  }
   // Biz/favs/recent junk (next65): biz records as
   // ['banana',123,null] internal'd .biz forever, junk biz
   // fields rendered Lvbanana/stock banana, junk collect
@@ -2320,17 +2334,27 @@ export class Peace {
         let qty = ['all', 'max'].includes((args[1] || '').toLowerCase()) ? Infinity
           : args[1] === undefined ? 1 : parseInt(args[1]);
         const owned = item.cat === 'land' ? (u.land[item.id] || 0) : (u.items[item.id] || 0);
-        const capLeft = item.id === 'insurance' ? (u.insured ? 0 : 1) : item.cap ? item.cap - owned : Infinity;
+        // Consumable caps (next85): ammo packs fill only to the
+        // 100k envelope; domes stack only to 28d so a paid dome
+        // never crosses the 31d live-tail window and cancels
+        // itself. Charge only for the accepted quantity.
+        const capLeft = item.id === 'insurance' ? (u.insured ? 0 : 1)
+          : item.id === 'ammo' ? Math.floor((AMMO_CAP - ammoOf(u)) / 30)
+          : item.id === 'nukeshield' ? Math.max(0, Math.floor(
+              (28 * 864e5 - Math.max(0,
+                (liveUntil(u.nukeshieldUntil) || Date.now()) - Date.now()))
+              / (7 * 864e5)))
+          : item.cap ? item.cap - owned : Infinity;
         qty = Math.min(qty, capLeft, Math.floor((u.wallet + u.bank) / price));
-        if (qty <= 0) return R(item.id === 'insurance' && u.insured ? '🛡️ Already insured — one policy at a time, it pays out on the next hit.' : capLeft <= 0 ? `${item.name} at cap (${item.cap}).` : `Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
+        if (qty <= 0) return R(item.id === 'insurance' && u.insured ? '🛡️ Already insured — one policy at a time, it pays out on the next hit.' : capLeft <= 0 ? `${item.name} at cap (${item.id === 'ammo' ? AMMO_CAP + ' charges' : item.id === 'nukeshield' ? '28 days — renew when 21 or fewer remain' : item.cap}).` : `Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
         const pull = Math.max(0, price * qty - u.wallet);
         if (pull > 0) { u.bank -= pull; u.wallet += pull; }
         u.wallet -= price * qty;
         if (item.cat === 'land') u.land[item.id] = owned + qty;
         else if (item.id === 'insurance') u.insured = true;
         else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), liveUntil(u.nukeshieldUntil) || 0) + 7 * 864e5 * qty;
-        else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
-        else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo += AMMO_CHARGES[item.id] * qty; else ammoOf(u); } }
+        else if (item.id === 'ammo') { u.ammo = Math.min(AMMO_CAP, ammoOf(u) + 30 * qty); }
+        else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo = Math.min(AMMO_CAP, qtyOf(u.ammo) + AMMO_CHARGES[item.id] * qty); else ammoOf(u); } }
         this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`});
         treasuryIn(this.db, price * qty, { kind: 'sink', from, detail: `shop buy ${qty}x ${item.id}` });
         const receipt=`✅ Bought ${qty}× ${item.name}${loreOf(item.id) ? `\n🎙️ ${loreOf(item.id)[0]}` : ''} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;

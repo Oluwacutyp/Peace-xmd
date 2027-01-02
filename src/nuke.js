@@ -387,6 +387,12 @@ cmd('nukeshield', 'economy',
          { label: '📑 Buy insurance', id: '.buy insurance' },
          { label: '☢️ Strike status', id: '.nuke status' }]);
     }
+    // Dome stacking cap (next85): renewing past 28d would cross
+    // the 31d live-tail window and cancel the paid dome.
+    if (until - Date.now() > 21 * 864e5)
+      return R(`🛡️ *Dome at cap* — ${((until - Date.now()) / 864e5).toFixed(1)} days of immunity already banked (28-day cap). Nothing charged; renew when 21 or fewer days remain: \`.nukeshield status\``,
+        [{ label: '🛡️ Dome status', id: '.nukeshield status' },
+         { label: '💰 Wallet', id: '.wallet' }]);
     if (ctx.u.wallet + ctx.u.bank < NUKESHIELD_PRICE)
       return R(`🛡️ Dome costs ${fmt(NUKESHIELD_PRICE)} — pocket ${fmt(ctx.u.wallet)} + bank ${fmt(ctx.u.bank)}. Insurance is the budget cover: \`.buy insurance\` (${fmt(INSURANCE_PRICE)}).`,
         [{ label: '📑 Buy insurance', id: '.buy insurance' }, { label: '💰 Wallet', id: '.wallet' }]);
