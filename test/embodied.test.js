@@ -86,3 +86,29 @@ test('support bug: ticket context + patch draft, owner gate, never executes', as
   assert.equal(t.patchStatus, 'approved-manual');
   delete process.env.GROQ_API_KEY;
 });
+
+test('assistant why/how: embodied brain explains mechanics, never finder-executes', async () => {
+  process.env.GROQ_API_KEY = 'test-key';
+  const p = new Peace({ owner: OWNER, rng: () => 0.5 });
+  const systems = [];
+  p.fetch = async (url, opts) => {
+    systems.push(JSON.parse(opts.body).messages[0].content);
+    return new Response(JSON.stringify({ choices: [{ message:
+      { content: 'Your qi is Stage 1 while body is Stage 3 because dual feeds both but breakthroughs are separate; minor stages need no quest, only major realms do.' } }] }),
+      { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  await say(p, A, '.register');
+  const u = Object.values(p.db.scopes).flatMap(sc => Object.values(sc.users || {}))[0];
+  u.jianghu = { ...(u.jianghu || {}), realm: 0, stage: 1, qi: 10,
+    constitution: { ...(u.jianghu?.constitution || {}),
+      cultType: 'dual', bodyRealm: 0, bodyStage: 3, bodyExp: 5 } };
+  const r = await say(p, A,
+    '.assistant why is my qi cultivation still level 1 when my body tempering is stage 3 and how does dual cultivation advance?', { isAdmin: true });
+  assert.equal(systems.length, 1, 'brain called exactly once');
+  assert.match(systems[0], /dual/i);
+  assert.match(systems[0], /body.*stage 3|stage 3.*body/i);
+  assert.match(systems[0], /qi.*stage 1|stage 1.*qi/i);
+  assert.match(r.text, /minor stages need no quest/i);
+  assert.doesNotMatch(r.text, /Ran \.|Finder-first/);
+  delete process.env.GROQ_API_KEY;
+});

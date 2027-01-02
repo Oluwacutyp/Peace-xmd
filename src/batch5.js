@@ -395,6 +395,33 @@ cmd('assistant', 'ai',
     logIntent(db, ctx.from, words, cls);
     if (cls.intent === 'economy_manipulation') return R(REFUSAL,
       [B('💰 Wallet', '.wallet')]);
+    // Why/how/what questions are EXPLANATION, never finder execution:
+    // "why is my qi stage 1..." must reach the embodied brain with
+    // this user's live state, not auto-run a matched command.
+    const explanatory = /^(why|how|what|when|where|which|explain|tell me (about|why|how)|can you explain|i (don'?t|do not) understand|confused|difference between|does|is it|are both)\b/i.test(words)
+      && !/^(how|what) (do i|to) (play|open|run|show|send|download)\b/i.test(words);
+    if (explanatory) {
+      const canBrain = g.aiTokens === 'everyone' ||
+        (g.aiTokens !== 'off' && canAdmin);
+      if (canBrain) {
+        const out = await aiComplete(
+          `Explain this Peace mechanic question using THIS USER's live state in your body context. ` +
+          `Do not run or claim to run any command; name the exact next command only as advice. Question: ${words.slice(0, 1000)}`,
+          { fetchImpl: ctx.peace.fetch, order: db.settings?.aiProviders,
+            system: embodiedSystem(ctx, words), maxTokens: 700 });
+        if (out) return R(`🤖 ${scrubEnvLeak(out.text, process.env).slice(0, 2000)}`,
+          [B('📋 Menu', '.menu'), B('🤖 Ask more', `.ai ${words.slice(0, 40)}`)]);
+      }
+      const hits = findCommands(words, 3,
+        { isAdmin: ctx.isAdmin, isOwner: ctx.isOwner });
+      return R(`🤖 That is a why/how question, so I will not run a command for it. ` +
+        `${g.aiTokens === 'off' ? 'AI tokens are off in this group' : 'The brain rung is not open to you here'}, ` +
+        `so here are the real doors to read instead: ` +
+        (hits.length ? hits.map(h => `\`.${h.name}\` ${clean(h.desc, 60)}`).join(' · ')
+          : '`.menu`') +
+        `\nAn admin can open explanation with \`.assistant tokens everyone\`, or ask \`.ai ${words.slice(0, 40)}\`.`,
+        [B('📋 Menu', '.menu'), B('🤖 Ask my brain', `.ai ${words.slice(0, 40)}`)]);
+    }
     const hits = findCommands(words, 3,
       { isAdmin: ctx.isAdmin, isOwner: ctx.isOwner });
     if (!hits.length) {

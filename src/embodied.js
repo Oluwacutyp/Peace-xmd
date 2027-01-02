@@ -63,6 +63,16 @@ export function buildBodyContext(ctx, query = '') {
   const upMin = ctx.peace?.startedAt
     ? Math.floor((Date.now() - ctx.peace.startedAt) / 60000) : 0;
   const rss = Math.round(process.memoryUsage().rss / 1048576);
+  const j = u.jianghu || {}, con = j.constitution || {};
+  const cult = j.realm !== undefined || con.cultType
+    ? `THIS USER CULTIVATION: type ${clean(con.cultType || 'qi', 12)} · ` +
+      `qi realm ${num(j.realm)} stage ${num(j.stage || 1)} (qi ${num(j.qi)}) · ` +
+      `body realm ${num(con.bodyRealm)} stage ${num(con.bodyStage || 1)} ` +
+      `(body exp ${num(con.bodyExp)})${j.stones !== undefined ? ` · stones ${num(j.stones)}` : ''}. ` +
+      'Mechanics: minor stage breakthroughs need NO quest; promotion quest only at major realm (stage 9 -> next realm). ' +
+      'Dual cultivation feeds BOTH qi and body from .cultivate/.bodytrain and syncs the lagging track, ' +
+      'but each track still breakthroughs separately, so stages can differ until each breakthrough is taken.'
+    : '';
   const lines = [
     `BODY: You are Peace-xmd, peacethefirst's WhatsApp bot/OS — not a generic chatbot. ` +
     `${total} commands live. Categories: ${cats}.`,
@@ -80,6 +90,7 @@ export function buildBodyContext(ctx, query = '') {
     `THIS USER: ${clean(ctx.name || 'member', 40)} · role ${ctx.isOwner ? 'owner' : ctx.isAdmin ? 'admin' : 'member'} · ` +
     `wallet ₦${num(u.wallet).toLocaleString('en-NG')} · bank ₦${num(u.bank).toLocaleString('en-NG')}` +
     `${u.level ? ` · level ${num(u.level)}` : ''}${u.title ? ` · title ${clean(u.title, 40)}` : ''}.`,
+    cult,
     rel ? `RELEVANT COMMANDS (retrieved, real):\n${rel}` : '',
     `TOOLS: you may request ONE safe read-only command by replying exactly [[tool:.name]] ` +
     `where name is one of: ${SAFE_TOOLS.join(', ')}. Code validates and runs it through the ` +
