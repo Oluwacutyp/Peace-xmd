@@ -27748,7 +27748,7 @@ const claimRoyaltyPools = (ctx, w, o) => {
 // teach @student <strain>) — spec counted one token short, so the
 // guard named the last documented token Extra and nothing ever ran.
 const NOVEL_DOORS = {};
-for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,immunity2,quest2;ascension:claim1,enter1;' +
+for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge3,decline2,immunity2,quest2;ascension:claim1,enter1;' +
   'auctionhouse:bid3,close2,consign4,info1;beastcrystal:convert2,hunt2,sink2;' +
   'beasthuman:advance1,hunter1,manufactured1,natural1;beasttide:defend1,start1;betrayal:betray2,ransom3;' +
   'bloodbank:beast1,dragon1,human1,moon1,noble1;' +
@@ -27786,7 +27786,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'hallcapstone:build2,capstone2,report2,solvency2,tier2;' +
   'hallpool:build2,contribute4,pool4,underwrite4,upgrade2;' +
   'halltier:build2,cancel2,reinsurance2,reinsure2,tier2,upgrade2;' +
-  'heirduel:accept2,answer2,challenge2,decline2,dispute2,rule2;' +
+  'heirduel:accept2,answer2,challenge3,decline2,dispute2,rule2;' +
   'heirfaction:buy4,contribute2,join2,list4,memory4,skirmish1;' +
   'heirinherit:abdicate1,citations1,cite2,designate2,name2,pass1,precedent2;' +
   'heirpact:accept2,auth4,authenticate4,guild4,join4,propose2,treaty2;' +
@@ -31561,6 +31561,8 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
     const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
     if (!target) return R('Usage: .heirduel challenge @user [stakeStones] — native-sect heirs duel for merit');
     if (ctx.mentions[0] === ctx.from) return R('🌌 Dueling your own shadow teaches nothing. Challenge a rival heir.');
+    // servercap32: Peace can never answer — never escrow against it.
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('🌌 Peace itself holds no heir claim — nothing challenged, no stake escrowed. Challenge a rival heir: .heirduel challenge @user');
     if (!n.immortalSect.id)
       return R('🌌 Heir duels are native-sect business. Join beyond the gate: .immortalsect join <id>');
     const tj = ensureJ(target), tn = ensureNovel(target);
@@ -31584,16 +31586,21 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
       || Object.values(w.heirDuels).find(d => d.target === ctx.from);
     if (!duel || duel.target !== ctx.from)
       return R('🌌 No heir duel waits on you. Challenge one: .heirduel challenge @user');
-    delete w.heirDuels[duel.id];
     const challenger = ctx.peace.db.users[duel.challenger];
     if (sub === 'decline') {
+      delete w.heirDuels[duel.id];
       if (challenger) ensureJ(challenger).stones += duel.stake;
       n.immortalSect.merit = Math.max(0, n.immortalSect.merit - 5);
       return R(`🌌 ${ctx.u.name} declines the heir duel — native merit -5, stake refunded to ${duel.challengerName}. The sects remember who blinked.`);
     }
+    // servercap32: validate before deleting — a failed accept used
+    // to destroy the duel and the challenger's escrowed stake.
+    if (!challenger || duel.challenger === ctx.botJid) { delete w.heirDuels[duel.id];
+      return R('🌌 The challenger has vanished from the world. Duel void — no stake matched, nothing taken.'); }
     if (!n.immortalSect.id) return R('🌌 Join a native sect before accepting a heir duel: .immortalsect');
-    if (j.stones < duel.stake) return R(`Matching the stake needs ${duel.stake} stones (you hold ${j.stones}).`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (j.stones < duel.stake) return R(`Matching the stake needs ${duel.stake} stones (you hold ${j.stones}). The duel stands — fund up and accept, or decline.`);
+    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}). The duel stands.`);
+    delete w.heirDuels[duel.id];
     j.stones -= duel.stake;
     const cn = challenger ? ensureNovel(challenger) : n;
     const mine = Math.round(heirDuelPower(ctx.u, n) * (0.9 + ctx.peace.rng() * 0.2));
@@ -31932,6 +31939,7 @@ cmd('antiduel', 'Antidote-crafting duels + poison immunity quests', ctx => {
     const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
     if (!target) return R('Usage: .antiduel challenge @user [cleardew|meridian|saint] — furnace vs furnace');
     if (ctx.mentions[0] === ctx.from) return R('🧪 Dueling your own furnace proves nothing. Challenge an alchemist.');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('🧪 Peace itself brews no antidote — nothing challenged, no duel opened. Challenge an alchemist: .antiduel challenge @user');
     const recipeId = (ctx.args.find(a => ANTIDOTE_RECIPES[a.toLowerCase()]) || 'cleardew').toLowerCase();
     const r = ANTIDOTE_RECIPES[recipeId];
     if (j.mats.herbs < r.herbs)
@@ -31951,16 +31959,18 @@ cmd('antiduel', 'Antidote-crafting duels + poison immunity quests', ctx => {
       || Object.values(w.antidoteDuels).find(d => d.target === ctx.from);
     if (!duel || duel.target !== ctx.from)
       return R('🧪 No antidote duel waits on you. Challenge one: .antiduel challenge @user');
-    delete w.antidoteDuels[duel.id];
-    if (sub === 'decline')
-      return R(`🧪 ${ctx.u.name} declines the furnace duel with ${duel.challengerName}. The herbs stay unburned; the reputation simmers.`);
+    if (sub === 'decline') { delete w.antidoteDuels[duel.id];
+      return R(`🧪 ${ctx.u.name} declines the furnace duel with ${duel.challengerName}. The herbs stay unburned; the reputation simmers.`); }
     const r = ANTIDOTE_RECIPES[duel.recipe];
     const challenger = ctx.peace.db.users[duel.challenger];
-    if (!challenger) return R('🧪 The challenger has vanished from the world. Duel void.');
+    if (!challenger || duel.challenger === ctx.botJid) { delete w.antidoteDuels[duel.id];
+      return R('🧪 The challenger has vanished from the world. Duel void.'); }
     const cj = ensureJ(challenger), cn = ensureNovel(challenger);
+    // servercap32: a failed accept keeps the standing duel.
     if (j.mats.herbs < r.herbs || cj.mats.herbs < r.herbs)
-      return R(`Both brewers need ${r.herbs} herbs for *${r.name}* (you ${j.mats.herbs}, ${duel.challengerName} ${cj.mats.herbs}).`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy at the furnace (have ${j.energy}).`);
+      return R(`Both brewers need ${r.herbs} herbs for *${r.name}* (you ${j.mats.herbs}, ${duel.challengerName} ${cj.mats.herbs}). The duel stands — gather and accept, or decline.`);
+    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy at the furnace (have ${j.energy}). The duel stands.`);
+    delete w.antidoteDuels[duel.id];
     j.mats.herbs -= r.herbs; cj.mats.herbs -= r.herbs;
     const mine = duelScore(ctx.u, n, r), theirs = duelScore(challenger, cn, r);
     const iWin = mine > theirs;
@@ -32139,6 +32149,7 @@ cmd('vendettaboard', 'Vendetta bounty boards + tree-heart insurance', ctx => {
     const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
     if (!target) return R('Usage: .vendettaboard post @user <stones≥100> — escrow a bounty on their head');
     if (ctx.mentions[0] === ctx.from) return R('🌑 Bounties on your own head are just savings with drama. Name a rival.');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('🌑 No bounty on Peace itself — nothing escrowed, no head marked. Name a rival: .vendettaboard post @user <stones>');
     const stones = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
     if (stones < 100) return R('Usage: .vendettaboard post @user <stones≥100>');
     if (j.stones < stones) return R(`Bounty escrows ${stones} stones (you hold ${j.stones}).`);
@@ -33016,6 +33027,7 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
       const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
       if (!target) return R('Usage: .poisonpatent duel challenge @user — poisoner vs poisoner, craft decides');
       if (ctx.mentions[0] === ctx.from) return R('☠️ Dueling your own poison proves nothing. Challenge a poisoner.');
+      if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('☠️ Peace itself crafts no poison — nothing challenged, no duel opened. Challenge a poisoner: .poisonpatent duel challenge @user');
       if (Object.values(w.poisonDuels).some(d => d.challenger === ctx.from || d.target === ctx.from))
         return R('☠️ A poison duel already waits on you. Accept/decline: .poisonpatent duel accept <id>');
       const id = w.seq++;
@@ -33029,16 +33041,18 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
         || Object.values(w.poisonDuels).find(d => d.target === ctx.from);
       if (!duel || duel.target !== ctx.from)
         return R('☠️ No poison duel waits on you. Challenge one: .poisonpatent duel challenge @user');
-      delete w.poisonDuels[duel.id];
-      if (action === 'decline')
-        return R(`☠️ ${ctx.u.name} declines the poison duel with ${duel.challengerName}. The vials stay corked; the reputation ferments.`);
+      if (action === 'decline') { delete w.poisonDuels[duel.id];
+        return R(`☠️ ${ctx.u.name} declines the poison duel with ${duel.challengerName}. The vials stay corked; the reputation ferments.`); }
       const challenger = ctx.peace.db.users[duel.challenger];
-      if (!challenger) return R('☠️ The challenger has vanished. Duel void.');
+      if (!challenger || duel.challenger === ctx.botJid) { delete w.poisonDuels[duel.id];
+        return R('☠️ The challenger has vanished. Duel void.'); }
       const cj = ensureJ(challenger), cn = ensureNovel(challenger);
       const canPay = (jj, nn) => nn.poisonVials >= 1 || jj.mats.herbs >= 8;
+      // servercap32: a failed accept keeps the standing duel.
       if (!canPay(j, n) || !canPay(cj, cn))
-        return R(`Both poisoners bring a vial or 8 herbs (you: ${n.poisonVials} vials/${j.mats.herbs} herbs, ${duel.challengerName}: ${cn.poisonVials}/${cj.mats.herbs}). Brew: .poisoncraft brew`);
-      if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+        return R(`Both poisoners bring a vial or 8 herbs (you: ${n.poisonVials} vials/${j.mats.herbs} herbs, ${duel.challengerName}: ${cn.poisonVials}/${cj.mats.herbs}). Brew: .poisoncraft brew. The duel stands.`);
+      if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}). The duel stands.`);
+      delete w.poisonDuels[duel.id];
       for (const [jj, nn] of [[j, n], [cj, cn]]) {
         if (nn.poisonVials >= 1) nn.poisonVials--; else jj.mats.herbs -= 8;
       }
@@ -33587,6 +33601,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
     const target = ctx.mentions[0] ? ctx.peace.db.users[ctx.mentions[0]] : null;
     if (!target) return R('Usage: .mountrace challenge @user [stakeStones] — mount vs mount, speed grades the beast + rider');
     if (ctx.mentions[0] === ctx.from) return R('🐎 Racing your own mount proves the saddle, not the speed.');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('🐎 Peace itself keeps no mount — nothing challenged, no stake escrowed. Challenge a rider: .mountrace challenge @user');
     const mount = myMount();
     if (!mount) return R('🐎 No mount in your stable. A mutated beast takes saddle form: .mutlineage mount');
     const tn = ensureNovel(target);
@@ -33608,20 +33623,25 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
       || Object.values(w.mountRaces).find(r => r.target === ctx.from);
     if (!race || race.target !== ctx.from)
       return R('🐎 No mount race waits on you. Challenge a rider: .mountrace challenge @user [stake]');
-    delete w.mountRaces[race.id];
     const challenger = ctx.peace.db.users[race.challenger];
-    if (sub === 'decline') {
+    if (sub === 'decline') { delete w.mountRaces[race.id];
       if (challenger) ensureJ(challenger).stones += race.stake;
       return R(`🐎 ${ctx.u.name} declines the mount race — stake refunded to ${race.challengerName}. The stable keeps its secrets.`);
     }
+    // servercap32: validate before deleting — a failed accept used
+    // to destroy the race and the challenger's escrowed stake.
+    if (!challenger || race.challenger === ctx.botJid) { delete w.mountRaces[race.id];
+      return R('🐎 The challenger has vanished from the world. Race void — no stake matched, nothing taken.'); }
     const mount = myMount();
-    if (!mount) return R('🐎 Your mount is gone. Saddle another: .mutlineage mount');
-    if (j.stones < race.stake) return R(`Matching the stake needs ${race.stake} stones (you hold ${j.stones}).`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy to race (have ${j.energy}).`);
-    j.stones -= race.stake;
+    if (!mount) return R('🐎 Your mount is gone. Saddle another: .mutlineage mount. The race stands.');
+    if (j.stones < race.stake) return R(`Matching the stake needs ${race.stake} stones (you hold ${j.stones}). The race stands — fund up and accept, or decline.`);
     const cj = ensureJ(challenger), cn = ensureNovel(challenger);
     const theirMount = cn.offspring.filter(o => o.mount)
       .sort((a, b) => mountRaceSpeed(b, cj) - mountRaceSpeed(a, cj))[0];
+    if (!theirMount) return R(`🐎 ${race.challengerName} keeps no mount now. The race stands until they saddle one or you decline.`);
+    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy to race (have ${j.energy}). The race stands.`);
+    delete w.mountRaces[race.id];
+    j.stones -= race.stake;
     const mine = Math.round(mountRaceSpeed(mount, j) * (0.9 + ctx.peace.rng() * 0.2));
     const theirs = Math.round(mountRaceSpeed(theirMount, cj) * (0.9 + ctx.peace.rng() * 0.2));
     const iWin = mine > theirs;
@@ -33702,6 +33722,7 @@ cmd('patentsuit', 'Patent infringement suits + poison resistance vaccines', ctx 
     if (!patentActive(patent))
       return R(`☠️📜 *${patent.name}* expired ${patentExpiryLabel(patent)} — public formula, no infringement to sue over. Renew it: .patentterm renew ${patent.name}`);
     if (ctx.mentions[0] === ctx.from) return R('☠️📜 Suing yourself over your own formula is just accounting.');
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('☠️📜 Peace itself brews nothing unlicensed — no suit filed, no bond escrowed. Sue a brewer: .patentsuit sue @user <patent>');
     if (Object.values(w.patentSuits).some(s => s.plaintiff === ctx.from || s.defendant === ctx.from))
       return R('☠️📜 A patent suit already waits on you. Answer it: .patentsuit answer <id>');
     if (j.stones < 50) return R(`Filing an infringement suit bonds 50 stones (you hold ${j.stones}).`);
