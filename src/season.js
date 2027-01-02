@@ -11,6 +11,8 @@ import { travelPlan, recordRegroup, regroupRefusal } from './regroup.js';
 import { addFatigue, fatiguePenalty } from './geography.js';
 import { addHeat, heatOf } from './connections.js';
 import { recordLedger, treasuryPay } from './groupfocus.js';
+// servercap25: live-tail law — finite, future, <=31d, no coercion.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 const VAULT_NODE = { lagos: 'ikoyi', ibadan: 'ibadan', ph: 'ph', enugu: 'enugu', kano: 'kano', abuja: 'abuja' };
 export const WEEK = 7 * 86400e3;
 export const PASS_PRICE = 25_000_000; // in-game ₦, never real money
@@ -167,7 +169,7 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   // free (heat/forces), then regroup ladder 4/5/16 + return run
   // from the vault city at troop speed. Refused before ammo burns.
   { const rr = regroupRefusal(u, nowMs); if (rr) return R(rr, ['.season', '.hq', '.trainall']); }
-  const watched = u.watchlist?.until > nowMs;
+  const watched = !!liveUntil(u.watchlist?.until, nowMs);
   const heistTravel = travelPlan(u, vault.id);
   const heistRegroup = recordRegroup(u, { kind: 'heist', travelMin: heistTravel.travelMin, nowMs });
   u.last.heist = nowMs; u.ammo--; // one charge per raid attempt

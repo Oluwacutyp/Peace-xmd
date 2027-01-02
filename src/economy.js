@@ -22,6 +22,9 @@ const fmt = n => '₦' + Math.round(Number.isFinite(Number(n))
   ? Number(n) : 0).toLocaleString('en-NG');
 const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
   ? Math.floor(v) : 0;
+// servercap25: live-tail law (servercap24 sibling) — finite, future,
+// <=31d, no coercion; corrupt tails grant no benefit.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 const amtOf = s => {
   if (/^all$/i.test(s || '')) return Infinity;
   const m = String(s || '').match(/^([1-9]\d{0,14}|[1-9]\d*(?:\.\d{1,3})?[km])$/i);
@@ -115,7 +118,7 @@ cmd('networth',
 export function protectionReport(db, id, u) {
   const gang = gangOf(db, id);
   const guestHost = Object.values(db.gangs || {}).find(g =>
-    (g.bunker?.guests || []).some(x => x.jid === id && x.until > Date.now()));
+    (g.bunker?.guests || []).some(x => x.jid === id && liveUntil(x.until)));
   const { amount: clanVault } = clanVaultOf(db, id);
   const nuke = protectionOf(db, id, u, { sheltered: { [id]: true } });
   const blastPct = guestHost || gang?.bunker?.guests?.length
@@ -125,7 +128,7 @@ export function protectionReport(db, id, u) {
     (1 - pcts.reduce((a, p) => a * (1 - p / 100), 1)));
   const robSaved = combine([insured ? 80 : 0, blastPct]);
   const clashSaved = robSaved;
-  const raidSaved = gang?.shieldUntil > Date.now() ? 100
+  const raidSaved = liveUntil(gang?.shieldUntil) ? 100
     : combine([gang?.safehouse ? 25 : 0, blastPct]);
   return { gang, guestHost, clanVault, nuke, blastPct, insured,
     robSaved, clashSaved, raidSaved };
@@ -141,9 +144,9 @@ cmd('protection',
         [B('🛡️ Protection', '.protection'), B('💰 Wallet', '.wallet')]);
     const p = protectionReport(db, ctx.from, u);
     const layers = [
-      `1. 🌐 Anti-nuke dome ${u.nukeshieldUntil > Date.now() ? 'ACTIVE (100% nuke)' : 'off — .nukeshield'}`,
+      `1. 🌐 Anti-nuke dome ${liveUntil(u.nukeshieldUntil) ? 'ACTIVE (100% nuke)' : 'off — .nukeshield'}`,
       `2. 🚪 Allied bunker guest ${p.guestHost ? `in ${p.guestHost.name} (blast ${p.blastPct}%)` : 'no'} · own bunker item ${(u.items?.bunker || 0) > 0 ? 'held (shelter = 100% nuke)' : 'none'}`,
-      `3. 🛡️ Clan shield ${p.gang?.shieldUntil > Date.now() ? 'ACTIVE (raid blocked 100%)' : 'off — .clan shield'} · safehouse ${p.gang?.safehouse ? 'ON (raid −25%, vault breach halved)' : 'off'}`,
+      `3. 🛡️ Clan shield ${liveUntil(p.gang?.shieldUntil) ? 'ACTIVE (raid blocked 100%)' : 'off — .clan shield'} · safehouse ${p.gang?.safehouse ? 'ON (raid −25%, vault breach halved)' : 'off'}`,
       `4. 📑 Insurance ${p.insured ? 'held (loot −80% once, then consumed)' : 'none — .buy insurance'}`,
       `5. 🏦 Bank ${fmt(u.bank)} · 🔐 Safe ${fmt(u.safe || 0)} · 🏰 Clan vault ${fmt(p.clanVault)} — sealed pools: nuke/rob/clash cannot touch them (vault raid breach cap 25%)`,
       `6. 💰 Pocket ${fmt(u.wallet)} — the exposed pool every threat eats first`,
@@ -786,7 +789,7 @@ cmd('sanction',
       // False-positive guard re-check: established account, no active
       // sanction now, first flag — ordinary commerce, refund the fee.
       const established = Date.now() - (u.created || 0) > 30 * 864e5;
-      const sanctionedNow = u.depositSanctionUntil > Date.now();
+      const sanctionedNow = !!liveUntil(u.depositSanctionUntil);
       const first = mine.filter(f => f.from === ctx.from).length <= 1;
       if (established && !sanctionedNow && first) {
         flag.status = 'appeal-upheld';
@@ -805,7 +808,7 @@ cmd('sanction',
       return R(`👁️ Unknown sanction door “${String(ctx.args[0]).slice(0, 40)}” — usage: .sanction · .sanction appeal <id>`,
         [B('👁️ Sanction file', '.sanction')]);
     return R(`👁️ *SANCTION GRAPH FILE*\n` +
-      `Heat ${heatOf(u)}/100 · deposit sanction ${u.depositSanctionUntil > Date.now() ? Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3) + 'h left' : 'none'} · watchlist ${u.watchlist?.until > Date.now() ? 'active' : 'none'}\n` +
+      `Heat ${heatOf(u)}/100 · deposit sanction ${liveUntil(u.depositSanctionUntil) ? Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3) + 'h left' : 'none'} · watchlist ${liveUntil(u.watchlist?.until) ? 'active' : 'none'}\n` +
       (mine.length ? mine.slice(-6).map(f =>
         `│ Flag #${f.id} ${fmt(f.amount)} — ${f.reasons.join(', ')} · fee ${fmt(f.fee || 0)} · ${f.status}`).join('\n')
         : '│ No graph flags. Circular transfers and sanction funnels get priced (fee + heat), never locked.') +

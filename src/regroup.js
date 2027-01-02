@@ -11,6 +11,9 @@ import { locationOf, nodeOf } from './geography.js';
 export const REGROUP_LADDER_MIN = [4, 5, 16];
 export const CALM_DECAY_MS = 45 * 60e3;
 const COMBAT = new Set(['clash', 'joint', 'shoot']);
+// servercap25: live-tail law (servercap24 sibling) — finite, future,
+// <=31d, no coercion; corrupt tails grant no benefit.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 const CRIME = new Set(['heist', 'rob']);
 
 // Galaxy region coordinates (km grid) + Nigerian/international vault
@@ -81,17 +84,17 @@ const ladderFor = (kind, streak) => {
 };
 
 export function regroupLeft(u, nowMs = Date.now()) {
-  return Math.max(0, (u?.regroup?.readyAt || 0) - nowMs);
+  const t=liveUntil(u?.regroup?.readyAt,nowMs); return t?t-nowMs:0;
 }
 export function calmLeft(t, nowMs = Date.now()) {
-  return Math.max(0, (t?.calm?.until || 0) - nowMs);
+  const u2=liveUntil(t?.calm?.until,nowMs); return u2?u2-nowMs:0;
 }
 
 // Record one hostile op. Returns breakdown for the reply.
 export function recordRegroup(u, { kind = 'clash', travelMin = 0, nowMs = Date.now() } = {}) {
   u.regroup ??= { streak: 0, readyAt: 0, lastAt: 0 };
   const r = u.regroup;
-  if (r.readyAt && nowMs > r.readyAt + CALM_DECAY_MS) r.streak = 0;
+  if (typeof r.readyAt==='number'&&Number.isFinite(r.readyAt) && nowMs > r.readyAt + CALM_DECAY_MS) r.streak = 0;
   r.streak += 1; r.lastAt = nowMs; r.kind = kind;
   const ladderMin = ladderFor(kind, r.streak);
   const waitMin = ladderMin === 0 ? 0 : ladderMin + travelMin;
@@ -107,7 +110,7 @@ export function recordRegroup(u, { kind = 'clash', travelMin = 0, nowMs = Date.n
 export function recordCalm(t, nowMs = Date.now()) {
   t.calm ??= { streak: 0, until: 0, lastAt: 0 };
   const c = t.calm;
-  if (c.until && nowMs > c.until + CALM_DECAY_MS) c.streak = 0;
+  if (typeof c.until==='number'&&Number.isFinite(c.until) && nowMs > c.until + CALM_DECAY_MS) c.streak = 0;
   c.streak += 1; c.lastAt = nowMs;
   const min = REGROUP_LADDER_MIN[Math.min(c.streak - 1, 2)];
   c.until = nowMs + min * 60e3; c.min = min;

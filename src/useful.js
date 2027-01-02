@@ -21,6 +21,9 @@ const cmd = (name, category, desc, run, opts = {}) =>
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const slug = s => String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const tag = jid => '@' + String(jid).split('@')[0];
+// servercap25: live-tail law (servercap24 sibling) — finite, future,
+// <=31d, no coercion; corrupt tails grant no benefit.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 
 // ── Federation ───────────────────────────────────────────────────────────
 // Groups link into a federation; a fedban removes the user from every
@@ -584,13 +587,13 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
         { buttons:['.clan deposit 100k','.gang info'], exactButtons:true });
       mine.treasury-=cost; syncTreasury(mine);
       treasuryIn(db,cost,{kind:'sink',from:'treasury:clan:'+mine.id,detail:'clan war intel'});
-      return R(`🕵️ *INTEL — ${target.name}*\n💪 Power ${gangPower(ctx,target)} · troops ${troopsOfG(target)} · members ${target.members.length} · treasury ${fmtG(target.treasury)} · heat ${target.heat||0}/100 · shield ${target.shieldUntil>Date.now()?'ACTIVE':'down'} · territory ${target.territoryPts||0}pts\n${plan.text} · your troops ${troopsOfG(mine)} · regroup ladder 4→5→16 after a strike. Ambush: .gangwar ambush ${target.id}`,
+      return R(`🕵️ *INTEL — ${target.name}*\n💪 Power ${gangPower(ctx,target)} · troops ${troopsOfG(target)} · members ${target.members.length} · treasury ${fmtG(target.treasury)} · heat ${target.heat||0}/100 · shield ${liveUntil(target.shieldUntil)?'ACTIVE':'down'} · territory ${target.territoryPts||0}pts\n${plan.text} · your troops ${troopsOfG(mine)} · regroup ladder 4→5→16 after a strike. Ambush: .gangwar ambush ${target.id}`,
         { buttons:[`.gangwar ambush ${target.id}`,'.gang list'], exactButtons:true });
     }
     if (mine.leader!==ctx.from) return R(`👑 Only your gang leader orders ${s}.`, { buttons:['.gang info'], exactButtons:true });
     if (s==='surrender') {
       const atWar = mine.warFoe===target.id || target.warFoe===mine.id || wars[mine.id]?.to===target.id || wars[target.id]?.to===mine.id;
-      if (!atWar || (mine.peaceUntil||0)>Date.now())
+      if (!atWar || liveUntil(mine.peaceUntil))
         return R(`🕊️ No live war with ${target.name} — already at peace, nothing paid. Declare: .gangwar ${target.id}`,
           { buttons:['.gang list','.gang info'], exactButtons:true });
       const reparations = Math.min(mine.treasury, Math.max(50000, Math.floor(mine.treasury*0.05)));
@@ -607,22 +610,22 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
         { buttons:['.gang info','.clan'], exactButtons:true });
     }
     // ambush
-    if ((mine.peaceUntil||0)>Date.now() && mine.warFoe!==target.id && target.peaceUntil>Date.now())
+    if (liveUntil(mine.peaceUntil) && mine.warFoe!==target.id && liveUntil(target.peaceUntil))
       return R(`🕊️ Peace window with ${target.name} holds (${Math.ceil((mine.peaceUntil-Date.now())/3600e3)}h) — surrender terms are honoured, no ambush.`,
         { buttons:['.gang list','.gang info'], exactButtons:true });
     const rr = regroupRefusal(ctx.u);
     if (rr) return R(rr, { buttons:['.gang info','.hq'], exactButtons:true });
-    if (target.calmUntil>Date.now())
+    if (liveUntil(target.calmUntil))
       return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,
         { buttons:['.gang list','.gang info'], exactButtons:true });
-    if (target.shieldUntil>Date.now()) { mine.heat=Math.min(100,(mine.heat||0)+3);
+    if (liveUntil(target.shieldUntil)) { mine.heat=Math.min(100,(mine.heat||0)+3);
       return R(`🛡️ *${target.name} shield ACTIVE* — ambush bounced, heat +3 (${mine.heat}/100).`,
         { buttons:['.gang list','.clan heat'], exactButtons:true }); }
     const pa = gangPower(ctx,mine)*(0.8+ctx.peace.rng()*0.4);
     const pd = gangPower(ctx,target)*(0.8+ctx.peace.rng()*0.4);
     mine.warFoe=target.id; target.warFoe=mine.id;
     mine.heat=Math.min(100,(mine.heat||0)+6);
-    target.calmStreak=(target.calmUntil&&Date.now()>target.calmUntil+45*60e3)?1:(target.calmStreak||0)+1;
+    target.calmStreak=(typeof target.calmUntil==='number'&&Number.isFinite(target.calmUntil)&&Date.now()>target.calmUntil+45*60e3)?1:(target.calmStreak||0)+1;
     target.calmUntil=Date.now()+[4,5,16][Math.min(target.calmStreak-1,2)]*60e3;
     const regroup = recordRegroup(ctx.u,{kind:'clash',travelMin:plan.travelMin});
     // Troop casualties: real units removed from real rosters, bounded.

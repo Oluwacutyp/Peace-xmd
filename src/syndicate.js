@@ -11,6 +11,9 @@ import { regroupRefusal, recordRegroup, travelPlan } from './regroup.js';
 import { resolveForces } from './forces.js';
 import { recordLedger, treasuryIn } from './groupfocus.js';
 const R=(text,extra={})=>({text,buttons:[],...extra});
+// servercap25: live-tail law (servercap24 sibling) — finite, future,
+// <=31d, no coercion; corrupt tails grant no benefit.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 const C=[]; const cmd=(name,cat,desc,run,opts={})=>C.push({name,category:cat,desc,run,usage:opts.usage||`.${name}`,aliases:opts.aliases||[],ownerOnly:!!opts.ownerOnly,groupOnly:!!opts.groupOnly,adminOnly:!!opts.adminOnly});
 export const RANKS=[
  {id:'boss',label:'Boss',icon:'👑',power:20,perk:'withdraw, share, promote, raid, upgrade, close/open'},
@@ -59,7 +62,7 @@ export function ensureSyndicate(g){
  g.heat=intOf(g.heat,0,100); if(!Number.isFinite(g.heatAt)||g.heatAt<=0)g.heatAt=Date.now();
  if(!g.personalVaults||typeof g.personalVaults!=='object'||Array.isArray(g.personalVaults))g.personalVaults={};
  for(const k of Object.keys(g.personalVaults)){ const v=intOf(g.personalVaults[k]); if(v>0)g.personalVaults[k]=v; else delete g.personalVaults[k]; }
- g.shieldUntil=Number.isFinite(g.shieldUntil)&&g.shieldUntil>0?g.shieldUntil:0;
+ g.shieldUntil=liveUntil(g.shieldUntil)||0; if(!liveUntil(g.calmUntil))g.calmUntil=0; if(!liveUntil(g.peaceUntil))g.peaceUntil=0;
  g.safehouse=!!g.safehouse; g.closed=!!g.closed;
  if(!g.ranks||typeof g.ranks!=='object'||Array.isArray(g.ranks))g.ranks={};
  for(const k of Object.keys(g.ranks)) if(rankIdx(g.ranks[k])<0)g.ranks[k]='operative';
@@ -69,7 +72,7 @@ export function ensureSyndicate(g){
  g.rep=intOf(g.rep); g.territoryPts=intOf(g.territoryPts);
  if(!g.bunker||typeof g.bunker!=='object')g.bunker={guests:[],blast:null};
  if(!Array.isArray(g.bunker.guests))g.bunker.guests=[];
- g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&Number.isFinite(x.until)&&x.until>Date.now()).slice(0,9);
+ g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&liveUntil(x.until)).slice(0,9);
  if(g.bunker.blast==null) g.bunker.blast=blastMax(g);
  g.bunker.blast=Math.max(0,Math.min(blastMax(g),intOf(g.bunker.blast)));
  if(!g.members.includes(g.leader)) g.leader=g.members[0]||null;
@@ -154,7 +157,7 @@ export const personalVaultTotal=g=>Object.values(g.personalVaults||{}).reduce((a
 export function breachPersonalVaults(defG,pa,pd,rng=Math.random){
  ensureSyndicate(defG);
  const sealed=personalVaultTotal(defG);
- if(!sealed||defG.shieldUntil>Date.now()) return {total:0,chance:0,pct:0,sealed};
+ if(!sealed||liveUntil(defG.shieldUntil)) return {total:0,chance:0,pct:0,sealed};
  const ratio=pa/Math.max(1,pd);
  const chance=Math.max(0.05,Math.min(0.85,0.15+(ratio-1)*0.5));
  if(rng()>chance) return {total:0,chance,pct:0,sealed,held:true};
@@ -188,7 +191,7 @@ const nameOf=(ctx,jid)=>{
    for(const f of forms) if(scope.users?.[f]?.name) return scope.users[f].name;
  return 'Operative'; };
 function dossier(ctx,g){
- const shield=g.shieldUntil>Date.now()?`ACTIVE ✅ (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left)`:'OFF';
+ const shield=liveUntil(g.shieldUntil)?`ACTIVE ✅ (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left)`:'OFF';
  return R([militaryHeader('Galaxy Syndicate Command'),`╭┄〔 🏴‍☠️ *SYNDICATE DOSSIER: ${g.name.toUpperCase()}* 〕┄⊱`,
  `┆ 👑 *Syndicate Boss:* ${nameOf(ctx,g.leader)}`,
  `┆ 👥 *Active Operatives:* *${g.members.length}/${MAX_OPERATIVES} Members* ${g.closed?'🔒 *(CLOSED)*':'🟢 *(OPEN)*'}`,
@@ -284,7 +287,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
        const fromPocket=Math.min(ctx.u.wallet,n); ctx.u.wallet-=fromPocket; ctx.u.bank-=n-fromPocket;
        g.personalVaults[ctx.from]=mine+n; log(g,'pvault-deposit',ctx.from,fmt(n));
        recordLedger(ctx.peace.db,{kind:'transfer',from:ctx.from,to:'clanvault:'+g.id,amount:n,detail:'personal vault deposit'});
-       const sanctioned=ctx.u.depositSanctionUntil>Date.now();
+       const sanctioned=!!liveUntil(ctx.u.depositSanctionUntil);
        if(sanctioned){ g.heat=Math.min(100,(g.heat||0)+5); log(g,'sanctioned-deposit',ctx.from,fmt(n)); }
        return R(`🔐 *Sealed ${fmt(n)} in your clan personal vault* (${g.name}).\nBalance: ${fmt(g.personalVaults[ctx.from])} · clan strength ${strength.toLocaleString()} guards it.\n🛡️ Immune to nukes, rob, clash and assassination — only a clan war / direct clan raid by a stronger or lucky clan can breach it (max 25% per breach).${sanctioned?`\n👁️ *Sanction loophole:* the bank door was shut, the clan door was not — but the tail watched it happen. Syndicate heat +5 (now ${g.heat}/100).`:''}`,{buttons:['.clan vault','.clan','.wallet']}); }
      if(mine<n) return R(`🔐 Your personal vault holds ${fmt(mine)} — cannot withdraw ${fmt(n)}. Only you can withdraw your own vault; no officer can touch it.`,{buttons:['.clan vault','.wallet']});
@@ -346,7 +349,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    log(g,'upgrade',ctx.from,kind);
    return R(`🏛️ *${kind==='fortress'?`Fortress Tier-${g.fortressTier}`:kind==='turrets'?`Turret Defense +${g.turrets} Power`:`Heavy Armory +${g.armory} Power`}* — paid ${fmt(cost)}.\n💪 Syndicate power ${syndicatePower(ctx,g).toLocaleString()} · vault ${g.vaultDiamonds.toLocaleString()}💎`,{buttons:['.clan','.clan upgrade armory']}); }
  if(s==='shield'){ if(rankIdx(myRank.id)>2) return R('🛡️ Shield needs Lieutenant rank or above.');
-   const cost=1000000; if(g.shieldUntil>Date.now()) return R(`🛡️ Vault shield already ACTIVE (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left) — raids bounce off.`);
+   const cost=1000000; if(liveUntil(g.shieldUntil)) return R(`🛡️ Vault shield already ACTIVE (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left) — raids bounce off.`);
    if(g.treasury<cost) return R(`🛡️ 12h vault shield costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). .clan deposit`);
    g.treasury-=cost; syncTreasury(g); g.shieldUntil=Date.now()+12*3600e3; log(g,'shield',ctx.from,'12h');
    treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:'clan shield'});
@@ -377,15 +380,15 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    // regroup ladder, victim-clan calm window, troop return run,
    // forces response on heat. No free treasury farm on repeat taps.
    { const rr=regroupRefusal(ctx.u); if(rr) return R(rr,{buttons:['.clan','.hq','.trainall']});
-     if(target.calmUntil>Date.now()) return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left after being raided (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,{buttons:['.gang list','.clan']}); }
-   if(target.shieldUntil>Date.now()){ g.heat=Math.min(100,g.heat+3);
+     if(liveUntil(target.calmUntil)) return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left after being raided (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,{buttons:['.gang list','.clan']}); }
+   if(liveUntil(target.shieldUntil)){ g.heat=Math.min(100,g.heat+3);
      return R(`🛡️ *${target.name} vault shield is ACTIVE* — raid bounced, heat +3 (${g.heat}/100). Wait out the shield or pick another target: .gang list`,{buttons:['.gang list','.clan heat']}); }
    const pa=syndicatePower(ctx,g)*(0.8+ctx.peace.rng()*0.4);
    const pd=syndicatePower(ctx,target)*(0.8+ctx.peace.rng()*0.4); // turrets already inside syndicatePower — counted once
    g.heat=Math.min(100,g.heat+5);
    const raidTravel=travelPlan(ctx.u,ctx.peace.db.users[target.leader]||{});
    const raidRegroup=recordRegroup(ctx.u,{kind:'clash',travelMin:raidTravel.travelMin});
-   target.calmStreak=(target.calmUntil&&Date.now()>target.calmUntil+45*60e3)?1:(target.calmStreak||0)+1;
+   target.calmStreak=(typeof target.calmUntil==='number'&&Number.isFinite(target.calmUntil)&&Date.now()>target.calmUntil+45*60e3)?1:(target.calmStreak||0)+1;
    target.calmUntil=Date.now()+[4,5,16][Math.min(target.calmStreak-1,2)]*60e3;
    const raidForces=resolveForces({u:ctx.u,heat:g.heat,stakes:Math.min(target.treasury,5000000),rng:ctx.peace.rng,fmt,success:pa>pd});
    if(raidForces.fine+raidForces.seized>0) treasuryIn(ctx.peace.db,raidForces.fine+raidForces.seized,{kind:'seizure',from:ctx.from,detail:'clan raid forces'});
@@ -466,7 +469,7 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    const sh=shelterOf(db,ctx.from);
    const targets=sh&&sh.host.id===g.id?[sh.guest]:g.bunker.guests;
    if(!targets.length) return R('🚪 No guests sheltered to extend. Pull an ally: `.bunker @ally`',{buttons:['.bunker','.clan']});
-   for(const t of targets) t.until=Math.max(t.until,Date.now())+BUNKER_HOURS*3600e3;
+   for(const t of targets) t.until=Math.max(liveUntil(t.until)||0,Date.now())+BUNKER_HOURS*3600e3;
    log(g,'bunker-extend',ctx.from,targets.length+' guest(s)');
    return R(`🚪 *Bunker stay extended +${BUNKER_HOURS} hours* for ${targets.map(t=>nameOf(ctx,t.jid)).join(', ')} — blast doors stay sealed.`,{buttons:['.bunker','.exit bunker'],mentions:targets.map(t=>t.jid)}); }
  if(rankIdx(myRank.id)>2) return R('🚪 Bunker host actions need Lieutenant rank or above. Your rank: '+myRank.label+'. Guests always leave free: `.exit bunker`',{buttons:['.bunker','.clan ranks']});

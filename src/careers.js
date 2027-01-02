@@ -16,6 +16,9 @@ const B = (label, id) => ({ label, id });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString('en-NG');
 const intOf = (v, lo = 0) => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(lo, Math.floor(v)) : lo;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// servercap25: live-tail law (servercap24 sibling) — finite, future,
+// <=31d, no coercion; corrupt tails grant no benefit.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 
 export const TIERS = [
   { tier: 1, name: 'Street & Service', license: 0, reqLevel: 1, pay: [16000, 38000] },
@@ -202,7 +205,7 @@ cmd('career', 'Your career: level, streak, fatigue, demand, strike, rival, skill
     db.strikes ??= {};
     const key = `${job.id}:${node.id}`;
     const st = db.strikes[key] ??= { count: 0, until: 0, strikers: [] };
-    if (st.until < Date.now()) { st.count = 0; st.strikers = []; }
+    if (!liveUntil(st.until)) { st.count = 0; st.strikers = []; }
     if (st.strikers.includes(ctx.from))
       return R(`✊ Already on strike for ${job.name} in ${node.name} — ${st.count} worker(s) out, demand wage ${st.count>=3?'+15% won':'needs 3+ for +15%'}. Next shift after the strike settles.`,
         [B('📈 Demand', '.career demand'), B('💼 Career', '.career')]);
@@ -255,7 +258,7 @@ cmd('clockin', 'Work a career shift — graded pay accrues to paycheck', ctx => 
   const node = locationOf(u).node;
   const dem = demandOf(ctx.peace.db, job.id, node.id);
   const strikeSt = ctx.peace.db.strikes?.[`${job.id}:${node.id}`];
-  const strikeBonus = strikeSt && strikeSt.until > Date.now() && strikeSt.count >= 3 ? 1.15 : 1;
+  const strikeBonus = strikeSt && liveUntil(strikeSt.until) && strikeSt.count >= 3 ? 1.15 : 1;
   const fatigueMult = c.fatigue >= 60 ? 1 - (c.fatigue - 50) / 200 : 1;
   let pay = Math.round((job.pay[0] + rng() * (job.pay[1] - job.pay[0])) * gMult * season.work * dem.mult * strikeBonus * fatigueMult);
   c.fatigue = Math.min(100, c.fatigue + 18 + job.tier * 2);
@@ -401,7 +404,7 @@ cmd('activeworks', 'Active works: pending paycheck, shift timer, exam readiness'
 
 cmd('depositall', 'Deposit whole wallet to bank', ctx => {
   const u = ctx.u, amt = intOf(u.wallet); u.bank = intOf(u.bank);
-  if (u.depositSanctionUntil > Date.now())
+  if (liveUntil(u.depositSanctionUntil))
     return R(`⛔ *DEPOSIT SANCTION* — bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h, deposit-all included. Clan vault seals but heats your syndicate; transfers get graph-priced.`,
       [B('🔐 Clan vault', '.clan vault'), B('👁️ Sanction file', '.sanction')]);
   if (amt <= 0) return R('🏦 Wallet empty — nothing to deposit.', [B('▶ Clock in', '.clockin')]);

@@ -16,6 +16,9 @@ const intOf = (v, lo = 0, hi = Number.MAX_SAFE_INTEGER) =>
   (typeof v === 'number' && Number.isFinite(v))
     ? Math.max(lo, Math.min(hi, Math.floor(v))) : lo;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// servercap25: live-tail law (servercap24 sibling) — finite, future,
+// <=31d, no coercion; corrupt tails grant no benefit.
+const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>now&&v<=now+31*864e5?v:null;
 const amt = s => {
   if (!s) return NaN;
   const m = String(s).match(/^([1-9]\d{0,14}|[1-9]\d*(?:\.\d{1,3})?[km])$/i);
@@ -257,7 +260,7 @@ cmd('vehicle', 'economy',
         { buttons: ['.cars', '.wallet'] });
       const open = Object.values(races).find(r => r.state === 'open' &&
         (r.from === ctx.from || r.to === ctx.from));
-      return R(`🚗 *VEHICLE — ${car}* · clout ${CAR_CLOUT[car]}\n⛽ Fuel ${v.fuel}/100 · 🔧 condition ${v.condition}/100 · 🛡️ insurance ${v.insuredUntil > Date.now() ? 'ACTIVE' : 'none (.vehicle insurance)'}\n${open ? `🏁 Open race escrow ${fmt(open.wager)} — ${open.to === ctx.from ? '.vehicle accept' : 'waiting on rival'}, expires ${Math.max(1, Math.ceil((open.expiresAt - Date.now()) / 60000))}m\n` : ''}▶ .vehicle race @user <wager> · fuel · repair · insurance · business (convoy hire)`,
+      return R(`🚗 *VEHICLE — ${car}* · clout ${CAR_CLOUT[car]}\n⛽ Fuel ${v.fuel}/100 · 🔧 condition ${v.condition}/100 · 🛡️ insurance ${liveUntil(v.insuredUntil) ? 'ACTIVE' : 'none (.vehicle insurance)'}\n${open ? `🏁 Open race escrow ${fmt(open.wager)} — ${open.to === ctx.from ? '.vehicle accept' : 'waiting on rival'}, expires ${Math.max(1, Math.ceil((open.expiresAt - Date.now()) / 60000))}m\n` : ''}▶ .vehicle race @user <wager> · fuel · repair · insurance · business (convoy hire)`,
         { buttons: ['.vehicle fuel', '.vehicle business', '.cars'] });
     }
     if (!car && sub !== 'accept')
@@ -280,7 +283,7 @@ cmd('vehicle', 'economy',
         { buttons: ['.vehicle', '.vehicle business'] });
     }
     if (sub === 'insurance') {
-      if (v.insuredUntil > Date.now())
+      if (liveUntil(v.insuredUntil))
         return R(`🛡️ Vehicle insurance ACTIVE — ${Math.ceil((v.insuredUntil - Date.now()) / 864e5)}d left. Covers 80% of chase/race damage fines.`,
           { buttons: ['.vehicle'] });
       const cost = Math.round(CAR_PRICE[car] * 0.02);
@@ -377,11 +380,11 @@ cmd('vehicle', 'economy',
       const heat = intOf(u.heat);
       if (heat >= 40 && ctx.peace.rng() < 0.4) {
         let fine = Math.min(intOf(u.wallet), 100000 + heat * 2000);
-        if (v.insuredUntil > Date.now()) fine = Math.round(fine * 0.2);
+        if (liveUntil(v.insuredUntil)) fine = Math.round(fine * 0.2);
         u.wallet = intOf(u.wallet) - fine;
         treasuryIn(db, fine, { kind: 'seizure', from: ctx.from,
           detail: 'police chase fine after race' });
-        chase = `\n🚔 *Police chase!* Heat ${heat} drew a patrol — fine ${fmt(fine)}${v.insuredUntil > Date.now() ? ' (insurance cut 80%)' : ''}.`;
+        chase = `\n🚔 *Police chase!* Heat ${heat} drew a patrol — fine ${fmt(fine)}${liveUntil(v.insuredUntil) ? ' (insurance cut 80%)' : ''}.`;
       }
       return R(`🏁 *RACE SETTLED* — ${cCar} (${Math.round(sa)}) vs ${car} (${Math.round(sb)})\n🏆 *${winner.name || 'Winner'} wins* ${fmt(pot - fee)} from escrow (5% fee ${fmt(fee)} to treasury). Fuel/condition worn on both cars.${chase}`,
         { buttons: ['.vehicle', '.vehicle fuel', '.wallet'],
