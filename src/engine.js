@@ -881,6 +881,54 @@ export function sanitizeUserState(u) {
       u[k] = (Array.isArray(u[k]) ? u[k] : [])
         .filter(n => typeof n === 'string' && META_ALL.has(n))
         .slice(0, cap);
+  // Profile/economy scalar junk (next78): arrests/seizures/
+  // injury rendered banana/[object Object] on .wallet, junk
+  // afk echoed [object Object] (or a 5000-char wall past the
+  // 200 door cap) to mentioners, negative credit defaults
+  // boosted score/limit, future created held newbie-shield
+  // age forever, junk insured/lawyer truthy granted cover
+  // never bought, junk taxArrears/looted shapes persisted.
+  // Same reader: exact generated shapes, junk resets/drops,
+  // real records kept at face.
+  const countCap = v => Math.min(100000, qtyOf(v));
+  for (const k of ['arrests', 'seizures', 'injury'])
+    if (u[k] !== undefined) u[k] = countCap(u[k]);
+  if (u.afk !== undefined) {
+    if (typeof u.afk !== 'string' || !u.afk.trim()) delete u.afk;
+    else u.afk = u.afk.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+      .trim().slice(0, 200) || undefined;
+    if (u.afk === undefined) delete u.afk;
+  }
+  if (u.credit !== undefined) {
+    if (!plainObj(u.credit)) { repaired.push('credit'); delete u.credit; }
+    else {
+      u.credit.repaid = countCap(u.credit.repaid);
+      u.credit.defaults = countCap(u.credit.defaults);
+    }
+  }
+  if (u.creditScore !== undefined
+      && !(Number.isFinite(u.creditScore)
+        && u.creditScore >= 250 && u.creditScore <= 850))
+    delete u.creditScore;
+  if (u.created !== undefined
+      && !(Number.isFinite(u.created) && u.created > 0
+        && u.created <= t + 3600e3)) {
+    repaired.push('created'); delete u.created;
+  }
+  for (const k of ['insured', 'lawyer', 'attackedFirst'])
+    if (u[k] !== undefined && u[k] !== true && u[k] !== false)
+      delete u[k];
+  if (u.taxArrears !== undefined)
+    u.taxArrears = Number.isFinite(u.taxArrears) && u.taxArrears > 0
+      ? Math.min(1e15, Math.floor(u.taxArrears)) : 0;
+  for (const k of ['looted', 'lostLoot'])
+    if (u[k] !== undefined)
+      u[k] = Number.isFinite(u[k]) && u[k] > 0
+        ? Math.min(1e15, Math.floor(u[k])) : 0;
+  if (u.lastTaxDay !== undefined
+      && !(Number.isInteger(u.lastTaxDay) && u.lastTaxDay > 0
+        && u.lastTaxDay <= Math.floor((t + 3600e3) / 864e5) + 1))
+    delete u.lastTaxDay;
   if (repaired.length)
     u._stateRepaired = [...new Set([
       ...(Array.isArray(u._stateRepaired) ? u._stateRepaired : []),

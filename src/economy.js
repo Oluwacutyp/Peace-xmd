@@ -184,13 +184,21 @@ cmd('protection',
 
 // ── 27 Debt / credit ───────────────────────────────────────────────
 export function creditScoreOf(db, id, u) {
-  const c = u.credit || {};
-  const ageDays = Math.min(100,
-    Math.floor((Date.now() - (u.created || Date.now())) / 864e5));
+  // next78: counts are generated non-negative integers — a
+  // negative/string defaults must never boost score/limit,
+  // and a future created must never hold shield age.
+  const c = u.credit && typeof u.credit === 'object'
+    && !Array.isArray(u.credit) ? u.credit : {};
+  const cnt = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+    ? Math.min(100000, Math.floor(v)) : 0;
+  const born = Number.isFinite(u.created) && u.created > 0
+    && u.created <= Date.now() + 3600e3 ? u.created : Date.now();
+  const ageDays = Math.max(0, Math.min(100,
+    Math.floor((Date.now() - born) / 864e5)));
   const flags = (db.sanctionFlags || [])
     .filter(f => f.from === id && f.status === 'open').length;
   const score = Math.max(250, Math.min(850, 500 + ageDays +
-    (c.repaid || 0) * 15 - (c.defaults || 0) * 80 - flags * 20 -
+    cnt(c.repaid) * 15 - cnt(c.defaults) * 80 - flags * 20 -
     Math.round(heatOf(u) / 2) +
     Math.min(100, Math.floor(netWorthOf(db, id, u).total / 1_000_000))));
   u.creditScore = score;
