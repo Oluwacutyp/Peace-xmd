@@ -654,9 +654,18 @@ export class Peace {
     let namedMentions = mentions, namedText = opts.text;
     const nm = String(opts.text || '').trim()
       .match(/^[.!/#](\w+)\s+(\S[\s\S]*)$/);
-    if (!mentions.length && nm) {
-      const cmd0 = nm[1].toLowerCase();
-      const meta0 = META_ALL.get(cmd0);
+    const cmd0 = nm ? nm[1].toLowerCase() : '';
+    const meta0 = nm ? META_ALL.get(cmd0) : null;
+    // servercap34: .joint is the one two-person door
+    // (".joint @ally @target"); the seam resolved only the
+    // first name, so ".joint Bola Chidi" Extra-refused the
+    // target, and a mixed name+mention form never resolved
+    // at all. Joint resolves a second name (and one name
+    // beside one mention, order kept); unknown/extra names
+    // stay in the text for the handler's honest refusal.
+    const isJoint = cmd0 === 'joint' || meta0?.name === 'joint';
+    if (nm && (!mentions.length ||
+        (isJoint && mentions.length === 1))) {
       const direct = isTargetCommand(cmd0, meta0);
       // Subcommand doors (".fame bond Stephanie"): name sits after
       // the subcommand word. Try that form first; no hit there
@@ -676,6 +685,9 @@ export class Peace {
           offset = vaultOffset;
           hit = resolveByName(users, tokens.slice(offset).join(' '),
             { exactOnly: true });
+        } else if (isJoint && mentions.length === 1) {
+          offset = tokens[0].startsWith('@') ? 1 : 0;
+          hit = resolveByName(users, tokens.slice(offset).join(' '));
         } else {
           hit = offset
             ? resolveByName(users, tokens.slice(offset).join(' ')) : null;
@@ -685,9 +697,24 @@ export class Peace {
           text: `🤔 *${tokens[offset]}* matches more than one person here: ${hit.ambiguous.join(' · ')}. Tag the right one with @ so I act on the right person — nothing was done.`,
           buttons: [{ label: '🥷 Menu', id: '.menu' }], mentions: [] };
         if (hit?.jid) {
-          namedMentions = [canonicalJid(this.db, hit.jid)];
-          const rest = [...tokens.slice(0, offset),
-            ...tokens.slice(offset + hit.consumed)].join(' ');
+          const first = canonicalJid(this.db, hit.jid);
+          let restTokens = [...tokens.slice(0, offset),
+            ...tokens.slice(offset + hit.consumed)];
+          if (isJoint && mentions.length === 1) {
+            namedMentions = offset ? [mentions[0], first]
+              : [first, mentions[0]];
+          } else if (isJoint && restTokens.length) {
+            const second = resolveByName(users, restTokens.join(' '));
+            if (second?.ambiguous) return {
+              text: `🤔 *${restTokens[0]}* matches more than one person here: ${second.ambiguous.join(' · ')}. Tag the right one with @ so I act on the right person — nothing was done.`,
+              buttons: [{ label: '🥷 Menu', id: '.menu' }], mentions: [] };
+            if (second?.jid) {
+              namedMentions = [first,
+                canonicalJid(this.db, second.jid)];
+              restTokens = restTokens.slice(second.consumed);
+            } else namedMentions = [first];
+          } else namedMentions = [first];
+          const rest = restTokens.join(' ');
           namedText = `.${cmd0}${rest ? ' ' + rest : ''}`;
         }
       }
