@@ -1187,6 +1187,13 @@ export class Peace {
         return this.db.scopes[this.currentScope()].world; },
       set: v => { scopeUsers(this.db, this.currentScope());
         this.db.scopes[this.currentScope()].world = v; } });
+    // Compat accessor: db.novelWorld is THIS realm's novel world
+    // (db.world.novelWorld), never a root-global board. Realm
+    // scoping deleted the root key and broke every reader of the
+    // old shape; non-enumerable so persistence never duplicates it.
+    Object.defineProperty(this.db, 'novelWorld', { enumerable: false, configurable: true,
+      get: () => (this.db.world ??= {}).novelWorld,
+      set: v => { (this.db.world ??= {}).novelWorld = v; } });
   }
   // Explicit scope only (audit P0): background work must name its realm
   // via withScope/withChatScope; no mutable last-message fallback.
