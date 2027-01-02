@@ -2,15 +2,20 @@
 // routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
 import { learnIdentityLink } from './identity.js';
 import { resourceLines } from './worldcontract.js';
+import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor } from './auditnext.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
 // DMs read/write arena only. Rich players cannot bully newbie groups.
 export const ARENA = 'arena';
 // Door junk (next63): a numeric realmLink minted a phantom
 // realm; only the door-written 'arena' link is honoured.
-export const scopeFor = (db, chat, isGroup) =>
-  !isGroup ? ARENA
-    : (db.realmLinks?.[chat] === ARENA ? ARENA : `group:${chat}`);
+export const scopeFor = (db, chat, isGroup) => {
+  if (!isGroup) return ARENA;
+  const link = db.realmLinks?.[chat];
+  if (link === ARENA) return ARENA;
+  if (typeof link === 'string' && link.startsWith('community:')
+      && ensureCommunityWorlds(db)[link.slice(10)]) return link;
+  return `group:${chat}`; };
 export const isLinked = (db, chat) => db.realmLinks?.[chat] === ARENA;
 
 // Store junk (next58): persisted scopes/realmLinks/identity as a
@@ -722,6 +727,24 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
       (rows.length ? rows.map(e => `• ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n')
         : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.'));
   }
+  if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
+    if (sub === 'automation') return R(automationReport(db));
+    if (sub === 'facts') { const f = resolveFact(db, ctx.args.slice(1).join(' ')); return R(`🧠 *Fact* (tier ${f.tier})\n${f.text}`); }
+    if (sub === 'events') { const scope = scopeFor(db, ctx.chat, ctx.isGroup);
+      const rows = eventsFor(db, scope); return R(`📡 *Typed events* (${scope})\n` + (rows.length ? rows.map(e=>`• ${e.type}${e.detail?' — '+e.detail:''}`).join('\n') : 'None committed in this world yet.')); }
+    const act = (ctx.args[1] || 'list').toLowerCase();
+    if (act === 'list') { const ws = Object.values(ensureCommunityWorlds(db));
+      const here = communityForChat(db, ctx.chat);
+      return R('🌌 *Community worlds*' + (here ? ` — this group: ${here.name} (${here.mode})` : '') + '\n' +
+        (ws.length ? ws.map(w=>`• ${w.name} [${w.id}] ${w.mode} · ${w.groups.length} group(s)`).join('\n') : 'None yet.') +
+        '\nOwner: .realm community create <id> <name> · .realm community link <id>'); }
+    if (!ctx.isTrueOwner) return R('True owner only — community worlds are an owner decision.');
+    if (act === 'create') { const r = createCommunityWorld(db, ctx.args[2], ctx.args.slice(3).join(' '));
+      return R(r.ok ? `🌌 Community *${r.world.name}* created (${r.scope}). Link this group: .realm community link ${r.world.id}` : r.why); }
+    if (act === 'link') { if (!ctx.isGroup) return R('Group only.');
+      const r = linkCommunityGroup(db, (ctx.args[2]||'').toLowerCase(), ctx.chat);
+      return R(r.ok ? `🔗 This group now shares *${r.world.name}* character/wallet with its community groups only.` : r.why); }
+    return R('Usage: .realm community list|create <id> <name>|link <id>'); }
   if (sub === 'zones') {
     const linked = Object.keys(db.realmLinks || {});
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);

@@ -1,0 +1,12 @@
+import test from 'node:test'; import assert from 'node:assert';
+import {createCommunityWorld,linkCommunityGroup,communityForChat,emitEvent,onEvent,automationReport,resolveFact,statusAutoMenu} from '../src/auditnext.js';
+import {scopeFor} from '../src/corepack.js';
+test('community world scope',()=>{const db={scopes:{},realmLinks:{}};assert.equal(createCommunityWorld(db,'peace','Peace Fam').ok,true);
+ linkCommunityGroup(db,'peace','g1@g.us');assert.equal(scopeFor(db,'g1@g.us',true),'community:peace');
+ assert.equal(scopeFor(db,'other@g.us',true),'group:other@g.us');assert.equal(communityForChat(db,'g1@g.us').name,'Peace Fam');});
+test('typed events subscribers',()=>{const db={};let seen=0;const off=onEvent('economy.earn',()=>{seen++;return 'consequence';});
+ const r=emitEvent(db,{type:'economy.earn',worldId:'community:peace',amount:5});assert.equal(r.ok,true);assert.equal(seen,1);
+ assert.equal(emitEvent(db,{type:'bogus'}).ok,false);off();});
+test('automation fact menu',()=>{assert.match(automationReport({settings:{autoview:true}}),/Auto-view/);
+ assert.equal(resolveFact({},'cultivation').tier,1);assert.equal(resolveFact({},'zzz').tier,3);
+ assert.ok(statusAutoMenu({settings:{}}).buttons.length>=3);});

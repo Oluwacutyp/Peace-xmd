@@ -1,0 +1,86 @@
+// Audit remaining (both files): CommunityWorld entities, typed domain
+// events + subscribers, unified automation registry, local fact layer.
+// Zero-token, bounded, junk-tolerant persisted state.
+const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+export function ensureCommunityWorlds(db){ if(!plain(db.communityWorlds))db.communityWorlds={};
+  for(const [id,w] of Object.entries(db.communityWorlds)){ if(!plain(w)){delete db.communityWorlds[id];continue;}
+    w.id=id; w.name=String(w.name||id).slice(0,64); if(!Array.isArray(w.groups))w.groups=[];
+    w.groups=[...new Set(w.groups.filter(g=>typeof g==='string'))].slice(0,200);
+    w.mode=['galaxy','real','blend'].includes(w.mode)?w.mode:'blend'; }
+  return db.communityWorlds; }
+export const communityScope=id=>`community:${String(id).toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)}`;
+export function createCommunityWorld(db,id,name,mode='blend'){ const worlds=ensureCommunityWorlds(db);
+  const key=String(id||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40);
+  if(!key) return {ok:false,why:'Name the community: .realm community create <id> <name>'};
+  if(worlds[key]) return {ok:false,why:`Community ${key} already exists.`};
+  worlds[key]={id:key,name:String(name||key).slice(0,64),mode:['galaxy','real','blend'].includes(mode)?mode:'blend',groups:[],createdAt:Date.now()};
+  if(!plain(db.scopes))db.scopes={}; db.scopes[communityScope(key)]??={users:{}};
+  return {ok:true,world:worlds[key],scope:communityScope(key)}; }
+export function linkCommunityGroup(db,id,chat){ const w=ensureCommunityWorlds(db)[id];
+  if(!w) return {ok:false,why:`No community ${id}. .realm community list`};
+  if(!w.groups.includes(chat))w.groups.push(chat);
+  if(!plain(db.realmLinks))db.realmLinks={}; db.realmLinks[chat]=communityScope(id);
+  if(!plain(db.scopes))db.scopes={}; db.scopes[communityScope(id)]??={users:{}};
+  return {ok:true,world:w,scope:communityScope(id)}; }
+export function communityForChat(db,chat){ const link=db.realmLinks?.[chat];
+  if(typeof link!=='string'||!link.startsWith('community:'))return null;
+  return ensureCommunityWorlds(db)[link.slice(10)]||null; }
+
+// Typed events: registry is the contract; unknown types refused.
+export const EVENT_TYPES={ 'economy.earn':['amount'],'economy.spend':['amount'],
+ 'cultivation.breakthrough':[],'combat.result':['outcome'],'clan.war':['outcome'],
+ 'market.trade':['amount'],'quest.complete':[],'favor.grant':[],'favor.revoke':[],
+ 'migration.import':[],'automation.status':[],'support.ticket':[] };
+const subscribers=new Map();
+export function onEvent(type,fn){ if(!EVENT_TYPES[type])throw new Error(`unknown event ${type}`);
+  if(!subscribers.has(type))subscribers.set(type,[]); subscribers.get(type).push(fn);
+  return ()=>{const a=subscribers.get(type);const i=a.indexOf(fn);if(i>=0)a.splice(i,1);}; }
+export function emitEvent(db,{type,worldId='arena',actor='',character='',group='',amount=null,detail='',correlationId=''}={}){
+  if(!EVENT_TYPES[type]) return {ok:false,why:`Unknown event type ${type}`};
+  if(!Array.isArray(db.eventLog))db.eventLog=[];
+  const ev={type,worldId:String(worldId||'arena'),actor:String(actor||''),character:String(character||actor||''),
+    group:String(group||''),amount:Number.isFinite(amount)?amount:null,
+    detail:String(detail||'').slice(0,200),correlationId:String(correlationId||`${Date.now().toString(36)}-${db.eventLog.length}`),at:Date.now()};
+  db.eventLog.push(ev); if(db.eventLog.length>2000)db.eventLog.splice(0,db.eventLog.length-2000);
+  const consequences=[]; for(const fn of subscribers.get(type)||[]){ try{const r=fn(ev,db); if(r)consequences.push(r);}catch{} }
+  return {ok:true,event:ev,consequences}; }
+export const eventsFor=(db,worldId,limit=12)=>(Array.isArray(db.eventLog)?db.eventLog:[])
+  .filter(e=>e&&e.worldId===worldId).slice(-limit).reverse();
+
+// Automation registry: one list, every automatic behaviour named with
+// its setting key, scope and kill door. Status is one entry, not special.
+export const AUTOMATIONS=[
+ {id:'status-view',label:'Auto-view statuses',key:'autoview',scope:'owner',door:'.autoview on|off'},
+ {id:'status-react',label:'Auto-react statuses',key:'autolike',scope:'owner',door:'.autolike on|off'},
+ {id:'status-both',label:'Auto status view+react',key:'autostatus',scope:'owner',door:'.autostatus on|off|menu'},
+ {id:'channel-auto',label:'Channel automation',key:'chanauto',scope:'owner',door:'.chanauto'},
+ {id:'world-pulse',label:'World pulse events',key:'pulsefx',scope:'group',door:'.focus quiet'},
+ {id:'anti-ban',label:'Anti-ban pacing (delay, never drop)',key:'antiban',scope:'owner',door:'.antiban'},
+ {id:'auto-reply',label:'Auto-reply / chatbot',key:'autoai',scope:'group',door:'.chatbot on|off'},
+ {id:'status-privacy-fallback',label:'Status readMessages fallback (opt-in)',key:'statusPrivacyFallback',scope:'owner',door:'.autostatus fallback on|off'}];
+export function automationReport(db){ const s=db.settings||{};
+  return '🤖 *Automation registry* — every automatic behaviour, one list\n'+AUTOMATIONS.map(a=>
+   `• ${a.label}: ${s[a.key]?'on':'off'} (${a.scope}) — ${a.door}`).join('\n')+
+   '\nNothing automatic runs unnamed. Off means off.'; }
+export function statusAutoMenu(db){ const s=db.settings||{}; const on=!!(s.autostatus||s.autoview||s.autolike);
+  return {text:`👁️ *Status automation menu*\nView ${s.autoview||s.autostatus?'on':'off'} · React ${s.autolike||s.autostatus?'on':'off'} · Fallback ${s.statusPrivacyFallback?'on':'off'}\nTap a door — no typing needed.`,
+   buttons:[{label:on?'⏸ Turn both off':'▶ Turn both on',id:`.autostatus ${on?'off':'on'}`},
+    {label:'📊 Status report',id:'.autostatus status'},
+    {label:'🤖 All automation',id:'.realm automation'},
+    {label:'🌌 Menu',id:'.menu'}]}; }
+
+// Local fact layer: tiered resolver, zero tokens. Tier1 exact local
+// facts, tier2 command census/finder words, tier3 honest unknown.
+export const LOCAL_FACTS={
+ 'commands':'Peace census is live-counted in .menu — primaries only, aliases never inflate it.',
+ 'cultivation':'Qi and body are independent tracks. Dual attunes once (paid), then each breakthrough is its own gate; major realm crossings need a quest, minor stages do not.',
+ 'realms':'Each group is its own realm by default. Arena (DM + linked groups) is shared; community worlds share across their linked groups only.',
+ 'money':'Wallet/bank/safe/clan vault are ledger-backed; .mint records issuance with supply/inflation consequences.',
+ 'status':'Status automation is owner-only, queued off the message loop, fallback opt-in: .autostatus menu.',
+ 'support':'Bug reports become tickets with diagnosis + patch draft; generated code never auto-deploys: .support <bug>.'};
+export function resolveFact(db,query=''){ const q=String(query).toLowerCase().trim();
+  if(!q) return {tier:0,text:'Ask a fact: .realm facts cultivation|realms|money|status|support|commands'};
+  for(const [k,v] of Object.entries(LOCAL_FACTS)) if(q.includes(k)) return {tier:1,key:k,text:v};
+  const ev=eventsFor(db,'arena',3);
+  if(q.includes('event')||q.includes('journal')) return {tier:2,text:ev.length?ev.map(e=>`${e.type} ${e.detail}`).join('\n'):'No committed Arena events yet.'};
+  return {tier:3,text:`No local fact for "${q.slice(0,60)}" — try .find ${q.slice(0,40)} or .assistant ${q.slice(0,60)}`}; }

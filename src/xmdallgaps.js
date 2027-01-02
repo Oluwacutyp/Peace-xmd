@@ -94,10 +94,13 @@ cmd('chatbot', 'owner', 'AI chatbot on/off (DM replies + group mentions)', ctx =
   return R(`${on === 'on' ? '🤖' : '⚪'} Chatbot ${on} — DMs and group @mentions. Fine-tune: .chatbotpm / .autoai`);
 }, { ownerOnly: true, usage: '.chatbot on|off' });
 import { statusAutoReport } from './statusauto.js';
+import { statusAutoMenu } from './auditnext.js';
 cmd('autostatus', 'owner', 'Auto-view + auto-react statuses on/off/status', ctx => {
   const s = settings(ctx);
   const a = (ctx.args[0] || '').toLowerCase();
   const on = !!(s.autoview || s.autostatus || s.autolike);
+  if (a === 'menu') { const m = statusAutoMenu(ctx.peace.db); return R(m.text, { buttons: m.buttons, exactButtons: true }); }
+  if (a === 'fallback') { const v=(ctx.args[1]||'').toLowerCase(); if(!['on','off'].includes(v)) return R('Usage: .autostatus fallback on|off — readMessages fallback is opt-in, never invisible.'); s.statusPrivacyFallback = v==='on' ? 'readMessages' : false; return R(`👁️ Status fallback ${v}.`); }
   if (ctx.args.length > 1 || (a && !['on', 'off', 'status'].includes(a)))
     return R(`👁️ Auto-status is ${on ? 'on' : 'off'} (view ${s.autoview || s.autostatus ? 'on' : 'off'} · react ${s.autolike || s.autostatus ? 'on' : 'off'}) — nothing changed. Use .autostatus on, off or status.`,
       { buttons: [`.autostatus ${on ? 'off' : 'on'}`, '.autostatus status'],
