@@ -1144,6 +1144,22 @@ cmd('travel', 'jianghu', 'Travel the open world', ctx => {
     doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), doors, 'Region — applied at once');
   return attachLore(moved, 'region', id, `🗺️ ${r.name}`);
 }, ['map', 'regions']);
+// Scene-delta36: contracts/mercenary/explore walls exact —
+// cost and energy in hand, foe range, pay/rep/chaos/bounty
+// consequence, failure cap, landing totals, no dead doors.
+// Zero-token, no reference wording.
+const workDoors = (ctx, j, extra = []) => {
+  const r = REGIONS[j.region], doors = [...extra];
+  if (j.energy >= 12) doors.push({ label: `🗺️ Explore ${r.name}`, id: '.explore', why: `12 energy · ${regionWhy(r)}` });
+  if (j.energy >= 20) doors.push({ label: '📋 Escort contract', id: '.mercenary escort', why: '20 energy · pay ₦120,000, rep +2' });
+  doors.push({ label: '📋 Contract board', id: '.contracts', why: 'every contract priced, 20 energy to take one' });
+  if (j.energy >= 10) doors.push({ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' });
+  else doors.push({ label: '😴 Rest (recover energy)', id: '.rest', why: `${Math.floor(j.energy)} energy left · regen 1/2min` });
+  return doors;
+};
+const qiLanding = (j, gain, banked) => gain
+  ? `qi ${Math.round(j.qi)}/${qiNeed(j)}${banked ? ` (+${banked} banked past the gate)` : ''}`
+  : `qi ${Math.round(j.qi)}/${qiNeed(j)} (weak prey teaches nothing — hunt at your realm: .huntlaw)`;
 cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const j = ensureJ(ctx.u), r = REGIONS[j.region];
   if (!spendEnergy(j, 12)) return energyGate(ctx.u, j, 12, 'Explore');
@@ -1154,55 +1170,108 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     const mine = jPower(ctx.u) * (0.75 + ctx.peace.rng() * 0.6);
     if (mine > foe) { const stones = r.danger * 6, cash = r.danger * 25000;
       const qiGain = expYield(j, r.danger - 1, r.danger * 8); // weak prey: no EXP after breakthrough
-      j.stones += stones; ctx.u.wallet += cash; gainQi(ctx.u, qiGain); j.duels++; j.cores += r.danger;
-      return R(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory*. +${stones} stones, +${r.danger} monster cores, +${fmt(cash)}${qiGain ? `, +${qiGain} qi` : ', +0 qi (weak prey teaches nothing — hunt at your realm: .huntlaw)'}.`, ['.explore', '.cultivate']);
+      j.stones += stones; ctx.u.wallet += cash; const banked = gainQi(ctx.u, qiGain); j.duels++; j.cores += r.danger;
+      const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '');
+      const doors = workDoors(ctx, j, [{ label: '🎨 Photoreal art', id: lore.art, why: 'the road, painted' }]);
+      return doorReply(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory* by ${Math.round(mine) - foe} on the roll. +${stones} stones (now ${j.stones}), +${r.danger} monster cores (now ${j.cores}), +${fmt(cash)} (wallet ${fmt(ctx.u.wallet)}), +${qiGain} qi — ${qiLanding(j, qiGain, banked)}. Energy ${Math.floor(j.energy)} left:\n` +
+        doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Explore — applied at once');
     }
     j.deaths++;
     const roll = ctx.peace.rng(); // death odds: 70% nothing, 20% qi, 8% stage, 2% cripple+cure quest
     let fate = 'You wake in Qinghe with nothing lost but pride.';
     if (roll >= 0.98) { (j.novel ??= {}).crippled = true; fate = '⚠️ Constitution crippled — cure quest: .deathodds cure (10 herbs + 50 stones).'; }
     else if (roll >= 0.90) { if (j.stage > 1) j.stage--; fate = `Stage loss — now ${realmName(j)}.`; }
-    else if (roll >= 0.70) { const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; fate = `Qi scattered -${qiLost}.`; }
+    else if (roll >= 0.70) { const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; fate = `Qi scattered -${qiLost}, qi now ${Math.round(j.qi)}/${qiNeed(j)}.`; }
     j.energy = Math.max(0, j.energy - 20);
-    return R(`💀 *DEATH* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}). ${fate} Deaths: ${j.deaths}. Odds: .deathodds · legacy heir: .reincarnate · train: .skills`, ['.reincarnate', '.deathodds', '.skills']);
+    const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '');
+    const doors = workDoors(ctx, j, [
+      { label: '🎨 Photoreal art', id: lore.art, why: 'the road, painted' },
+      { label: '🎲 Death odds + cure', id: '.deathodds', why: '70% nothing · 20% qi · 8% stage · 2% cripple' },
+      { label: '🌱 Legacy heir', id: '.reincarnate', why: 'the line passes to your heir' }]);
+    return doorReply(`💀 *DEATH* in ${r.name} (foe ${foe} vs yours ${jPower(ctx.u)}, short by ${foe - Math.round(mine)} on the roll). ${fate} Deaths: ${j.deaths}. The road took 12 energy and death took 20 more — energy ${Math.floor(j.energy)} left:\n` +
+      doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Death — doors that work now');
   }
   const wMods = worldMods(ensureWorld(ctx.peace));
-  const lootMult = (j.sect === 'wanderer' ? 1.2 : 1) * wMods.loot * (j.sect && territoryHeld(ensureWorld(ctx.peace), j.sect).includes(j.region) ? 1.1 : 1);
+  const wanderer = j.sect === 'wanderer' ? 1.2 : 1;
+  const territory = j.sect && territoryHeld(ensureWorld(ctx.peace), j.sect).includes(j.region) ? 1.1 : 1;
+  const lootMult = wanderer * wMods.loot * territory;
   const amt = Math.max(1, Math.round(r.danger * (1 + ctx.peace.rng() * 3) * lootMult));
   if (r.loot === 'stones') j.stones += amt; else j.mats[r.loot] += amt;
-  gainQi(ctx.u, 10);
-  return R(`🌿 Roaming ${r.name}${wMods.loot > 1 ? ` (season loot +${Math.round((wMods.loot-1)*100)}%)` : ''}: found +${amt} ${r.loot === 'stones' ? 'spirit stones' : r.loot}, +10 qi. Mats: ore ${j.mats.ore} · herbs ${j.mats.herbs}`, ['.explore', '.forge', '.alchemy']);
+  const banked = gainQi(ctx.u, 10);
+  const bonus = [wMods.loot > 1 ? `season loot +${Math.round((wMods.loot-1)*100)}%` : '',
+    wanderer > 1 ? 'wanderer loot +20%' : '', territory > 1 ? 'sect territory loot +10%' : ''].filter(Boolean).join(' · ');
+  const held = r.loot === 'stones' ? `stones now ${j.stones}` : `${r.loot} now ${j.mats[r.loot]}`;
+  const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '');
+  const doors = workDoors(ctx, j, [
+    { label: '🎨 Photoreal art', id: lore.art, why: 'the road, painted' },
+    ...(j.mats.ore >= 3 + j.realm * 2 && ctx.u.wallet >= 50000 + j.realm * 60000
+      ? [{ label: '⚒️ Forge a weapon', id: '.forge weapon', why: `${3 + j.realm * 2} ore + ${fmt(50000 + j.realm * 60000)} · ore ${j.mats.ore} in hand` }] : []),
+    ...(j.mats.herbs >= 4 ? [{ label: '⚗️ Brew a pill', id: '.alchemy brew', why: `4 herbs · herbs ${j.mats.herbs} in hand` }] : [])]);
+  return doorReply(`🌿 Roaming ${r.name}${bonus ? ` (${bonus})` : ''}: found +${amt} ${r.loot === 'stones' ? 'spirit stones' : r.loot} (${held}), +10 qi — ${qiLanding(j, 10, banked)}. Mats: ore ${j.mats.ore} · herbs ${j.mats.herbs}. Energy ${Math.floor(j.energy)} left:\n` +
+    doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Explore — applied at once');
 }, ['roam']);
 
 // ── Mercenary ────────────────────────────────────────────────────────────
-cmd('contracts', 'jianghu', 'Mercenary contract board', ctx => {
-  const j = ensureJ(ctx.u);
-  return R('📋 *MERCENARY BOARD* — take: .mercenary <id>\n' + CONTRACTS.map(c =>
-    `${c.id} — ${c.name} · danger ${'💀'.repeat(c.danger)} · pay ${fmt(c.pay)}${c.rep ? ` · rep ${c.rep > 0 ? '+' : ''}${c.rep}` : ''}`).join('\n') +
-    `\nYour power ${jPower(ctx.u)} · rep ${j.rep} · chaos ${j.chaos}`, CONTRACTS.slice(0, 4).map(c => `.mercenary ${c.id}`));
-}, ['board', 'bounty']);
+const contractPay = (ctx, j, c) => Math.round(c.pay * worldMods(ensureWorld(ctx.peace)).contract *
+  (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
+const contractWhy = (ctx, j, c) => {
+  const mod = worldMods(ensureWorld(ctx.peace)).contract;
+  const qi = expYield(j, c.danger - 1, c.danger * 12);
+  return `foe ~${Math.round(c.danger * 70 * 0.7)}–${Math.round(c.danger * 70 * 1.6)} vs your power ${jPower(ctx.u)} · ` +
+    `pay ${fmt(contractPay(ctx, j, c))}${mod !== 1 ? ` (season contracts ${mod > 1 ? '+' : ''}${Math.round((mod-1)*100)}%)` : ''}` +
+    `${j.sect === 'shadow' && c.rep < 0 ? ' (shadow bounty pay +20%)' : ''} · +${qi} qi${qi ? '' : ' (weak prey — no EXP)'} · ` +
+    `${c.rep ? `rep ${c.rep > 0 ? '+' : ''}${c.rep}` : 'rep +0'}${c.rep < 0 ? ' · chaos +2 · bounty on you +₦100,000' : ''} · ` +
+    `failure costs up to ₦40,000 in bribes and bandages`;
+};
+const contractRows = (ctx, j) => j.energy >= 20
+  ? CONTRACTS.map(c => ({ id: `.mercenary ${c.id}`, title: `📋 ${c.name}`,
+      description: `20 energy · ${contractWhy(ctx, j, c)}` }))
+  : [{ id: '.rest', title: '😴 Rest (recover energy)', description: `${Math.floor(j.energy)} energy — ${20 - Math.floor(j.energy)} more before a contract opens` },
+     ...(j.energy >= 12 ? [{ id: '.explore', title: `🗺️ Explore ${REGIONS[j.region].name}`, description: '12 energy · loot where you stand' }] : []),
+     { id: '.galaxy', title: '🌌 Galaxy', description: 'cultivator, sect, roads' }];
+const boardReply = (ctx, j, headline) => {
+  const canTake = j.energy >= 20;
+  const doors = canTake
+    ? CONTRACTS.slice(0, 3).map(c => ({ label: `📋 ${c.name}`, id: `.mercenary ${c.id}`, why: `20 energy · ${contractWhy(ctx, j, c)}` }))
+    : workDoors(ctx, j).filter(d => !d.id.startsWith('.mercenary'));
+  const out = doorReply(`${headline}📋 *MERCENARY BOARD* — taking one costs 20 energy (you have ${Math.floor(j.energy)}${canTake ? '' : ` — ${20 - Math.floor(j.energy)} more before the board opens`}); failure costs up to ₦40,000. Your power ${jPower(ctx.u)} · rep ${j.rep} · chaos ${j.chaos}${j.bounty ? ` · bounty on you ${fmt(j.bounty)}` : ''}\n` +
+    CONTRACTS.map(c => `${c.id} — ${c.name} · danger ${'💀'.repeat(c.danger)} · ${contractWhy(ctx, j, c)}`).join('\n') +
+    '\n' + doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'),
+    doors, 'Contracts — take applied at once');
+  out.list.sections[0].rows = contractRows(ctx, j);
+  return out;
+};
+cmd('contracts', 'jianghu', 'Mercenary contract board', ctx => boardReply(ctx, ensureJ(ctx.u), ''), ['board', 'bounty']);
 cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
   const j = ensureJ(ctx.u), c = CONTRACTS.find(x => x.id === (ctx.args[0] || '').toLowerCase());
   if (ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .mercenary <id>`);
-  if (!c && ctx.args[0]) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .mercenary <${CONTRACTS.map(x => x.id).join('|')}> · board: .contracts`);
-  if (!c) return R('Usage: .mercenary <' + CONTRACTS.map(x => x.id).join('|') + '> · board: .contracts');
+    return boardReply(ctx, j, `⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done, no energy spent. Pick one contract:\n`);
+  if (!c && ctx.args[0])
+    return boardReply(ctx, j, `⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done, no energy spent. The board:\n`);
+  if (!c) return boardReply(ctx, j, 'Pick a contract — each row takes it at once:\n');
   if (!spendEnergy(j, 20)) return energyGate(ctx.u, j, 20, 'Mercenary contract');
   const foe = Math.round(c.danger * 70 * (0.7 + ctx.peace.rng() * 0.9));
   const mine = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7);
   quest(ctx.u, 'contract');
   if (mine > foe) {
-    const contractMod = worldMods(ensureWorld(ctx.peace)).contract;
-    const pay = Math.round(c.pay * contractMod * (j.sect === 'shadow' && c.rep < 0 ? 1.2 : 1)); // VIP never buys power/pay
+    const mod = worldMods(ensureWorld(ctx.peace)).contract;
+    const pay = contractPay(ctx, j, c);
     const qiGain = expYield(j, c.danger - 1, c.danger * 12); // weak prey: no EXP after breakthrough
-    ctx.u.wallet += pay; j.rep += c.rep; gainQi(ctx.u, qiGain); j.duels++;
+    ctx.u.wallet += pay; j.rep += c.rep; const banked = gainQi(ctx.u, qiGain); j.duels++;
     if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
     ctx.peace.gain(ctx.u, 100);
-    return R(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe}. Pay ${fmt(pay)}${contractMod > 1 ? ` (season contracts +${Math.round((contractMod-1)*100)}%)` : ''} · +${qiGain} qi${qiGain ? '' : ' (weak prey — no EXP, .huntlaw)'} · rep ${j.rep}${j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}`,
-      ['.contracts', '.cultivate', '.forge']);
+    const lore = jReceiptLore('mercenary', 'Take a mercenary contract', c.id);
+    const doors = workDoors(ctx, j, [{ label: '🎨 Photoreal art', id: lore.art, why: 'the contract, painted' }]);
+    return doorReply(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe} — won by ${Math.round(mine) - foe} on the roll. Pay ${fmt(pay)}${mod > 1 ? ` (season contracts +${Math.round((mod-1)*100)}%)` : ''}${j.sect === 'shadow' && c.rep < 0 ? ' (shadow bounty pay +20%)' : ''} — wallet ${fmt(ctx.u.wallet)} · +${qiGain} qi, ${qiLanding(j, qiGain, banked)} · rep ${c.rep > 0 ? '+' : ''}${c.rep} (now ${j.rep})${c.rep < 0 ? ` · chaos +2 (now ${j.chaos}) · bounty on you +₦100,000 (now ${fmt(j.bounty)})` : j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}. Energy ${Math.floor(j.energy)} left:\n` +
+      doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Contract — doors that work now');
   }
   const lost = Math.min(ctx.u.wallet, 40000); ctx.u.wallet -= lost;
-  return R(`💀 Contract failed: ${c.name} (foe ${foe} vs your ${jPower(ctx.u)}). -${fmt(lost)} in bribes and bandages. Grow: .cultivate .skills .forge`, ['.cultivate', '.skills']);
+  const lore = jReceiptLore('mercenary', 'Take a mercenary contract', c.id);
+  const doors = workDoors(ctx, j, [
+    { label: '🎨 Photoreal art', id: lore.art, why: 'the contract, painted' },
+    { label: '🥋 Skills', id: '.skills', why: 'learn/train power before the next contract' }]);
+  return doorReply(`💀 Contract failed: ${c.name} (foe ${foe} vs your ${jPower(ctx.u)} — short by ${foe - Math.round(mine)} on the roll). -${fmt(lost)} in bribes and bandages — wallet ${fmt(ctx.u.wallet)} left. Energy ${Math.floor(j.energy)} left; grow power, then take a contract your roll can carry:\n` +
+    doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Contract failed — doors that work now');
 }, ['contract', 'merc']);
 
 // ── Forging & alchemy ────────────────────────────────────────────────────
