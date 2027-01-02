@@ -244,30 +244,75 @@ export function outcomeText({ title, summary = '', changes = [],
 // give each car/parcel its own identity, condition and visual seed.
 // Sync is idempotent: instances are minted/retired to match counts,
 // never duplicated on re-read.
+const mintId = (kind, catalogId, taken) => {
+  let id;
+  do { id = `${kind}-${catalogId}-${Math.floor(Math.random() * 1e9)}`; }
+  while (taken.has(id));
+  taken.add(id); return id;
+};
+// Heal one stored instance in place: identity unique, condition a
+// bounded number (state.condition, when a handler keeps working
+// state on the instance, is canonical), dates/seeds bounded,
+// state/upgrades plain bounded records. Junk never persists.
+function healInstance(x, kind, taken) {
+  const id = typeof x.instanceId === 'string'
+    ? x.instanceId.replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) : '';
+  x.instanceId = id && !taken.has(id) ? (taken.add(id), id)
+    : mintId(kind, x.catalogId, taken);
+  if (!plain(x.state)) x.state = {};
+  if (!plain(x.upgrades)) x.upgrades = {};
+  for (const k of Object.keys(x.state).slice(24)) delete x.state[k];
+  for (const k of Object.keys(x.upgrades).slice(24)) delete x.upgrades[k];
+  const cond = Number.isFinite(x.state.condition) ? x.state.condition
+    : x.condition;
+  x.condition = Number.isFinite(cond)
+    ? Math.round(cap(cond, 0, 100)) : 100;
+  if (Number.isFinite(x.state.condition))
+    x.state.condition = x.condition;
+  x.acquiredAt = Number.isFinite(x.acquiredAt) &&
+      x.acquiredAt >= 946684800000 &&
+      x.acquiredAt <= Date.now() + 86400000
+    ? Math.floor(x.acquiredAt) : Date.now();
+  x.visualSeed = Number.isFinite(x.visualSeed)
+    ? Math.abs(Math.floor(x.visualSeed)) % 1000000000
+    : Math.floor(Math.random() * 1e9);
+  return x;
+}
 export function syncInstances(u, kind, counts) {
   if (!plain(u)) return [];
   const key = kind === 'car' ? 'carInstances' : 'landInstances';
   if (!Array.isArray(u[key])) u[key] = [];
   u[key] = u[key].filter(x => plain(x) && typeof x.catalogId === 'string')
     .slice(0, 500);
+  const taken = new Set();
+  for (const x of u[key]) healInstance(x, kind, taken);
   const want = plain(counts) ? counts : {};
   for (const [catalogId, q] of Object.entries(want)) {
     const n = Math.max(0, Math.min(100, Math.floor(num(q))));
     let have = u[key].filter(x => x.catalogId === catalogId);
     while (have.length < n) {
-      const inst = { instanceId: `${kind}-${catalogId}-${u[key].length + 1}-${Math.floor(Math.random() * 1e6)}`,
-        catalogId, acquiredAt: Date.now(), condition: 100,
-        visualSeed: Math.floor(Math.random() * 1e9) };
+      const inst = healInstance({ catalogId, acquiredAt: Date.now(),
+        condition: 100, state: {}, upgrades: {} }, kind, taken);
       u[key].push(inst); have.push(inst);
     }
     while (have.length > n) {
-      const drop = have.pop();
+      // Retire worst-condition first: the kept fleet is the best
+      // of what was owned, never an arbitrary last row.
+      have.sort((a, b) => a.condition - b.condition);
+      const drop = have.shift();
       u[key].splice(u[key].indexOf(drop), 1);
     }
   }
   // Retire instances whose catalog count vanished entirely.
   u[key] = u[key].filter(x => num(want[x.catalogId]) > 0);
   return u[key];
+}
+// The instance a handler's working state binds to (first owned of
+// the catalog after sync). Its `state` record is canonical: two
+// identical purchases carry independent state from here on.
+export function instanceFor(u, kind, counts, catalogId) {
+  return syncInstances(u, kind, counts)
+    .find(x => x.catalogId === catalogId) || null;
 }
 // Display/inspection lines for owned instances (audit residue:
 // instances were minted but never shown). Reading heals legacy

@@ -9,7 +9,7 @@ import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
 import { locationOf, existingOperative } from './geography.js';
 import { syncTreasury } from './coherence.js';
 import { sameIdentity, waitText, doorReply } from './corepack.js';
-import { powerVector, scalarPower } from './worldcontract.js';
+import { powerVector, scalarPower, instanceFor } from './worldcontract.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0
@@ -117,11 +117,28 @@ const stampOf = v => (typeof v === 'number' && Number.isFinite(v)
 const propOf = (u, id) => {
   // next77: junk property container/record internal'd .property
   // forever; a future rent stamp blocked rent for aeons.
+  // Per-instance: working state lives on the parcel instance;
+  // a legacy per-type record is adopted into it once, then
+  // u.property[id] is only a mirror of the parcel's state.
   if (!plainRec(u.property)) u.property = {};
-  if (!plainRec(u.property[id]))
-    u.property[id] = { zone: 'residential', tenants: 2,
-      condition: 70, hood: 50, lastRentAt: 0, evictAt: 0, noticeAt: 0 };
-  const p = u.property[id];
+  const parcel = instanceFor(u, 'land', u.land || {}, id);
+  let p;
+  if (parcel) {
+    if (!plainRec(parcel.state) || parcel.state.zone === undefined) {
+      const legacy = plainRec(u.property[id]) ? u.property[id] : null;
+      parcel.state = { ...(plainRec(parcel.state) ? parcel.state : {}),
+        ...(legacy || { zone: 'residential', tenants: 2,
+          condition: 70, hood: 50, lastRentAt: 0, evictAt: 0,
+          noticeAt: 0 }) };
+    }
+    p = parcel.state;
+    u.property[id] = p;
+  } else {
+    if (!plainRec(u.property[id]))
+      u.property[id] = { zone: 'residential', tenants: 2,
+        condition: 70, hood: 50, lastRentAt: 0, evictAt: 0, noticeAt: 0 };
+    p = u.property[id];
+  }
   p.tenants = intOf(p.tenants, 0, 20);
   p.condition = intOf(p.condition, 0, 100);
   p.hood = intOf(p.hood, 0, 100);
@@ -129,6 +146,7 @@ const propOf = (u, id) => {
   p.lastRentAt = stampOf(p.lastRentAt);
   p.evictAt = stampOf(p.evictAt);
   p.noticeAt = stampOf(p.noticeAt);
+  if (parcel) parcel.condition = p.condition;
   return p;
 };
 cmd('property', 'economy',
@@ -312,13 +330,31 @@ const bestCar = u => Object.keys(CAR_CLOUT)
 const vehOf = u => {
   // next77: junk vehicle container internal'd .vehicle forever;
   // a future business stamp blocked the run for aeons.
-  if (!plainRec(u.vehicle))
-    u.vehicle = { fuel: 60, condition: 80, insuredUntil: 0,
-      lastBusinessAt: 0 };
-  const v = u.vehicle;
+  // Per-instance: fuel/condition/insurance live on the best car's
+  // instance state; a legacy shared record is adopted once, then
+  // u.vehicle mirrors that instance. The twin car stays untouched.
+  const car = bestCar(u);
+  const inst = car ? instanceFor(u, 'car', u.cars || {}, car) : null;
+  let v;
+  if (inst) {
+    if (!plainRec(inst.state) || inst.state.fuel === undefined) {
+      const legacy = plainRec(u.vehicle) ? u.vehicle : null;
+      inst.state = { ...(plainRec(inst.state) ? inst.state : {}),
+        ...(legacy || { fuel: 60, condition: inst.condition,
+          insuredUntil: 0, lastBusinessAt: 0 }) };
+    }
+    v = inst.state;
+    u.vehicle = v;
+  } else {
+    if (!plainRec(u.vehicle))
+      u.vehicle = { fuel: 60, condition: 80, insuredUntil: 0,
+        lastBusinessAt: 0 };
+    v = u.vehicle;
+  }
   v.fuel = intOf(v.fuel, 0, 100); v.condition = intOf(v.condition, 0, 100);
   v.insuredUntil = liveUntil(v.insuredUntil) || 0;
   v.lastBusinessAt = stampOf(v.lastBusinessAt);
+  if (inst) inst.condition = v.condition;
   return v;
 };
 cmd('vehicle', 'economy',

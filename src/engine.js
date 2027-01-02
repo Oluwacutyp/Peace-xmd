@@ -2541,11 +2541,14 @@ export class Peace {
         { const tr = trailing(1, 'sold', '.sellcar <id|number>'); if (tr) return tr; }
         u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
-        const want=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; syncInstances(u,'car',u.cars);
+        const want=Math.round(priceOf(car)*0.6);
+        const soldInst=syncInstances(u,'car',u.cars).filter(x=>x.catalogId===car.id).sort((a,b)=>a.condition-b.condition)[0];
+        u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; syncInstances(u,'car',u.cars);
         const val=treasuryPay(this.db,want,{kind:'sink',to:from,detail:`car sellback ${car.id}`}).paid;
         u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
         return R(outcomeText({ title:`💸 Sold ${car.name} for ${fmt(val)} (60% market)`,
-          changes:[`Wallet +${fmt(val)} (now ${fmt(u.wallet)})`],
+          changes:[`Wallet +${fmt(val)} (now ${fmt(u.wallet)})`,
+            ...(soldInst?[`Instance ${soldInst.instanceId} · condition ${soldInst.condition}% retired (worst of the fleet first)`]:[])],
           consequences:[`clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day`],
           next:['.garage','.cars','.wallet'] }),['.garage','.cars','.wallet']);
       }
