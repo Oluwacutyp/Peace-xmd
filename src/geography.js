@@ -54,7 +54,7 @@ const payBond = (u, amt) => {
 // @stranger minted a wallet for someone who never played. Identity
 // forms + linked realm are read, never created. Unit doubles with
 // no db pools keep the injected user() seam.
-const existingUser = (peace, id) => {
+export const existingOperative = (peace, id) => {
   if (!id) return null;
   const db = peace?.db;
   if (!db?.users && !db?.scopes)
@@ -612,7 +612,7 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
       if (sameIdentity(peace?.db || {}, target, from))
         return R('⚖️ Ally doors are for another person — nothing paid for yourself. Your own door is bare .court bail (or .court trial).',
           [{ label: '⚖️ Court', id: '.court' }]);
-      const t = existingUser(peace, target);
+      const t = existingOperative(peace, target);
       if (sub0 === 'bail') {
         // Ally bail: post another operative's bond from pocket/bank.
         const bond = bailBondOf(t);

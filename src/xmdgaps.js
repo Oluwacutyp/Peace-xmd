@@ -6,6 +6,8 @@
 import { friendlyError } from './replyquality.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
 import { boundedQueuePush, QUEUE_PER_USER, filterMap, setFilter, FILTER_MAX, FILTER_KW_MAX } from './defence.js';
+import { existingOperative } from './geography.js';
+import { sameIdentity } from './corepack.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -163,57 +165,117 @@ cmd('delschedule', 'tools', 'Delete scheduled message by number', ctx => {
 }, { usage: '.delschedule <n>' });
 
 // ── Social layer (DULLAH relationship/friends/respect) ────────────────────
+// servercap28: social doors read existing operatives only. peace.user()
+// seeds a fresh 100,000 account, so .propose/.addfriend/.respect @bot or
+// @stranger minted a wallet for Peace / someone who never played, a
+// corrupt proposalFrom partnered a person to Peace, a corrupt friends
+// shape crashed addfriend, string respect concatenated (9 -> 91), and
+// the friend list grew without bound. A proposal to a person who has
+// not played is stored pending (bounded map) and seeds nobody; their
+// own accept is the act that creates their account.
+const FRIEND_CAP = 500;
+const isPeace = (ctx, id) => {
+  const bot = ctx.botJid || ctx.peace?.botJid;
+  return !!bot && sameIdentity(ctx.peace?.db || {}, id, bot);
+};
+const friendList = u => {
+  const raw = Array.isArray(u.friends) ? u.friends : [];
+  const clean = [...new Set(raw.filter(f => typeof f === 'string' && f))]
+    .slice(0, FRIEND_CAP);
+  u.friends = clean;
+  return clean;
+};
+const proposalsOf = ctx => {
+  const db = ctx.peace.db;
+  if (!db.proposals || typeof db.proposals !== 'object' || Array.isArray(db.proposals))
+    db.proposals = {};
+  const keys = Object.keys(db.proposals);
+  if (keys.length > 5000)
+    for (const k of keys.slice(0, keys.length - 5000)) delete db.proposals[k];
+  return db.proposals;
+};
 cmd('propose', 'fun', 'Propose to a user', ctx => {
   const t = ctx.mentions[0];
   if (!t || t === ctx.from) return R('Usage: .propose @user');
-  if (ctx.u.partner) return R(`💍 You already have a partner: ${tag(ctx.u.partner)}`);
-  ctx.peace.user(t).proposalFrom = ctx.from;
+  if (isPeace(ctx, t)) return R('💍 Peace itself cannot be proposed to — nothing stored. Name a person: .propose @user');
+  if (ctx.u.partner && !isPeace(ctx, ctx.u.partner))
+    return R(`💍 You already have a partner: ${tag(ctx.u.partner)}`);
+  const tu = existingOperative(ctx.peace, t);
+  if (tu?.partner) return R(`💍 ${tag(t)} already has a partner — nothing stored.`);
+  const pending = tu?.proposalFrom || proposalsOf(ctx)[t];
+  if (pending && pending !== ctx.from)
+    return R(`💍 ${tag(t)} already has a pending proposal — nothing stored.`);
+  if (tu) tu.proposalFrom = ctx.from;
+  else proposalsOf(ctx)[t] = ctx.from;
   return R(`💍 ${tag(ctx.from)} proposed to ${tag(t)}! ${tag(t)}: .acceptpartner or .rejectpartner`,
     { mentions: [ctx.from, t] });
 }, { usage: '.propose @user' });
 cmd('acceptpartner', 'fun', 'Accept a proposal', ctx => {
-  const from = ctx.u.proposalFrom;
-  if (!from) return R('💍 No pending proposal.');
-  delete ctx.u.proposalFrom;
-  ctx.u.partner = from; ctx.peace.user(from).partner = ctx.from;
+  const proposals = proposalsOf(ctx);
+  const from = ctx.u.proposalFrom || proposals[ctx.from];
+  delete ctx.u.proposalFrom; delete proposals[ctx.from];
+  if (!from || typeof from !== 'string' || isPeace(ctx, from) ||
+      sameIdentity(ctx.peace?.db || {}, from, ctx.from))
+    return R('💍 No pending proposal.');
+  const proposer = existingOperative(ctx.peace, from);
+  if (!proposer) return R('💍 No pending proposal — that operative has no account here.');
+  if (ctx.u.partner && !isPeace(ctx, ctx.u.partner))
+    return R(`💍 You already have a partner: ${tag(ctx.u.partner)}`);
+  if (proposer.partner && proposer.partner !== ctx.from)
+    return R('💍 That proposal is stale — they already have a partner.');
+  ctx.u.partner = from; proposer.partner = ctx.from;
   return R(`💞 ${tag(from)} + ${tag(ctx.from)} are now partners!`, { mentions: [from, ctx.from] });
 });
 cmd('rejectpartner', 'fun', 'Reject a proposal', ctx => {
-  if (!ctx.u.proposalFrom) return R('💍 No pending proposal.');
-  delete ctx.u.proposalFrom;
+  const proposals = proposalsOf(ctx);
+  if (!ctx.u.proposalFrom && !proposals[ctx.from]) return R('💍 No pending proposal.');
+  delete ctx.u.proposalFrom; delete proposals[ctx.from];
   return R('💔 Proposal rejected.');
 });
 cmd('partner', 'fun', 'Your partner', ctx =>
-  R(ctx.u.partner ? `💞 Partner: ${tag(ctx.u.partner)}` : '💍 Single. .propose @user',
-    ctx.u.partner ? { mentions: [ctx.u.partner] } : {}));
+  R(ctx.u.partner && !isPeace(ctx, ctx.u.partner)
+    ? `💞 Partner: ${tag(ctx.u.partner)}` : '💍 Single. .propose @user',
+    ctx.u.partner && !isPeace(ctx, ctx.u.partner) ? { mentions: [ctx.u.partner] } : {}));
 cmd('breakup', 'fun', 'Break up with your partner', ctx => {
   if (!ctx.u.partner) return R('💍 No partner to break up with.');
   const p = ctx.u.partner;
-  delete ctx.u.partner; delete ctx.peace.user(p).partner;
+  delete ctx.u.partner;
+  const pu = existingOperative(ctx.peace, p);
+  if (pu && pu.partner === ctx.from) delete pu.partner;
   return R(`💔 ${tag(ctx.from)} broke up with ${tag(p)}.`, { mentions: [ctx.from, p] });
 });
 cmd('addfriend', 'fun', 'Add a friend', ctx => {
   const t = ctx.mentions[0];
   if (!t || t === ctx.from) return R('Usage: .addfriend @user');
-  const f = (ctx.u.friends ??= []);
+  if (isPeace(ctx, t)) return R('🤝 Peace itself cannot be friended — nothing stored. Name a person: .addfriend @user');
+  const tu = existingOperative(ctx.peace, t);
+  if (!tu) return R(`🤝 ${tag(t)} has no account here yet — never played, nothing stored. They can start with .wallet`);
+  const f = friendList(ctx.u), tf = friendList(tu);
+  if (!f.includes(t) && f.length >= FRIEND_CAP)
+    return R(`🤝 Friend list full (${FRIEND_CAP}) — nothing added.`);
+  if (!tf.includes(ctx.from) && tf.length >= FRIEND_CAP)
+    return R(`🤝 ${tag(t)}'s friend list is full (${FRIEND_CAP}) — nothing added.`);
   if (!f.includes(t)) f.push(t);
-  const tf = (ctx.peace.user(t).friends ??= []);
   if (!tf.includes(ctx.from)) tf.push(ctx.from);
   return R(`🤝 ${tag(ctx.from)} + ${tag(t)} are friends.`, { mentions: [ctx.from, t] });
 }, { usage: '.addfriend @user' });
 cmd('friends', 'fun', 'Your friends list', ctx => {
-  const f = ctx.u.friends || [];
+  const f = friendList(ctx.u);
   return R(f.length ? '🤝 *Friends*\n' + f.map(tag).join('\n') : '🤝 No friends yet. .addfriend @user',
     { mentions: f });
 });
 cmd('respect', 'fun', 'Give respect to a user (daily)', ctx => {
   const t = ctx.mentions[0];
   if (!t || t === ctx.from) return R('Usage: .respect @user');
+  if (isPeace(ctx, t)) return R('🫡 Peace itself collects no respect — nothing stored. Name a person: .respect @user');
+  const tu = existingOperative(ctx.peace, t);
+  if (!tu) return R(`🫡 ${tag(t)} has no account here yet — never played, nothing stored.`);
   const left = ctx.peace.cool(ctx.u, 'respect', 20 * 3600e3);
   if (left) return R('⏳ Respect again tomorrow.');
   ctx.u.last.respect = Date.now();
-  const tu = ctx.peace.user(t);
-  tu.respect = (tu.respect || 0) + 1;
+  const cur = typeof tu.respect === 'number' && Number.isFinite(tu.respect) && tu.respect > 0
+    ? Math.min(Math.floor(tu.respect), 1e9) : 0;
+  tu.respect = cur + 1;
   return R(`🫡 ${tag(t)} now has ${tu.respect} respect.`, { mentions: [t] });
 }, { usage: '.respect @user' });
 

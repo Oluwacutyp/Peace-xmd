@@ -12,7 +12,8 @@ import { recordLedger, ledgerAudit, treasuryView, treasuryPay,
   treasuryIn, ensureTreasury, econSeasonOf } from './groupfocus.js';
 import { netWorthOf, payFrom, pullNote, heatOf, addHeat,
   clanVaultOf } from './connections.js';
-import { locationOf, nodeOf, NODES, bailBondOf } from './geography.js';
+import { locationOf, nodeOf, NODES, bailBondOf, existingOperative } from './geography.js';
+import { sameIdentity } from './corepack.js';
 import { protectionOf } from './nuke.js';
 import { ledgerSummary } from './smdpack.js';
 
@@ -97,7 +98,13 @@ cmd('networth',
       return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing shown. Usage: .networth [@user]`);
     const db = ctx.peace.db;
     const tid = ctx.mentions[0] || ctx.from;
-    const t = tid === ctx.from ? ctx.u : ctx.peace.user(tid);
+    // servercap28: a view door never seeds. peace.user(@stranger)
+    // minted a fresh 100,000 account to display as their net worth.
+    const bot = ctx.botJid || ctx.peace?.botJid;
+    if (bot && tid !== ctx.from && sameIdentity(db || {}, tid, bot))
+      return R('Σ Peace itself has no net worth to show — nothing shown. Usage: .networth [@user]');
+    const t = tid === ctx.from ? ctx.u : existingOperative(ctx.peace, tid);
+    if (!t) return R('Σ They have no account here yet — never played, nothing shown. Usage: .networth [@user]');
     const nw = netWorthOf(db, tid, t);
     return R(`Σ *NET WORTH — ${t.name || 'Player'}: ${fmt(nw.total)}*\n` +
       `💧 Liquid ${fmt(nw.liquid)} (pocket ${fmt(t.wallet)} · bank ${fmt(t.bank)} · safe ${fmt(t.safe || 0)} · clan vault ${fmt(nw.clanVault)})\n` +
