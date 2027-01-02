@@ -116,7 +116,9 @@ export const STARTER_STEPS = [
 const plainObj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : null;
 export function starterQuest(db, chat) {
   const g = plainObj(db?.groups?.[chat]) || {};
-  const fedRaw = typeof g.fedId === 'string' ? db?.federations?.[g.fedId] : null;
+  const fedRaw = (typeof g.fedId === 'string' && db?.federations &&
+    typeof db.federations === 'object' && Object.hasOwn(db.federations, g.fedId))
+    ? db.federations[g.fedId] : null;
   const fed = plainObj(fedRaw);
   const done = {
     panel: g.questPanel === true, welcome: g.welcome === true,
@@ -170,7 +172,9 @@ export function exportSettings(db, chat) {
     const v = validSetting(k, g[k]);
     if (v !== undefined) settings[k] = v;
   }
-  const fedRaw = typeof g.fedId === 'string' ? db?.federations?.[g.fedId] : null;
+  const fedRaw = (typeof g.fedId === 'string' && db?.federations &&
+    typeof db.federations === 'object' && Object.hasOwn(db.federations, g.fedId))
+    ? db.federations[g.fedId] : null;
   const fed = plainObj(fedRaw);
   const name = fed ? validFedName(fed.name) : null;
   const bundle = { v: 1, kind: 'peace-settings', settings,

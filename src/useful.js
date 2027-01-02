@@ -33,9 +33,25 @@ const liveUntil=(v,now=Date.now())=>typeof v==='number'&&Number.isFinite(v)&&v>n
 // corrupt persisted federations sanitized before any read (admins as a
 // string used to substring-grant fban, groups as a string threw on
 // leave, null ban / junk log dates threw on fbanlist/fedlog).
+// next55: finite-but-absurd dates (expires/log at = 1e20) still threw
+// Invalid time value on fbanlist/fedlog, a prototype fedId
+// (constructor/__proto__) resolved through Object.prototype and
+// crashed every federation door, expired bans were counted/listed
+// as active, and newline name/reason/appeal forged extra rows.
 const FED_JID = /^[^\s@]{1,64}@(s\.whatsapp\.net|lid)$/;
 const FED_GROUP = /^[^\s@]{1,64}@g\.us$/;
-const fedStr = (v, cap) => (typeof v === 'string' ? v.trim().slice(0, cap) : '');
+// Single-line only: a stored newline must never forge a list row.
+const fedStr = (v, cap) => (typeof v === 'string'
+  ? v.replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, cap) : '');
+// Door-produced stamps are Date.now(); allow clock skew, nothing absurd.
+const fedTime = v => (typeof v === 'number' && Number.isFinite(v) &&
+  v > 0 && v <= Date.now() + 31 * 864e5) ? v : 0;
+// Door durations cap at 365d; a corrupt expiry reads permanent (the
+// existing junk-string rule), never a crash date or a free pass.
+const fedExpiry = v => (typeof v === 'number' && Number.isFinite(v) &&
+  v > 0 && v <= Date.now() + 366 * 864e5) ? v : null;
+const fedActiveBans = fed => Object.entries(fed.bans || {})
+  .filter(([, b]) => !(b.expires && b.expires < Date.now()));
 const fedCode = () => randomBytes(3).toString('hex').toUpperCase();
 function ensureFed(fed, key) {
   if (!fed || typeof fed !== 'object' || Array.isArray(fed)) return null;
@@ -57,26 +73,26 @@ function ensureFed(fed, key) {
       if (!FED_JID.test(jid) || !b || typeof b !== 'object' || Array.isArray(b)) continue;
       const clean = { reason: fedStr(b.reason, 200) || 'no reason recorded',
         by: (typeof b.by === 'string' && FED_JID.test(b.by)) ? b.by : '',
-        at: Number.isFinite(b.at) ? b.at : 0,
-        expires: (Number.isFinite(b.expires) && b.expires > 0) ? b.expires : null };
+        at: fedTime(b.at),
+        expires: fedExpiry(b.expires) };
       const appeal = fedStr(b.appeal, 300);
       if (appeal) clean.appeal = appeal;
       if (Array.isArray(b.appeals))
         clean.appeals = b.appeals.filter(a => a && typeof a === 'object' &&
           fedStr(a.note, 300)).slice(-20)
-          .map(a => ({ at: Number.isFinite(a.at) ? a.at : 0, note: fedStr(a.note, 300) }));
+          .map(a => ({ at: fedTime(a.at), note: fedStr(a.note, 300) }));
       bans[jid] = clean;
       if (Object.keys(bans).length >= 1000) break;
     }
   fed.bans = bans;
   fed.log = (Array.isArray(fed.log) ? fed.log : [])
-    .filter(e => e && typeof e === 'object' && !Array.isArray(e) && Number.isFinite(e.at))
+    .filter(e => e && typeof e === 'object' && !Array.isArray(e) && fedTime(e.at))
     .slice(-200)
-    .map(e => ({ at: e.at, type: fedStr(e.type, 40) || 'event',
+    .map(e => ({ at: fedTime(e.at), type: fedStr(e.type, 40) || 'event',
       target: fedStr(e.target, 80), by: fedStr(e.by, 80),
       ...(fedStr(e.reason, 200) ? { reason: fedStr(e.reason, 200) } : {}),
       ...(fedStr(e.dur, 12) ? { dur: fedStr(e.dur, 12) } : {}) }));
-  fed.created = Number.isFinite(fed.created) ? fed.created : 0;
+  fed.created = fedTime(fed.created);
   return fed;
 }
 function fedStore(db) {
@@ -87,7 +103,7 @@ function fedStore(db) {
     const fed = ensureFed(raw, key);
     if (!fed) { delete db.federations[key]; continue; }
     if (key !== fed.id) {
-      if (db.federations[fed.id]) { delete db.federations[key]; continue; }
+      if (Object.hasOwn(db.federations, fed.id)) { delete db.federations[key]; continue; }
       db.federations[fed.id] = fed; delete db.federations[key];
     }
     // Join codes are the only key in: a duplicate code would link a
@@ -98,7 +114,8 @@ function fedStore(db) {
   return db.federations;
 }
 const feds = ctx => fedStore(ctx.peace.db);
-const fedOf = ctx => { const store = feds(ctx); const id = gset(ctx).fedId; return id ? store[id] || null : null; };
+const fedOf = ctx => { const store = feds(ctx); const id = gset(ctx).fedId;
+  return (typeof id === 'string' && Object.hasOwn(store, id)) ? store[id] : null; };
 const fedAdmin = (ctx, fed) => ctx.isOwner || fed.owner === ctx.from ||
   fed.admins.includes(ctx.from);
 const fedExtra = tokens => tokens.filter(t => !t.startsWith('@'));
@@ -150,7 +167,7 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
       target.groups.push(ctx.chat);
       fedLog(target, { type: 'group-join', target: ctx.chat, by: ctx.from });
       gset(ctx).fedId = target.id;
-      const banned = Object.keys(target.bans).length;
+      const banned = fedActiveBans(target).length;
       return R(`🌐 *Linked to ${target.name}* — ${target.groups.length} group(s) in the federation.\n` +
         `🚫 ${banned} fban(s) now enforced here too. .fbanlist to see them.`,
         { buttons: ['.federation info', '.fbanlist', '.adminpanel'] });
@@ -183,7 +200,7 @@ cmd('federation', 'group', 'Federation: link groups, shared bans (.federation cr
       '🚫 Then .fban @user <reason> works across all linked groups. Ordinary .ban stays local to one group.',
       { buttons: ['.adminpanel', '.gcsettings'] });
     return R(`🌐 *${fed.name}*\n👑 Owner ${fed.owner ? tag(fed.owner) : 'unknown'} · admins ${fed.admins.length}\n` +
-      `👥 ${fed.groups.length} linked group(s) · 🚫 ${Object.keys(fed.bans).length} fban(s)\n` +
+      `👥 ${fed.groups.length} linked group(s) · 🚫 ${fedActiveBans(fed).length} fban(s)\n` +
       (fedAdmin(ctx, fed) ? `🔑 Join code: ${fed.code}\n` : '') +
       '▶ .fban @user <reason> · .fbanlist · .fedlog · .federation admin @user · .federation leave',
       { buttons: ['.fbanlist', '.adminpanel', '.gcsettings'] });
@@ -222,7 +239,7 @@ cmd('fban', 'group', 'Federation ban: remove from every linked group (.fban @use
     dur = `${n}${dm[2].toLowerCase()}`; rest = rest.slice(dm[0].length).trim(); }
   if (!rest) return R('🚫 Reason required: .fban @user [7d] <reason> — deliberate, logged, appealable.');
   if (rest.length > 200) return R('🚫 Reason too long (200 characters max) — shorten it. Nothing done.');
-  if (Object.keys(fed.bans).length >= 1000 && !existing)
+  if (fedActiveBans(fed).length >= 1000 && !existing)
     return R(`🚫 *${fed.name}* fban list is full (1000) — lift old bans first. Nothing done.`);
   fed.bans[target] = { reason: rest, by: ctx.from, at: Date.now(), expires };
   fedLog(fed, { type: 'fban', target, by: ctx.from, reason: rest, dur });
@@ -303,7 +320,7 @@ cmd('unfban', 'group', 'Lift a federation ban (.unfban @user)', ctx => {
 cmd('fbanlist', 'group', 'List federation bans + appeals', ctx => {
   const fed = fedOf(ctx);
   if (!fed) return R('🌐 No federation here. .federation to start one.');
-  const rows = Object.entries(fed.bans);
+  const rows = fedActiveBans(fed);
   if (!rows.length) return R(`🌐 *${fed.name}* — no fbans. Clean federation.`);
   const shown = rows.slice(0, 20);
   return R(`🚫 *${fed.name} fbans (${rows.length})*\n` +
@@ -350,8 +367,9 @@ cmd('fedappeal', 'tools', 'Appeal a federation ban (DM the bot: .fedappeal <note
 // Engine enforcement hook: fedbanned user speaking in a linked group.
 export function fedBanHit(db, chat, from) {
   const fedId = db.groups?.[chat]?.fedId;
-  if (!fedId) return null;
-  const fed = fedStore(db)[fedId];
+  if (typeof fedId !== 'string') return null;
+  const store = fedStore(db);
+  const fed = Object.hasOwn(store, fedId) ? store[fedId] : null;
   const ban = fed?.bans?.[from];
   if (!ban) return null;
   if (ban.expires && ban.expires < Date.now()) { delete fed.bans[from]; return null; }
@@ -691,7 +709,7 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
     `│ 🧱 Protection: ${on.length}/${PROTECTION_KEYS.length} ON${on.length ? ' — ' + on.join(', ') : ''} (.gcsettings)`,
     `│ ⚠️ Warn limit ${warnLimitOf(g)} · active warnings ${warns} (.warnings)`,
     `│ 👋 Welcome ${g.welcome ? 'ON' : 'OFF'} · rules ${g.rules ? 'set' : 'not set'} (.setwelcome .rules)`,
-    `│ 🌐 Federation: ${fed ? `*${fed.name}* · ${fed.groups.length} group(s) · ${Object.keys(fed.bans || {}).length} fban(s)` : 'none — .federation create <name>'}`,
+    `│ 🌐 Federation: ${fed ? `*${fed.name}* · ${fed.groups.length} group(s) · ${fedActiveBans(fed).length} fban(s)` : 'none — .federation create <name>'}`,
     `│ 💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · world ${['real','galaxy','blend','cultivation'].includes(g.worldMode) ? g.worldMode : 'blend'} (.worldpulse .worldmode)`,
     '│ 📡 Channel: .chanauto · .chanpost · .chanstats',
     '│ 🤖 Own bot: .deploy — pair your number, run Peace-xmd yourself',
