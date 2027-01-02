@@ -81,7 +81,7 @@ test('regalia inheritance abdication passes crown, precedent citation bonds appe
   await say(p2, `.nativewar sealed close ${lotId}`);
   await say(p2, `.heirduel dispute ${lotId}`);
   await sayAs(p2, 'w@s.whatsapp.net', 'Winner', `.heirduel answer ${lotId}`);
-  p2.db.novelWorld.precedents = [{ lot: 1, outcome: 'overturned',
+  p2.db.world.novelWorld.precedents = [{ lot: 1, outcome: 'overturned',
     appellantName: 'Old', winnerName: 'Older', at: Date.now() }];
   const panel = [['x@s.whatsapp.net', 'JurorOne'], ['y@s.whatsapp.net', 'JurorTwo'],
     ['z@s.whatsapp.net', 'JurorThree']];
@@ -94,9 +94,9 @@ test('regalia inheritance abdication passes crown, precedent citation bonds appe
     `.heirtourney panel vote ${lotId} disputant cite`)).text, /citing precedent law/);
   await sayAs(p2, panel[1][0], panel[1][1], `.heirtourney panel vote ${lotId} disputant`);
   await sayAs(p2, panel[2][0], panel[2][1], `.heirtourney panel vote ${lotId} other`);
-  const ruling = p2.db.novelWorld.arbitrationRulings[lotId];
+  const ruling = p2.db.world.novelWorld.arbitrationRulings[lotId];
   assert.equal(ruling.citations, 1);
-  const bond = precedentBond(appealBond(ruling.bond), p2.db.novelWorld.precedents)
+  const bond = precedentBond(appealBond(ruling.bond), p2.db.world.novelWorld.precedents)
     + citationSurcharge(1);
   const yStones = y.j.stones;
   assert.match((await sayAs(p2, 'w@s.whatsapp.net', 'Winner',
@@ -115,7 +115,7 @@ test('curse pick-phase binds the seal, curse fusion bites both ways', async () =
   await say(p, '.guildraid open');
   await sayAs(p, 'v@s.whatsapp.net', 'Shield', '.guildraid join');
   await sayAs(p, 'w@s.whatsapp.net', 'Brain', '.guildraid join');
-  const raid = p.db.novelWorld.guildRaid;
+  const raid = p.db.world.novelWorld.guildRaid;
   await say(p, '.raiddraft open');
   assert.match((await sayAs(p, 'v@s.whatsapp.net', 'Shield',
     '.cursefusion pick ironroot')).text, /CURSE PICKED — Shield nominates the Ironroot Curse/);
@@ -145,12 +145,12 @@ test('regent tax audit claws back heavy hands, term limits end regencies', async
   await electMayor(p, a, b);
   regent.n.citizen.pts = 100; regent.n.citizen.lifetime = 100;
   await say(p, '.mayortax regent appoint @w', { mentions: ['w@s.whatsapp.net'] });
-  const town = p.db.novelWorld.mayors.qinghe;
+  const town = p.db.world.novelWorld.mayors.qinghe;
   assert.equal(town.regent, 'w@s.whatsapp.net');
   assert.ok(town.regentSince > 0);
   town.termAt = Date.now() - 8 * 86400e3;
   await say(p, '.mayorbudget crisis');
-  p.db.novelWorld.treasuries.qinghe.balance = 20000;
+  p.db.world.novelWorld.treasuries.qinghe.balance = 20000;
   assert.match((await sayAs(p, 'w@s.whatsapp.net', 'Regent',
     '.mayorbudget set wall 12000')).text, /BUDGET SET/);
   assert.equal(town.regentLedger[0].amount, 12000);
@@ -159,7 +159,7 @@ test('regent tax audit claws back heavy hands, term limits end regencies', async
   assert.match((await sayAs(p, 'v@s.whatsapp.net', 'Citizen',
     '.regentaudit audit')).text, /REGENT AUDIT FINDING/);
   assert.equal(regent.u.wallet, regentWallet - 1200);
-  assert.equal(p.db.novelWorld.treasuries.qinghe.balance, 20000 - 12000 + 1200);
+  assert.equal(p.db.world.novelWorld.treasuries.qinghe.balance, 20000 - 12000 + 1200);
   // Term expiry: the regent governs nothing, citizens end the regency.
   town.regentSince = Date.now() - 8 * 86400e3;
   assert.match((await sayAs(p, 'w@s.whatsapp.net', 'Regent',
@@ -192,14 +192,14 @@ test('stable racing league pays the fastest, household marriage deepens training
   const aStones = a.j.stones;
   await say(p, '.stableleague join');
   await sayAs(p, 'v@s.whatsapp.net', 'Rider', '.stableleague join');
-  assert.equal(p.db.novelWorld.stableLeague.pool, 400);
+  assert.equal(p.db.world.novelWorld.stableLeague.pool, 400);
   const raced = await say(p, '.stableleague race');
   assert.match(raced.text, /STABLE LEAGUE SEASON 1 — Peace's Dawn takes the course/);
   assert.equal(a.j.stones, aStones - 200 + 360);
   assert.equal(a.n.leagueWins, 1);
   assert.equal(a.n.leaguePts, 3);
-  assert.equal(p.db.novelWorld.stableLeague.season, 2);
-  assert.equal(p.db.novelWorld.stableLeague.pool, 0);
+  assert.equal(p.db.world.novelWorld.stableLeague.season, 2);
+  assert.equal(p.db.world.novelWorld.stableLeague.pool, 0);
   a.n.household = { name: 'Peace House', level: 1, rankTier: 0, at: Date.now() };
   b.n.household = { name: 'Rider House', level: 1, rankTier: 0, at: Date.now() };
   assert.match((await say(p, '.stableleague marry propose @v',
@@ -221,7 +221,7 @@ test('patent expiry frees the formula, renewal re-taxes, variant booster answers
   const c = rich(p, 'w@s.whatsapp.net', 'Patient');
   a.n.poisonDuelWins = 1;
   await say(p, '.poisonpatent patent Jade Formula');
-  const patent = p.db.novelWorld.patents['jade formula'];
+  const patent = p.db.world.novelWorld.patents['jade formula'];
   assert.ok(patentActive(patent));
   patent.expiresAt = Date.now() - 1000;
   assert.equal(patentActive(patent), false);
@@ -283,7 +283,7 @@ test('gen9 void fusion + syndicate dividends draw the hire remainder', async () 
     gen: 5, lineage: 'apex+guardian+mystic+mystic', parents: ['E', 'F'],
     power: 3000, xp: 0, evolutions: 1, branch2: 'primordial' }];
   await sayAs(p, 'x@s.whatsapp.net', 'Hirer', `.petsource syndicate hire ${lotId}`);
-  const lot = p.db.novelWorld.studSyndicates.find(l => l.id === Number(lotId));
+  const lot = p.db.world.novelWorld.studSyndicates.find(l => l.id === Number(lotId));
   const pool = price - syndicateShare(price, 2) * 2;
   assert.equal(lot.dividendPool, pool);
   const share = syndicateDividendShare(pool, 2);
@@ -314,7 +314,7 @@ test('guild hall upgrades pay in claims, underwriting pool settles both ways', a
   await sayAs(p, 'x@s.whatsapp.net', 'Funder', '.hunterguild join');
   assert.match((await sayAs(p, 'x@s.whatsapp.net', 'Funder',
     '.hallpool pool contribute 500')).text, /UNDERWRITING POOL FUNDED/);
-  assert.equal(p.db.novelWorld.underwritingPool.balance, 500);
+  assert.equal(p.db.world.novelWorld.underwritingPool.balance, 500);
   const posted = await say(p, '.vendettaboard post @v 500',
     { mentions: ['v@s.whatsapp.net'] });
   const bountyId = posted.text.match(/BOUNTY POSTED #(\d+)/)[1];
@@ -322,14 +322,14 @@ test('guild hall upgrades pay in claims, underwriting pool settles both ways', a
   await sayAs(p, 'w@s.whatsapp.net', 'Hunter', `.hunterrank bond ${bountyId} 100`);
   assert.match((await sayAs(p, 'x@s.whatsapp.net', 'Funder',
     `.hallpool pool underwrite ${bountyId}`)).text, /POOL COVER POSTED/);
-  assert.equal(p.db.novelWorld.underwritingPool.balance, 500 - underwritingCover(100));
+  assert.equal(p.db.world.novelWorld.underwritingPool.balance, 500 - underwritingCover(100));
   const hStones = hunter.j.stones;
   const claimed = await sayAs(p, 'w@s.whatsapp.net', 'Hunter',
     `.vendettaboard claim ${bountyId}`);
   assert.match(claimed.text, /BOUNTY CLAIMED — Marked falls/);
   assert.equal(hunter.j.stones - hStones,
     Math.round(500 * hunterPayoutRate(0, 1)) + 100 + 10 + 5); // payout + bond + bonus + infirmary
-  assert.equal(p.db.novelWorld.underwritingPool.balance, 500 + underwritingFee(100));
+  assert.equal(p.db.world.novelWorld.underwritingPool.balance, 500 + underwritingFee(100));
   // Failure: pool cover pays the forfeit, hunter bond returns whole.
   const strong = rich(p, 'y@s.whatsapp.net', 'StrongHead');
   strong.j.realm = 9; strong.j.stage = 9;
@@ -340,7 +340,7 @@ test('guild hall upgrades pay in claims, underwriting pool settles both ways', a
   await sayAs(p, 'w@s.whatsapp.net', 'Hunter', `.hunterguild contract ${bounty2}`);
   await sayAs(p, 'w@s.whatsapp.net', 'Hunter', `.hunterrank bond ${bounty2} 100`);
   await sayAs(p, 'x@s.whatsapp.net', 'Funder', `.hallpool pool underwrite ${bounty2}`);
-  const poolBefore = p.db.novelWorld.underwritingPool.balance;
+  const poolBefore = p.db.world.novelWorld.underwritingPool.balance;
   const hBefore = hunter.j.stones, sBefore = strong.j.stones;
   const failed = await sayAs(p, 'w@s.whatsapp.net', 'Hunter',
     `.vendettaboard claim ${bounty2}`);
@@ -348,7 +348,7 @@ test('guild hall upgrades pay in claims, underwriting pool settles both ways', a
   assert.match(failed.text, /the underwriting pool covers the 50-stone forfeit/);
   assert.equal(hunter.j.stones, hBefore + 100);
   assert.equal(strong.j.stones, sBefore + 50);
-  assert.equal(p.db.novelWorld.underwritingPool.balance, poolBefore);
+  assert.equal(p.db.world.novelWorld.underwritingPool.balance, poolBefore);
 });
 
 test('treaty ratification votes harden the peace, auth guild ranks deepen score and fee', async () => {
@@ -365,7 +365,7 @@ test('treaty ratification votes harden the peace, auth guild ranks deepen score 
   await say(p, '.heirwar declare');
   await say(p, '.heirpact treaty propose');
   await sayAs(p, 'v@s.whatsapp.net', 'RivalCourt', '.heirpact treaty accept');
-  const treaty = p.db.novelWorld.heirTreaty;
+  const treaty = p.db.world.novelWorld.heirTreaty;
   assert.equal(treaty.ratified, false);
   assert.match((await say(p, '.treatyratify ratify')).text,
     /TREATY RATIFIED BY THE TRUE-HEIR COURT/);
@@ -374,12 +374,12 @@ test('treaty ratification votes harden the peace, auth guild ranks deepen score 
     '.treatyratify ratify')).text, /TREATY RATIFIED — both camps/);
   assert.equal(treaty.ratified, true);
   assert.equal(treaty.until, untilBefore + 2 * 86400e3);
-  p.db.novelWorld.heirFactions.true.pts = 30;
+  p.db.world.novelWorld.heirFactions.true.pts = 30;
   await say(p, '.heirwar declare');
   assert.match((await sayAs(p, 'v@s.whatsapp.net', 'RivalCourt',
     '.treatylaw enforce')).text, /TREATY ENFORCED/);
-  assert.equal(p.db.novelWorld.heirFactions.true.pts, 5); // 30 - 25 ratified fine
-  assert.equal(p.db.novelWorld.heirFactions.rival.pts, 35); // 10 signing + 25
+  assert.equal(p.db.world.novelWorld.heirFactions.true.pts, 5); // 30 - 25 ratified fine
+  assert.equal(p.db.world.novelWorld.heirFactions.rival.pts, 35); // 10 signing + 25
   judge.n.authGuild = true; judge.n.authentications = 3;
   judge.j.stats.wil = 40; judge.j.stats.per = 40; judge.n.enlightenment = 20;
   const scoreBefore = authenticationScore(judge.j, judge.n);
