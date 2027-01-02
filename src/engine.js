@@ -271,8 +271,8 @@ export const findCar=id=>CARS.find(c=>c.id===String(id||'').toLowerCase());
 export const AMMO_CHARGES={pistol:12,rifle:30,odm:20,nichirin:25,shadow:25,plasma:10,sarmat:2,tsar:1};
 export const hasWeapon=u=>Object.entries(u.items||{}).some(([id,q])=>q>0&&AMMO_CHARGES[id]);
 export const ammoOf=u=>{ if(u.ammo===undefined) u.ammo=Object.entries(u.items||{}).reduce((a,[id,q])=>a+(AMMO_CHARGES[id]||0)*q,0); return u.ammo; };
-export const cloutOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*q,0);
-export const upkeepOf=u=>Object.entries(u.cars||{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*q,0);
+export const cloutOf=u=>Object.entries(plainObj(u.cars)?u.cars:{}).reduce((a,[id,q])=>a+(findCar(id)?.clout||0)*qtyOf(q),0);
+export const upkeepOf=u=>Object.entries(plainObj(u.cars)?u.cars:{}).reduce((a,[id,q])=>a+(findCar(id)?.upkeep||0)*qtyOf(q),0);
 const JOBS = [['Okada rider', 8000], ['POS agent', 15000], ['Tailor', 22000], ['Crypto trader', 60000], ['Landlord', 120000]];
 const allItems = () => Object.entries(SHOP).flatMap(([cat, items]) => items.map(i => ({ ...i, cat })));
 export const findItem = id => allItems().find(i => i.id === String(id).toLowerCase());
@@ -696,8 +696,79 @@ export function sanitizeUserState(u) {
       repaired.push(k); u[k] = 0;
     } else u[k] = Math.floor(u[k]);
   }
+  // Per-user sub-records (next64): career/debts as bare strings
+  // internal'd their doors forever; arena/gameStats junk
+  // rendered undefined/banana; partner junk was a phantom
+  // @banana; galaxyPass junk held the pass grant; bankLocked
+  // beyond the bank locked withdrawals with no debt to repay;
+  // junk map quantities rendered Clout/Power NaN. Same reader:
+  // junk resets/drops, real records kept, caps honoured.
+  const t = now();
+  if (u.career !== undefined && !plainObj(u.career)) {
+    repaired.push('career'); delete u.career;
+  }
+  if (!Array.isArray(u.debts)) {
+    if (u.debts !== undefined) repaired.push('debts');
+    u.debts = [];
+  }
+  u.debts = u.debts.filter(d => plainObj(d)
+    && typeof d.id === 'string' && d.id
+    && Number.isFinite(d.owed) && d.owed > 0
+    && Number.isFinite(d.principal) && d.principal > 0
+    && ['system', 'clan'].includes(d.lender)
+    && typeof d.collateral === 'string'
+    && Number.isFinite(d.rate) && d.rate >= 0 && d.rate <= 0.05
+    && Number.isFinite(d.dueAt) && d.dueAt > 0
+    && d.dueAt <= t + 31 * 864e5).slice(-50);
+  for (const d of u.debts) {
+    d.owed = Math.floor(d.owed); d.principal = Math.floor(d.principal);
+    if (!Number.isFinite(d.borrowedAt) || d.borrowedAt <= 0
+        || d.borrowedAt > t + 3600e3) d.borrowedAt = t;
+    if (!Number.isFinite(d.lastAccrual) || d.lastAccrual <= 0
+        || d.lastAccrual > t + 3600e3) d.lastAccrual = t;
+    d.defaulted = d.defaulted === true;
+  }
+  if (u.arena !== undefined) {
+    if (!plainObj(u.arena)) { repaired.push('arena'); delete u.arena; }
+    else {
+      u.arena.rating = Number.isFinite(u.arena.rating)
+        && u.arena.rating >= 100 ? Math.floor(u.arena.rating) : 1000;
+      u.arena.wins = qtyOf(u.arena.wins);
+      u.arena.losses = qtyOf(u.arena.losses);
+    }
+  }
+  if (u.gameStats !== undefined) {
+    if (!plainObj(u.gameStats)) {
+      repaired.push('gameStats'); delete u.gameStats;
+    } else for (const k of ['wins', 'losses', 'draws', 'streak',
+        'best', 'earned', 'played'])
+      u.gameStats[k] = qtyOf(u.gameStats[k]);
+  }
+  if (u.partner !== undefined
+      && !/^\d{3,20}@(s\.whatsapp\.net|lid)$/.test(u.partner)) {
+    repaired.push('partner'); delete u.partner;
+  }
+  if (u.galaxyPass !== undefined && u.galaxyPass !== true
+      && !(Number.isFinite(u.galaxyPass) && u.galaxyPass > 0
+        && u.galaxyPass <= t + 3600e3)) {
+    repaired.push('galaxyPass'); delete u.galaxyPass;
+  }
+  u.bankLocked = Number.isFinite(u.bankLocked) && u.bankLocked > 0
+    ? Math.min(Math.floor(u.bankLocked), Math.floor(u.bank)) : 0;
+  for (const k of ['heat', 'fatigue'])
+    u[k] = Number.isFinite(u[k])
+      ? Math.max(0, Math.min(100, Math.floor(u[k]))) : 0;
+  u.armouryLv = Number.isFinite(u.armouryLv)
+    ? Math.max(0, Math.min(ARMOURY_TIERS.length - 1,
+        Math.floor(u.armouryLv))) : 0;
+  u.sfLv = Number.isFinite(u.sfLv)
+    ? Math.max(0, Math.min(SF_TIERS.length - 1,
+        Math.floor(u.sfLv))) : 0;
+  if (u.ammo !== undefined) u.ammo = qtyOf(u.ammo);
   if (repaired.length)
-    u._stateRepaired = [...new Set([...(u._stateRepaired || []), ...repaired])];
+    u._stateRepaired = [...new Set([
+      ...(Array.isArray(u._stateRepaired) ? u._stateRepaired : []),
+      ...repaired])];
   return u;
 }
 
@@ -844,10 +915,10 @@ export class Peace {
   }
   power(u) {
     let atk = 10, def = 10;
-    for (const [id, q] of Object.entries(u.items)) { const i = findItem(id); if (i) { atk += (i.atk || 0) * q; def += (i.def || 0) * q; } }
-    for (const [id, q] of Object.entries(u.units)) { const i = UNITS[id]; if (i) { atk += i.atk * q; def += i.def * q; } }
+    for (const [id, q] of Object.entries(plainObj(u.items) ? u.items : {})) { const i = findItem(id); if (i) { atk += (i.atk || 0) * qtyOf(q); def += (i.def || 0) * qtyOf(q); } }
+    for (const [id, q] of Object.entries(plainObj(u.units) ? u.units : {})) { const i = UNITS[id]; if (i) { atk += i.atk * qtyOf(q); def += i.def * qtyOf(q); } }
     const cult = cultPower(u);
-    const mult = (1 + (u.armouryLv || 0) * 0.1) * (1 + (u.sfLv || 0) * 0.15) * cult.mult;
+    const mult = (1 + qtyOf(u.armouryLv) * 0.1) * (1 + qtyOf(u.sfLv) * 0.15) * cult.mult;
     atk = Math.ceil(atk * mult) + cult.flat; def = Math.ceil(def * mult) + cult.flat;
     return { atk, def, total: atk + def, mult, cult };
   }
@@ -1577,7 +1648,7 @@ export class Peace {
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
           ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail strike ${Math.max(1, Math.floor(finN(u.watchlist.strikes, 1)))} · ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d${liveUntil(u.depositSanctionUntil) ? ` · ⛔ deposit sanction ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h` : ''}${liveUntil(u.jailUntil) ? ` · 🚔 jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m` : ''} — \`.court watchlist\``] : []),
-          ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
+          ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(plainObj(u.cars)?u.cars:{}).reduce((a,q)=>a+qtyOf(q),0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
           ...(nw.debts ? [`│ 🏦 Debts/arrears ${fmt(nw.debts)} — .loan · .tax`] : []),
           ...(nw.business ? [`│ 🏪 Business value ${fmt(nw.business)} — .biz collect`] : []),
           '│ ▶ .work .daily .galaxy .shop .rent .cars .nextmove',
@@ -2633,7 +2704,7 @@ export class Peace {
         if (mentions[0] && !target()) return noAccount(`.${cmd} [@user]`);
         const t = target() || u, p = this.power(t);
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
-        const pText = `👤 *${goldName(t)}*${typeof this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] === 'string' ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
+        const pText = `👤 *${goldName(t)}*${typeof this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] === 'string' ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(plainObj(t.cars)?t.cars:{}).reduce((a,q)=>a+qtyOf(q),0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
         const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
         pr.exactButtons = true; pr.nativeCard = true; pr.cardTitle = '👤 Galaxy Profile';
         pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,

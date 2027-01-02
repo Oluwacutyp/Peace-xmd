@@ -21,7 +21,14 @@ const cmd = (name, desc, run, opts = {}) =>
     aliases: opts.aliases || [], ownerOnly: false, groupOnly: false, adminOnly: false });
 
 cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx => {
-  const s = ctx.u.gameStats || { wins:0, losses:0, draws:0, streak:0, best:0, earned:0, played:0 };
+  // Door guard (next64): junk gameStats rendered undefined.
+  const raw = ctx.u.gameStats;
+  const s = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? Object.fromEntries(['wins','losses','draws','streak','best',
+        'earned','played'].map(k => [k,
+        Number.isFinite(raw[k]) && raw[k] > 0
+          ? Math.floor(raw[k]) : 0]))
+    : { wins:0, losses:0, draws:0, streak:0, best:0, earned:0, played:0 };
   const rate = s.played ? Math.round((s.wins / s.played) * 100) : 0;
   return R(`🎮 *${ctx.u.name} — GAME STATS*\n🏆 Wins ${s.wins} · 💀 Losses ${s.losses} · 🤝 Draws ${s.draws} (${rate}% win rate)\n` +
     `🔥 Streak ${s.streak} · Best streak ${s.best} · Played ${s.played}\n💰 Wager earnings ${fmt(s.earned)}\n` +

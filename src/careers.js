@@ -61,6 +61,10 @@ export const careerPassLive = peace =>
   peace?.db?.settings?.careerPassLive === true || process.env.PEACE_CAREER_PASS === 'live';
 
 export function ensureCareer(u) {
+  // Door guard (next64): a bare-string career internal'd every
+  // career door forever; junk resets, real records kept.
+  if (!u.career || typeof u.career !== 'object'
+      || Array.isArray(u.career)) delete u.career;
   u.career ??= { id: null, level: 1, xp: 0, shifts: 0, streak: 0, lastDay: null,
     lastShiftAt: 0, pendingPay: 0, pendingShifts: 0, earned: 0, licenses: {},
     merit: 0, examPassed: {}, capUnlocked: false, pass: false, log: [], lastGrade: null };
@@ -73,9 +77,10 @@ export function ensureCareer(u) {
   c.level = intOf(c.level, 1) || 1;
   for (const k of ['xp', 'shifts', 'streak', 'pendingPay', 'pendingShifts', 'earned', 'merit'])
     c[k] = intOf(c[k]);
-  c.lastShiftAt = Number.isFinite(c.lastShiftAt) && c.lastShiftAt > 0 ? c.lastShiftAt : 0;
+  c.lastShiftAt = Number.isFinite(c.lastShiftAt) && c.lastShiftAt > 0
+    && c.lastShiftAt <= Date.now() + 3600e3 ? c.lastShiftAt : 0;
   if (!c.pendingPay) c.pendingShifts = 0;
-  c.capUnlocked = !!c.capUnlocked; c.pass = !!c.pass;
+  c.capUnlocked = c.capUnlocked === true; c.pass = c.pass === true;
   c.fatigue = intOf(c.fatigue, 0, 100);
   if (!c.skills || typeof c.skills !== 'object' || Array.isArray(c.skills)) c.skills = {};
   for (const k of Object.keys(c.skills)) c.skills[k] = intOf(c.skills[k], 0, 50);

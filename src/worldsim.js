@@ -437,7 +437,14 @@ cmd('arena', 'jianghu',
     const u = ctx.u, db = ctx.peace.db;
     const sub = (ctx.args[0] || '').toLowerCase();
     const store = bounded(db, 'arenaChallenges');
+    // Door guard (next64): junk arena rendered rating undefined.
+    if (!u.arena || typeof u.arena !== 'object'
+        || Array.isArray(u.arena)) delete u.arena;
     u.arena ??= { rating: 1000, wins: 0, losses: 0 };
+    u.arena.rating = Number.isFinite(u.arena.rating)
+      && u.arena.rating >= 100 ? Math.floor(u.arena.rating) : 1000;
+    u.arena.wins = intOf(u.arena.wins);
+    u.arena.losses = intOf(u.arena.losses);
     const expire = () => expireEscrows(ctx, store, 24 * 3600e3, 'arena');
     if (sub === 'challenge') {
       expire();
@@ -490,6 +497,8 @@ cmd('arena', 'jianghu',
           { buttons: ['.wallet', '.arena'] });
       ch.state = 'settled'; // settle exactly once
       const challenger = existingOperative(ctx.peace, ch.from);
+      if (!challenger.arena || typeof challenger.arena !== 'object'
+          || Array.isArray(challenger.arena)) delete challenger.arena;
       challenger.arena ??= { rating: 1000, wins: 0, losses: 0 };
       const pa = powerOf(challenger) * (0.75 + ctx.peace.rng() * 0.5);
       const pb = powerOf(u) * (0.75 + ctx.peace.rng() * 0.5);
