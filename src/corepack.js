@@ -9,16 +9,26 @@ export const scopeFor = (db, chat, isGroup) =>
   !isGroup ? ARENA : (db.realmLinks?.[chat] || `group:${chat}`);
 export const isLinked = (db, chat) => !!db.realmLinks?.[chat];
 
+// Store junk (next58): persisted scopes/realmLinks/identity as a
+// bare string crashed BOOT ("Cannot create property 'arena' on
+// string") — bot down until the save is hand-edited. Non-plain
+// stores reset to empty maps at this one reader; real maps kept.
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export function ensureScopes(db) {
-  db.scopes ??= {}; db.realmLinks ??= {}; db.identity ??= {};
-  db.scopes[ARENA] ??= { users: {} };
+  if (!plainObj(db.scopes)) db.scopes = {};
+  if (!plainObj(db.realmLinks)) db.realmLinks = {};
+  if (!plainObj(db.identity)) db.identity = {};
+  if (!plainObj(db.scopes[ARENA])) db.scopes[ARENA] = { users: {} };
+  if (!plainObj(db.scopes[ARENA].users)) db.scopes[ARENA].users = {};
   return db;
 }
 // Legacy global db.users -> arena realm, nothing lost. Idempotent.
 export function migrateRealms(db) {
   ensureScopes(db);
   const legacy = db._legacyUsers;
-  if (legacy && Object.keys(legacy).length && !db.realmMigration) {
+  // Bare-string legacy users migrated in as phantom char users
+  // {"0":"b","1":"a",...}; only a plain map migrates.
+  if (plainObj(legacy) && Object.keys(legacy).length && !db.realmMigration) {
     for (const [id, u] of Object.entries(legacy))
       db.scopes[ARENA].users[id] ??= u;
     db.realmMigration = { at: Date.now(), users: Object.keys(legacy).length,
@@ -31,7 +41,6 @@ export function migrateRealms(db) {
 // crashed every command ("Cannot create property ... on
 // string"). Non-plain scope/users reset to empty maps here, the
 // one reader every realm access goes through.
-const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export const scopeUsers = (db, scope) => {
   if (!plainObj(db.scopes)) db.scopes = {};
   if (!plainObj(db.scopes[scope])) db.scopes[scope] = { users: {} };

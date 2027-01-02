@@ -131,8 +131,13 @@ function applyEventTurn(w, rng) {
   }
 }
 
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export function ensureWorld(peace, now = Date.now()) {
-  peace.db.world ??= {
+  // Store junk (next58): a world record as a bare string
+  // internal'd .world forever ("Cannot create property 'prices'
+  // on string"). Non-plain world resets to the fresh default;
+  // a real world (prices/season) is kept below.
+  if (!plainObj(peace.db.world)) peace.db.world = {
     prices: Object.fromEntries(Object.entries(GOODS).map(([k, g]) => [k, g.base])),
     supply: { ore: 100, herbs: 100, cores: 50, stones: 50 },
     factions: Object.fromEntries(Object.keys(FACTIONS).map(k => [k, { treasury: 5000000, mood: 0, memory: [] }])),
@@ -143,26 +148,26 @@ export function ensureWorld(peace, now = Date.now()) {
   const w = peace.db.world;
   // Corrupt world state rendered ₦NaN prices and a NaN buy NaN'd
   // the wallet. Prices/supply/treasuries are counts or defaults.
-  if (!w.prices || typeof w.prices !== 'object') w.prices = {};
-  if (!w.supply || typeof w.supply !== 'object') w.supply = {};
+  if (!plainObj(w.prices)) w.prices = {};
+  if (!plainObj(w.supply)) w.supply = {};
   for (const [k, g] of Object.entries(GOODS)) {
     w.prices[k] = intOf(w.prices[k]) || g.base;
     w.supply[k] = Math.max(1, intOf(w.supply[k], 1));
   }
-  if (!w.factions || typeof w.factions !== 'object') w.factions = {};
+  if (!plainObj(w.factions)) w.factions = {};
   for (const k of Object.keys(FACTIONS)) {
-    const f = (w.factions[k] && typeof w.factions[k] === 'object') ? w.factions[k] : (w.factions[k] = {});
+    const f = plainObj(w.factions[k]) ? w.factions[k] : (w.factions[k] = {});
     f.treasury = intOf(f.treasury); f.mood = intOf(f.mood, -100, 100);
     f.memory = Array.isArray(f.memory) ? f.memory.filter(m => typeof m === 'string').slice(0, 12) : [];
   }
-  if (!w.territory || typeof w.territory !== 'object') w.territory = {};
+  if (!plainObj(w.territory)) w.territory = {};
   for (const [r, d] of Object.entries(REGIONS_DEFAULT))
     if (!FACTIONS[w.territory[r]]) w.territory[r] = d;
   w.chronicle = Array.isArray(w.chronicle)
     ? w.chronicle.filter(c => typeof c === 'string').slice(0, 30) : [];
   w.season = intOf(w.season); w.tick = intOf(w.tick);
   if (!EVENTS.some(e => e.id === w.event)) w.event = 'festival';
-  if (!w.gmQuests || typeof w.gmQuests !== 'object' || Array.isArray(w.gmQuests)) w.gmQuests = {};
+  if (!plainObj(w.gmQuests)) w.gmQuests = {};
   w.seasonAt = Number.isFinite(w.seasonAt) && w.seasonAt > 0 ? w.seasonAt : now;
   w.eventAt = Number.isFinite(w.eventAt) && w.eventAt > 0 ? w.eventAt : now;
   const rng = peace.rng || Math.random;

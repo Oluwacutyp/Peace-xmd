@@ -36,7 +36,7 @@ export const bunkerSlots=g=>Math.min(9,1+Math.floor(((g.fortressTier||1)-1)/12))
 export const blastMax=g=>3+Math.floor(((g.fortressTier||1)-1)/12)+Math.min(5,Math.floor((g.turrets||0)/1000));
 export const BUNKER_HOURS=12;
 export function shelterOf(db,jid){
- for(const g of Object.values(db.gangs||{})){ ensureSyndicate(g);
+ for(const g of Object.values(db.gangs&&typeof db.gangs==='object'?db.gangs:{})){ if(!g||typeof g!=='object'||Array.isArray(g))continue; ensureSyndicate(g);
   const guest=g.bunker.guests.find(x=>x.jid===jid);
   if(guest) return {host:g,guest}; }
  return null; }
@@ -44,7 +44,7 @@ export function shelterOf(db,jid){
 // doors when their gang hosts guests). Returns null when unsheltered.
 export function consumeBunkerBlast(db,jid){
  const sh=shelterOf(db,jid);
- const own=Object.values(db.gangs||{}).find(g=>g.members?.includes(jid)&&ensureSyndicate(g).bunker.guests.length);
+ const own=Object.values(db.gangs&&typeof db.gangs==='object'?db.gangs:{}).find(g=>Array.isArray(g?.members)&&g.members.includes(jid)&&ensureSyndicate(g).bunker.guests.length);
  const host=sh?.host||own; if(!host) return null;
  const charged=host.bunker.blast>0;
  if(charged) host.bunker.blast--;
@@ -85,7 +85,13 @@ export function ensureSyndicate(g){
    g.heat=Math.max(0,g.heat-hrs*(g.safehouse?2:1)-Math.min(5,officers)); g.heatAt=Date.now(); }
  return g;
 }
-const gangs=ctx=>(ctx.peace.db.gangs??={});
+// Store junk (next58): gangs/settings as a bare string, the owner
+// gang record as a bare string, and members/ranks/groups as bare
+// strings crashed BOOT in ensureOwnerSyndicate. Non-plain stores
+// reset here; a real gang (treasury/roster) is kept.
+const plainObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const gangs=ctx=>{const db=ctx.peace.db;
+ if(!plainObj(db.gangs))db.gangs={};return db.gangs;};
 // Automatic owner syndicate (Devon shape): the flagship gang exists by
 // itself — never manually created. Owner is Boss; auto-present in every
 // claimed group the bot serves. A manually-created same-name gang (e.g.
@@ -95,7 +101,8 @@ const gangs=ctx=>(ctx.peace.db.gangs??={});
 export function ensureOwnerSyndicate(db, owner, chat='', opts={}){
  if(!db||!owner) return null;
  const botJid=typeof opts==='string'?opts:(opts?.botJid||'');
- db.gangs??={}; db.settings??={};
+ if(!plainObj(db.gangs))db.gangs={};
+ if(!plainObj(db.settings))db.settings={};
  // Bot account pushName (e.g. "cutyp rebirth") is never the owner's
  // name: record it so display paths can refuse it, and purge any
  // ownerName already polluted with it.
@@ -114,11 +121,15 @@ export function ensureOwnerSyndicate(db, owner, chat='', opts={}){
  }
  const name=db.settings?.syndicateName||'Peacethefirst';
  const id=slug(name);
- let g=db.gangs[id]||Object.values(db.gangs).find(x=>x.autoOwner)||
-   Object.values(db.gangs).find(x=>slug(x.name||'')===id);
+ let g=(plainObj(db.gangs[id])?db.gangs[id]:null)||
+   Object.values(db.gangs).find(x=>plainObj(x)&&x.autoOwner)||
+   Object.values(db.gangs).find(x=>plainObj(x)&&slug(x.name||'')===id);
  if(!g){ g=db.gangs[id]={id,name,leader:boss,members:[boss],treasury:0,
    wins:0,losses:0,rep:0,territoryPts:0,closed:true,autoOwner:true,groups:[]}; }
- g.autoOwner=true; g.groups??=[]; g.ranks??={}; g.members??=[];
+ g.autoOwner=true;
+ if(!Array.isArray(g.groups))g.groups=[];
+ if(!plainObj(g.ranks))g.ranks={};
+ g.members=Array.isArray(g.members)?g.members.filter(m=>typeof m==='string'):[];
  // Merge identity twins (same person as LID + phone) across roster and
  // ranks, canonical phone form wins — no phantom duplicate operative
  // and no owner-LID lingering as Co-Boss under the owner-phone Boss.
@@ -139,7 +150,7 @@ export function ensureOwnerSyndicate(db, owner, chat='', opts={}){
  if(chat&&chat.endsWith('@g.us')&&!g.groups.includes(chat)) g.groups.push(chat);
  return ensureSyndicate(g);
 }
-const mineOf=ctx=>{const g=Object.values(gangs(ctx)).find(x=>x.members?.includes(ctx.from));return g?ensureSyndicate(g):null;};
+const mineOf=ctx=>{const g=Object.values(gangs(ctx)).find(x=>Array.isArray(x?.members)&&x.members.includes(ctx.from));return g?ensureSyndicate(g):null;};
 const rankOf=(g,jid)=>RANKS[rankIdx(g.ranks?.[jid]||'operative')]||RANKS[4];
 const officerPower=g=>Object.entries(g.ranks||{}).filter(([j])=>g.members.includes(j)).reduce((s,[,r])=>s+(RANKS[rankIdx(r)]?.power||0),0);
 export function syndicatePower(ctx,g){ ensureSyndicate(g);
@@ -385,12 +396,12 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    if(!target) return R('✉️ Usage: `.clan invite @member`');
    if(!operative(ctx,target)) return noAccount('recruited');
    if(g.members.length>=MAX_OPERATIVES) return R(`👥 Roster full ${MAX_OPERATIVES}/${MAX_OPERATIVES}.`);
-   if(Object.values(gangs(ctx)).some(x=>x.members.includes(target))) return R('✉️ They already run with a syndicate.');
+   if(Object.values(gangs(ctx)).some(x=>Array.isArray(x?.members)&&x.members.includes(target))) return R('✉️ They already run with a syndicate.');
    g.members.push(target); g.ranks[target]='operative'; log(g,'invite',ctx.from,nameOf(ctx,target));
    return R(`✉️ *${nameOf(ctx,target)} recruited* into ${g.name} as Operative — ${g.members.length}/${MAX_OPERATIVES}.`,{mentions:[target],buttons:['.clan roster']}); }
  if(s==='raid'){ if(isPeace(ctx,ctx.mentions[0])) return peaceRefusal('be raided or name a rival clan');
    if(rankIdx(myRank.id)>2) return R('⚔️ Raid needs Lieutenant rank or above. Your rank: '+myRank.label);
-   let target=ctx.mentions[0]?Object.values(gangs(ctx)).find(x=>x.members.includes(ctx.mentions[0])):gangs(ctx)[slug(rest.join(' '))];
+   let target=ctx.mentions[0]?Object.values(gangs(ctx)).find(x=>Array.isArray(x?.members)&&x.members.includes(ctx.mentions[0])):gangs(ctx)[slug(rest.join(' '))];
    if(!target) return R('⚔️ Usage: `.clan raid <clanName | @user>` — .gang list shows rivals.');
    target=ensureSyndicate(target);
    if(target.id===g.id) return R('⚔️ You cannot raid your own syndicate.');

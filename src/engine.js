@@ -458,16 +458,20 @@ export class Peace {
       try { loaded = JSON.parse(fs.readFileSync(file, 'utf8')); }
       catch { try { loaded = JSON.parse(fs.readFileSync(file + '.bak', 'utf8'));
         console.error('peace.json corrupt — recovered from .bak'); } catch {} }
-      if (loaded) this.db = { ...this.db, ...loaded };
+      // Store junk (next58): a non-plain save root spreads its
+      // characters/indices in as phantom stores; only a plain
+      // object save loads.
+      if (plainObj(loaded)) this.db = { ...this.db, ...loaded };
     }
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
     for (const scope of Object.values(this.db.scopes || {}))
       for (const u of Object.values(plainObj(scope?.users) ? scope.users : {})) sanitizeUserState(u);
     // Schema versioning (audit P1): ordered, idempotent migrations.
-    this.db.schemaVersion ??= 1;
+    if (!Number.isFinite(this.db.schemaVersion)) this.db.schemaVersion = 1;
     if (this.db.schemaVersion < 2) { this.db.schemaVersion = 2;
-      this.db.migrations = [...(this.db.migrations || []),
+      this.db.migrations = [...(Array.isArray(this.db.migrations)
+        ? this.db.migrations : []),
         { to: 2, at: Date.now(), note: 'explicit-scope pulse + ticket ids' }]; }
     rehydrate(this.db);
     // db.users = current realm's users (non-enumerable: never serialized;
@@ -475,11 +479,14 @@ export class Peace {
     // realm-scoped automatically inside handle().
     Object.defineProperty(this.db, 'users', { enumerable: false, configurable: true,
       get: () => scopeUsers(this.db, this.currentScope()),
-      set: v => { this.db.scopes[this.currentScope()].users = v; } });
+      set: v => { scopeUsers(this.db, this.currentScope());
+        this.db.scopes[this.currentScope()].users = v; } });
     // Explicit owner display name (PEACE_OWNER_NAME) wins over any
     // recorded/polluted name; unset falls back to 'Peacethefirst' in
     // syndicate display — never the bot account's pushName.
-    if (this._ownerNameOpt) (this.db.settings ??= {}).ownerName = this._ownerNameOpt;
+    if (this._ownerNameOpt) {
+      if (!plainObj(this.db.settings)) this.db.settings = {};
+      this.db.settings.ownerName = this._ownerNameOpt; }
     ensureOwnerSyndicate(this.db, this.owner);
     // Batch 1 reliability state: delivery ledger (bounded ring),
     // retry registry (single-use codes), contract census view,
@@ -495,10 +502,16 @@ export class Peace {
     migrateSettings(this.db);
     this.recovery = this.recoverJournal();
     const legacyWorld = this.db.world; delete this.db.world;
-    if (legacyWorld) (this.db.scopes[ARENA] ??= { users: {} }).world ??= legacyWorld;
+    if (plainObj(legacyWorld)) {
+      scopeUsers(this.db, ARENA);
+      this.db.scopes[ARENA].world ??= legacyWorld; }
+    // Scope record junk must not crash world access either:
+    // scopeUsers resets a non-plain scope before .world is read.
     Object.defineProperty(this.db, 'world', { enumerable: false, configurable: true,
-      get: () => (this.db.scopes[this.currentScope()] ??= { users: {} }).world,
-      set: v => { (this.db.scopes[this.currentScope()] ??= { users: {} }).world = v; } });
+      get: () => { scopeUsers(this.db, this.currentScope());
+        return this.db.scopes[this.currentScope()].world; },
+      set: v => { scopeUsers(this.db, this.currentScope());
+        this.db.scopes[this.currentScope()].world = v; } });
   }
   // Explicit scope only (audit P0): background work must name its realm
   // via withScope/withChatScope; no mutable last-message fallback.
