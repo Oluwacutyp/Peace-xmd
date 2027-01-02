@@ -17,7 +17,7 @@ import { buildAdminBadge } from './adminbadge.js';
 import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
   recordStatusReaction }
   from './statusreact.js';
-import { handleStatusAuto } from './statusauto.js';
+import { enqueueStatusAuto } from './statusauto.js';
 import { isEmojiToken } from './statusreact.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
@@ -2391,9 +2391,8 @@ async function start() {
           // Explicit read receipt (class status) + content/random/
           // fixed emoji react, LID-alt fanout, dedupe, logged errors
           // — src/statusauto.js. Never silent again.
-          const auto = await handleStatusAuto({ sock, db: peace.db,
-            msg, type }).catch(e => ({ errors: [e.message] }));
-          if (auto?.viewed || auto?.reacted) peace.save?.();
+          enqueueStatusAuto({ sock, db: peace.db, msg, type },
+            auto => { if (auto?.viewed || auto?.reacted) peace.save?.(); });
           if (st.statussaver && !(type === 'append' && lowMem()) && peace.owner && msg.key.participant &&
               (msg.message?.imageMessage || msg.message?.videoMessage ||
                msg.message?.audioMessage)) {

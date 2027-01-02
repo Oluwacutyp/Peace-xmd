@@ -707,7 +707,7 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
   const db = ctx.peace.db, sub = (ctx.args[0] || 'info').toLowerCase();
   // Exact doors only: `.realm link banana` used to link the group
   // to an invented "banana" realm scope; trailing words executed.
-  if (((sub === 'info' || sub === 'journal' || sub === 'resources') && ctx.args.length > 1)
+  if (((sub === 'info' || sub === 'journal' || sub === 'resources' || sub === 'zones') && ctx.args.length > 1)
       || (sub === 'unlink' && ctx.args.length > 1)
       || (sub === 'link' && !(ctx.args.length === 1
         || (ctx.args.length === 2 && ctx.args[1].toLowerCase() === ARENA))))
@@ -721,6 +721,14 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
     return R(`📜 *World journal* (${scope === ARENA ? 'Arena' : 'this group realm'}) — committed events only\n` +
       (rows.length ? rows.map(e => `• ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n')
         : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.'));
+  }
+  if (sub === 'zones') {
+    const linked = Object.keys(db.realmLinks || {});
+    const scope = scopeFor(db, ctx.chat, ctx.isGroup);
+    return R(`🌌 *World zones* — this chat: ${scope === ARENA ? 'Arena (shared)' : 'isolated group realm'}\n` +
+      `Arena-linked groups (shared character/wallet): ${linked.length}\n` +
+      `Isolated groups keep separate characters; same person, distinct worlds.\n` +
+      `Owner: .realm link arena (join shared world) · .realm unlink (isolate) · .myaccounts (your characters)`);
   }
   if (sub === 'info') {
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
@@ -831,8 +839,8 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   if (((sub === 'list' || sub === 'revert') && ctx.args.length > 1)
       || (sub === 'approve' && ctx.args.length > 2)
       || (sub === 'from' && !(ctx.args.length === 2
-        || (ctx.args.length === 3 && ctx.args[2].toLowerCase() === 'confirm'))))
-    return R('⚠️ Extra word — nothing listed, reverted, approved or imported. Usage: .importaccount list|from <realm> [confirm]|revert|approve @user');
+        || (ctx.args.length === 3 && ['confirm','merge'].includes(ctx.args[2].toLowerCase())))))
+    return R('⚠️ Extra word — nothing listed, reverted, approved or imported. Usage: .importaccount list|from <realm> [confirm|merge]|revert|approve @user');
   if (sub === 'list') {
     const rows = listAccounts(db, id);
     if (!rows.length) return R('🌌 No accounts in any realm yet. Play here or in DM (Arena) first — .daily starts earning.');
@@ -854,6 +862,10 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     if (plainObj(db.userLinks) && plainObj(db.userLinks[scope]))
       delete db.userLinks[scope][id];
     scopeUsers(db, scope)[id] = rec.prev;
+    // Both-sides rollback (full audit): move/merge consumed the
+    // source — revert recreates it exactly as it was.
+    if (rec.sourcePrev && rec.source && db.scopes?.[rec.source])
+      scopeUsers(db, rec.source)[id] = rec.sourcePrev;
     delete db.importRevert[ctx.chat][id];
     audit(db, { chat: ctx.chat, by: id, action: 'revert', source: rec.source });
     return R('↩️ Import reverted — previous account in this realm restored.');
@@ -869,7 +881,8 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   }
   if (sub !== 'from') return R('Usage: .importaccount list|from <realm> confirm|revert|approve @user');
   const source = resolveSource(db, id, ctx.args[1] || '');
-  const confirmed = ctx.args.includes('confirm');
+  const merging = ctx.args.includes('merge');
+  const confirmed = ctx.args.includes('confirm') || merging;
   const targetScope = scopeFor(db, ctx.chat, ctx.isGroup);
   if (source === targetScope) return R('That is already this realm.');
   const srcUser = db.scopes?.[source]?.users?.[id];
@@ -921,10 +934,14 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
       { buttons: [{ label: '✅ Confirm import', id: `.importaccount from ${n} confirm` },
                   { label: '🪪 My accounts', id: '.myaccounts' }] });
   }
+  if (pol.transfer === 'link' && pol.mode === 'cap' && pol.cap > 0 && !merging)
+    return R('🛡️ Link transfer cannot honour a cap — a live linked account would bypass it. Admin: .importpolicy cap copy (capped snapshot) or remove the cap for link. Nothing imported.');
   // Execute
   db.importRevert ??= {}; db.importRevert[ctx.chat] ??= {};
   const prev = structuredClone(scopeUsers(db, targetScope)[id] || ctx.u);
-  db.importRevert[ctx.chat][id] = { prev, at: Date.now(), source };
+  const sourcePrev = (pol.transfer === 'move' || merging)
+    ? structuredClone(srcUser) : null;
+  db.importRevert[ctx.chat][id] = { prev, sourcePrev, at: Date.now(), source };
   if (pol.transfer === 'link') {
     if (!plainObj(db.userLinks)) db.userLinks = {};
     if (!plainObj(db.userLinks[targetScope]))
@@ -939,18 +956,45 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     copy.land = {}; copy.units = {}; // realm-local stays behind
     copy.shieldUntil = Date.now() + 24 * 3600e3; // arrival shield
     copy.importedFrom = source;
+    if (merging) { // real merge: combine, source consumed below
+      const dest = prev || {};
+      copy.wallet = (dest.wallet || 0) + (copy.wallet || 0);
+      copy.bank = (dest.bank || 0) + (copy.bank || 0);
+      copy.safe = (dest.safe || 0) + (copy.safe || 0);
+      copy.level = Math.max(dest.level || 1, copy.level || 1);
+      copy.xp = Math.max(dest.xp || 0, copy.xp || 0);
+      for (const k of ['items', 'cars', 'shards']) {
+        copy[k] = { ...(dest[k] || {}) };
+        for (const [iid, q] of Object.entries(copy[k] === dest[k] ? {} : (srcUser[k] || {})))
+          copy[k][iid] = (copy[k][iid] || 0) + (Number(q) || 0);
+      }
+      copy.mergedFrom = source;
+    }
     if (pol.mode === 'cap' && pol.cap > 0) {
-      const total = (copy.wallet || 0) + (copy.bank || 0);
-      if (total > pol.cap) { // scale down proportionally, power follows money
-        const k = pol.cap / total;
+      // Total-power cap (full audit): cash + safe + asset estimate,
+      // not wallet alone. Assets valued conservatively per unit.
+      const assetValue = ['items','cars','shards'].reduce((a,k) =>
+        a + Object.values(copy[k] || {}).reduce((x,q) =>
+          x + Math.min(1e6, (Number(q)||0) * 5000), 0), 0)
+        + (copy.businesses?.length || 0) * 50000;
+      const cash = (copy.wallet || 0) + (copy.bank || 0) + (copy.safe || 0);
+      const total = cash + assetValue;
+      if (total > pol.cap) {
+        const cashBudget = Math.max(0, pol.cap - assetValue);
+        const k = cash > 0 ? cashBudget / cash : 0;
         copy.wallet = Math.floor((copy.wallet || 0) * k);
         copy.bank = Math.floor((copy.bank || 0) * k);
+        copy.safe = Math.floor((copy.safe || 0) * k);
+        if (assetValue > pol.cap) // trim holdings to fit the budget
+          for (const key of ['items','cars','shards'])
+            for (const iid of Object.keys(copy[key] || {}))
+              copy[key][iid] = Math.floor((Number(copy[key][iid])||0) * pol.cap / assetValue);
         copy.level = Math.min(copy.level || 1, 10);
       }
     }
     if (pol.mode === 'cap' && pol.cap > 0)
       copy.nonExportable = Math.min(pol.cap, (copy.wallet || 0) + (copy.bank || 0));
-    if (pol.transfer === 'move') {
+    if (pol.transfer === 'move' || merging) {
       // Escrow: revalidate source unchanged, atomic transfer.
       const srcNow = db.scopes?.[source]?.users?.[id];
       if (!srcNow || (srcNow.wallet || 0) !== (srcUser.wallet || 0))
@@ -963,6 +1007,6 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   if (db.importApprovals?.[ctx.chat]) delete db.importApprovals[ctx.chat][id];
   audit(db, { chat: ctx.chat, by: id, action: 'import', source,
     transfer: pol.transfer, mode: pol.mode });
-  return R(`🌌 Imported from *${realmName(db, source)}* (${pol.transfer}). Welcome — 24h revert: .importaccount revert`,
+  return R(`🌌 ${merging ? 'Merged' : 'Imported'} from *${realmName(db, source)}* (${merging ? 'merge — source consumed' : pol.transfer}). Welcome — 24h revert restores both sides: .importaccount revert`,
     { buttons: ['.wallet', '.profile', '.myaccounts'] });
 });

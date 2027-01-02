@@ -343,7 +343,7 @@ export function rollBlessing(j, rng = Math.random) {
   const c = ensureCultivation(j);
   if (c.blessed) return false;
   const odds = j.talent?.name === 'Ancient Bloodline' ? 0.08 : 0.01; // heaven-blessed: naturally rare
-  if (rng() < odds) { c.blessed = true; c.stuck = null; temper(j, { daoHeart: 10, soul: 20, foundation: 10 }); return true; }
+  if (rng() < odds) { c.blessed = true; c.blessedSource = 'innate'; c.stuck = null; temper(j, { daoHeart: 10, soul: 20, foundation: 10 }); return true; }
   return false;
 }
 export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
@@ -423,8 +423,31 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
     const tu = existingOperative(ctx.peace, target);
     if (!tu) return R('👑 That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
     const tj = ensureJ(tu), tc = ensureCultivation(tj);
-    if (kind === 'revoke') { tc.favor = null; return R(`👑 Favor revoked from @${target.split('@')[0]}. Rules apply again.`, [], ); }
-    if (kind === 'blessing') { tc.blessed = true; tc.stuck = null; }
+    // Favor Ledger (full audit): every grant is a record; revoke
+    // reverses ONLY grant effects — innate blessing survives,
+    // dual permission actually ends, unspent insight is recalled.
+    if (!Array.isArray(tc.favorGrants)) tc.favorGrants = [];
+    if (kind === 'revoke') {
+      const active = tc.favorGrants.filter(g => g && g.status === 'active');
+      const reversed = [];
+      for (const g of active) {
+        g.status = 'revoked'; g.revokedAt = Date.now();
+        if (g.type === 'blessing' && tc.blessedSource === 'favor') { tc.blessed = false; tc.blessedSource = null; reversed.push('blessing'); }
+        if (g.type === 'dual') { if (tc.cultType === 'dual') tc.cultType = 'qi'; tc.dualAttuned = false; reversed.push('dual'); }
+        if (g.type === 'insight') { tc.insight = Math.max(0, (tc.insight || 0) - (g.charges || 5)); reversed.push('insight'); }
+        if (g.type === 'unstuck') reversed.push('unstuck');
+      }
+      if (!active.length && tc.favor === 'dual' && tc.cultType === 'dual') { tc.cultType = 'qi'; tc.dualAttuned = false; reversed.push('dual (legacy)'); }
+      tc.favor = null;
+      return { text: `👑 Favor revoked from @${target.split('@')[0]}${reversed.length ? ` — reversed: ${reversed.join(', ')}` : ''}${tc.blessed ? ' · 🌟 innate blessing untouched' : ''}. Rules apply again.`, buttons: [], mentions: [target] };
+    }
+    const grant = { id: `fg${Date.now().toString(36)}${tc.favorGrants.length}`,
+      type: kind, grantedBy: ctx.from, grantedAt: Date.now(),
+      charges: kind === 'insight' ? 5 : null, status: 'active',
+      worldId: ctx.chat };
+    tc.favorGrants.push(grant);
+    if (tc.favorGrants.length > 50) tc.favorGrants = tc.favorGrants.slice(-50);
+    if (kind === 'blessing') { if (!tc.blessed) tc.blessedSource = 'favor'; tc.blessed = true; tc.stuck = null; }
     else if (kind === 'unstuck') { tc.favor = 'unstuck'; tc.stuck = null; }
     else if (kind === 'dual') { tc.favor = 'dual'; tc.cultType = 'dual'; tc.dualAttuned = true; dualSync(tj, { attune: true }); }
     else if (kind === 'insight') { tc.insight += 5; if (tc.stuck && tc.insight >= tc.stuck.need) tc.stuck = null; }

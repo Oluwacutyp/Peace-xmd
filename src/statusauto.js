@@ -96,7 +96,7 @@ export async function handleStatusAuto({ sock, db, msg, type,
   // A far-future timestamp is clock skew/forgery, not a fresh status:
   // viewing/reacting to it burns the dedupe slot for the real post.
   if (ts && ts - now > 5 * 60 * 1000) return { skipped: 'future' };
-  const participant = msg.key.participant || '';
+  const participant = msg.key.participant || msg.key.participantAlt || '';
   if (!participant) return { skipped: 'no-participant' };
   // Persisted state is untrusted: a corrupt seen (string/object)
   // threw on push and killed every status; junk entries bloat it.
@@ -117,9 +117,11 @@ export async function handleStatusAuto({ sock, db, msg, type,
       if (!db.statusAuto.seen.includes(k)) db.statusAuto.seen.push(k);
     if (db.statusAuto.seen.length > SEEN_CAP)
       db.statusAuto.seen.splice(0, db.statusAuto.seen.length - SEEN_CAP); };
-  const bounded = (promise, label) => Promise.race([promise,
-    new Promise((_, rej) => setTimeout(() =>
-      rej(new Error(label + ' timed out')), 10000))]);
+  const bounded = (promise, label) => { let t;
+    return Promise.race([promise,
+      new Promise((_, rej) => { t = setTimeout(() =>
+        rej(new Error(label + ' timed out')), 10000); })])
+      .finally(() => clearTimeout(t)); };
   // Phone alt first for BOTH receipt and react: LID-addressed status
   // fanout silently fails; raw participant is the retry.
   const targets = [...new Set([msg.key.participantAlt, participant]
@@ -132,7 +134,9 @@ export async function handleStatusAuto({ sock, db, msg, type,
         if (typeof sock.sendReceipt === 'function')
           await bounded(sock.sendReceipt('status@broadcast', target,
             [msg.key.id], 'read', 'status'), 'status receipt');
-        else await bounded(sock.readMessages([msg.key]), 'status read');
+        else if (st.statusPrivacyFallback === 'readMessages')
+          await bounded(sock.readMessages([msg.key]), 'status read');
+        else throw new Error('sendReceipt unavailable (readMessages fallback off — .autostatus fallback on to allow)');
         out.viewed = true; out.viewTarget = target;
         break;
       } catch (e) { out.errors.push(`view(${target}): ${e.message}`); }
@@ -194,3 +198,19 @@ export function statusAutoReport(db) {
     `\nSet: .autostatus on|off|status · .autoview on|off|status · ` +
     `.autolike on|off|status|content|random|<emoji>`;
 }
+
+// Bounded low-priority queue (full audit): a status backlog must
+// never block ordinary command processing in the message loop.
+const statusQueue = []; let statusRunning = false;
+export function enqueueStatusAuto(job, onDone) {
+  if (statusQueue.length >= 50) return { queued: false, dropped: 'queue-full' };
+  statusQueue.push({ job, onDone });
+  if (!statusRunning) { statusRunning = true;
+    (async () => { while (statusQueue.length) {
+      const { job: j, onDone: cb } = statusQueue.shift();
+      try { const r = await handleStatusAuto(j); cb?.(r); }
+      catch (e) { cb?.({ errors: [e.message] }); }
+    } statusRunning = false; })(); }
+  return { queued: true, depth: statusQueue.length };
+}
+export const statusQueueDepth = () => statusQueue.length;

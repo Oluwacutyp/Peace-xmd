@@ -98,7 +98,7 @@ cmd('bring', 'group', 'Bring an account here: dry-run, confirm, approval where r
               id: `.bring ${i + 1}` }).filter(Boolean).slice(0, 4), exactButtons: true });
   }
   const merge = ctx.args.includes('merge');
-  const confirm = ctx.args.includes('confirm') || merge;
+  const confirm = ctx.args.includes('confirm');
   const db = ctx.peace.db;
   const targetScope = scopeFor(db, ctx.chat, ctx.isGroup);
   const gate = importGate(db, { chat: ctx.chat, isGroup: ctx.isGroup,
@@ -111,12 +111,12 @@ cmd('bring', 'group', 'Bring an account here: dry-run, confirm, approval where r
     return R(`🌌 Preview: bring *${realmName(db, source)}* (₦${(src.wallet||0).toLocaleString()}, Lv ${src.level||1}) here via ${gate.pol.transfer}` +
       `${gate.pol.cap ? ` capped ₦${gate.pol.cap.toLocaleString()}` : ''}.\n` +
       `${trustWords(isTrustedScope(db, source))}. Land/units stay in their realm. ` +
-      `Debts ₦${((src.debts || []).reduce((a, d) => a + (d.owed || 0), 0) + (src.taxArrears || 0)).toLocaleString()} and ${(src.businesses || []).length} business(es) travel WITH the account — no tax/debt escape via import. Nothing moves until you confirm.`,
+      `Debts ₦${((src.debts || []).reduce((a, d) => a + (d.owed || 0), 0) + (src.taxArrears || 0)).toLocaleString()} and ${(src.businesses || []).length} business(es) travel WITH the account — no tax/debt escape via import. Merge instead = combine both accounts here (cash/items sum, level max), source character consumed, 24h revert restores BOTH. Nothing moves until you confirm.`,
       { buttons: [{ label: '✅ Confirm bring', id: `.bring ${n} confirm` },
-                  ...(merge ? [] : [{ label: '🔀 Merge instead', id: `.bring ${n} merge` }]),
+                  ...(merge ? [] : [{ label: '🔀 Merge instead', id: `.bring ${n} merge confirm` }]),
                   { label: '🪪 My accounts', id: '.myaccounts' }] });
   }
   // Delegate execution to importaccount engine (cooldown/approval/audit).
   const entry = ctx.peace.allCommands().find(c => c.name === 'importaccount');
-  return entry.run({ ...ctx, args: ['from', source, 'confirm'] });
+  return entry.run({ ...ctx, args: ['from', source, merge ? 'merge' : 'confirm'] });
 });

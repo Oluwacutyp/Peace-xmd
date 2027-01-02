@@ -137,7 +137,7 @@ export function cleanEvents(db) {
   db.eventLog = rows.slice(-1000);
   return db.eventLog;
 }
-export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '' }) {
+export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '' }) {
   cleanEvents(db);
   const cleanType = eventText(type, 40) || 'movement';
   const cleanMsgId = eventText(msgId, 128);
@@ -149,14 +149,23 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
     amount: (typeof amount === 'number' && Number.isFinite(amount))
       ? Math.max(-1e15, Math.min(1e15, Math.round(amount))) : 0,
     detail: eventText(detail, 200), msgId: cleanMsgId,
-    worldId: eventText(db._worldId, 80) };
+    worldId: eventText(db._worldId, 80),
+    realmId: eventText(db._worldId, 80),
+    actorId: eventText(actorId || from, 80),
+    characterId: eventText(characterId || from, 80),
+    groupId: eventText(groupId, 80),
+    correlationId: eventText(correlationId || cleanMsgId, 128) };
   db.eventLog.push(entry);
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
   return { recorded: true, entry };
 }
-export function ledgerSummary(db, from) {
+export function ledgerSummary(db, from, worldId = db?._worldId || 'arena') {
+  // Full-audit: ledger is per-world — another realm's money never
+  // mixes into this realm's summary. Legacy unscoped rows belong
+  // to Arena (where they were recorded before worldId existed).
   const rows = cleanEvents(db)
-    .filter(e => e.from === from && e.amount !== 0);
+    .filter(e => e.from === from && e.amount !== 0
+      && (e.worldId === worldId || (!e.worldId && worldId === 'arena')));
   return { entries: rows.length,
     in: rows.filter(e => e.amount > 0).reduce((a, e) => a + e.amount, 0),
     out: rows.filter(e => e.amount < 0).reduce((a, e) => a - e.amount, 0),

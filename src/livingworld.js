@@ -449,17 +449,37 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
       items: u.items || {}, units: u.units || {}, land: u.land || {}, cars: u.cars || {},
       ammo: u.ammo || 0, gold: u.gold || null, career: u.career || null,
       shards: u.shards || {}, galaxyPass: !!u.galaxyPass,
-      wins: u.wins || 0, losses: u.losses || 0,
+      wins: u.wins || 0, losses: u.losses || 0, debt: u.debt || 0,
       jianghu: j, originRealm, nonce,
       trust: originRealm === 'arena' ? 'trusted' : 'untrusted' })).toString('base64url');
     const sum = charsaveSign(ctx.peace.db, payload);
     return R(`🎒 *Character code* (same character on WhatsApp/Telegram/Canary — paste into .charsave import there):\nPEACE1.${payload}.${sum}`);
   }
   if (sub === 'import') {
-    const pol = ctx.peace.db.importPolicy?.[ctx.chat]?.mode;
-    const linked = !ctx.isGroup || ctx.peace.db.realmLinks?.[ctx.chat] || ['allowed','cap'].includes(pol);
+    // One policy engine (full audit): charsave obeys the same
+    // fresh/cap/approval/cooldown law as .importaccount/.bring.
+    const polObj = ctx.isGroup
+      ? (ctx.peace.db.importPolicy?.[ctx.chat] || { mode: 'fresh', cap: 0, cooldownDays: 30 })
+      : { mode: 'allowed', cap: 0, cooldownDays: 30 };
+    const pol = polObj.mode;
+    if (ctx.isGroup && pol === 'fresh' && !ctx.isTrueOwner)
+      return R('🌱 Charsave import blocked — this realm is fresh-only, charsave cannot bypass it. Admins: .importpolicy allowed|cap|approval');
+    const linked = !ctx.isGroup || ctx.peace.db.realmLinks?.[ctx.chat] || ['allowed','cap','approval'].includes(pol);
     if (!linked && !ctx.isTrueOwner)
       return R('🛡️ Charsave import blocked in an isolated realm. Import in DM/Arena or an owner-linked group (.realm link arena).');
+    if (ctx.isGroup && pol === 'approval' && !ctx.isTrueOwner) {
+      const pend = ctx.peace.db.importApprovals?.[ctx.chat]?.[ctx.from];
+      if (!pend?.approved) {
+        ctx.peace.db.importApprovals ??= {}; ctx.peace.db.importApprovals[ctx.chat] ??= {};
+        ctx.peace.db.importApprovals[ctx.chat][ctx.from] = { source: 'charsave', at: Date.now(), approved: false };
+        return R('🛂 Charsave import needs admin approval — request queued. Admin: .importaccount approve @you');
+      }
+    }
+    if (ctx.isGroup) {
+      const last = ctx.peace.db.imports?.[ctx.chat]?.[ctx.from];
+      if (last && Date.now() - last < (polObj.cooldownDays || 30) * 864e5 && !ctx.isTrueOwner)
+        return R(`⏳ Import cooldown — one import per group per ${polObj.cooldownDays || 30}d, charsave included.`);
+    }
     const code = (ctx.args[1] || '').trim();
     const m = code.match(/^PEACE1\.([A-Za-z0-9_-]+)\.([0-9a-f]{16})$/);
     if (!m) return R('Usage: .charsave import PEACE1.<code>.<checksum>');
@@ -487,7 +507,20 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
       const targetArena = !ctx.isGroup || db.realmLinks?.[ctx.chat];
       if (targetArena && data.trust === 'untrusted' && !ctx.isTrueOwner)
         return R('🛡️ Untrusted-origin charsave cannot import into Arena.');
+      if ((finNonNeg(data.debt) || 0) > 0)
+        return R('🔒 Debt lock: settle debt before importing this character.');
       if (typeof data.nonce === 'string' && data.nonce.length <= 128) db.charsaveNonces[data.nonce] = Date.now();
+      if (ctx.isGroup && pol === 'cap' && polObj.cap > 0) {
+        const cash = finNonNeg(data.wallet) + finNonNeg(data.bank) + finNonNeg(data.safe);
+        if (cash > polObj.cap) { const k = polObj.cap / cash;
+          data.wallet = Math.floor(finNonNeg(data.wallet) * k);
+          data.bank = Math.floor(finNonNeg(data.bank) * k);
+          data.safe = Math.floor(finNonNeg(data.safe) * k);
+          data.level = Math.min(finNonNeg(data.level) || 1, 10); }
+      }
+      if (ctx.isGroup) { db.imports ??= {}; db.imports[ctx.chat] ??= {};
+        db.imports[ctx.chat][ctx.from] = Date.now();
+        if (db.importApprovals?.[ctx.chat]) delete db.importApprovals[ctx.chat][ctx.from]; }
       ctx.u.jianghu = data.jianghu; ctx.u.wallet = Math.max(finNonNeg(ctx.u.wallet), finNonNeg(data.wallet));
       if (data.v === 2) { // whole character lands; max() so import never deletes wealth
         ctx.u.bank = Math.max(finNonNeg(ctx.u.bank), finNonNeg(data.bank));
