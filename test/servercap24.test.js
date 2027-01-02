@@ -50,7 +50,7 @@ test('servercap24: corrupt jail/icu/sanction tails never lock a door', async () 
   const p = mk(); await say(p, A, '.wallet');
   const u = usr(p); u.jailUntil = Date.now() + 3600e3; u.jailBail = Infinity;
   const jailed = await say(p, A, '.work');
-  assert.match(jailed.text, /JAIL.*60m left.*bail ₦250,000/);
+  assert.match(jailed.text, /JAIL.*1h 0m left.*Bail is ₦250,000/); // scenedelta11: exact clock, stale ceil-minute pin updated
   const p2 = mk(); await say(p2, A, '.wallet');
   const u2 = usr(p2); u2.wallet = 100_000; u2.bank = 0;
   u2.depositSanctionUntil = Date.now() + 3600e3;

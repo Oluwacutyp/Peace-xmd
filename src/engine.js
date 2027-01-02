@@ -1860,7 +1860,9 @@ export class Peace {
           `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
-          ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail strike ${Math.max(1, Math.floor(finN(u.watchlist.strikes, 1)))} · ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d${liveUntil(u.depositSanctionUntil) ? ` · ⛔ deposit sanction ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h` : ''}${liveUntil(u.jailUntil) ? ` · 🚔 jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m` : ''} — \`.court watchlist\``] : []),
+          ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail strike ${Math.max(1, Math.floor(finN(u.watchlist.strikes, 1)))} · ${waitText(u.watchlist.until - Date.now())} left, intercept odds raised — \`.court watchlist\``] : []),
+          ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction ${waitText(u.depositSanctionUntil - Date.now())} left — bank door shut, pocket ${fmt(u.wallet)} exposed (\`.clan vault deposit all\` seals it)`] : []),
+          ...(liveUntil(u.jailUntil) ? [`│ 🚔 Jailed ${waitText(u.jailUntil - Date.now())} left · bail ${fmt(jailBailOf(u.jailBail))} \`.court bail\``] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(plainObj(u.cars)?u.cars:{}).reduce((a,q)=>a+qtyOf(q),0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
           ...(nw.debts ? [`│ 🏦 Debts/arrears ${fmt(nw.debts)} — .loan · .tax`] : []),
           ...(nw.business ? [`│ 🏪 Business value ${fmt(nw.business)} — .biz collect`] : []),
@@ -2788,8 +2790,7 @@ export class Peace {
           return R(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .season econ`);
         if (sub0 === 'econ' || sub0 === 'economy') {
           const es = econSeasonOf(this.db);
-          const daysLeft = Math.max(0, Math.ceil((es.endsAt - now()) / 864e5));
-          return R(`🍂 *ECONOMIC SEASON — ${es.name}* (${daysLeft}d left)\n${es.note}\n` +
+          return R(`🍂 *ECONOMIC SEASON — ${es.name}* (${waitText(Math.max(0, es.endsAt - now()))} left)\n${es.note}\n` +
             `Applied everywhere shown: shop prices ×${es.price} · wages ×${es.work} · market sell ×${es.marketSell} / buy ×${es.marketBuy} · rent ×${es.rent}\n` +
             `Modifiers are bounded ±25% and never mint: wages/rewards still debit the treasury (.moneyledger treasury), customers pay city/market funds (.biz).\n` +
             `Next phases rotate weekly: inflation · scarcity · festival · fuel · harvest · boom.`,

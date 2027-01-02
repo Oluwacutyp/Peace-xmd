@@ -308,8 +308,14 @@ cmd('vehicle', 'economy',
         { buttons: ['.cars', '.wallet'] });
       const open = Object.values(races).find(r => r.state === 'open' &&
         (r.from === ctx.from || r.to === ctx.from));
-      return R(`🚗 *VEHICLE — ${car}* · clout ${CAR_CLOUT[car]}\n⛽ Fuel ${v.fuel}/100 · 🔧 condition ${v.condition}/100 · 🛡️ insurance ${liveUntil(v.insuredUntil) ? 'ACTIVE' : 'none (.vehicle insurance)'}\n${open ? `🏁 Open race escrow ${fmt(open.wager)} — ${open.to === ctx.from ? '.vehicle accept' : 'waiting on rival'}, expires ${Math.max(1, Math.ceil((open.expiresAt - Date.now()) / 60000))}m\n` : ''}▶ .vehicle race @user <wager> · fuel · repair · insurance · business (convoy hire)`,
-        { buttons: ['.vehicle fuel', '.vehicle business', '.cars'] });
+      return doorReply(`🚗 *VEHICLE — ${car}* · clout ${CAR_CLOUT[car]}\n⛽ Fuel ${v.fuel}/100 · 🔧 condition ${v.condition}/100 · 🛡️ insurance ${liveUntil(v.insuredUntil) ? 'ACTIVE — ' + waitText(v.insuredUntil - Date.now()) + ' left' : 'none (.vehicle insurance)'}\n${open ? `🏁 Open race escrow ${fmt(open.wager)} — ${open.to === ctx.from ? 'rival waiting on you: accept matches the wager' : 'waiting on rival'}, expires in ${waitText(open.expiresAt - Date.now())} with full refund\n` : ''}▶ .vehicle race @user <wager> · fuel · repair · insurance · business (convoy hire)`,
+        [open && open.to === ctx.from &&
+           { label: `🏁 Accept Race ${fmt(open.wager)}`, id: '.vehicle accept',
+             why: 'matches escrow, fuel/condition count' },
+         { label: '⛽ Fuel', id: '.vehicle fuel', why: 'top the tank before a run' },
+         { label: '🚚 Business Run', id: '.vehicle business', why: 'convoy hire earns' },
+         { label: '🚗 Cars', id: '.cars', why: 'garage and upgrades' }
+        ].filter(Boolean).slice(0, 3), 'Vehicle — applied at once');
     }
     if (!car && sub !== 'accept')
       return R('🚗 No car in your garage — .cars first. Nothing charged.',
@@ -568,8 +574,13 @@ cmd('arena', 'jianghu',
       const ch = open[open.length - 1];
       ch.spectators = [...new Set([...(ch.spectators || []), ctx.from])]
         .slice(0, 20);
-      return R(`👁️ *Spectating arena challenge* — escrow ${fmt(ch.wager)}, ${ch.spectators.length} spectator(s), expires ${Math.max(1, Math.ceil((ch.expiresAt - Date.now()) / 3600e3))}h. The replay card lands on accept.`,
-        { buttons: ['.arena rank', '.arena'] });
+      return doorReply(`👁️ *Spectating arena challenge* — escrow ${fmt(ch.wager)} waiting, ${ch.spectators.length} spectator(s), expires in ${waitText(ch.expiresAt - Date.now())} with full refund. The replay card lands on accept.`,
+        [ch.to === ctx.from &&
+           { label: `⚔️ Accept Arena ${fmt(ch.wager)}`, id: '.arena accept',
+             why: 'matches escrow, replay card lands' },
+         { label: '🏆 Arena Rank', id: '.arena rank', why: 'ratings and records' },
+         { label: '⚔️ Arena', id: '.arena', why: 'open challenges and doors' }
+        ].filter(Boolean).slice(0, 3), 'Arena — applied at once');
     }
     if (sub === 'rank' || sub === 'rankings') {
       const rows = Object.entries(db.users || {})

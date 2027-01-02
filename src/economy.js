@@ -13,7 +13,7 @@ import { recordLedger, ledgerAudit, treasuryView, treasuryPay,
 import { netWorthOf, payFrom, pullNote, heatOf, addHeat,
   clanVaultOf } from './connections.js';
 import { locationOf, nodeOf, NODES, bailBondOf, existingOperative } from './geography.js';
-import { sameIdentity } from './corepack.js';
+import { sameIdentity, waitText, doorReply } from './corepack.js';
 import { protectionOf } from './nuke.js';
 import { ledgerSummary } from './smdpack.js';
 
@@ -832,14 +832,20 @@ cmd('sanction',
     if (sub && sub !== 'status')
       return R(`👁️ Unknown sanction door “${String(ctx.args[0]).slice(0, 40)}” — usage: .sanction · .sanction appeal <id>`,
         [B('👁️ Sanction file', '.sanction')]);
-    return R(`👁️ *SANCTION GRAPH FILE*\n` +
-      `Heat ${heatOf(u)}/100 · deposit sanction ${liveUntil(u.depositSanctionUntil) ? Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3) + 'h left' : 'none'} · watchlist ${liveUntil(u.watchlist?.until) ? 'active' : 'none'}\n` +
+    return doorReply(`👁️ *SANCTION GRAPH FILE*\n` +
+      `Heat ${heatOf(u)}/100 · deposit sanction ${liveUntil(u.depositSanctionUntil) ? waitText(u.depositSanctionUntil - Date.now()) + ' left, bank door shut, pocket ' + fmt(u.wallet) + ' exposed' : 'none'} · watchlist ${liveUntil(u.watchlist?.until) ? waitText(u.watchlist.until - Date.now()) + ' left, intercept odds raised' : 'none'}\n` +
       (mine.length ? mine.slice(-6).map(f =>
         `│ Flag #${f.id} ${fmt(f.amount)} — ${f.reasons.join(', ')} · fee ${fmt(f.fee || 0)} · ${f.status}`).join('\n')
         : '│ No graph flags. Circular transfers and sanction funnels get priced (fee + heat), never locked.') +
       `\nAppeal a false positive: .sanction appeal <id> — established, unsanctioned, first flag refunds.`,
-      [B('⚖️ Court file', '.court watchlist'), B('📒 Ledger', '.moneyledger'),
-       B('💰 Wallet', '.wallet')]);
+      [{ label: '⚖️ Court File', id: '.court watchlist',
+         why: 'tail clock, effect, how to shed it' },
+       liveUntil(u.depositSanctionUntil) && u.wallet > 0 &&
+         { label: '🔐 Seal Pocket in Clan Vault', id: '.clan vault deposit all',
+           why: 'bank shut — vault seals, heats your syndicate' },
+       { label: '📒 Ledger', id: '.moneyledger', why: 'flags and fees, priced' },
+       { label: '💰 Wallet', id: '.wallet', why: 'pocket exposed, bank sealed' }
+      ].filter(Boolean).slice(0, 3), 'Sanction file — applied at once');
   }, ['appeal']);
 
 export const ECONOMY_COMMANDS = C;

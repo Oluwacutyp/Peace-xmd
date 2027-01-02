@@ -231,7 +231,7 @@ const nameOf=(ctx,jid)=>{
    for(const f of forms) if(scope.users?.[f]?.name) return scope.users[f].name;
  return 'Operative'; };
 function dossier(ctx,g){
- const shield=liveUntil(g.shieldUntil)?`ACTIVE ✅ (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left)`:'OFF';
+ const shield=liveUntil(g.shieldUntil)?`ACTIVE ✅ (${waitText(g.shieldUntil-Date.now())} left)`:'OFF';
  return R([militaryHeader('Galaxy Syndicate Command'),`╭┄〔 🏴‍☠️ *SYNDICATE DOSSIER: ${g.name.toUpperCase()}* 〕┄⊱`,
  `┆ 👑 *Syndicate Boss:* ${nameOf(ctx,g.leader)}`,
  `┆ 👥 *Active Operatives:* *${g.members.length}/${MAX_OPERATIVES} Members* ${g.closed?'🔒 *(CLOSED)*':'🟢 *(OPEN)*'}`,

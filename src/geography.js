@@ -15,7 +15,7 @@
 // Turf is presence that decays; rival turf taxes your travel.
 // Regional prices make arbitrage a route you must physically run.
 import { recordLedger, treasuryIn, treasuryPay } from './groupfocus.js';
-import { identityForms, sameIdentity } from './corepack.js';
+import { identityForms, sameIdentity, waitText, doorReply } from './corepack.js';
 const R = (text, extra = {}) => Array.isArray(extra)
   ? { text, buttons: extra } : { text, buttons: [], ...extra };
 const fmt = n => '₦' + Math.round(typeof n === 'number' && Number.isFinite(n) ? n : 0).toLocaleString('en-NG');
@@ -420,7 +420,7 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
     if (plan.cost > 0) treasuryIn(db, plan.cost,
       { to: `city:${plan.to}`, kind: 'sink', from,
         detail: `travel ${plan.from}->${plan.to}` });
-    return R(`🧭 *ON THE ROAD*\n${plan.label}\nArrival in ~${plan.minutes} min — light commands still work en route. \`.flee <node>\` reroutes if heat rises.`,
+    return R(`🧭 *ON THE ROAD*\n${plan.label}\nArrival in ${plan.minutes}m — light commands still work en route. \`.flee <node>\` reroutes if heat rises.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '🏃 Flee Route', id: '.flee' },
        { label: '💰 Wallet', id: '.wallet' }]);
   }
@@ -517,20 +517,29 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
   const cheap = [...NODES].sort((a, b) => a.price - b.price)[0];
   const dear = [...NODES].sort((a, b) => b.price - a.price)[0];
   const turf = turfOf(db, n.id);
-  return R([
-    `┌─ム 📍 *${n.name}, ${n.state}*${loc.enRoute ? ` — en route to ${nodeOf(loc.enRoute.to).name}, ~${Math.max(1, Math.ceil((loc.enRoute.arriveAt - Date.now()) / 60000))} min` : ''}`,
+  return doorReply([
+    `┌─ム 📍 *${n.name}, ${n.state}*${loc.enRoute ? ` — en route to ${nodeOf(loc.enRoute.to).name}, ${waitText(loc.enRoute.arriveAt - Date.now())} to arrival` : ''}`,
     `│ 🚔 Police strength ${n.police}/3${n.efcc ? ' · 🦅 EFCC office' : ''}${n.fbi ? ' · 🕵️ FBI liaison' : ''} · 🏥 Hospital tier ${n.hospital}${n.court ? ' · ⚖️ Court' : ''}${n.airport ? ' · ✈️ Airport' : ''}${n.port ? ' · ⛵ Port' : ''}`,
     `│ 💹 Prices ×${n.price} — arbitrage: buy ${cheap.name} ×${cheap.price}, sell ${dear.name} ×${dear.price} (run the route, carry the risk)`,
     `│ 🔥 Heat ${heatOf(u)}/100 · 🥵 Fatigue ${Math.round(clamp(fin(u.fatigue), 0, 100))}/100${fatiguePenalty(u) ? ` (−${Math.round(fatiguePenalty(u) * 100)}% fight power)` : ''}${u.case && typeof u.case === 'object' ? ` · ⚖️ Open case: ${typeof u.case.charge === 'string' ? u.case.charge : 'Street robbery'}, bail ${fmt(bailOf(u.case.bail))}` : ''}`,
     ...(turf?.presence ? [`│ 🏴 Turf: ${turf.gang} presence ${turf.presence}/100`] : []),
-    ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail (strike ${Math.max(1, Math.floor(fin(u.watchlist.strikes, 1)))}) — ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d left · \`.court watchlist\``] : []),
-    ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction — bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h`] : []),
-    ...(jailLive(u) ? [`│ 🚔 Jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m · bail ${fmt(jailBailOf(u.jailBail))} \`.court bail\``] : []),
+    ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail (strike ${Math.max(1, Math.floor(fin(u.watchlist.strikes, 1)))}) — ${waitText(u.watchlist.until - Date.now())} left, intercept odds raised · \`.court watchlist\``] : []),
+    ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction — bank door shut ${waitText(u.depositSanctionUntil - Date.now())}, pocket ${fmt(u.wallet)} exposed to robbers`] : []),
+    ...(jailLive(u) ? [`│ 🚔 Jailed ${waitText(u.jailUntil - Date.now())} left · bail ${fmt(jailBailOf(u.jailBail))} \`.court bail\``] : []),
     '│ ```.whereami go <node> [mode]``` · ```.whereami map``` · ```.whereami claim```',
     '╰──────────────────╯',
-  ].join('\n'), [{ label: '🗺️ Living Map', id: '.whereami map' },
-    { label: '🏃 Flee', id: '.flee' }, { label: '🛌 Regroup', id: '.regroup' },
-    { label: '⚖️ Court', id: '.court' }, { label: '🏥 Hospital', id: '.hospital' }]);
+  ].join('\n'), [
+    jailLive(u) && { label: `💸 Post Bail ${fmt(jailBailOf(u.jailBail))}`, id: '.court bail',
+      why: 'pay the bond, walk now' },
+    liveUntil(u.depositSanctionUntil) && u.wallet > 0 &&
+      { label: '🔐 Seal Pocket in Clan Vault', id: '.clan vault deposit all',
+        why: 'bank shut — vault seals, heats your syndicate' },
+    liveUntil(u.watchlist?.until) && { label: '👁️ Watchlist File', id: '.court watchlist',
+      why: 'tail clock, effect, how to shed it' },
+    { label: '🗺️ Living Map', id: '.whereami map', why: 'nodes, prices, turf' },
+    { label: '🏃 Flee', id: '.flee', why: 'cross a state line, halve pursuit' },
+    { label: '🛌 Regroup', id: '.regroup', why: 'rest fatigue down' },
+  ].filter(Boolean).slice(0, 3), 'Where you stand — applied at once');
 }, ['location']);
 
 cmd('flee', 'Break pursuit — reroute across jurisdiction lines', ({ u, from, args, peace }) => {
@@ -571,7 +580,7 @@ cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
   }
   const r = startRegroup(u);
   if (!r.ok) return R(`🛌 ${r.why}`, [{ label: '🏰 HQ', id: '.hq' }, { label: '⚔️ Clash', id: '.clash' }]);
-  return R(`🛌 *REGROUPING in ${r.node}* — fatigue ${Math.round(r.fatigue)}/100, ~${r.minutes} min to full strength.\nAttacking before then is allowed — at −${Math.round(fatiguePenalty(u) * 100)}% power and hotter pursuit. \`.regroup cancel\` to move now.`,
+  return R(`🛌 *REGROUPING in ${r.node}* — fatigue ${Math.round(r.fatigue)}/100, ${r.minutes}m to full strength.\nAttacking before then is allowed — at −${Math.round(fatiguePenalty(u) * 100)}% power and hotter pursuit. \`.regroup cancel\` to move now.`,
     [{ label: '🏰 HQ', id: '.hq' }, { label: '📍 Where Am I', id: '.whereami' },
      { label: '🏥 Hospital', id: '.hospital' }]);
 });
@@ -586,18 +595,23 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
     const w = liveUntil(u.watchlist?.until) ? u.watchlist : null;
     if (!w) return R('👁️ No watchlist file on you. Clean — the tail only comes after an EFCC/FBI bust. Keep it that way, or don\'t: .heist lagos',
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
-    const days = Math.ceil((w.until - Date.now()) / 864e5);
-    return R([
+    return doorReply([
       `┌─ム 👁️ *WATCHLIST FILE — SURVEILLANCE ACTIVE*`,
-      `│ Agency: ${typeof w.force === 'string' && w.force ? w.force.slice(0, 60) : 'Federal'} · Strike ${Math.max(1, Math.floor(fin(w.strikes, 1)))} · Tail ${days}d left`,
+      `│ Agency: ${typeof w.force === 'string' && w.force ? w.force.slice(0, 60) : 'Federal'} · Strike ${Math.max(1, Math.floor(fin(w.strikes, 1)))} · Tail ${waitText(w.until - Date.now())} left`,
       `│ Effect: intercept/checkpoint odds raised everywhere (shown = applied), flight manifests report your landing, federal vaults pre-position SWAT.`,
       `│ Not a lock: you may still rob/heist — the response is simply already there. A repeat bust extends the tail and lengthens sanctions.`,
-      ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction: bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h — clan vault seals, but heats your syndicate.`] : []),
-      ...(jailLive(u) ? [`│ 🚔 Jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m · bail ${fmt(jailBailOf(u.jailBail))}`] : []),
+      ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction: bank door shut ${waitText(u.depositSanctionUntil - Date.now())}, pocket ${fmt(u.wallet)} exposed — clan vault seals, but heats your syndicate.`] : []),
+      ...(jailLive(u) ? [`│ 🚔 Jailed ${waitText(u.jailUntil - Date.now())} left · bail ${fmt(jailBailOf(u.jailBail))}`] : []),
       `│ Shed it: ⛵ boat / 🚶 foot travel, 🛌 regroup, safehouse time, clean days. A lawyer blunts intercept.`,
-      '╰──────────────────╯'].join('\n'),
-      [{ label: '⚖️ Case File', id: '.court' }, { label: '📍 Where Am I', id: '.whereami' },
-       { label: '🏥 Hospital', id: '.hospital' }, { label: '💰 Wallet', id: '.wallet' }]);
+      '╰──────────────────╯'].join('\n'), [
+      jailLive(u) && { label: `💸 Post Bail ${fmt(jailBailOf(u.jailBail))}`, id: '.court bail',
+        why: 'pay the bond, walk now' },
+      liveUntil(u.depositSanctionUntil) && u.wallet > 0 &&
+        { label: '🔐 Seal Pocket in Clan Vault', id: '.clan vault deposit all',
+          why: 'bank shut — vault seals, heats your syndicate' },
+      { label: '⚖️ Case File', id: '.court', why: 'charge, bail, trial clock' },
+      { label: '📍 Where Am I', id: '.whereami', why: 'node, heat, tails' },
+    ].filter(Boolean).slice(0, 3), 'Watchlist — applied at once');
   }
   if (sub0 === 'bail' || sub0 === 'rescue') {
     // Ally doors are for another person. The rescue crew below was
@@ -665,8 +679,12 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
         [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
     }
     if (jailLive(u))
-      return R(`🚔 *JAILED* — ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m left, bail ${fmt(jailBailOf(u.jailBail))} via \`.court bail\` (an ally posts \`.court bail @you\`).`,
-        [{ label: '💸 Post Bail', id: '.court bail' }, { label: '💰 Wallet', id: '.wallet' }]);
+      return doorReply(`🚔 *JAILED* — ${waitText(u.jailUntil - Date.now())} left on the sentence, bail ${fmt(jailBailOf(u.jailBail))} via \`.court bail\` (an ally posts \`.court bail @you\`). Serving it out decays evidence and heat; paying walks now:`,
+        [{ label: `💸 Post Bail ${fmt(jailBailOf(u.jailBail))}`, id: '.court bail',
+           why: 'pay the bond, walk now' },
+         { label: '💰 Wallet', id: '.wallet', why: 'pocket + bank before you pay' },
+         { label: '📍 Where Am I', id: '.whereami', why: 'node, heat, tails' }],
+        'Jail — applied at once');
     return R('⚖️ No open case. Clean record — keep it that way, or don\'t: .rob · .heist lagos',
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
   }
@@ -684,8 +702,12 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
   if (sub === 'trial') {
     const courtAt = fin(c.courtAt, NaN);
     if (Number.isFinite(courtAt) && Date.now() < courtAt)
-      return R(`⚖️ Trial in ~${Math.ceil((courtAt - Date.now()) / 60000)} min at ${nodeOf(c.node).name} court. Evidence ${ev}% and decaying — waiting is a defence. Bail door: \`.court bail\` (${fmt(bail)}).`,
-        [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail' }, { label: '⚖️ Case', id: '.court' }]);
+      return doorReply(`⚖️ Trial in ${waitText(courtAt - Date.now())} at ${nodeOf(c.node).name} court. Evidence ${ev}% and decaying ~1%/min — waiting is a defence, bail closes it now for ${fmt(bail)}:`,
+        [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail',
+           why: 'closes the case, heat −20' },
+         { label: '⚖️ Case File', id: '.court', why: 'charge, evidence, trial clock' },
+         { label: '📍 Where Am I', id: '.whereami', why: 'node, heat, tails' }],
+        'Trial clock — applied at once');
     const convictOdds = clamp(ev - (u.lawyer && liveUntil(u.lawyerUntil) ? 25 : 0), 5, 95);
     const convicted = Math.random() * 100 < convictOdds;
     delete u.case;
@@ -705,9 +727,14 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
   }
   const courtAt2 = fin(c.courtAt, NaN);
-  return R(`┌─ム ⚖️ *CASE FILE — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'}*\n│ Arresting force: ${typeof c.force === 'string' && c.force ? c.force.slice(0, 60) : 'Police'} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer && liveUntil(u.lawyerUntil) ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(bail)} — closes the case, heat −20\n│ Trial: ${!Number.isFinite(courtAt2) || Date.now() >= courtAt2 ? 'ready — `.court trial`' : `in ~${Math.ceil((courtAt2 - Date.now()) / 60000)} min`}\n╰──────────────────╯`,
-    [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail' },
-     { label: '⚖️ Face Trial', id: '.court trial' }, { label: '📍 Where Am I', id: '.whereami' }]);
+  return doorReply(`┌─ム ⚖️ *CASE FILE — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'}*\n│ Arresting force: ${typeof c.force === 'string' && c.force ? c.force.slice(0, 60) : 'Police'} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer && liveUntil(u.lawyerUntil) ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(bail)} — closes the case, heat −20\n│ Trial: ${!Number.isFinite(courtAt2) || Date.now() >= courtAt2 ? 'ready — `.court trial`' : `in ${waitText(courtAt2 - Date.now())} at ${nodeOf(c.node).name} court`}\n╰──────────────────╯`,
+    [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail',
+       why: 'closes the case, heat −20' },
+     (!Number.isFinite(courtAt2) || Date.now() >= courtAt2)
+       ? { label: '⚖️ Face Trial', id: '.court trial', why: 'evidence decides, odds shown' }
+       : { label: '👁️ Watchlist File', id: '.court watchlist', why: 'tail clock and effect' },
+     { label: '📍 Where Am I', id: '.whereami', why: 'node, heat, tails' }],
+    'Case file — applied at once');
 });
 
 cmd('hospital', 'Treat injury/ICU — tier and price by node', ({ u, args, peace, from }) => {
