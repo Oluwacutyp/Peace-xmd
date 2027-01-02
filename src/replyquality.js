@@ -5,6 +5,7 @@
 // matters + the usage line (never alone) + concrete examples, tappable
 // when they really work. Successful replies pass through untouched.
 import { boldSans } from './unicode.js';
+import { outcomeText } from './worldcontract.js';
 
 const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
 const GATE = /^(group only|admins only|owner only|true owner only|make peace-xmd an admin)/i;
@@ -353,10 +354,11 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
       && ['economy', 'jianghu', 'arcade'].includes(meta.category) && state) {
     const NEXT = { economy: ['Shop', 'Wallet', 'Daily'], jianghu: ['Best next move', 'Today', 'Living world'],
       arcade: ['Wallet', 'Daily', 'Richest'] };
-    const lines = [text];
-    if (!/Bank/.test(text)) { const sl = stateLine(meta.category, state); if (sl) lines.push(sl); }
-    lines.push(`▶ Next: tap ${NEXT[meta.category].join(', ')} below.`);
-    reply.text = lines.join('\n');
+    // Thin success rides the one outcome renderer (auditcounter3
+    // buycar/sellcar/rent shape), same facts, no parallel format.
+    reply.text = outcomeText({ title: text,
+      summary: /Bank/.test(text) ? '' : stateLine(meta.category, state),
+      next: NEXT[meta.category] });
     return reply;
   }
   const isUsage = /usage:/i.test(text) && text.length < 400;

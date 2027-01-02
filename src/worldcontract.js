@@ -122,23 +122,58 @@ export const resourceLines = () => RESOURCES
 // deltas, world consequences, next doors. Numbers come from the
 // committed event, never invented by the reply.
 export function outcomeText({ title, summary = '', changes = [],
-    costs = [], consequences = [], next = [] } = {}) {
+    costs = [], consequences = [], next = [], ok = true, why = '',
+    mode = 'full' } = {}) {
   // Bounded + junk-safe for real command adoption (audit residue:
   // renderer existed test-only and unbounded). Only strings/numbers
   // render, each line capped, each section capped — a committed
   // receipt can never become an unbounded/internal wall.
+  // Structured audit Outcome shape also rides here (one renderer,
+  // no parallel module): changes {label,before,after} render the
+  // delta from committed numbers, costs {resource,amount},
+  // consequences {system,description}; junk/non-finite dropped,
+  // never invented. Failure outcomes name why + recovery door.
+  // Modes compact/full/technical share the same facts.
   const line = (v, n = 220) => (typeof v === 'string' ||
       (typeof v === 'number' && Number.isFinite(v)))
     ? String(v).replace(/[\r\n]+/g, ' ').slice(0, n).trim() : '';
-  const section = (arr, n) => (Array.isArray(arr) ? arr : [])
-    .map(v => line(v)).filter(Boolean).slice(0, n);
+  const fin = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const num = n => Math.round(n).toLocaleString('en-NG');
+  const changeLine = c => {
+    if (c && typeof c === 'object') {
+      const label = line(c.label, 60), before = fin(c.before), after = fin(c.after);
+      if (!label || after === null) return '';
+      if (mode === 'technical')
+        return `${label}: ${before ?? '—'} -> ${after}` +
+          (before === null ? '' : ` (delta ${after - before})`);
+      if (before === null) return `${label} ${num(after)}`;
+      const d = after - before;
+      return `${label} ${num(before)} → ${num(after)} (${d > 0 ? '+' : d < 0 ? '−' : ''}${num(Math.abs(d))})`;
+    }
+    return line(c);
+  };
+  const costLine = c => {
+    if (c && typeof c === 'object') {
+      const resource = line(c.resource, 40), amount = fin(c.amount);
+      return resource && amount !== null ? `${resource} ${num(amount)}` : '';
+    }
+    return line(c);
+  };
+  const consLine = c => c && typeof c === 'object'
+    ? line(c.description) : line(c);
+  const section = (arr, n, f = line) => (Array.isArray(arr) ? arr : [])
+    .map(v => f(v)).filter(Boolean).slice(0, n);
   const lines = [`*${line(title, 160) || 'Outcome'}*`];
   const sum = line(summary, 320);
-  if (sum) lines.push(sum);
-  for (const c of section(changes, 6)) lines.push(`• ${c}`);
-  for (const c of section(costs, 3)) lines.push(`• Cost: ${c}`);
-  for (const c of section(consequences, 3)) lines.push(`🌍 ${c}`);
-  const doors = section(next, 4).map(v => line(v, 40)).filter(Boolean);
+  if (sum && mode !== 'compact') lines.push(sum);
+  if (ok === false && line(why)) lines.push(line(why, 320));
+  for (const c of section(changes, 6, changeLine)) lines.push(`• ${c}`);
+  if (mode !== 'compact')
+    for (const c of section(costs, 3, costLine)) lines.push(`• Cost: ${c}`);
+  if (mode === 'full')
+    for (const c of section(consequences, 3, consLine)) lines.push(`🌍 ${c}`);
+  const doors = [...new Set(section(next, 8).map(v => line(v, 40))
+    .filter(Boolean))].slice(0, 4);
   if (doors.length) lines.push(`Next: ${doors.join(' · ')}`);
   return lines.join('\n');
 }
