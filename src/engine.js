@@ -952,6 +952,53 @@ export function sanitizeUserState(u) {
       && !(Number.isInteger(u.lastTaxDay) && u.lastTaxDay > 0
         && u.lastTaxDay <= Math.floor((t + 3600e3) / 864e5) + 1))
     delete u.lastTaxDay;
+  // Gold/shard/onboard/give-cap junk (next83): junk gold truthy
+  // held the ₦5m GOLD tier free and blocked .buygold forever;
+  // junk shard values counted as held and claimed the ₦50m set
+  // bonus; junk shardClaimed blocked a real claim forever; junk
+  // onboard string internal'd .start; junk givenToday string
+  // bypassed the new-player transfer cap (string concat never
+  // exceeds it). Same reader: exact generated shapes only
+  // (gold = purchase stamp, shard = 1 per known city,
+  // shardClaimed/onboard flags exact booleans), junk
+  // drops/resets, real records kept at face.
+  if (u.gold !== undefined
+      && !(Number.isFinite(u.gold) && u.gold > 0
+        && u.gold <= t + 3600e3)) {
+    repaired.push('gold'); delete u.gold;
+  }
+  if (u.shards !== undefined) {
+    if (!plainObj(u.shards)) { repaired.push('shards'); u.shards = {}; }
+    else for (const k of Object.keys(u.shards))
+      if (u.shards[k] !== 1
+          || !CITIES.some(c => c.id === k)) delete u.shards[k];
+  }
+  if (u.shardClaimed !== undefined && u.shardClaimed !== true)
+    delete u.shardClaimed;
+  if (u.onboard !== undefined) {
+    if (!plainObj(u.onboard)) { repaired.push('onboard'); delete u.onboard; }
+    else {
+      for (const k of ['done', 'skipped'])
+        if (u.onboard[k] !== undefined
+            && u.onboard[k] !== true && u.onboard[k] !== false)
+          delete u.onboard[k];
+      if (u.onboard.startedAt !== undefined
+          && !(Number.isFinite(u.onboard.startedAt)
+            && u.onboard.startedAt > 0
+            && u.onboard.startedAt <= t + 3600e3))
+        delete u.onboard.startedAt;
+    }
+  }
+  if (u.givenToday !== undefined)
+    u.givenToday = Number.isFinite(u.givenToday) && u.givenToday > 0
+      ? Math.min(1e15, Math.floor(u.givenToday)) : 0;
+  if (u.giveDay !== undefined
+      && !(Number.isInteger(u.giveDay) && u.giveDay > 0
+        && u.giveDay <= Math.floor((t + 3600e3) / 864e5) + 1))
+    delete u.giveDay;
+  if (u.flex !== undefined)
+    u.flex = Number.isFinite(u.flex) && u.flex > 0
+      ? Math.min(1e15, Math.floor(u.flex)) : 0;
   if (repaired.length)
     u._stateRepaired = [...new Set([
       ...(Array.isArray(u._stateRepaired) ? u._stateRepaired : []),
