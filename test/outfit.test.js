@@ -20,4 +20,4 @@ const fetchImpl=async(url,opts={})=>{calls.push(url);
 const stages=[];const out=await changeOutfit({buffer:Buffer.from([0xff,0xd8,0xff,1,2,3,4,5,6,7,8,9]),prompt:'red hoodie',aspect:'1:1',fetchImpl,sleep:async()=>{},onStage:s=>stages.push(s)});
 assert.equal(out.resultUrl,'https://cdn.example/out.jpg');assert.ok(stages.includes('upload'));assert.ok(calls.length>=4);});
 test('changeOutfit honest failure',async()=>{await assert.rejects(changeOutfit({buffer:Buffer.from([0xff,0xd8,0xff,1,2,3,4,5,6,7,8,9]),prompt:'x',fetchImpl:async()=>{throw new Error('down')},sleep:async()=>{}}),/upload sign|down/);});
-test('registry outfit primary',()=>{assert.ok(ALL_COMMANDS.some(c=>c.name==='outfit'));assert.equal(ALL_COMMANDS.length,3698);});
+test('registry outfit primary',()=>{assert.ok(ALL_COMMANDS.some(c=>c.name==='outfit'));assert.equal(ALL_COMMANDS.length,3699);});

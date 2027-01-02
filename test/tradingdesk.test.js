@@ -17,7 +17,7 @@ test('desk doors exist, trading category, census', () => {
     assert.equal(cmd(n).category,'trading',n);
   assert.ok(CATEGORIES.includes('trading'));
   assert.match(menu('trading').text,/\.portfolio/);
-  assert.equal(ALL_COMMANDS.length,3698);
+  assert.equal(ALL_COMMANDS.length,3699);
 });
 test('finder: crypto/portfolio/fx/gold land on desk doors', () => {
   for (const [q,want] of [['crypto','crypto'],['my portfolio','portfolio'],
