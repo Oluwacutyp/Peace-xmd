@@ -1060,7 +1060,9 @@ cmd('forge', 'jianghu', 'Forge weapons & armour; celestial grade is body-crafted
   if (sub === 'celestial') {
     const kind = (ctx.args[1] || 'weapon').toLowerCase() === 'armor' || (ctx.args[1] || '').toLowerCase() === 'armour' ? 'armor' : 'weapon';
     if (j.mats.ore < 12 || j.cores < 30 || j.stones < 100)
-      return R(`🌌 Celestial ${kind} needs 12 ore · 30 monster cores · 100 stones (have ${j.mats.ore}/${j.cores}/${j.stones}). Your body crafts it — current gear gives no help here.`);
+      return forgeGate(j, ctx.u, { icon: '🌌', title: `Celestial ${kind}`,
+        why: 'your body crafts it — current gear gives no help here, and a failed attempt scatters the materials.',
+        ore: 12, cores: 30, stones: 100, retry: `.forge celestial ${kind}` });
     j.mats.ore -= 12; j.cores -= 30; j.stones -= 100;
     const a = attributes(ctx.u);
     const chance = Math.min(0.9, 0.35 + a.wil * 0.006 + a.int * 0.005 + a.luck * 0.004
@@ -1075,8 +1077,10 @@ cmd('forge', 'jianghu', 'Forge weapons & armour; celestial grade is body-crafted
   if (sub === 'weapon' || sub === 'armor' || sub === 'armour') {
     const kind = sub === 'weapon' ? 'weapon' : 'armor';
     const oreNeed = 3 + j.realm * 2, cost = 50000 + j.realm * 60000;
-    if (j.mats.ore < oreNeed) return R(`Need ${oreNeed} ore (have ${j.mats.ore}). .travel desert/abyss then .explore.`);
-    if (ctx.u.wallet < cost) return R(`Forge fee ${fmt(cost)}. Wallet ${fmt(ctx.u.wallet)}.`);
+    if (j.mats.ore < oreNeed || ctx.u.wallet < cost)
+      return forgeGate(j, ctx.u, { icon: '⚒️', title: `Forge ${kind}`,
+        why: `the smith wants ore in hand and the fee paid before the hammer falls.`,
+        ore: oreNeed, fee: cost, retry: `.forge ${kind}` });
     j.mats.ore -= oreNeed; ctx.u.wallet -= cost;
     let tier = 1 + Math.floor(ctx.peace.rng() * 3) + (j.profession === 'blacksmith' ? 1 : 0);
     if (j.sect === 'thunder' && ctx.peace.rng() < 0.35) tier++;
@@ -1526,7 +1530,14 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
     if (id && !Object.hasOwn(SYSTEMS, id))
       return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .system choose <${Object.keys(SYSTEMS).join('|')}>`);
     if (!id) return R('Usage: .system choose <' + Object.keys(SYSTEMS).join('|') + '>');
-    if (j.system && j.system !== id) return R(`System bound: ${SYSTEMS[j.system].name}. Paths do not switch — choose once, evolve far.`);
+    if (j.system && j.system !== id) return doorReply(
+      `🖥️ *${SYSTEMS[j.system].name} is bound* — systems do not switch, not for stones, not for pleading. ` +
+      `The road left is forward: evolve the bloodline, promote at the cap, feed it daily quests. ` +
+      `Lv${j.sysLevel} · evolution ${SYSTEMS[j.system].evolutions[j.evolution]}.`,
+      [{ label: '🧬 Evolve bloodline', id: '.evolve', why: 'the bound system grows, it does not trade' },
+       { label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'finished quests claim system XP' },
+       { label: '🖥️ System status', id: '.system', why: 'level, skills, evolution' }],
+      'Grow the bound system — applied at once');
     j.system = id;
     return R(`${SYSTEMS[id].icon} *[SYSTEM ACTIVATED: ${SYSTEMS[id].name}]*\n${SYSTEMS[id].desc}\nDaily quests: .dailyquest · stats: .sysstats · transform: .transform`, ['.dailyquest', '.sysstats']);
   }
@@ -1659,6 +1670,60 @@ export function stoneGate(j, need, action, retry) {
     `Stones do not tick back; earn now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Earn stones — applied at once');
+}
+// Forge multi-resource gate (scenedelta23): celestial/normal forge
+// walls named a flat have-list, never which parts were short or a
+// door that works now. Name every short part exact, only gather/
+// earn doors whose energy/region/sect/price the player meets.
+export function forgeGate(j, u, o) {
+  const ore = Math.max(0, Math.floor(j.mats?.ore) || 0);
+  const cores = Math.max(0, Math.floor(j.cores) || 0);
+  const stones = Math.max(0, Math.floor(j.stones) || 0);
+  const wallet = Math.max(0, Math.floor(u?.wallet) || 0);
+  const lines = [], doors = [];
+  const r = REGIONS[j.region] || REGIONS.qinghe;
+  if (o.ore) lines.push(ore >= o.ore ? `• Ore ${ore}/${o.ore} — ready`
+    : `• Ore ${ore}/${o.ore} — ${o.ore - ore} more ore`);
+  if (o.cores) lines.push(cores >= o.cores ? `• Monster cores ${cores}/${o.cores} — ready`
+    : `• Monster cores ${cores}/${o.cores} — ${o.cores - cores} more monster cores`);
+  if (o.stones) lines.push(stones >= o.stones ? `• Spirit stones ${stones}/${o.stones} — ready`
+    : `• Spirit stones ${stones}/${o.stones} — ${o.stones - stones} more stones`);
+  if (o.fee) lines.push(wallet >= o.fee ? `• Forge fee ${fmt(wallet)}/${fmt(o.fee)} — ready`
+    : `• Forge fee ${fmt(wallet)}/${fmt(o.fee)} — ${fmt(o.fee - wallet)} more`);
+  if (o.ore && ore < o.ore) {
+    if (r.loot === 'ore' && j.energy >= 12) doors.push({ label: `⛏️ Roam ${r.name} for ore`, id: '.explore',
+      why: `ore country · roaming finds +${r.danger}–${r.danger * 4} ore · 12 energy` });
+    else if (j.energy >= 5) doors.push({ label: '🐎 Travel Hexi Desert (ore country)', id: '.travel desert',
+      why: '5 energy · then .explore roams +4–16 ore' });
+  }
+  if (o.cores && cores < o.cores) {
+    if (stones >= (o.stones || 0) + 20) { const packs = Math.ceil((o.cores - cores) / 10);
+      doors.push({ label: '🧬 Evolution stone (+10 cores)', id: '.systemshop evolutionstone',
+        why: `20 stones · lands ${cores + 10} cores${packs > 1 ? ` · ${packs} stones close it` : ''}` }); }
+    if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger} cores)`, id: '.explore',
+      why: `victory pays +${r.danger} cores · 12 energy` });
+  }
+  if (o.stones && stones < o.stones) {
+    if (j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
+      why: `${SECTS[j.sect]?.name || 'your sect'} · 15 energy` });
+    else if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger * 6} stones)`, id: '.explore',
+      why: `victory pays +${r.danger * 6} stones · 12 energy` });
+    else if (!j.sect) doors.push({ label: '🏯 Join a sect (errands pay stones)', id: '.sect',
+      why: 'errands pay +5–19 stones a run' });
+  }
+  if (o.fee && wallet < o.fee) {
+    if (j.energy >= 20) doors.push({ label: '📋 Escort contract (pay ₦120,000)', id: '.mercenary escort',
+      why: 'danger 2 · 20 energy · victory pays the fee and more' });
+    else doors.push({ label: '📋 Contract board', id: '.contracts',
+      why: 'contracts pay ₦120,000–₦1,200,000' });
+  }
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)} — gathering needs 5–20` });
+  return doorReply(
+    `${o.icon} *${o.title}* — ${o.why}\n` + lines.join('\n') +
+    `\nGather now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${o.retry}.`, doors, 'Gather — applied at once');
 }
 cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
   const j = ensureJ(ctx.u);
@@ -1804,8 +1869,15 @@ cmd('path', 'jianghu', 'Choose your class/path', ctx => {
   if (Object.hasOwn(PATHS, sub) && (ctx.args[1] || '').toLowerCase() === 'info') {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .path ${sub} info`);
-    return attachLore(R(`🧭 *${PATHS[sub]}*${j.path === sub ? ' · yours' : ''}\n🎙️ ${pathLoreOf(sub)[0]}${j.path && j.path !== sub ? '\nSwitching costs 100 stones.' : ''}`,
-      [{ label: `🧭 Choose ${sub}`, id: `.path choose ${sub}` },
+    const switching = j.path && j.path !== sub;
+    const short = switching && j.stones < 100;
+    return attachLore(R(`🧭 *${PATHS[sub]}*${j.path === sub ? ' · yours' : ''}\n🎙️ ${pathLoreOf(sub)[0]}` +
+      (switching ? `\nSwitching from ${PATHS[j.path]} wants 100 stones — ${short ? `${100 - j.stones} more (you hold ${j.stones})` : `you hold ${j.stones}, the road is paid for`}.` : ''),
+      [short
+        ? (j.sect && j.energy >= 15
+          ? { label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand', why: '15 energy · earn the switch' }
+          : { label: '⚔️ Hunt for stones', id: '.explore', why: '12 energy · victory pays stones' })
+        : { label: `🧭 Choose ${sub}`, id: `.path choose ${sub}` },
        { label: '🎨 Photoreal art', id: pathArtDoorOf(sub) },
        { label: '🧭 All paths', id: '.path' }]), 'path', sub, `🧭 ${PATHS[sub]}`);
   }
@@ -1816,7 +1888,8 @@ cmd('path', 'jianghu', 'Choose your class/path', ctx => {
     if (id && !Object.hasOwn(PATHS, id))
       return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .path choose <${Object.keys(PATHS).join('|')}>`);
     if (!id) return R('Usage: .path choose <'+Object.keys(PATHS).join('|')+'>');
-    if (j.path && j.path !== id && j.stones < 100) return R(`Path bound: ${PATHS[j.path]}. Switching costs 100 stones (have ${j.stones}).`);
+    if (j.path && j.path !== id && j.stones < 100)
+      return stoneGate(j, 100, `Switching ${PATHS[j.path]} → ${PATHS[id]}`, `.path choose ${id}`);
     if (j.path && j.path !== id) j.stones -= 100;
     j.path = id;
     if (SYSTEMS[id]) j.system = id;
@@ -1896,14 +1969,31 @@ cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx =
     if (!id) return R('Usage: .ability book|original <'+Object.keys(ABILITIES).join('|')+'>');
     const original = sub==='original';
     const cost = original?200:40; // stones; originals teach deeper, books cap sublevel gain
-    if (j.stones<cost) return R(`${original?'Original':'Ability book'} costs ${cost} stones (have ${j.stones}).`);
+    if (j.stones<cost) return stoneGate(j, cost,
+      `${original ? 'Original (3 books, teaches deeper)' : 'Ability book'} — ${ABILITIES[id].name}`,
+      `.ability ${sub} ${id}`);
     j.stones-=cost; j.books[id]=(j.books[id]||0)+(original?3:1);
     j.abilities[id] ??= {level:1,sub:1};
     return R(`${ABILITIES[id].icon} ${original?'📕 *ORIGINAL*':'📘 Ability book'} — ${ABILITIES[id].name} Lv${j.abilities[id].level}.${j.abilities[id].sub}. Train: .ability train ${id} (books held ${j.books[id]})`,['.ability train '+id]);
   }
   if (sub==='train') {
-    const a=j.abilities[id]; if(!a) return R(`Learn first: .ability book ${id||'<id>'}`);
-    if ((j.books[id]||0)<=0) return R(`No ${id} books/originals left. .ability book ${id}`);
+    if (!id) return R('Usage: .ability train <'+Object.keys(ABILITIES).join('|')+'>');
+    const a=j.abilities[id];
+    if (!a || (j.books[id]||0)<=0) {
+      const head = !a ? `Learn first — ${ABILITIES[id].name} is not yours yet.`
+        : `No ${id} books left — ${ABILITIES[id].name} Lv${a.level}.${a.sub} waits on the next page.`;
+      if (j.stones < 40) { const g = stoneGate(j, 40,
+        `Ability book — ${ABILITIES[id].name}`, `.ability book ${id}`);
+        g.text = `${head}\n` + g.text; return g; }
+      return doorReply(`${head}\nA book is 40 stones and you hold ${j.stones} — buy it and train.`,
+        [{ label: `📘 Buy ${id} book (40 stones)`, id: `.ability book ${id}`,
+           why: `lands ${j.stones - 40} stones · then .ability train ${id}` },
+         { label: `📕 Original (200 stones, 3 books)`, id: `.ability original ${id}`,
+           why: j.stones >= 200 ? 'teaches deeper' : `${200 - j.stones} more stones` },
+         { label: '📚 All abilities', id: '.ability', why: 'levels and books held' }]
+          .filter(d => d.id !== `.ability original ${id}` || j.stones >= 200),
+        'Books — applied at once');
+    }
     j.books[id]--; a.sub++;
     if (a.sub>8) { if (a.level>=8){a.sub=8; return R(`${ABILITIES[id].icon} ${ABILITIES[id].name} MAX Lv8.8`);} a.level++; a.sub=1; j.shadowPts++; }
     gainQi(ctx.u, a.level*10);
