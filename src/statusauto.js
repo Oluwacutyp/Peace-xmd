@@ -195,6 +195,7 @@ export function statusAutoReport(db) {
       `reacted=${reacted} (${last.type === 'append' ? 'append' : 'notify'})` +
       (errors.length ? `\n⚠️ ${errors.join('; ')}` : '')
       : 'Last: no status processed yet — post one from another number and check again.') +
+    `\nQueue: depth ${statusQueue.length} · dropped ${Number(db?.statusAuto?.dropped)||0} (bounded, counted — never silent)` +
     `\nSet: .autostatus on|off|status · .autoview on|off|status · ` +
     `.autolike on|off|status|content|random|<emoji>`;
 }
@@ -203,7 +204,10 @@ export function statusAutoReport(db) {
 // never block ordinary command processing in the message loop.
 const statusQueue = []; let statusRunning = false;
 export function enqueueStatusAuto(job, onDone) {
-  if (statusQueue.length >= 50) return { queued: false, dropped: 'queue-full' };
+  if (statusQueue.length >= 50) { const db=job?.db;
+    if(db){ if(!db.statusAuto||typeof db.statusAuto!=='object')db.statusAuto={seen:[],last:null};
+      db.statusAuto.dropped=(Number(db.statusAuto.dropped)||0)+1; }
+    return { queued: false, dropped: 'queue-full' }; }
   statusQueue.push({ job, onDone });
   if (!statusRunning) { statusRunning = true;
     (async () => { while (statusQueue.length) {

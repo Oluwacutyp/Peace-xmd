@@ -164,3 +164,56 @@ export function displayNameFor(user, id = '') {
   const tail = String(id || user?.id || '').replace(/\D/g, '').slice(-4);
   return tail ? `Galaxy traveller #${tail}` : 'Galaxy traveller';
 }
+
+// PersonIdentity entity (audit 2.1): one person, many address forms,
+// account preferences and security metadata — separate from any
+// world character. Bounded + junk-tolerant; only strong LID↔phone
+// evidence ever merges forms (resolvePerson above), pushname never.
+export const PEOPLE_MAX = 5000;
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+export function ensurePeople(db) {
+  if (!db || typeof db !== 'object') return {};
+  if (!plainObj(db.people)) db.people = {};
+  for (const [id, person] of Object.entries(db.people)) {
+    if (!plainObj(person)) { delete db.people[id]; continue; }
+    person.id = id;
+    person.forms = [...new Set((Array.isArray(person.forms) ? person.forms : [id])
+      .filter(f => typeof f === 'string' && f.length <= 80))].slice(0, 8);
+    if (!person.forms.includes(id)) person.forms.unshift(id);
+    if (!plainObj(person.prefs)) person.prefs = {};
+    person.prefs = Object.fromEntries(Object.entries(person.prefs)
+      .filter(([k, v]) => k.length <= 40 &&
+        ['string', 'number', 'boolean'].includes(typeof v)).slice(0, 24));
+    if (!plainObj(person.security)) person.security = {};
+    person.security = { strongLinks: Math.max(0, Math.min(100,
+        Math.floor(Number(person.security.strongLinks) || 0))),
+      lastSeenAt: Number.isFinite(person.security.lastSeenAt)
+        ? person.security.lastSeenAt : 0 };
+    person.createdAt = Number.isFinite(person.createdAt)
+      ? person.createdAt : Date.now();
+  }
+  const keys = Object.keys(db.people);
+  while (keys.length > PEOPLE_MAX) delete db.people[keys.shift()];
+  return db.people;
+}
+export function personEntity(db, resolved = {}, prefs = null) {
+  const people = ensurePeople(db);
+  const canonical = normalizeJid(resolved.canonical || '');
+  if (!canonical) return null;
+  const person = people[canonical] ??= { id: canonical, forms: [],
+    prefs: {}, security: { strongLinks: 0, lastSeenAt: 0 },
+    createdAt: Date.now() };
+  for (const f of resolved.forms || [])
+    if (typeof f === 'string' && f && !person.forms.includes(f))
+      person.forms.push(f);
+  person.forms = person.forms.slice(0, 8);
+  if (resolved.strong)
+    person.security.strongLinks = Math.min(100,
+      (person.security.strongLinks || 0) + 1);
+  person.security.lastSeenAt = Date.now();
+  if (plainObj(prefs))
+    for (const [k, v] of Object.entries(prefs).slice(0, 24))
+      if (k.length <= 40 && ['string', 'number', 'boolean'].includes(typeof v))
+        person.prefs[k] = typeof v === 'string' ? v.slice(0, 120) : v;
+  return person;
+}

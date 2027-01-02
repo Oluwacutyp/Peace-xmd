@@ -7,14 +7,17 @@ export function ensureCommunityWorlds(db){ if(!plain(db.communityWorlds))db.comm
   for(const [id,w] of Object.entries(db.communityWorlds)){ if(!plain(w)){delete db.communityWorlds[id];continue;}
     w.id=id; w.name=String(w.name||id).slice(0,64); if(!Array.isArray(w.groups))w.groups=[];
     w.groups=[...new Set(w.groups.filter(g=>typeof g==='string'))].slice(0,200);
-    w.mode=['galaxy','real','blend'].includes(w.mode)?w.mode:'blend'; }
+    w.mode=['galaxy','real','blend'].includes(w.mode)?w.mode:'blend';
+    w.sharedCharacter=w.sharedCharacter!==false;
+    if(!Array.isArray(w.zones))w.zones=[];
+    w.zones=[...new Set(w.zones.filter(z=>typeof z==='string'&&z.length<=64))].slice(0,50); }
   return db.communityWorlds; }
 export const communityScope=id=>`community:${String(id).toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)}`;
 export function createCommunityWorld(db,id,name,mode='blend'){ const worlds=ensureCommunityWorlds(db);
   const key=String(id||'').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40);
   if(!key) return {ok:false,why:'Name the community: .realm community create <id> <name>'};
   if(worlds[key]) return {ok:false,why:`Community ${key} already exists.`};
-  worlds[key]={id:key,name:String(name||key).slice(0,64),mode:['galaxy','real','blend'].includes(mode)?mode:'blend',groups:[],createdAt:Date.now()};
+  worlds[key]={id:key,name:String(name||key).slice(0,64),mode:['galaxy','real','blend'].includes(mode)?mode:'blend',groups:[],zones:[],sharedCharacter:true,createdAt:Date.now()};
   if(!plain(db.scopes))db.scopes={}; db.scopes[communityScope(key)]??={users:{}};
   return {ok:true,world:worlds[key],scope:communityScope(key)}; }
 export function linkCommunityGroup(db,id,chat){ const w=ensureCommunityWorlds(db)[id];
@@ -75,16 +78,26 @@ export const AUTOMATIONS=[
  {id:'chatbotpm',label:'AI auto-reply in DMs',key:'chatbotpm',scope:'owner',door:'.chatbotpm on|off'},
  {id:'status-saver',label:'Save statuses to owner',key:'statussaver',scope:'owner',door:'.statussaver on|off'},
  {id:'anticall',label:'Reject incoming calls',key:'anticall',scope:'owner',door:'.anticall on|off'}];
+export const AUTOMATION_META={trigger:'event/tick',permissions:'owner/admin door',idempotency:'dedupe key or state flag',retry:'bounded, next tick/message',optOut:'door above + group kill-switch'};
+export function automationOn(db,a){ const s=db.settings||{};
+  if(a.id==='channel-auto')return db.chan?.enabled===true;
+  if(a.id==='world-pulse')return s.pulsefx!==false;
+  if(a.id==='status-both')return !!(s.autostatus||s.autoview||s.autolike);
+  if(a.id==='status-privacy-fallback')return s.statusPrivacyFallback==='readMessages';
+  return !!s[a.key]; }
 export function automationReport(db){ const s=db.settings||{};
   return '🤖 *Automation registry* — every automatic behaviour, one list\n'+AUTOMATIONS.map(a=>
-   `• ${a.label}: ${s[a.key]?'on':'off'} (${a.scope}) — ${a.door}`).join('\n')+
+   `• ${a.label}: ${automationOn(db,a)?'on':'off'} (${a.scope}) — ${a.door}`).join('\n')+
+   `\nContract per automation: trigger ${AUTOMATION_META.trigger} · permissions ${AUTOMATION_META.permissions} · idempotency ${AUTOMATION_META.idempotency} · retry ${AUTOMATION_META.retry} · opt-out ${AUTOMATION_META.optOut}.`+
    '\nNothing automatic runs unnamed. Off means off.'; }
 export function statusAutoMenu(db){ const s=db.settings||{}; const on=!!(s.autostatus||s.autoview||s.autolike);
   return {text:`👁️ *Status automation menu*\nView ${s.autoview||s.autostatus?'on':'off'} · React ${s.autolike||s.autostatus?'on':'off'} · Fallback ${s.statusPrivacyFallback?'on':'off'}\nTap a door — no typing needed.`,
-   buttons:[{label:on?'⏸ Turn both off':'▶ Turn both on',id:`.autostatus ${on?'off':'on'}`},
-    {label:'📊 Status report',id:'.autostatus status'},
-    {label:'🤖 All automation',id:'.realm automation'},
-    {label:'🌌 Menu',id:'.menu'}]}; }
+   buttons:[{label:`👁️ View ${s.autoview||s.autostatus?'off':'on'}`,id:`.autoview ${s.autoview||s.autostatus?'off':'on'}`},
+    {label:`❤️ React ${s.autolike||s.autostatus?'off':'on'}`,id:`.autolike ${s.autolike||s.autostatus?'off':'on'}`},
+    {label:`💾 Save ${s.statussaver?'off':'on'}`,id:`.statussaver ${s.statussaver?'off':'on'}`},
+    {label:`↩️ Fallback ${s.statusPrivacyFallback?'off':'on'}`,id:`.autostatus fallback ${s.statusPrivacyFallback?'off':'on'}`},
+    {label:on?'⏸ Turn both off':'▶ Turn both on',id:`.autostatus ${on?'off':'on'}`},
+    {label:'📊 Status report',id:'.autostatus status'}]}; }
 
 // Local fact layer: tiered resolver, zero tokens. Tier1 exact local
 // facts, tier2 command census/finder words, tier3 honest unknown.
@@ -95,9 +108,13 @@ export const LOCAL_FACTS={
  'money':'Wallet/bank/safe/clan vault are ledger-backed; .mint records issuance with supply/inflation consequences.',
  'status':'Status automation is owner-only, queued off the message loop, fallback opt-in: .autostatus menu.',
  'support':'Bug reports become tickets with diagnosis + patch draft; generated code never auto-deploys: .support <bug>.'};
-export function resolveFact(db,query=''){ const q=String(query).toLowerCase().trim();
+export function resolveFact(db,query='',registry=[]){ const q=String(query).toLowerCase().trim();
   if(!q) return {tier:0,text:'Ask a fact: .realm facts cultivation|realms|money|status|support|commands'};
   for(const [k,v] of Object.entries(LOCAL_FACTS)) if(q.includes(k)) return {tier:1,key:k,text:v};
+  const words=q.split(/\s+/).filter(w=>w.length>2);
+  const hit=(Array.isArray(registry)?registry:[]).find(c=>c&&words.some(w=>
+    String(c.name||'').toLowerCase()===w||String(c.desc||'').toLowerCase().includes(w)));
+  if(hit)return {tier:2,key:hit.name,text:`.${hit.name} — ${hit.desc||''}${hit.usage?` · ${hit.usage}`:''}`};
   const ev=eventsFor(db,'arena',3);
   if(q.includes('event')||q.includes('journal')) return {tier:2,text:ev.length?ev.map(e=>`${e.type} ${e.detail}`).join('\n'):'No committed Arena events yet.'};
   return {tier:3,text:`No local fact for "${q.slice(0,60)}" — try .find ${q.slice(0,40)} or .assistant ${q.slice(0,60)}`}; }
@@ -168,3 +185,39 @@ export function isolateCommunityGroup(db, id, chat) {
     delete db.realmLinks[chat];
   return { ok: true, world: w };
 }
+
+export function setCommunityShared(db,id,on){ const w=ensureCommunityWorlds(db)[id];
+  if(!w)return {ok:false,why:`No community ${id}. .realm community list`};
+  w.sharedCharacter=!!on; return {ok:true,world:w}; }
+export function addCommunityZone(db,id,zone){ const w=ensureCommunityWorlds(db)[id];
+  const z=String(zone||'').trim().slice(0,64);
+  if(!w)return {ok:false,why:`No community ${id}. .realm community list`};
+  if(!z)return {ok:false,why:'Name the zone: .realm community zone <id> <name>'};
+  if(!w.zones.includes(z))w.zones.push(z); w.zones=w.zones.slice(0,50);
+  return {ok:true,world:w,zone:z}; }
+export function communityModeForChat(db,chat){ return communityForChat(db,chat)?.mode||null; }
+export function pruneCommunityGroup(db,chat){ let pruned=0;
+  for(const w of Object.values(ensureCommunityWorlds(db))){
+    const before=w.groups.length; w.groups=w.groups.filter(g=>g!==chat);
+    pruned+=before-w.groups.length; }
+  return pruned; }
+// Membership record (audit 2.3): person ↔ world ↔ character, role,
+// joined/last-seen, zone access points. Derived from real scopes on
+// every read so it can never drift from the characters that exist.
+export function membershipsFor(db,personId){ const out=[];
+  for(const [scope,sc] of Object.entries(db.scopes||{})){
+    if(!sc?.users?.[personId])continue;
+    const u=sc.users[personId];
+    const community=scope.startsWith('community:')
+      ? ensureCommunityWorlds(db)[scope.slice(10)] : null;
+    out.push({personId,worldId:scope,characterId:personId,
+      role:u.role||'member',joinedAt:u.joinedAt||u.createdAt||null,
+      lastSeenAt:u.lastSeenAt||u.last?.seen||null,
+      zones:community?community.zones:[],
+      sharedCharacter:community?community.sharedCharacter!==false:true}); }
+  return out; }
+export const GLOBAL_BY_DESIGN=[
+ ['gangs','one syndicate registry across realms; vaults stay per-character'],
+ ['settings','owner/group configuration, not world state'],
+ ['identity/people','one person across every world by definition'],
+ ['supportQueue','one support desk for the whole bot']];

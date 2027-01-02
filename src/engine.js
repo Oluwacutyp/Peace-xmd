@@ -39,7 +39,7 @@ import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, F
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanceLines, outcomeText } from './worldcontract.js';
-import { marketHeatMult } from './auditnext.js';
+import { marketHeatMult, communityModeForChat } from './auditnext.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
 import { emitEvent } from './auditnext.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
@@ -2036,7 +2036,7 @@ export class Peace {
         return doorReply(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done, nothing rolled or changed. Usage: .${entry.name} — bare door below applies at once:`,
           [{ label: `▶️ .${entry.name}`, id: `.${entry.name}`, why: 'Bare command, applied at once' },
            { label: '📖 Help', id: `.help ${entry.name}`, why: 'What this door does' }], '▶️ Bare door — applied at once');
-      const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
+      const wmode = isGroup ? (this.db.groups[chat]?.worldMode || communityModeForChat(this.db, chat) || 'blend') : 'blend';
       const denied = modeDenies(wmode, entry.name, entry.category, args[0], entry.capability);
       if (denied) return R(`🌍 This group is *${profileOf(wmode).name}* mode — ${denied} capability locked here, nothing done. Admin preview/change: .worldmode blend|real|galaxy`);
       // ONE AI gate (whole-system audit): every AI-category command
@@ -2065,7 +2065,7 @@ export class Peace {
       return Promise.resolve(out).then(r => { this.save(); return r; });
     }
 
-    const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
+    const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || communityModeForChat(this.db, chat) || 'blend') : 'blend';
     const denied2 = modeDenies(wmode2, cmd, 'economy');
     if (denied2) return R(`🌍 This group is *${profileOf(wmode2).name}* mode — ${denied2} capability locked here, nothing done. Admin: .worldmode blend|real|galaxy`);
     if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','garage','quicktrade','hq','military'].includes(cmd) && args.length)

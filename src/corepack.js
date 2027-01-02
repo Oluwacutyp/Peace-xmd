@@ -3,7 +3,7 @@
 import { learnIdentityLink } from './identity.js';
 import { resourceLines } from './worldcontract.js';
 import { persistenceReport, assetLayersText } from './auditrest.js';
-import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor,pendingFor,isolateCommunityGroup } from './auditnext.js';
+import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor,pendingFor,isolateCommunityGroup,setCommunityShared,addCommunityZone,pruneCommunityGroup,membershipsFor,GLOBAL_BY_DESIGN } from './auditnext.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
 // DMs read/write arena only. Rich players cannot bully newbie groups.
@@ -737,7 +737,7 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
   const db = ctx.peace.db, sub = (ctx.args[0] || 'info').toLowerCase();
   // Exact doors only: `.realm link banana` used to link the group
   // to an invented "banana" realm scope; trailing words executed.
-  if (((sub === 'info' || sub === 'resources' || sub === 'zones' || sub === 'migration') && ctx.args.length > 1)
+  if (((sub === 'info' || sub === 'resources' || sub === 'zones' || sub === 'migration' || sub === 'diag') && ctx.args.length > 1)
       || (sub === 'journal' && ctx.args.length > 2)
       || (sub === 'unlink' && ctx.args.length > 1)
       || (sub === 'link' && !(ctx.args.length === 1
@@ -781,6 +781,16 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
   const realmDoors=[{label:'📜 Journal',id:'.realm journal'},
     {label:'📡 Events',id:'.realm events'},
     {label:'🌌 Menu',id:'.menu'}];
+  if (sub === 'diag') { const m=metricsSnapshot(ctx.peace);
+    const scope=scopeFor(db,ctx.chat,ctx.isGroup);
+    const mine=membershipsFor(db,ctx.from);
+    return R(`🩺 *Realm diag* — ${scope}\n`+
+      `Realms ${m.realmCount} · characters ${m.characters} · linked groups ${m.linkedGroups} · your memberships ${mine.length}\n`+
+      `Queue lanes: status ${db.statusAuto?.dropped||0} dropped · pending consequences ${m.pendingFx} · support open ${m.supportOpen}\n`+
+      `Identity: ${Object.keys(db.people||{}).length} person record(s), ${Object.keys(db.identity||{}).length} strong LID link(s)\n`+
+      `Save ${m.saveMs}ms/${Math.round(m.saveBytes/1024)}KB errors ${m.saveErrors} · RSS ${m.rssMb}MB · loop lag ${m.eventLoopLagMs}ms · provider calls ${m.providerCalls} · commands ${m.commandsRun}\n`+
+      `Global by design: ${GLOBAL_BY_DESIGN.map(([k,v])=>`${k} (${v})`).join(' · ')}`,
+      {buttons:realmDoors}); }
   if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes},!!(ctx.isOwner||ctx.isTrueOwner)),{buttons:realmDoors});
   if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup)),{buttons:[{label:'🚗 Cars',id:'.cars'},{label:'🏝️ Land',id:'.land'},{label:'🌌 Menu',id:'.menu'}]}); }
   if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
@@ -823,23 +833,35 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
     if (act === 'isolate') { if (!ctx.isGroup) return R('Group only.');
       const r = isolateCommunityGroup(db, (ctx.args[2]||'').toLowerCase(), ctx.chat);
       return R(r.ok ? `🔓 This group is isolated from *${r.world.name}* — existing community records stay intact there; future play here is this group's own realm.` : r.why); }
+    if (act === 'shared') { const v=(ctx.args[3]||'').toLowerCase();
+      if(!['on','off'].includes(v)) return R('Usage: .realm community shared <id> on|off');
+      const r=setCommunityShared(db,(ctx.args[2]||'').toLowerCase(),v==='on');
+      return R(r.ok?`🌌 *${r.world.name}* shared character ${v} — ${v==='on'?'one character across its groups':'each group keeps its own character; community records preserved'}.`:r.why); }
+    if (act === 'zone') { const r=addCommunityZone(db,(ctx.args[2]||'').toLowerCase(),ctx.args.slice(3).join(' '));
+      return R(r.ok?`🧭 Zone *${r.zone}* added to *${r.world.name}* (${r.world.zones.length} zone(s)). Zones are access points; the world is the character's home.`:r.why); }
+    if (act === 'preview') { const w=ensureCommunityWorlds(db)[(ctx.args[2]||'').toLowerCase()];
+      if(!w) return R('No such community. .realm community list');
+      return R(`👁️ *Link preview* — joining *${w.name}* (${w.mode}) shares ${w.sharedCharacter!==false?'one character/wallet':'separate characters'} across ${w.groups.length} group(s); zones: ${w.zones.join(', ')||'none'}. Nothing moved. Confirm: .realm community link ${w.id}`); }
     if (act === 'info') { const w = ensureCommunityWorlds(db)[(ctx.args[2]||'').toLowerCase()];
       if (!w) return R('No such community. .realm community list');
       const chars = Object.keys(db.scopes?.[`community:${w.id}`]?.users || {}).length;
-      return R(`🌌 *${w.name}* [${w.id}] · mode ${w.mode} · shared character/wallet across ${w.groups.length} linked group(s) · ${chars} character(s) in this world\nZones are access points; the world is the character's home. Owner: .realm community link|isolate ${w.id}`); }
-    return R('Usage: .realm community list|create <id> <name>|link <id>|isolate <id>|info <id>'); }
+      return R(`🌌 *${w.name}* [${w.id}] · mode ${w.mode} · shared character ${w.sharedCharacter!==false?'on':'off'} across ${w.groups.length} linked group(s) · ${chars} character(s) · zones: ${w.zones.join(', ')||'none'}\nZones are access points; the world is the character's home. Owner: .realm community preview|link|isolate|shared|zone ${w.id}`); }
+    return R('Usage: .realm community list|create <id> <name>|preview <id>|link <id>|isolate <id>|info <id>|shared <id> on|off|zone <id> <name>'); }
   if (sub === 'zones') {
-    const linked = Object.keys(db.realmLinks || {});
+    const links = Object.entries(db.realmLinks || {});
+    const arenaLinked = links.filter(([,v])=>v===ARENA).length;
+    const communityLinked = links.filter(([,v])=>String(v).startsWith('community:')).length;
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
-    return R(`🌌 *World zones* — this chat: ${scope === ARENA ? 'Arena (shared)' : 'isolated group realm'}\n` +
-      `Arena-linked groups (shared character/wallet): ${linked.length}\n` +
+    const here = communityForChat(db, ctx.chat);
+    return R(`🌌 *World zones* — this chat: ${scope === ARENA ? 'Arena (shared)' : here ? `community ${here.name} (${here.mode})` : 'isolated group realm'}\n` +
+      `Arena-linked groups: ${arenaLinked} · community-linked groups: ${communityLinked}\n` +
+      (here?`Zones here: ${here.zones.join(', ')||'none yet — owner: .realm community zone '+here.id+' <name>'}\n`:'')+
       `Isolated groups keep separate characters; same person, distinct worlds.\n` +
       `Owner: .realm link arena (join shared world) · .realm unlink (isolate) · .myaccounts (your characters)`);
   }
   if (sub === 'info') {
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
-    const mine = Object.entries(db.scopes || {})
-      .filter(([, sc]) => sc.users?.[ctx.from]).length;
+    const mine = membershipsFor(db, ctx.from).length;
     return R(`🌌 *Realm* ${scope === ARENA ? 'Arena (shared community)' : scope.startsWith('community:') ? 'community world' : 'isolated group realm'}\n` +
       `You are one person with ${mine} character(s) across worlds — this chat acts on THIS world's character only. Wallet/character/leaderboard here never cross into other groups.\n` +
       `DMs use Arena. Owner: .realm link arena · .realm unlink · .myaccounts (your characters)`);
@@ -852,7 +874,7 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
     return R(`🔗 This group linked to *${target}* realm — shared wallet/character/leaderboard with Arena community groups.`);
   }
   if (sub === 'unlink') {
-    delete db.realmLinks[ctx.chat];
+    delete db.realmLinks[ctx.chat]; pruneCommunityGroup(db, ctx.chat);
     return R('🔓 Unlinked — this group is its own isolated realm again. Arena balances stay in Arena.');
   }
   return R('Usage: .realm info|link arena|unlink');
