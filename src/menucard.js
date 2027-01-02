@@ -41,7 +41,7 @@ export function variantForDay(now = new Date()) {
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
   downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷',
-  jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌', yoruba: '🪘' };
+  jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌', yoruba: '🪘', trading: '📈' };
 
 export const fmtUptime = s => {
   s = Number.isFinite(Number(s)) ? Math.max(0, Math.min(315576000, Math.floor(Number(s)))) : 0;

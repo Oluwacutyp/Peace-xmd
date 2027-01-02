@@ -1,0 +1,214 @@
+// Trading desk — live crypto / FX / gold, paper portfolio.
+// Owner 2027-01-02: "I won't be able to find the crypto command…
+// live portfolio, FX, trading desk". Audit found ONE buried door:
+// .crypto in 'search', no aliases, symbol ids only (btc failed),
+// no portfolio/FX/gold desk at all. This module is the desk:
+// its own 'trading' category (menu door + icon), finder synonyms,
+// live prices (CoinGecko / open.er-api / gold-api, all keyless,
+// verified live 2027-01-02), paper portfolio with real PnL math.
+// Paper only: no real-money routing, no keys, nothing custodial.
+const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
+
+export const COINS = { btc: 'bitcoin', bitcoin: 'bitcoin', eth: 'ethereum',
+  ethereum: 'ethereum', sol: 'solana', solana: 'solana', bnb: 'binancecoin',
+  xrp: 'ripple', ripple: 'ripple', doge: 'dogecoin', dogecoin: 'dogecoin',
+  ada: 'cardano', cardano: 'cardano', ton: 'the-open-network',
+  usdt: 'tether', tether: 'tether', usdc: 'usd-coin', trx: 'tron',
+  tron: 'tron', link: 'chainlink', chainlink: 'chainlink',
+  matic: 'matic-network', dot: 'polkadot', ltc: 'litecoin',
+  litecoin: 'litecoin', shib: 'shiba-inu', pepe: 'pepe', sui: 'sui',
+  near: 'near', apt: 'aptos', arb: 'arbitrum', op: 'optimism' };
+export const coinId = s => COINS[String(s || '').toLowerCase()] ||
+  (/^[a-z0-9-]{2,40}$/.test(String(s || '').toLowerCase())
+    ? String(s).toLowerCase() : null);
+const TOP = ['bitcoin', 'ethereum', 'solana', 'binancecoin', 'ripple'];
+const SYM = { bitcoin: 'BTC', ethereum: 'ETH', solana: 'SOL',
+  binancecoin: 'BNB', ripple: 'XRP' };
+const cache = new Map(); // bounded, 60s — 256MB host law
+async function getJSON(ctx, url) {
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.at < 60000) return hit.j;
+  const res = await ctx.peace.fetch(url,
+    { signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error(`source returned ${res.status}`);
+  const j = await res.json();
+  if (cache.size > 40) cache.clear();
+  cache.set(url, { at: Date.now(), j });
+  return j;
+}
+export async function coinPrices(ctx, ids) {
+  const j = await getJSON(ctx, 'https://api.coingecko.com/api/v3/simple/price?ids=' +
+    ids.join(',') + '&vs_currencies=usd,ngn&include_24hr_change=true');
+  return j;
+}
+const usd = n => '$' + Number(n).toLocaleString('en-US',
+  { maximumFractionDigits: n < 1 ? 6 : 2 });
+const ngn = n => '₦' + Math.round(Number(n)).toLocaleString('en-NG');
+const chg = n => Number.isFinite(n)
+  ? ` ${n >= 0 ? '🟢 +' : '🔴 '}${n.toFixed(2)}% 24h` : '';
+const doors = [
+  { label: '📈 Trading desk', id: '.desk' },
+  { label: '💼 My portfolio', id: '.portfolio' },
+  { label: '💱 FX rates', id: '.forex' },
+  { label: '🥇 Gold XAUUSD', id: '.goldprice' }];
+const fail = e => R(`📈 *Desk source hiccup* — ${String(e.message || e).slice(0, 80)}.\n` +
+  'Prices are live-fetched, never faked; try again in a moment.',
+  { buttons: doors.slice(0, 2) });
+
+export const TRADING_COMMANDS = [
+  { name: 'desk', category: 'trading', aliases: ['tradingdesk', 'markets'],
+    desc: 'Trading desk — live crypto, FX, gold + your portfolio doors',
+    usage: '.desk · .desk watch <coin> · .desk watchlist',
+    ownerOnly: false, groupOnly: false, adminOnly: false,
+    run: async ctx => {
+      const sub = (ctx.args[0] || '').toLowerCase();
+      const u = ctx.u || {};
+      if (sub === 'watch' || sub === 'unwatch') {
+        const id = coinId(ctx.args[1]);
+        if (!id) return R('👁️ *.desk watch <coin>* — e.g. .desk watch btc · .desk watchlist',
+          { buttons: doors });
+        u.watch = Array.isArray(u.watch) ? u.watch : [];
+        if (sub === 'watch') {
+          if (!u.watch.includes(id) && u.watch.length >= 12)
+            return R('👁️ Watchlist full (12). .desk unwatch <coin> frees a slot.',
+              { buttons: doors });
+          if (!u.watch.includes(id)) u.watch.push(id);
+        } else u.watch = u.watch.filter(w => w !== id);
+        return R(`👁️ Watchlist: ${u.watch.map(w => SYM[w] || w).join(' · ') || 'empty'}`,
+          { buttons: [{ label: '👁️ Watchlist prices', id: '.desk watchlist' }, ...doors.slice(1, 3)] });
+      }
+      try {
+        const ids = sub === 'watchlist' && u.watch?.length ? u.watch : TOP;
+        const [prices, fx, gold] = await Promise.all([
+          coinPrices(ctx, ids),
+          getJSON(ctx, 'https://open.er-api.com/v6/latest/USD').catch(() => null),
+          getJSON(ctx, 'https://api.gold-api.com/price/XAU').catch(() => null)]);
+        const rows = ids.filter(id => prices[id]).map(id =>
+          `│ 🪙 *${SYM[id] || id}* ${usd(prices[id].usd)} · ${ngn(prices[id].ngn)}${chg(prices[id].usd_24h_change)}`);
+        const folio = u.folio && Object.keys(u.folio).length
+          ? `│ 💼 Portfolio: ${Object.keys(u.folio).length} holding(s) — .portfolio for live PnL`
+          : '│ 💼 Portfolio empty — .portfolio add btc 0.01 starts paper trading';
+        return R(['┌─ム 📈 *TRADING DESK* · live', ...rows,
+          fx?.rates?.NGN ? `│ 💱 USD/NGN *${ngn(fx.rates.NGN)}* · EUR/NGN ${ngn(fx.rates.NGN / fx.rates.EUR)} · GBP/NGN ${ngn(fx.rates.NGN / fx.rates.GBP)}` : '│ 💱 FX source down — .forex retries',
+          gold?.price ? `│ 🥇 XAUUSD *${usd(gold.price)}* /oz` : '│ 🥇 Gold source down — .goldprice retries',
+          folio,
+          '│ Doors: .crypto <coin> · .portfolio · .forex · .goldprice · .desk watch btc',
+          '╰──────────────────╯'].join('\n'), { buttons: doors });
+      } catch (e) { return fail(e); }
+    } },
+  { name: 'portfolio', category: 'trading', aliases: ['folio', 'holdings'],
+    desc: 'Live paper portfolio — add/sell coins, real prices, PnL in $/₦',
+    usage: '.portfolio · .portfolio add btc 0.01 · .portfolio sell btc all',
+    ownerOnly: false, groupOnly: false, adminOnly: false,
+    run: async ctx => {
+      const u = ctx.u || (ctx.u = {});
+      u.folio = (u.folio && typeof u.folio === 'object') ? u.folio : {};
+      const sub = (ctx.args[0] || '').toLowerCase();
+      if (sub === 'add' || sub === 'buy' || sub === 'sell') {
+        const id = coinId(ctx.args[1]);
+        const qtyRaw = String(ctx.args[2] || '').toLowerCase();
+        if (!id || !qtyRaw) return R(
+          `💼 *.portfolio ${sub} <coin> <qty>* — e.g. .portfolio add btc 0.01 · .portfolio sell eth all\nPaper desk: live prices, no real money moves.`,
+          { buttons: doors });
+        try {
+          const p = (await coinPrices(ctx, [id]))[id];
+          if (!p) return R(`💼 Unknown coin “${ctx.args[1]}”. Try btc · eth · sol · bnb · xrp — or full id .portfolio add bitcoin 0.01`,
+            { buttons: doors });
+          const held = u.folio[id];
+          if (sub === 'sell') {
+            if (!held) return R(`💼 You hold no ${SYM[id] || id}. .portfolio shows holdings.`,
+              { buttons: doors });
+            const qty = qtyRaw === 'all' ? held.qty : parseFloat(qtyRaw);
+            if (!(qty > 0) || qty > held.qty + 1e-12)
+              return R(`💼 You hold ${held.qty} ${SYM[id] || id} — sell that or less, or .portfolio sell ${ctx.args[1]} all`,
+                { buttons: doors });
+            const proceeds = qty * p.usd, cost = qty * held.avg;
+            held.qty -= qty;
+            if (held.qty <= 1e-12) delete u.folio[id];
+            const pnl = proceeds - cost;
+            return R(`💼 *Sold ${qty} ${SYM[id] || id}* @ ${usd(p.usd)} = ${usd(proceeds)} (${ngn(qty * p.ngn)})\n` +
+              `Realised PnL: ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)} vs avg entry ${usd(held.avg)}`,
+              { buttons: doors });
+          }
+          const qty = parseFloat(qtyRaw);
+          if (!(qty > 0) || qty > 1e9) return R('💼 Quantity must be a positive number — .portfolio add btc 0.01',
+            { buttons: doors });
+          if (!held && Object.keys(u.folio).length >= 20)
+            return R('💼 Portfolio full (20 coins). Sell something first.', { buttons: doors });
+          const cur = held || { qty: 0, avg: 0 };
+          cur.avg = (cur.qty * cur.avg + qty * p.usd) / (cur.qty + qty);
+          cur.qty += qty; u.folio[id] = cur;
+          return R(`💼 *Added ${qty} ${SYM[id] || id}* @ ${usd(p.usd)} (${ngn(qty * p.ngn)})\n` +
+            `Now holding ${cur.qty} · avg entry ${usd(cur.avg)} · .portfolio for live PnL`,
+            { buttons: doors });
+        } catch (e) { return fail(e); }
+      }
+      const ids = Object.keys(u.folio);
+      if (!ids.length) return R(
+        '💼 *Your portfolio is empty* — paper desk, live prices, no real money.\n' +
+        'Start: .portfolio add btc 0.01 · .portfolio add eth 0.5\n' +
+        'Then .portfolio shows live value + PnL in $ and ₦.',
+        { buttons: [{ label: '📈 See live desk', id: '.desk' },
+          { label: '🪙 BTC price', id: '.crypto btc' }, ...doors.slice(2)] });
+      try {
+        const prices = await coinPrices(ctx, ids);
+        let totUsd = 0, totCost = 0, totNgn = 0;
+        const rows = ids.map(id => {
+          const h = u.folio[id], p = prices[id];
+          if (!p) return `│ 🪙 *${SYM[id] || id}* ${h.qty} · price source missed it`;
+          const val = h.qty * p.usd, pnl = val - h.qty * h.avg;
+          totUsd += val; totCost += h.qty * h.avg; totNgn += h.qty * p.ngn;
+          return `│ 🪙 *${SYM[id] || id}* ${h.qty} @ ${usd(p.usd)} = *${usd(val)}* (${ngn(h.qty * p.ngn)})\n` +
+            `│    avg ${usd(h.avg)} · PnL ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)}${chg(p.usd_24h_change)}`;
+        });
+        const pnl = totUsd - totCost;
+        return R(['┌─ム 💼 *PORTFOLIO* · live paper', ...rows,
+          `│ Σ Value *${usd(totUsd)}* · ${ngn(totNgn)}`,
+          `│ Σ PnL ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)}${totCost ? ` (${(pnl / totCost * 100).toFixed(2)}%)` : ''}`,
+          '│ .portfolio add <coin> <qty> · .portfolio sell <coin> all',
+          '╰──────────────────╯'].join('\n'), { buttons: doors });
+      } catch (e) { return fail(e); }
+    } },
+  { name: 'forex', category: 'trading', aliases: ['fxrates', 'rates'],
+    desc: 'Live FX desk — USD/EUR/GBP to NGN + convert (.fx 100 USD NGN)',
+    usage: '.forex · .forex 100 eur · .fx 100 USD NGN',
+    ownerOnly: false, groupOnly: false, adminOnly: false,
+    run: async ctx => {
+      try {
+        const j = await getJSON(ctx, 'https://open.er-api.com/v6/latest/USD');
+        const r = j.rates || {};
+        if (!r.NGN) throw new Error('no NGN rate in source');
+        const amt = parseFloat(ctx.args[0]);
+        const cur = (ctx.args[1] || 'USD').toUpperCase();
+        const conv = amt > 0 && r[cur]
+          ? `\n💱 ${amt} ${cur} = *${ngn(amt / r[cur] * r.NGN)}*` : '';
+        return R(['┌─ム 💱 *FX DESK* · live',
+          `│ 🇺🇸 USD/NGN *${ngn(r.NGN)}*`,
+          `│ 🇪🇺 EUR/NGN *${ngn(r.NGN / r.EUR)}* · 🇬🇧 GBP/NGN *${ngn(r.NGN / r.GBP)}*`,
+          `│ 🇨🇳 CNY/NGN ${ngn(r.NGN / r.CNY)} · 🇦🇪 AED/NGN ${ngn(r.NGN / r.AED)} · 🇿🇦 ZAR/NGN ${ngn(r.NGN / r.ZAR)}`,
+          `│ Convert: .forex 100 eur · .fx 100 USD NGN${conv}`,
+          '╰──────────────────╯'].join('\n'), { buttons: doors });
+      } catch (e) { return fail(e); }
+    } },
+  { name: 'goldprice', category: 'trading', aliases: ['xauusd', 'goldspot'],
+    desc: 'Live gold XAUUSD spot — oz, gram, ₦ value',
+    usage: '.goldprice · .goldprice 10 (grams)',
+    ownerOnly: false, groupOnly: false, adminOnly: false,
+    run: async ctx => {
+      try {
+        const [g, fx] = await Promise.all([
+          getJSON(ctx, 'https://api.gold-api.com/price/XAU'),
+          getJSON(ctx, 'https://open.er-api.com/v6/latest/USD').catch(() => null)]);
+        if (!g?.price) throw new Error('no gold price in source');
+        const perGram = g.price / 31.1035;
+        const grams = parseFloat(ctx.args[0]);
+        const ngnRate = fx?.rates?.NGN;
+        return R(['┌─ム 🥇 *GOLD · XAUUSD* · live spot',
+          `│ 1 oz *${usd(g.price)}*${ngnRate ? ` · ${ngn(g.price * ngnRate)}` : ''}`,
+          `│ 1 gram ${usd(perGram)}${ngnRate ? ` · ${ngn(perGram * ngnRate)}` : ''}`,
+          grams > 0 ? `│ ${grams}g = *${usd(grams * perGram)}*${ngnRate ? ` · ${ngn(grams * perGram * ngnRate)}` : ''}` : '│ Value yours: .goldprice 10  (grams)',
+          `│ Updated ${g.updatedAtReadable || 'just now'} · GoldenSwing trades this metal`,
+          '╰──────────────────╯'].join('\n'), { buttons: doors });
+      } catch (e) { return fail(e); }
+    } },
+];

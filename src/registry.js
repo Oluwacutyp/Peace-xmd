@@ -26,14 +26,14 @@ setFinderSource(ALL_COMMANDS);
 setDiscoverySource(ALL_COMMANDS);
 setBodySource(ALL_COMMANDS, null);
 // Useful-first category order: management/tools before games.
-const CAT_ORDER = ['group', 'tools', 'economy', 'ai', 'owner', 'jianghu',
+const CAT_ORDER = ['group', 'tools', 'economy', 'trading', 'ai', 'owner', 'jianghu',
   'search', 'downloaders', 'makers', 'coding', 'games', 'arcade', 'fun',
   'anime', 'reactions', 'islamic', 'yoruba'];
 export const CATEGORIES = [...new Set(ALL_COMMANDS.map(c => c.category))]
   .sort((a, b) => (CAT_ORDER.indexOf(a) + 1 || 99) - (CAT_ORDER.indexOf(b) + 1 || 99));
 
 const ICON = { economy: '💰', games: '🎮', fun: '😂', anime: '🎌', reactions: '💞',
-  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌', yoruba: '🪘' };
+  downloaders: '⬇️', makers: '🎨', search: '🔎', tools: '🧰', group: '👥', owner: '🥷', jianghu: '🌌', arcade: '🎰', ai: '🤖', coding: '💻', islamic: '🕌', yoruba: '🪘', trading: '📈' };
 
 // Framed header shape mined from XLICON's menu (founder/owner/user/date/
 // time/prefix), but registry-derived: their hand-listed menu drifts and

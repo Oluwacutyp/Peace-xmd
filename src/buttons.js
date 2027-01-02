@@ -170,6 +170,7 @@ export function interactiveContent(text, buttons, mentions = []) {
 export const menuDoors = (prefix = '.') => [
   { label: '🌌 Galaxy', id: `${prefix}menu galaxy` },
   { label: '💰 Economy', id: `${prefix}menu economy` },
+  { label: '📈 Trading desk', id: `${prefix}desk` },
   { label: '🎮 Games', id: `${prefix}menu games` },
   { label: '🏠 House', id: `${prefix}house` },
   { label: '📡 Channel', id: `${prefix}channel` },

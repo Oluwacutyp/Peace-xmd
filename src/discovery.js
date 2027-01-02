@@ -153,6 +153,8 @@ export const CATEGORY_DOORS = {
     examples: ['.ayat', '.hadith'] },
   yoruba: { blurb: 'Yoruba tradition — Orisha, oriki, ofo, Ifa and ancestors.',
     examples: ['.orisha', '.ifa', '.ase'] },
+  trading: { blurb: 'Trading desk — live crypto, FX, gold and your paper portfolio.',
+    examples: ['.desk', '.crypto btc', '.portfolio', '.forex', '.goldprice'] },
   owner: { blurb: 'Owner-only control room — delivery, contract, census and bot state.',
     examples: ['.delivery census', '.stats'] },
 };

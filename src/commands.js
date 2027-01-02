@@ -63,6 +63,7 @@ import { WORLDSIM_COMMANDS } from './worldsim.js';
 import { BATCH5_COMMANDS } from './batch5.js';
 import { OUTFIT_COMMANDS } from './outfit.js';
 import { NATIVEFORM_COMMANDS } from './nativeform.js';
+import { TRADING_COMMANDS, coinId } from './tradingdesk.js';
 import { validateCommands, contractReport } from './contract.js';
 import { cleanBizName } from './vcard.js';
 import { parseFakeCallArgs } from './fakecall.js';
@@ -791,12 +792,18 @@ cmd('lyrics', 'search', 'Song lyrics', guarded(async ctx => {
   if (!j[0]?.plainLyrics) return R('Lyrics not found.');
   return R(`🎤 *${j[0].trackName} — ${j[0].artistName}*\n${j[0].plainLyrics.slice(0, 1500)}`);
 }), { usage: '.lyrics <song>' });
-cmd('crypto', 'search', 'Crypto price (USD)', guarded(async ctx => {
-  const id = (ctx.args[0] || 'bitcoin').toLowerCase();
+cmd('crypto', 'trading', 'Live crypto price $/₦ + 24h — .crypto btc · desk: .desk', guarded(async ctx => {
+  const id = coinId(ctx.args[0] || 'btc');
+  if (!id) return R('🪙 *.crypto <coin>* — btc · eth · sol · bnb · xrp · doge…\nFull desk: .desk · portfolio: .portfolio add btc 0.01',
+    { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '💼 Portfolio', id: '.portfolio' }] });
   const j = await getJSON(ctx, `https://api.coingecko.com/api/v3/simple/price?ids=${id}&vs_currencies=usd,ngn&include_24hr_change=true`);
-  if (!j[id]) return R('Unknown coin id. Try .crypto bitcoin');
-  return R(`🪙 *${id}*: $${j[id].usd.toLocaleString()} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${j[id].usd_24h_change?.toFixed(2)}%`);
-}), { usage: '.crypto <coin>' });
+  if (!j[id]) return R(`🪙 Unknown coin “${ctx.args[0]}”. Try .crypto btc · .crypto eth · .crypto sol — or .desk for the board.`,
+    { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '🪙 BTC price', id: '.crypto btc' }] });
+  const c = j[id].usd_24h_change;
+  return R(`🪙 *${id}*: $${j[id].usd.toLocaleString()} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${c >= 0 ? '🟢 +' : '🔴 '}${c?.toFixed(2)}%\nPaper-trade it: .portfolio add ${ctx.args[0] || 'btc'} 0.01 · board: .desk`,
+    { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '💼 My portfolio', id: '.portfolio' },
+      { label: '💱 FX rates', id: '.forex' }, { label: '🥇 Gold', id: '.goldprice' }] });
+}), { usage: '.crypto <coin> — btc/eth/sol…', aliases: ['coin', 'coins', 'cryptoprice'] });
 cmd('news', 'search', 'Top tech headlines', guarded(async ctx => {
   const j = await getJSON(ctx, 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5');
   return R('📰 *Headlines*\n' + j.hits.map((h, i) => `${i + 1}. ${h.title}`).join('\n'));
@@ -1402,7 +1409,7 @@ cmd('products', 'tools', 'Native product list — bot catalog if set up, else Pe
       { buttons: [{ id: '.products', text: '🛍️ Product list' }, { id: '.house', text: '🏠 House' }], exactButtons: true })
     : R('', { action: { type: 'products' } }),
   { aliases: ['catalog', 'productlist'], usage: '.products' });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS, ...RELIABILITY_COMMANDS, ...DISCOVERY_COMMANDS, ...ECONOMY_COMMANDS, ...WORLDSIM_COMMANDS, ...BATCH5_COMMANDS, ...OUTFIT_COMMANDS, ...NATIVEFORM_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS, ...RELIABILITY_COMMANDS, ...DISCOVERY_COMMANDS, ...ECONOMY_COMMANDS, ...WORLDSIM_COMMANDS, ...BATCH5_COMMANDS, ...OUTFIT_COMMANDS, ...NATIVEFORM_COMMANDS, ...TRADING_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a

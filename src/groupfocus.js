@@ -21,8 +21,8 @@ export const PROFILES = {
   yoruba:   { icon: '🪘', label: 'Yoruba',   cats: ['yoruba','jianghu','economy','islamic','fun','group'],
     doors: [['🪘 Orisha','.orisha'],['📿 Oriki','.oriki'],['✨ Ase','.ase'],['🔮 Ifa','.ifa']],
     home: 'Orisha, oriki, ofo, Ifa and ancestors lead — tradition first.', pulse: 0.7, footer: true },
-  business: { icon: '💼', label: 'Business', cats: ['economy','tools','search','group','ai'],
-    doors: [['💰 Wallet','.wallet'],['🏦 Bank','.bank'],['🛒 Shop','.shop'],['📈 Market','.market']],
+  business: { icon: '💼', label: 'Business', cats: ['economy','trading','tools','search','group','ai'],
+    doors: [['💰 Wallet','.wallet'],['📈 Trading desk','.desk'],['💼 Portfolio','.portfolio'],['💱 FX','.forex']],
     home: 'Wallet, bank, market, careers and trade lead.', pulse: 0.5, footer: true },
   gaming:   { icon: '🎮', label: 'Gaming',   cats: ['games','arcade','fun','anime','reactions','economy'],
     doors: [['🏆 Top games','.topgames'],['🎲 Dice','.dice'],['❓ Trivia','.trivia'],['💰 Wallet','.wallet']],
@@ -109,7 +109,14 @@ const SYN = { money:['wallet','bank','balance'], cash:['wallet','bank'], rich:['
   debt:['loan'], credit:['loan'], protect:['protection'],
   shield:['protection','clan'], business:['biz','careers'],
   company:['biz'], tax:['tax'], worth:['networth','forbes'],
-  appeal:['sanction'], ledger:['moneyledger'], treasury:['moneyledger'] };
+  appeal:['sanction'], ledger:['moneyledger'], treasury:['moneyledger'],
+  crypto:['crypto','desk','portfolio'], bitcoin:['crypto','desk'], btc:['crypto'],
+  coin:['crypto','desk'], coins:['crypto'], trading:['desk','portfolio','forex'],
+  desk:['desk'], portfolio:['portfolio','desk'], holdings:['portfolio'],
+  forex:['forex','desk'], fx:['forex','currency'], dollar:['forex','crypto'],
+  naira:['forex'], gold:['goldprice','desk'], xauusd:['goldprice'],
+  stocks:['desk','portfolio'], market:['desk','market'], markets:['desk'],
+  price:['crypto','goldprice'], watchlist:['desk'] };
 const STOP = new Set('show my me the a an to for in of is i want please how do can'.split(' '));
 const tokens = s => String(s || '').toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(t => t && !STOP.has(t));
