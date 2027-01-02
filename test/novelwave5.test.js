@@ -60,6 +60,7 @@ test('native-sect war: declare, defender shields, attacker seizes ground, contro
   assert.match((await say(p, '.immortalsect stipend')).text, /controls native ground: stipend \+50%/);
   assert.equal(a.j.stones - stones, 60);
   const crystals = a.n.beastCrystals;
+  a.j.energy = 280; // energy cap law: war strikes drained the pool; refill to explore
   assert.match((await say(p, '.higherworld explore')).text, /controls this region: \+1 crystal/);
   assert.equal(a.n.beastCrystals - crystals, 4); // starfall base 3 + control 1
 });
