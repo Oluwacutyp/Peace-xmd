@@ -191,7 +191,7 @@ import { slotReply } from './slotcard.js';
 import { walletCardSvg, balanceCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
 import { resolveForces, forceTier } from './forces.js';
 import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
-import { addFatigue, fatiguePenalty, locationOf } from './geography.js';
+import { addFatigue, fatiguePenalty, locationOf, existingOperative } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
 import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
 import { resolveByName, isTargetCommand, subcommandDoorOffset,
@@ -987,7 +987,13 @@ export class Peace {
     if (liveUntil(u.icuUntil) && PHYSICAL.includes(cmd))
       return R(`🏥 *ICU* — ${u.name} is in a hospital bed (${Math.ceil((u.icuUntil - Date.now()) / 60000)}m left). No ${cmd} until discharge: \`.icu discharge\` or an ally pays \`.icu visit @you\`.`,
         [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
-    const target = () => mentions[0] ? this.user(mentions[0]) : null;
+    // servercap29: engine mention doors read existing operatives
+    // only. this.user(@stranger) seeded a fresh 100k Player, so
+    // .give minted an alt wallet, .rob/.clash/.shoot started the
+    // newbie-shield clock before they ever played, and
+    // .profile/.titles showed Peace/stranger a seeded net worth.
+    const target = () => mentions[0] ? existingOperative(this, mentions[0]) : null;
+    const noAccount = door => R(`👤 They have no account here yet — never played, so nothing was done. Their own first command creates their account. Usage: ${door}`);
     if (this.db.settings.mode === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup === true && !isOwner && cmd !== 'bangroup') return null;
     if (isGroup && this.db.groups[chat]?.onlyadmin === true && !isAdmin && !isOwner) return null;
@@ -1291,6 +1297,7 @@ export class Peace {
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
           return R('🤝 Peace itself has no wallet to receive cash — nothing sent. Name someone else: .give @user <amount>');
         const t = target();
+        if (!t) return noAccount('.give @user <amount>');
         if (u.wallet < amt) return R(`Not enough. Wallet: ${fmt(u.wallet)}`);
         const day = Math.floor((now() + 3600e3) / 864e5);
         if (u.giveDay !== day) { u.giveDay = day; u.givenToday = 0; }
@@ -1404,6 +1411,7 @@ export class Peace {
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
           return R('🦹 Peace itself carries no pocket to rob — nothing robbed. Name someone else: .rob @user');
         const t = target();
+        if (!t) return noAccount('.rob @user [vault]');
         // Anti-spam without flat locks: first two rapid crimes free
         // (forces/heat), then regroup ladder 4/5/16 + return run.
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
@@ -1754,7 +1762,8 @@ export class Peace {
           if (now() - inv.at > 2 * 60000)
             return R(`⌛ Joint invite expired (2 min window). ${inv.fromName} can re-invite: .joint @ally @target`, ['.hq', '.clash']);
           if (sub === 'decline') return R(`🤝 ${u.name} declined the joint clash. No hard feelings — .hq to train.`, ['.hq']);
-          const leader = this.user(inv.from), ally = u, foe = this.user(inv.foe);
+          const leader = existingOperative(this, inv.from), ally = u, foe = existingOperative(this, inv.foe);
+          if (!leader || !foe) return R('🤝 That joint invite names someone with no account here — never played, nothing fought. .joint @ally @target', ['.hq']);
           { const rr = regroupRefusal(leader) || regroupRefusal(ally); if (rr) return R(rr, ['.hq', '.trainall']);
             const cr = calmRefusal(foe); if (cr) return R(cr, ['.hq', '.trainall']); }
           leader.last.clash = now(); ally.last.clash = now();
@@ -1829,7 +1838,8 @@ export class Peace {
           return R('🤝 Ally and target must be two other people. .joint @ally @target', ['.hq']);
         if ((botJid || this.botJid) && (allyId === (botJid || this.botJid) || foeId === (botJid || this.botJid)))
           return R('🤝 Peace itself can neither ally nor be the target — no invite sent, nothing fought. .joint @ally @target', ['.hq']);
-        const ally = this.user(allyId), foe = this.user(foeId);
+        const ally = existingOperative(this, allyId), foe = existingOperative(this, foeId);
+        if (!ally || !foe) return noAccount('.joint @ally @target');
         this.db.jointInvites[allyId] = { from, fromName: u.name, foe: foeId, at: now() };
         this.save();
         return { text: `🤝⚔️ *JOINT CLASH INVITE*\n${u.name} + ${ally.name} vs ${foe.name} (wallet ${fmt(foe.wallet)})\n@${allyId.split('@')[0]} tap Accept within 2 min — loot splits by attack power.`,
@@ -1845,6 +1855,7 @@ export class Peace {
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
           return R('🔫 Peace itself is not a target — nothing shot, no ammo spent. Name someone else: .shoot @user', ['.hq']);
         const t = target();
+        if (!t) return noAccount('.shoot @user');
         if (!hasWeapon(u))
           return R('🔫 *No weapon.* Bare hands do not shoot. Arm up first:',
             [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -1922,6 +1933,7 @@ export class Peace {
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
           return R('⚔️ Peace itself is not a clash opponent — nothing fought. Name someone else: .clash @user', ['.hq']);
         const t = target();
+        if (!t) return noAccount('.clash @user');
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
           const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
@@ -2167,6 +2179,7 @@ export class Peace {
         const titleRest = args.filter(a => !/^@/.test(a));
         if (titleRest.length || mentions.length > 1)
           return R(`⚠️ Extra “${titleRest.join(' ').slice(0, 40) || 'second person'}” — nothing shown. Usage: .titles [@user]`);
+        if (mentions[0] && !target()) return noAccount('.titles [@user]');
         const t = target() || u, tid = mentions[0] || from;
         const worth = netWorthOf(this.db, tid, t).total;
         const earned = earnedTitles(t, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === tid });
@@ -2184,6 +2197,7 @@ export class Peace {
         if (mentions.length > 1)
           return R('⚠️ Extra second person — nothing assigned. Usage: .title @user <title>');
         const t = target();
+        if (!t && mentions[0]) return noAccount('.title @user <title>');
         if (!t && args.length)
           return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing shown or assigned. Usage: .title · .title @user <title>`);
         if (!t) { const mine = this.db.titles[from];
@@ -2269,6 +2283,7 @@ export class Peace {
       case 'profile': case 'level': case 'rank': {
         { const profRest = mentions[0] ? args.filter(a => !/^@/.test(a)) : args;
           if (profRest.length || mentions.length > 1) return R(`🤔 Unknown target *${profRest.join(' ').slice(0, 40) || 'second person'}* — nothing shown. Usage: \`.${cmd}\` (you) · \`.${cmd} @user\``, ['.profile', '.menu']); }
+        if (mentions[0] && !target()) return noAccount(`.${cmd} [@user]`);
         const t = target() || u, p = this.power(t);
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
         const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;

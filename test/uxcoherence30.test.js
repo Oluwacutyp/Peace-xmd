@@ -46,6 +46,8 @@ test('give: Peace is not a wallet, nothing sent, no seeded account', async () =>
   assert.match(r.text, /nothing sent/i);
   assert.equal(rec(p, SELF).wallet, 100000);
   assert.equal(rec(p, BOT), null, 'no seeded Peace account created');
+  // servercap29: give reads an existing operative only.
+  await say(p, '.wallet', { from: OTHER, name: 'Ada' });
   const ok = await say(p, '.give @other 1000', { mentions: [OTHER] });
   assert.match(ok.text, /Bob → .*₦1,000/);
   assert.equal(rec(p, SELF).wallet, 99000);
@@ -62,6 +64,9 @@ test('joint: Peace is neither ally nor target, no dead invite', async () => {
   assert.match(q.text, /Peace itself/i);
   assert.deepEqual(p.db.jointInvites || {}, {});
   assert.equal(rec(p, BOT), null, 'no seeded Peace account created');
+  // servercap29: joint reads existing operatives only.
+  await say(p, '.wallet', { from: OTHER, name: 'Ada' });
+  await say(p, '.wallet', { from: THIRD, name: 'Tola' });
   const ok = await say(p, '.joint @other @third', { mentions: [OTHER, THIRD] });
   assert.match(ok.text, /JOINT CLASH INVITE/);
 });

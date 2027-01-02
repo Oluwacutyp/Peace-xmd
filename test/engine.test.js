@@ -13,6 +13,8 @@ test('starter, wallet, deposit/withdraw, give', () => {
   assert.match(say(p, '.wallet').text, /₦100,000/);
   assert.match(say(p, '.deposit 50000').text, /Bank: ₦50,000/);
   assert.match(say(p, '.withdraw all').text, /Wallet: ₦100,000/);
+  // servercap29: give reads an existing operative only — b plays first.
+  say(p, '.wallet', { from: 'b@s.whatsapp.net', name: 'Bee' });
   const r = say(p, '.give @b 50000', { mentions: ['b@s.whatsapp.net'] });
   assert.match(r.text, /₦50,000/);
   assert.equal(p.db.users['b@s.whatsapp.net'].wallet, 150000);
