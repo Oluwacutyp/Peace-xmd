@@ -784,7 +784,20 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
   if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes},!!(ctx.isOwner||ctx.isTrueOwner)),{buttons:realmDoors});
   if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup)),{buttons:[{label:'🚗 Cars',id:'.cars'},{label:'🏝️ Land',id:'.land'},{label:'🌌 Menu',id:'.menu'}]}); }
   if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
-    if (sub === 'automation') return R(automationReport(db),{buttons:realmDoors});
+    if (sub === 'automation') {
+      const act2 = (ctx.args[1] || '').toLowerCase();
+      if (act2 === 'off' || act2 === 'on') {
+        if (!ctx.isGroup) return R('Group only — the kill-switch is per group.');
+        if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only — automation opt-out is an admin decision.');
+        (db.groups[ctx.chat] ??= {}).automationOff = act2 === 'off';
+        return R(act2 === 'off'
+          ? '🔇 Proactive automation OFF for this group — pulse/channel announcements stop here. Commands still answer; nothing else changed.'
+          : '🔊 Proactive automation back ON for this group.');
+      }
+      return R(automationReport(db) +
+        `\nThis group proactive: ${db.groups?.[ctx.chat]?.automationOff ? 'OFF (kill-switch)' : 'on'} — admin: .realm automation off|on` +
+        `\nModeration threshold: auto-kick only at the admin-set warn limit, never on first offence.`,
+        {buttons:realmDoors}); }
     if (sub === 'facts') { const f = resolveFact(db, ctx.args.slice(1).join(' ')); return R(`🧠 *Fact*\n${f.text}`,{buttons:realmDoors}); }
     if (sub === 'events') { const scope = scopeFor(db, ctx.chat, ctx.isGroup);
       const rows = eventsFor(db, scope);
@@ -862,7 +875,7 @@ export const importPolicy = (db, chat) => {
   const pol = plainObj(db.importPolicy) ? db.importPolicy[chat] : null;
   return plainObj(pol)
     && ['fresh', 'allowed', 'cap', 'approval'].includes(pol.mode)
-    && ['copy', 'move', 'link'].includes(pol.transfer)
+    && ['copy', 'move', 'link', 'guest', 'season'].includes(pol.transfer)
     ? pol : { mode: 'fresh', transfer: 'copy', cap: 0, cooldownDays: 30 };
 };
 // Human realm name for replies — raw scope/JID never reaches users.
@@ -902,7 +915,7 @@ const audit = (db, entry) => {
   db.importLog.push({ at: Date.now(), ...entry });
   if (db.importLog.length > 500) db.importLog = db.importLog.slice(-500);
 };
-cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <amt>|approval [copy|move|link]', ctx => {
+cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <amt>|approval [copy|move|link|guest|season]', ctx => {
   if (!ctx.isGroup) return R('Group only. DM picker: .importaccount list');
   if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
   const db = ctx.peace.db;
@@ -912,14 +925,14 @@ cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <am
   const mode = (ctx.args[0] || '').toLowerCase();
   if (!['fresh','allowed','cap','approval'].includes(mode))
     return R(`🌌 Import policy here: *${importPolicy(db, ctx.chat).mode}* (${importPolicy(db, ctx.chat).transfer})\n` +
-      'Set: .importpolicy fresh|allowed|cap <maxWallet>|approval [copy|move|link]');
+      'Set: .importpolicy fresh|allowed|cap <maxWallet>|approval [copy|move|link|guest|season]');
   // Strict shape: cap banana used to set cap 0, cap 100abc set
   // 100, and any trailing word was ignored while policy changed.
   const rest = ctx.args.slice(1).map(a => a.toLowerCase());
   const capArg = mode === 'cap' ? rest.shift() : null;
   if ((mode === 'cap' && !/^[1-9]\d{0,14}$/.test(capArg || ''))
-      || rest.length > 1 || (rest[0] && !['copy','move','link'].includes(rest[0])))
-    return R('⚠️ Usage: .importpolicy fresh|allowed|approval [copy|move|link] · .importpolicy cap <amount> [copy|move|link] — nothing changed.');
+      || rest.length > 1 || (rest[0] && !['copy','move','link','guest','season'].includes(rest[0])))
+    return R('⚠️ Usage: .importpolicy fresh|allowed|approval [copy|move|link|guest|season] · .importpolicy cap <amount> [copy|move|link|guest|season] — nothing changed.');
   const transfer = rest[0] || 'copy';
   const cap = mode === 'cap' ? parseInt(capArg) : 0;
   db.importPolicy[ctx.chat] = { mode, transfer, cap, cooldownDays: 30 };
@@ -1052,6 +1065,30 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     copy.land = {}; copy.units = {}; // realm-local stays behind
     copy.shieldUntil = Date.now() + 24 * 3600e3; // arrival shield
     copy.importedFrom = source;
+    if (pol.transfer === 'guest') {
+      // Guest/visitor (audit): scaled presence, nothing exportable,
+      // source untouched, expires — history stays home.
+      const cashCap = 100000;
+      copy.wallet = Math.min(copy.wallet || 0, cashCap);
+      copy.bank = 0; copy.safe = 0;
+      copy.level = Math.min(copy.level || 1, 10);
+      copy.nonExportable = copy.wallet;
+      copy.guestUntil = Date.now() + 7 * 864e5;
+      copy.guestFrom = source;
+    }
+    if (pol.transfer === 'season') {
+      // Season legacy (audit): identity/history/cosmetics travel,
+      // world progression and money start fresh here.
+      const keep = { name: copy.name, title: copy.title,
+        titles: copy.titles, achievements: copy.achievements,
+        patron: copy.patron };
+      const fresh = structuredClone(prev || {});
+      Object.assign(copy, fresh, keep, { wallet: 0, bank: 0, safe: 0,
+        level: 1, xp: 0, items: {}, cars: {}, land: {}, units: {},
+        importedFrom: source, seasonFrom: source,
+        shieldUntil: Date.now() + 24 * 3600e3 });
+      delete copy.jianghu;
+    }
     if (merging) { // real merge: combine, source consumed below
       const dest = prev || {};
       copy.wallet = (dest.wallet || 0) + (copy.wallet || 0);

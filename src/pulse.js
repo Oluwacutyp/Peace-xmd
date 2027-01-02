@@ -22,7 +22,7 @@ const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const fin = (v, d = 0) => Number.isFinite(v) ? v : d;
 export const optedGroups = db =>
   Object.entries(isObj(db.groups) ? db.groups : {})
-    .filter(([, g]) => isObj(g) && g.worldPulse && g.emphasis !== 'quiet')
+    .filter(([, g]) => isObj(g) && g.worldPulse && g.emphasis !== 'quiet' && !g.automationOff)
     .map(([chat]) => chat);
 
 const watDay = (now = Date.now()) =>
