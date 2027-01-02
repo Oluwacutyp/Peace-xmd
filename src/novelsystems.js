@@ -26,7 +26,7 @@ const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 // walls named a flat "needs A + B (have x/y)" with no missing count
 // and no door. Name every short part's exact missing and only earn
 // doors that work for this player now, commit + quick-menu.
-const riteGate = (j, action, retry, parts) => {
+const riteGate = (j, action, retry, parts, n, headline) => {
   const short = parts.filter(x => x.have < x.need), doors = [];
   for (const x of short) {
     if (x.kind === 'herbs') {
@@ -50,15 +50,53 @@ const riteGate = (j, action, retry, parts) => {
         id: '.beastcrystal hunt', why: 'crystal beasts · 15 energy' });
       else if (j.cores >= 5) doors.push({ label: '💎 Convert cores (5 → 1 crystal)',
         id: '.beastcrystal convert 1', why: `${j.cores} cores held` });
+    } else if (x.kind === 'citizen') {
+      if (j.energy >= 15) doors.push({ label: '🏘️ Serve the settlement (+6–13 citizen pts)',
+        id: '.settlement serve',
+        why: `15 energy · lands ${x.have + 6}–${x.have + 13} spendable before fame/decree, scarred land halves it` });
+    } else if (x.kind === 'contribution') {
+      if (j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+20–59 contribution)',
+        id: '.sect errand', why: `${SECTS[j.sect]?.name || 'your sect'} · 15 energy · also +5–19 stones` });
+      else if (!j.sect) doors.push({ label: '🏯 Join a sect (errands pay contribution)',
+        id: '.sect', why: 'errands pay +20–59 contribution a run' });
+    } else if (x.kind === 'merit') {
+      if (j.energy >= 20) doors.push({ label: '🐉 Defend a village (+15 merit)',
+        id: '.meritvault deed defend',
+        why: `20 energy · deeds, not gold · lands ${x.have + 15} merit` });
+    } else if (x.kind === 'nativemerit') {
+      const miss = x.need - x.have;
+      if (j.stones >= miss) doors.push({ label: `👑 Tribute ${miss} stones (+${miss} native merit)`,
+        id: `.immortalsect tribute stones ${miss}`,
+        why: `1 stone = 1 merit · lands ${x.need} native merit` });
+      const cry = Math.ceil(miss / 4);
+      if ((n?.beastCrystals || 0) >= cry) doors.push({ label: `👑 Tribute ${cry} beast crystals (+${cry * 4} native merit)`,
+        id: `.immortalsect tribute crystals ${cry}`,
+        why: `1 crystal = 4 merit · lands ${x.have + cry * 4} native merit` });
+      if (j.stones < miss && j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+5–19 stones to tribute)',
+        id: '.sect errand', why: '15 energy · tribute pays 1 merit a stone' });
+      else if (j.stones < miss && j.energy >= 12) { const r = REGIONS[j.region] || REGIONS.qinghe;
+        doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger * 6} stones to tribute)`, id: '.explore',
+          why: `victory pays +${r.danger * 6} stones · 12 energy · tribute 1:1` }); }
+    } else if (x.kind === 'impurity') {
+      if (n?.gradedPills?.length) doors.push({ label: '🧪 Use a graded pill (impurity rises)',
+        id: '.pillforge use', why: `${n.gradedPills.length} pill${n.gradedPills.length === 1 ? '' : 's'} held · cloudy medicine fills the meridians` });
+      else if (j.mats.herbs >= 4) doors.push({ label: '🧪 Brew a Mortal Pill (4 herbs, then use it)',
+        id: '.pillforge brew mortal', why: `${j.mats.herbs} herbs held · using it raises impurity` });
+      else if (j.profession && j.energy >= 15) doors.push({ label: `🌿 Profession work (+${j.profession === 'herbalist' ? 3 : 2} herbs)`,
+        id: '.profession work', why: `${j.profession} gathering · 15 energy · 4 herbs brew a pill` });
+      else if (j.energy >= 12) { const r = REGIONS[j.region] || REGIONS.qinghe;
+        doors.push({ label: `🌿 Roam ${r.name} for herbs`, id: '.explore', why: '12 energy · 4 herbs brew a pill' }); }
+      if (j.mats.herbs >= 8 && (n?.beastCrystals || 0) >= 1) doors.push({ label: '☠️ Brew poison clean (8 herbs + 1 crystal)',
+        id: '.poisoncraft brew', why: 'a vial without spending impurity' });
     }
   }
   if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
-    why: `energy ${Math.floor(j.energy)} — gathering/hunts need 12–15` });
-  const wants = parts.map(x => `${x.need} ${x.label}`).join(' + ');
+    why: `energy ${Math.floor(j.energy)} — gathering/hunts/errands need 12–20` });
+  const wants = headline || `wants ${parts.map(x => `${x.need} ${x.label}`).join(' + ')}`;
   const held = parts.map(x => x.have).join('/');
   const missing = short.map(x => `${x.need - x.have} more ${x.label}`).join(' and ');
   return doorReply(
-    `🪷 *${action}* — wants ${wants}; you hold ${held}, ${missing}. ` +
+    `🪷 *${action}* — ${wants}; you hold ${held}, ${missing}. ` +
     `None of it ticks back; gather now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Gather — applied at once');
@@ -127,6 +165,18 @@ const crystalGate = (j, n, need, action, retry) => {
     `Crystals do not tick back; gather now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Gather crystals — applied at once');
+};
+// Citation-royalty gate (scenedelta20): flat "Citing X precedent
+// pays a N-stone royalty to its holder (you hold X)." walls. Ride
+// the shared stone gate; name why: cited law pays its author into
+// their pool, the citation discount/bonus only lands once paid.
+const royaltyGate = (j, need, action, retry) => {
+  const g = stoneGate(j, need, action, retry);
+  g.text = g.text.replace('Stones do not tick back; earn now:',
+    'The royalty pays the law\'s holder into their pool — cited ' +
+    'law earns, and the citation only counts once paid. Stones ' +
+    'do not tick back; earn now:');
+  return g;
 };
 const DAY = 86400e3;
 
@@ -28119,7 +28169,7 @@ const citeClaimPrecedent = (ctx, o) => {
   if (!o.list.length) return R(o.emptyMsg);
   if (!o.standing) return R(o.standingMsg);
   if (j.stones < o.royalty)
-    return R(`Citing ${o.label.toLowerCase()} precedent pays a ${o.royalty}-stone royalty to its holder (you hold ${j.stones}).`);
+    return royaltyGate(j, o.royalty, `Citing ${o.label.toLowerCase()} precedent (royalty to its holder)`, `.${ctx.cmd || 'precedent'} precedent cite`);
   j.stones -= o.royalty;
   const latest = o.list.at(-1);
   latest.royaltyPool = (latest.royaltyPool || 0) + o.royalty;
@@ -28687,8 +28737,13 @@ cmd('disciple', 'Disciple rank, promotion (realm+contribution+tenure), stipend, 
     const cur = order.indexOf(n.discipleRank || 'Servant Disciple');
     if (cur >= order.length - 1) return R('👑 Elder. The sect bows to you now.');
     const needRealm = cur, needContrib = [0, 150, 500, 1000, 2500][cur + 1], needTenure = [0, 0, 1, 3, 7][cur + 1];
-    if (j.realm < needRealm || j.contribution < needContrib || tenureDays < needTenure)
-      return R(`Promotion to *${order[cur + 1]}* needs realm ${REALMS[needRealm]} (you ${REALMS[j.realm]}), contribution ${needContrib} (you ${j.contribution}), tenure ${needTenure}d (you ${tenureDays}d). All three — no shortcuts, no gear.`);
+    if (j.realm < needRealm || j.contribution < needContrib || tenureDays < needTenure) {
+      const dist = `realm ${REALMS[needRealm]} (you ${REALMS[j.realm]}${j.realm < needRealm ? `, ${needRealm - j.realm} realm${needRealm - j.realm === 1 ? '' : 's'} to climb` : ''}), tenure ${needTenure}d (you ${tenureDays}d${tenureDays < needTenure ? `, ${needTenure - tenureDays}d to serve` : ''}) — all three, no shortcuts, no gear`;
+      if (j.contribution < needContrib) return riteGate(j, `Promotion to ${order[cur + 1]} (${dist})`,
+        '.disciple promote', [{ label: 'contribution', kind: 'contribution', have: j.contribution, need: needContrib }], n);
+      return R(`Promotion to *${order[cur + 1]}* — contribution ${needContrib} met (${j.contribution}); ${dist}. Cultivate: .cultivate · errands: .sect errand`,
+        ['.cultivate', '.sect errand']);
+    }
     n.discipleRank = order[cur + 1]; n.fame += 10;
     return R(`🏯⬆️ *${n.discipleRank}!* New court of the sect shop unlocked. Fame +10.`, ['.sectshop', '.disciple stipend']);
   }
@@ -28715,7 +28770,8 @@ cmd('sectshop', 'Sect court shop: spend contribution, courts unlock by rank', ct
     const item = SECT_SHOP.find(x => x[1] === (ctx.args[1] || '').toLowerCase());
     if (!item) return R('Usage: .sectshop buy <' + SECT_SHOP.map(x => x[1]).join('|') + '>');
     if (myTier < courtTier[item[0]]) return R(`🔒 ${item[0]} court is above your rank (${n.discipleRank || 'unranked'}). .disciple promote`);
-    if (j.contribution < item[3]) return R(`Need ${item[3]} contribution (have ${j.contribution}). Errands/missions: .sect errand · .missionhall`);
+    if (j.contribution < item[3]) return riteGate(j, `${item[2]} from the ${item[0]} court`, `.sectshop buy ${item[1]}`, [
+      { label: 'contribution', kind: 'contribution', have: j.contribution, need: item[3] }], n);
     j.contribution -= item[3]; item[4](j, ctx.u);
     return R(`🏯🛒 ${item[2]} claimed from the ${item[0]} court for ${item[3]} contribution. Left ${j.contribution}.`, ['.sectshop']);
   }
@@ -28984,7 +29040,8 @@ cmd('meritvault', 'Merit vault: 1,000 locked skills, unlocked by protecting', ct
     const item = VAULT.find(x => x[0] === (ctx.args[1] || '').toLowerCase());
     if (!item) return R('Usage: .meritvault unlock <' + VAULT.map(x => x[0]).join('|') + '>');
     if (n.vault[item[0]]) return R(`Already unlocked: ${item[1]}.`);
-    if (n.merit < item[2]) return R(`*${item[1]}* needs ${item[2]} merit (you ${n.merit}). Deeds, not gold: .meritvault deed save|free|defend|spare`);
+    if (n.merit < item[2]) return riteGate(j, item[1], `.meritvault unlock ${item[0]}`, [
+      { label: 'merit', kind: 'merit', have: n.merit, need: item[2] }], n, `needs ${item[2]} merit`);
     n.vault[item[0]] = true; j.aura += 1;
     return R(`🐉🔓 *VAULT OPEN — ${item[1]}!* One of a thousand. Aura +1, power ${jPower(ctx.u)}. Power that demands protection.`, ['.meritvault']);
   }
@@ -29868,7 +29925,8 @@ cmd('pillforge', 'Graded pills: tiers Mortal→Saint with purity %, bonus scales
   if (sub === 'brew') {
     const tier = PILL_TIERS.find(t => t[0] === (ctx.args[1] || 'mortal').toLowerCase());
     if (!tier) return R('Usage: .pillforge brew <' + PILL_TIERS.map(t => t[0]).join('|') + '>');
-    if (j.mats.herbs < tier[2]) return R(`*${tier[1]}* needs ${tier[2]} herbs (have ${j.mats.herbs}). Gather: .travel bamboo → .explore · .jobs`);
+    if (j.mats.herbs < tier[2]) return riteGate(j, tier[1], `.pillforge brew ${tier[0]}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: tier[2] }], n);
     j.mats.herbs -= tier[2];
     const a = attributes(ctx.u);
     const stage = worldStage(world(ctx).worldQi);
@@ -29959,7 +30017,8 @@ cmd('spirittree', 'Territory spirit tree: plant, tend, harvest, grow the artifac
   }
   if (!tree) return R(`🌳 No spirit tree in ${REGIONS[region].name}. Plant the territory artifact: .spirittree plant (3 beast crystals + 10 herbs + 50 stones)`, ['.spirittree plant', '.beastcrystal hunt']);
   if (sub === 'tend') {
-    if (j.mats.herbs < 2) return R(`Tending needs 2 herbs (have ${j.mats.herbs}).`);
+    if (j.mats.herbs < 2) return riteGate(j, 'Tending the spirit tree', '.spirittree tend', [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 2 }], n);
     if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Territory spirit tree');
     j.mats.herbs -= 2; tree.health = Math.min(100, tree.health + 15);
     const qi = 10 + tree.level * 8; gainQi(ctx.u, qi);
@@ -30130,7 +30189,8 @@ cmd('settlementbuild', 'Settlement buildings/upgrades: spend citizen points, sha
       return R('Visitors do not raise buildings. Become a Resident first (20 lifetime citizen pts): .settlement serve');
     const cost = buildingCost(level);
     if (n.citizen.pts < cost)
-      return R(`${b[0]} *${b[1]}* Lv${level} → Lv${level + 1} costs ${cost} citizen points (spendable ${n.citizen.pts}, lifetime ${n.citizen.lifetime} — tier never drops). Serve: .settlement serve · guild board: .guildboard`);
+      return riteGate(j, `${b[1]} Lv${level} → Lv${level + 1} (lifetime ${n.citizen.lifetime} — tier never drops)`,
+        `.settlementbuild build ${id}`, [{ label: 'citizen points', kind: 'citizen', have: n.citizen.pts, need: cost }], n);
     if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Raise timbers');
     n.citizen.pts -= cost; town[id] = level + 1; town[id + 'By'] = ctx.u.name;
     n.fame += 2;
@@ -30520,7 +30580,8 @@ const repairBuilding = (ctx, id) => {
   const isMayor = w.mayors[region]?.mayor === ctx.from;
   const cost = Math.ceil(repairCost(condition) * (isMayor ? 0.5 : 1));
   if (n.citizen.pts < cost)
-    return R(`Repairing ${b[1]} (condition ${condition}${condition < 50 ? ', half effect' : ''}) costs ${cost} citizen points${isMayor ? ' (mayor rate)' : ''} (spendable ${n.citizen.pts}). Serve: .settlement serve`);
+    return riteGate(j, `Repairing ${b[1]} (condition ${condition}${condition < 50 ? ', half effect' : ''}${isMayor ? ', mayor rate' : ''})`,
+      `.settlementbuild repair ${id}`, [{ label: 'citizen points', kind: 'citizen', have: n.citizen.pts, need: cost }], n);
   if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Haul timbers');
   n.citizen.pts -= cost;
   (w.buildingHealth[region] ??= {})[id] = 100;
@@ -30976,7 +31037,10 @@ cmd('tideboss', 'Beast-tide boss wave + tide-scarred regions: summon, strike, cl
     if (!scar) return R(`✨ ${REGIONS[region].name} carries no tide scar. Service pays full: .settlement serve`);
     const cost = 20 * scar;
     if (n.citizen.pts < cost || j.mats.herbs < 10)
-      return R(`Cleansing the Lv${scar} scar on ${REGIONS[region].name} needs ${cost} citizen points + 10 herbs (have ${n.citizen.pts}/${j.mats.herbs}). Or kill its boss: .tideboss summon`);
+      return riteGate(j, `Cleansing the Lv${scar} scar on ${REGIONS[region].name} (or kill its boss: .tideboss summon)`,
+        '.tideboss cleanse', [
+        { label: 'citizen points', kind: 'citizen', have: n.citizen.pts, need: cost },
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 }], n);
     if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Beast-tide boss wave + tide-scarred regions');
     n.citizen.pts -= cost; j.mats.herbs -= 10;
     w.tideScars[region].level = scar - 1; w.tideScars[region].cleansed++;
@@ -31025,7 +31089,11 @@ cmd('antidote', 'Pill-poison antidote recipes: brew, carry, use — cleansing ph
       && (n.licensedPatents || []).includes(patent.name.toLowerCase());
     const royalty = patent && !licensed ? PATENT_ROYALTY : 0;
     if (j.mats.herbs < r.herbs || j.stones < r.stones + royalty || n.beastCrystals < r.crystals)
-      return R(`*${r.name}* needs ${r.herbs} herbs + ${r.stones + royalty} stones${royalty ? ` (incl. ${royalty} patent royalty to ${patent.ownerName})` : ''}${r.crystals ? ` + ${r.crystals} beast crystals` : ''} (have ${j.mats.herbs}/${j.stones}/${n.beastCrystals}). Herbs: .higherworld explore · crystals: .beastcrystal hunt`);
+      return riteGate(j, `${r.name}${royalty ? ` (incl. ${royalty} patent royalty to ${patent.ownerName})` : ''}`,
+        `.antidote brew ${(ctx.args[1] || 'cleardew').toLowerCase()}`, [
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: r.herbs },
+        { label: 'stones', kind: 'stones', have: j.stones, need: r.stones + royalty },
+        ...(r.crystals ? [{ label: 'beast crystals', kind: 'crystals', have: n.beastCrystals, need: r.crystals }] : [])], n);
     if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Furnace work');
     j.mats.herbs -= r.herbs; j.stones -= r.stones + royalty; n.beastCrystals -= r.crystals;
     if (patent && royalty) {
@@ -31541,7 +31609,8 @@ cmd('decree', 'Mayor decrees (festival/market/tax/wall-watch) + citizen recall',
     if (!d) return R('Usage: .decree issue <' + Object.keys(DECREES).join('|') + '>');
     if (live) return R(`🏛️ ${DECREES[live.id][1]} already governs ${REGIONS[region].name} until ${new Date(live.until).toDateString()}. Revoke first: .decree revoke`);
     if (n.citizen.pts < 20)
-      return R(`Issuing a decree costs 20 citizen points of political capital (spendable ${n.citizen.pts}). Serve: .settlement serve`);
+      return riteGate(j, 'Issuing a decree (political capital)', `.decree issue ${id}`, [
+        { label: 'citizen points', kind: 'citizen', have: n.citizen.pts, need: 20 }], n);
     n.citizen.pts -= 20;
     recordRegentAction(town, ctx.from, 'decree ' + id, 2000); // wave 10 regent audit
     w.decrees[region] = { id, by: ctx.from, byName: ctx.u.name, until: Date.now() + 3 * DAY };
@@ -31657,7 +31726,8 @@ cmd('poisoncraft', 'Antidote resistance + poison weapons: extract, brew, coat, s
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'extract') {
     if (n.impurity < 20)
-      return R(`🧪 Extracting poison needs 20 impurity in your own meridians (have ${n.impurity}). Cloudy pills fill you: .pillforge — or brew clean: .poisoncraft brew`);
+      return riteGate(j, 'Extracting poison from your own meridians', '.poisoncraft extract', [
+        { label: 'impurity', kind: 'impurity', have: n.impurity, need: 20 }], n);
     if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Antidote resistance + poison weapons');
     n.impurity -= 20; n.poisonVials++; n.poisonCrafted++;
     return R(`🧪☠️ You sweat black impurity into a vial: impurity -20 → ${n.impurity}, poison vials ${n.poisonVials} (potency ${poisonPotencyFor(j, n)}). Your poison was always a weapon; now it has a cork. Coat: .poisoncraft coat`,
@@ -31665,7 +31735,9 @@ cmd('poisoncraft', 'Antidote resistance + poison weapons: extract, brew, coat, s
   }
   if (sub === 'brew') {
     if (j.mats.herbs < 8 || n.beastCrystals < 1)
-      return R(`Brewing poison needs 8 herbs + 1 beast crystal (have ${j.mats.herbs}/${n.beastCrystals}). Or extract your own impurity: .poisoncraft extract`);
+      return riteGate(j, 'Brewing poison (or extract your own impurity: .poisoncraft extract)', '.poisoncraft brew', [
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 8 },
+        { label: 'beast crystals', kind: 'crystals', have: n.beastCrystals, need: 1 }], n);
     if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Antidote resistance + poison weapons');
     j.mats.herbs -= 8; n.beastCrystals--; n.poisonVials++; n.poisonCrafted++;
     const a = attributes(ctx.u);
@@ -32245,7 +32317,8 @@ cmd('mayorlaw', 'Decree treasury + mayor term limits and impeachment trials', ct
     if (w.impeachments[region])
       return R(`🏛️⚖️ A trial already stands against Mayor ${town.mayorName}. Vote: .mayorlaw vote guilty|innocent`);
     if (n.citizen.pts < 20)
-      return R(`Bringing charges bonds 20 citizen points (spendable ${n.citizen.pts}) — acquittal forfeits them to the treasury. Serve: .settlement serve`);
+      return riteGate(j, 'Bringing impeachment charges (bonded — acquittal forfeits them to the treasury)', '.mayorlaw impeach', [
+        { label: 'citizen points', kind: 'citizen', have: n.citizen.pts, need: 20 }], n);
     n.citizen.pts -= 20;
     w.impeachments[region] = { against: town.mayor, againstName: town.mayorName,
       charger: ctx.from, chargerName: ctx.u.name, bond: 20,
@@ -32368,7 +32441,8 @@ cmd('mutbreed', 'Mutation breeding into pets: imbue offspring, breed mutated lin
     const o = n.offspring[parseInt(ctx.args[1]) - 1]
       || n.offspring.filter(x => x.mutation).at(-1);
     if (!o?.mutation) return R('🧬 No mutated offspring to purge. Imbue: .mutbreed imbue');
-    if (j.mats.herbs < 10) return R(`Purging ${o.name}'s mutation needs 10 herbs (have ${j.mats.herbs}).`);
+    if (j.mats.herbs < 10) return riteGate(j, `Purging ${o.name}'s mutation`, '.mutbreed purge', [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 }], n);
     j.mats.herbs -= 10;
     o.power -= mutationPetPower(o.mutation.level);
     const trait = o.mutation.trait;
@@ -32404,7 +32478,8 @@ cmd('antiduel', 'Antidote-crafting duels + poison immunity quests', ctx => {
     const recipeId = (ctx.args.find(a => ANTIDOTE_RECIPES[a.toLowerCase()]) || 'cleardew').toLowerCase();
     const r = ANTIDOTE_RECIPES[recipeId];
     if (j.mats.herbs < r.herbs)
-      return R(`*${r.name}* duel needs ${r.herbs} herbs from each brewer (you hold ${j.mats.herbs}).`);
+      return riteGate(j, `${r.name} duel (herbs from each brewer)`, '.antiduel challenge @user', [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: r.herbs }], n);
     w.antidoteDuels ??= {};
     if (Object.values(w.antidoteDuels).some(d => d.challenger === ctx.from || d.target === ctx.from))
       return R('🧪 An antidote duel already waits on you. Accept/decline: .antiduel');
@@ -32429,7 +32504,10 @@ cmd('antiduel', 'Antidote-crafting duels + poison immunity quests', ctx => {
     const cj = ensureJ(challenger), cn = ensureNovel(challenger);
     // servercap32: a failed accept keeps the standing duel.
     if (j.mats.herbs < r.herbs || cj.mats.herbs < r.herbs)
-      return R(`Both brewers need ${r.herbs} herbs for *${r.name}* (you ${j.mats.herbs}, ${duel.challengerName} ${cj.mats.herbs}). The duel stands — gather and accept, or decline.`);
+      if (j.mats.herbs < r.herbs) return riteGate(j, `${r.name} duel (the duel stands — gather and accept, or decline: .antiduel decline ${duel.id})`,
+        `.antiduel accept ${duel.id}`, [{ label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: r.herbs }], n);
+      if (cj.mats.herbs < r.herbs) return R(`🧪 *${r.name}* duel — your ${j.mats.herbs} herbs cover your furnace; ${duel.challengerName} holds ${cj.mats.herbs}, ${r.herbs - cj.mats.herbs} more to gather. The duel stands — they gather, or you decline.`,
+        ['.antiduel decline ' + duel.id]);
     if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Furnace work', 'The duel stands.');
     delete w.antidoteDuels[duel.id];
     j.mats.herbs -= r.herbs; cj.mats.herbs -= r.herbs;
@@ -33741,7 +33819,8 @@ cmd('heirwar', 'Heir-faction wars + past-life memory forgeries', ctx => {
     if (price < 50) return R('Usage: .heirwar forge <stones≥50> — list a forged past-life fragment on the memory market');
     if (!n.heirFaction && !n.pastLife.fragments)
       return R('🕊️🎭 Forgers need a succession camp or a real fragment to copy. Join: .heirfaction join true|rival · remember: .pastlife remember');
-    if (j.mats.herbs < 5) return R(`Forging a memory burns 5 herbs for the ink (have ${j.mats.herbs}).`);
+    if (j.mats.herbs < 5) return riteGate(j, 'Forging a memory (herbs for the ink)', `.heirwar forge ${price}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 5 }], n);
     if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Heir-faction wars + past-life memory forgeries');
     j.mats.herbs -= 5;
     const quality = forgeryQuality(ctx.u, n);
@@ -33844,7 +33923,8 @@ cmd('sectregalia', 'Coronation regalia, sect-heir decrees + arbitration appeals'
     const live = sectDecreeActive(w, n.immortalSect.id);
     if (live) return R(`👑📜 ${SECT_DECREES[live.id][1]} already governs the ${IMMORTAL_SECTS[n.immortalSect.id].name} until ${new Date(live.until).toDateString()} (issued by ${live.byName}). One decree, one heir.`);
     if (n.immortalSect.merit < 30)
-      return R(`Issuing a sect decree spends 30 native merit (you hold ${n.immortalSect.merit}). Tribute: .immortalsect tribute stones 30`);
+      return riteGate(j, 'Issuing a sect decree', `.sectregalia decree ${id}`, [
+        { label: 'native merit', kind: 'nativemerit', have: n.immortalSect.merit, need: 30 }], n);
     n.immortalSect.merit -= 30; n.sectDecreesIssued++;
     w.sectDecrees[n.immortalSect.id] = { id, by: ctx.from, byName: ctx.u.name, until: Date.now() + 3 * DAY };
     w.chronicle2.unshift(`👑📜 ${ctx.u.name} decreed ${d[1]} for the ${IMMORTAL_SECTS[n.immortalSect.id].name}`);
@@ -34230,7 +34310,8 @@ cmd('patentsuit', 'Patent infringement suits + poison resistance vaccines', ctx 
     if (!n.antidotes.length)
       return R('💉 A vaccine dose is brewed from a carried antidote. Brew one: .antidote brew cleardew, then .patentsuit vaccine');
     if (j.mats.herbs < 6)
-      return R(`Vaccination burns 6 herbs with the antidote dose (have ${j.mats.herbs}).`);
+      return riteGate(j, 'Vaccination (herbs with the antidote dose)', '.patentsuit vaccine', [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 6 }], n);
     if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Patent infringement suits + poison resistance vaccines');
     n.antidotes.shift(); j.mats.herbs -= 6;
     n.vaccine.level++; n.vaccine.at = Date.now();
@@ -34558,7 +34639,8 @@ cmd('heirset', 'Regalia set bonuses, sect-heir succession trials + appeal preced
     const gate = n.successionTrial.gate;
     const [label, bar] = SUCCESSION_GATES[gate];
     if (n.immortalSect.merit < 10)
-      return R(`The ${label} spends 10 native merit (you hold ${n.immortalSect.merit}). Tribute: .immortalsect tribute stones 30`);
+      return riteGate(j, `The ${label}`, '.heirset trial', [
+        { label: 'native merit', kind: 'nativemerit', have: n.immortalSect.merit, need: 10 }], n);
     if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, `The ${label}`);
     n.immortalSect.merit -= 10;
     const score = successionGateScore(ctx.u, n, gate);
@@ -34896,7 +34978,8 @@ cmd('patentmarket', 'Patent licensing markets + vaccine boosters', ctx => {
     if (!n.antidotes.length)
       return R('💉 A booster dose is brewed from a carried antidote. Brew one: .antidote brew cleardew, then .patentmarket booster');
     if (j.mats.herbs < 10)
-      return R(`A booster burns 10 herbs with the antidote dose (have ${j.mats.herbs}).`);
+      return riteGate(j, 'A vaccine booster (herbs with the antidote dose)', '.patentmarket booster', [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 }], n);
     if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Patent licensing markets + vaccine boosters');
     n.antidotes.shift(); j.mats.herbs -= 10;
     n.vaccine.boosters = (n.vaccine.boosters || 0) + 1;
@@ -35567,7 +35650,8 @@ cmd('patentterm', 'Patent expiry/renewal + vaccine booster variants per poison',
     if (doseAt < 0)
       return R(`💉 A ${variant[1]} variant dose is brewed from a carried ${ANTIDOTE_RECIPES[variant[2]].name}. Brew one: .antidote brew ${variant[2]}, then .patentterm booster ${strain}`);
     if (j.mats.herbs < 10)
-      return R(`A variant booster burns 10 herbs with the dose (have ${j.mats.herbs}).`);
+      return riteGate(j, `A ${variant[1]} variant booster (herbs with the dose)`, `.patentterm booster ${strain}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 }], n);
     if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Patent expiry/renewal + vaccine booster variants per poison');
     n.antidotes.splice(doseAt, 1); j.mats.herbs -= 10;
     n.vaccine.variants[strain] = (n.vaccine.variants[strain] || 0) + 1;
@@ -35892,7 +35976,8 @@ cmd('regaliarelic', 'Regalia relic auctions + abdication regencies', ctx => {
     const live = sectDecreeActive(w, regency.sect);
     if (live) return R(`👑📜 ${SECT_DECREES[live.id][1]} already governs the ${IMMORTAL_SECTS[regency.sect].name} until ${new Date(live.until).toDateString()} (issued by ${live.byName}).`);
     if (n.immortalSect.merit < 30)
-      return R(`A regency decree spends 30 of the regent's native merit (you hold ${n.immortalSect.merit}).`);
+      return riteGate(j, 'A regency decree', `.regaliarelic decree ${id}`, [
+        { label: 'native merit', kind: 'nativemerit', have: n.immortalSect.merit, need: 30 }], n);
     n.immortalSect.merit -= 30; n.sectDecreesIssued++;
     w.sectDecrees[regency.sect] = { id, by: ctx.from, byName: ctx.u.name,
       regentFor: regency.heirName, until: Date.now() + 3 * DAY };
@@ -36958,7 +37043,8 @@ cmd('royaltyaudit', 'Patent compulsory-royalty audits + cross-strain booster cou
     if ((n.vaccine.variants[strain] || 0) >= VARIANT_BOOSTER_MAX)
       return R(`💉🧬 ${variant[1]} variant course already complete (${VARIANT_BOOSTER_MAX}/${VARIANT_BOOSTER_MAX}). Resistance vs strain ${Math.round(poisonResistanceFor(n, strain) * 100)}%.`);
     if (j.mats.herbs < CROSS_STRAIN_COURSE_HERBS)
-      return R(`A cross-strain course burns ${CROSS_STRAIN_COURSE_HERBS} herbs (have ${j.mats.herbs}).`);
+      return riteGate(j, 'A cross-strain course', `.royaltyaudit course ${strain}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: CROSS_STRAIN_COURSE_HERBS }], n);
     if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The course');
     j.mats.herbs -= CROSS_STRAIN_COURSE_HERBS;
     n.vaccine.variants[strain] = (n.vaccine.variants[strain] || 0) + 1;
@@ -37403,7 +37489,7 @@ cmd('dissentoverrule', 'Precedent dissent overruling + chain-appeal precedent ci
     const growth = precedent.royaltyCompound
       ? royaltyPoolCompound(precedent.royaltyPool || 0) : 0;
     if (j.stones < CHAIN_CITATION_ROYALTY + growth)
-      return R(`Citing chain law pays a ${CHAIN_CITATION_ROYALTY}-stone royalty${growth ? ` + ${growth} compounding growth` : ''} to its appellant (you hold ${j.stones}).`);
+      return royaltyGate(j, CHAIN_CITATION_ROYALTY + growth, `Citing chain law (royalty${growth ? ` incl. ${growth} compounding growth` : ''} to its appellant)`, '.dissentoverrule cite');
     j.stones -= CHAIN_CITATION_ROYALTY + growth;
     precedent.royaltyPool = (precedent.royaltyPool || 0)
       + CHAIN_CITATION_ROYALTY + growth;
@@ -37665,7 +37751,8 @@ cmd('royaltysuit', 'Patent royalty-audit suits + cross-strain master courses', c
     if ((n.vaccine.variants[strain] || 0) < VARIANT_BOOSTER_MAX)
       return R(`💉🧬👑 A ${variant[1]} master course needs its variant course COMPLETED (${n.vaccine.variants[strain] || 0}/${VARIANT_BOOSTER_MAX}). Deepen it: .patentterm booster ${strain} · cross-school it: .royaltyaudit course ${strain}`);
     if (j.mats.herbs < MASTER_COURSE_HERBS)
-      return R(`A master course burns ${MASTER_COURSE_HERBS} herbs (have ${j.mats.herbs}).`);
+      return riteGate(j, `A ${variant[1]} master course`, `.royaltysuit master ${strain}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: MASTER_COURSE_HERBS }], n);
     if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The master course');
     j.mats.herbs -= MASTER_COURSE_HERBS;
     n.vaccine.masters[strain] = true;
@@ -38572,7 +38659,8 @@ cmd('royaltyappeal', 'Patent royalty-suit appeals + master-course teaching', ctx
     if ((sn.vaccine.variants[strain] || 0) >= VARIANT_BOOSTER_MAX)
       return R(`💉🧬👑🎓 ${student.name}'s ${variant[1]} variant course already stands complete (${VARIANT_BOOSTER_MAX}/${VARIANT_BOOSTER_MAX}).`);
     if (sj.mats.herbs < MASTER_TEACH_HERBS)
-      return R(`Master teaching burns ${MASTER_TEACH_HERBS} of the student's herbs (${student.name} holds ${sj.mats.herbs}).`);
+      return R(`🎓 *Master teaching* — wants ${MASTER_TEACH_HERBS} of the student's herbs; ${student.name} holds ${sj.mats.herbs}, ${MASTER_TEACH_HERBS - sj.mats.herbs} more. Their herbs, their gathering: ${student.name} gathers (.profession work · .explore), then you teach again.`,
+        ['.royaltyappeal teach']);
     if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Teach');
     sj.mats.herbs -= MASTER_TEACH_HERBS;
     j.mats.herbs += MASTER_TEACH_HERBS - 5;
@@ -38759,7 +38847,7 @@ cmd('renewalsunset', 'Heir-war renewal-ratification sunsets + auth panel-appeal 
       // Wave 15 panel-precedent royalties (.sunsetappeal): citing
       // panel law pays its candidate a royalty into their pool.
       if (j.stones < PANEL_PRECEDENT_ROYALTY)
-        return R(`Citing panel precedent pays a ${PANEL_PRECEDENT_ROYALTY}-stone royalty to its candidate (you hold ${j.stones}).`);
+        return royaltyGate(j, PANEL_PRECEDENT_ROYALTY, 'Citing panel precedent (royalty to its candidate)', '.renewalsunset precedent cite');
       j.stones -= PANEL_PRECEDENT_ROYALTY;
       const latest = w.authPanelPrecedents.at(-1);
       // Wave 16 panel-royalty compounding (.sunsetprecedent): a
@@ -38821,7 +38909,7 @@ cmd('forgeryprecedent', 'Provenance forgery-appeal precedents + reserve buyout c
     // Wave 16 forgery-precedent royalties (.forgeryroyalty):
     // citing forgery law pays its holder a royalty.
     if (j.stones < FORGERY_PRECEDENT_ROYALTY)
-      return R(`Citing forgery precedent pays a ${FORGERY_PRECEDENT_ROYALTY}-stone royalty to its holder (you hold ${j.stones}).`);
+      return royaltyGate(j, FORGERY_PRECEDENT_ROYALTY, 'Citing forgery precedent (royalty to its holder)', '.forgeryprecedent cite');
     j.stones -= FORGERY_PRECEDENT_ROYALTY;
     const latestForgery = w.forgeryAppealPrecedents.at(-1);
     latestForgery.royaltyPool = (latestForgery.royaltyPool || 0)
@@ -38884,7 +38972,7 @@ cmd('dissentprecedent', 'Precedent dissent-appeal precedents + royalty-pool comp
       return R('👑⚖️📜↩️📜 Precedent citation discounts an overruled dissenter\'s appeal bond. Your dissent must stand overruled first: .dissentoverrule');
     // Wave 16 dissent-precedent royalties (.dissentroyalty).
     if (j.stones < DISSENT_PRECEDENT_ROYALTY)
-      return R(`Citing dissent precedent pays a ${DISSENT_PRECEDENT_ROYALTY}-stone royalty to its dissenter (you hold ${j.stones}).`);
+      return royaltyGate(j, DISSENT_PRECEDENT_ROYALTY, 'Citing dissent precedent (royalty to its dissenter)', '.dissentprecedent cite');
     j.stones -= DISSENT_PRECEDENT_ROYALTY;
     const latestDissent = w.dissentAppealPrecedents.at(-1);
     latestDissent.royaltyPool = (latestDissent.royaltyPool || 0)
@@ -39119,7 +39207,7 @@ cmd('royaltyprecedent', 'Patent royalty-appeal precedents + master teaching line
       return R('☠️📜⚖️↩️📜 Precedent citation discounts a sued holder\'s royalty appeal bond. A settled suit must stand under your patent first: .royaltysuit');
     // Wave 16 royalty-precedent royalties (.lineageschool).
     if (j.stones < ROYALTY_PRECEDENT_ROYALTY)
-      return R(`Citing royalty precedent pays a ${ROYALTY_PRECEDENT_ROYALTY}-stone royalty to its holder (you hold ${j.stones}).`);
+      return royaltyGate(j, ROYALTY_PRECEDENT_ROYALTY, 'Citing royalty precedent (royalty to its holder)', '.royaltyprecedent cite');
     j.stones -= ROYALTY_PRECEDENT_ROYALTY;
     const latestRoyalty = w.royaltyAppealPrecedents.at(-1);
     latestRoyalty.royaltyPool = (latestRoyalty.royaltyPool || 0)
@@ -39536,7 +39624,7 @@ cmd('forfeitprecedent', 'Regent forfeit-appeal precedents + whistleblower stipen
     // Wave 17 forfeit-precedent royalties (.forfeitroyalty):
     // citing forfeit law pays its regent a royalty.
     if (j.stones < FORFEIT_PRECEDENT_ROYALTY)
-      return R(`Citing forfeit precedent pays a ${FORFEIT_PRECEDENT_ROYALTY}-stone royalty to its regent (you hold ${j.stones}).`);
+      return royaltyGate(j, FORFEIT_PRECEDENT_ROYALTY, 'Citing forfeit precedent (royalty to its regent)', '.forfeitprecedent cite');
     j.stones -= FORFEIT_PRECEDENT_ROYALTY;
     const latestForfeit = w.forfeitAppealPrecedents.at(-1);
     latestForfeit.royaltyPool = (latestForfeit.royaltyPool || 0)
@@ -39844,7 +39932,7 @@ cmd('sunsetprecedent', 'Heir-war sunset-appeal precedents + panel-royalty compou
       return R('👑🌑🕊️🔄📜🌇↩️📜 Sunset precedent already cited on this sunset — both camps appeal to restore it plus a further day: .sunsetappeal appeal');
     // Wave 17 sunset-precedent royalties (.sunsetroyalty).
     if (j.stones < SUNSET_PRECEDENT_ROYALTY)
-      return R(`Citing sunset precedent pays a ${SUNSET_PRECEDENT_ROYALTY}-stone royalty to its camps (you hold ${j.stones}).`);
+      return royaltyGate(j, SUNSET_PRECEDENT_ROYALTY, 'Citing sunset precedent (royalty to its camps)', '.sunsetprecedent cite');
     j.stones -= SUNSET_PRECEDENT_ROYALTY;
     const latestSunset = w.sunsetAppealPrecedents.at(-1);
     latestSunset.royaltyPool = (latestSunset.royaltyPool || 0)
@@ -39982,7 +40070,7 @@ cmd('dissentcompound', 'Precedent dissent-royalty compounding + compound-claim p
     // Wave 18 claim-precedent royalties (.dissentclaim): citing
     // claim law pays its appellant a royalty.
     if (j.stones < CLAIM_PRECEDENT_ROYALTY)
-      return R(`Citing compound-claim precedent pays a ${CLAIM_PRECEDENT_ROYALTY}-stone royalty to its appellant (you hold ${j.stones}).`);
+      return royaltyGate(j, CLAIM_PRECEDENT_ROYALTY, 'Citing compound-claim precedent (royalty to its appellant)', '.dissentcompound precedent cite');
     j.stones -= CLAIM_PRECEDENT_ROYALTY;
     const latestClaim = w.compoundClaimPrecedents.at(-1);
     latestClaim.royaltyPool = (latestClaim.royaltyPool || 0)
@@ -40023,7 +40111,7 @@ cmd('lockprecedent', 'Raid lock-break precedents + combo-chain cashout reinvestm
     // Wave 18 lock-precedent royalties (.lockroyalty): citing
     // lock-break law pays its breaker a royalty.
     if (j.stones < LOCK_PRECEDENT_ROYALTY)
-      return R(`Citing lock-break precedent pays a ${LOCK_PRECEDENT_ROYALTY}-stone royalty to its breaker (you hold ${j.stones}).`);
+      return royaltyGate(j, LOCK_PRECEDENT_ROYALTY, 'Citing lock-break precedent (royalty to its breaker)', '.lockprecedent cite');
     j.stones -= LOCK_PRECEDENT_ROYALTY;
     const latestLock = w.lockBreakPrecedents.at(-1);
     latestLock.royaltyPool = (latestLock.royaltyPool || 0)
@@ -40137,7 +40225,7 @@ cmd('reprievedividend', 'Stable league reprieve-pool dividends + dowry-release p
     // Wave 18 release-precedent royalties (.reprievecompound):
     // citing release law pays its houses a royalty.
     if (j.stones < RELEASE_PRECEDENT_ROYALTY)
-      return R(`Citing dowry-release precedent pays a ${RELEASE_PRECEDENT_ROYALTY}-stone royalty to its houses (you hold ${j.stones}).`);
+      return royaltyGate(j, RELEASE_PRECEDENT_ROYALTY, 'Citing dowry-release precedent (royalty to its houses)', '.reprievedividend precedent cite');
     j.stones -= RELEASE_PRECEDENT_ROYALTY;
     const latestRelease = w.dowryReleasePrecedents.at(-1);
     latestRelease.royaltyPool = (latestRelease.royaltyPool || 0)
@@ -40183,7 +40271,8 @@ cmd('royaltycompound', 'Patent royalty-royalty compounding + lineage school cour
     if (level >= SCHOOL_COURSE_MAX)
       return R(`💉🧬🏫📚 Your ${variant[1]} school course stands complete (${SCHOOL_COURSE_MAX}/${SCHOOL_COURSE_MAX}; resistance ${Math.round(poisonResistanceFor(n, strain) * 100)}% total — .poisoncraft strike composes it).`);
     if (j.mats.herbs < SCHOOL_COURSE_HERBS)
-      return R(`A school course burns ${SCHOOL_COURSE_HERBS} herbs (you hold ${j.mats.herbs}).`);
+      return riteGate(j, `A ${variant[1]} school course`, `.royaltycompound course ${strain}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: SCHOOL_COURSE_HERBS }], n);
     if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Study');
     j.mats.herbs -= SCHOOL_COURSE_HERBS;
     n.vaccine.schoolCourse[strain] = level + 1;
@@ -40966,7 +41055,7 @@ cmd('resonancecompound', 'Hunter guild hall resonance-dividend compounding + yie
     if (!stake || !pool.yieldCompoundBy?.[ctx.from])
       return R('🎯🛡️💎📈💎📜 Precedent citation deepens a standing compound yield. Compound it first: .resonancetier compound');
     if (j.stones < YIELD_CLAIM_PRECEDENT_ROYALTY)
-      return R(`Citing yield-claim precedent pays a ${YIELD_CLAIM_PRECEDENT_ROYALTY}-stone royalty to its holder (you hold ${j.stones}).`);
+      return royaltyGate(j, YIELD_CLAIM_PRECEDENT_ROYALTY, 'Citing yield-claim precedent (royalty to its holder)', '.resonancecompound precedent cite');
     j.stones -= YIELD_CLAIM_PRECEDENT_ROYALTY;
     const latestYield = w.yieldClaimPrecedents.at(-1);
     latestYield.royaltyPool = (latestYield.royaltyPool || 0)
@@ -41026,7 +41115,7 @@ cmd('sunsetcompound', 'Heir-war sunset-royalty compounding + panel-claim precede
     if (!mine)
       return R('🕊️🔏📜💎📈📜 Precedent citation deepens a standing compound panel claim. Compound a panel pool first: .sunsetprecedent compound');
     if (j.stones < PANEL_CLAIM_PRECEDENT_ROYALTY)
-      return R(`Citing panel-claim precedent pays a ${PANEL_CLAIM_PRECEDENT_ROYALTY}-stone royalty to its candidate (you hold ${j.stones}).`);
+      return royaltyGate(j, PANEL_CLAIM_PRECEDENT_ROYALTY, 'Citing panel-claim precedent (royalty to its candidate)', '.sunsetcompound precedent cite');
     j.stones -= PANEL_CLAIM_PRECEDENT_ROYALTY;
     const latestPanel = w.panelClaimPrecedents.at(-1);
     latestPanel.royaltyPool = (latestPanel.royaltyPool || 0)
@@ -41087,7 +41176,7 @@ cmd('forgerylaw', 'Provenance forgery-claim precedents + buyback-auction royalti
     if (!mine)
       return R('👑🏺📜💎📈📜 Precedent citation deepens a standing compound forgery claim. Compound a forgery pool first: .forgerycompound compound');
     if (j.stones < FORGERY_CLAIM_PRECEDENT_ROYALTY)
-      return R(`Citing forgery-claim precedent pays a ${FORGERY_CLAIM_PRECEDENT_ROYALTY}-stone royalty to its holder (you hold ${j.stones}).`);
+      return royaltyGate(j, FORGERY_CLAIM_PRECEDENT_ROYALTY, 'Citing forgery-claim precedent (royalty to its holder)', '.forgerylaw precedent cite');
     j.stones -= FORGERY_CLAIM_PRECEDENT_ROYALTY;
     const latest = w.forgeryClaimPrecedents.at(-1);
     latest.royaltyPool = (latest.royaltyPool || 0)
@@ -41258,7 +41347,7 @@ cmd('lockcompound', 'Raid lock-royalty compounding + reinvestment-ultimate prece
     if (raid.reinvestmentUltimatePrecedentCited)
       return R('🏷️🌟⛓️↩️🌟📜 Reinvestment-ultimate precedent already cited — priming folds one link deeper: .lockroyalty ultimate');
     if (j.stones < REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY)
-      return R(`Citing reinvestment-ultimate precedent pays a ${REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY}-stone royalty to its holder (you hold ${j.stones}).`);
+      return royaltyGate(j, REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY, 'Citing reinvestment-ultimate precedent (royalty to its holder)', '.lockcompound precedent cite');
     j.stones -= REINVESTMENT_ULTIMATE_PRECEDENT_ROYALTY;
     const latest = w.reinvestmentUltimatePrecedents.at(-1);
     latest.royaltyPool = (latest.royaltyPool || 0)
@@ -41464,7 +41553,7 @@ cmd('royaltyclaimlaw', 'Patent royalty-claim precedents + lineage school graduat
     if (!mine)
       return R('☠️📜⚖️💎📈📜 Precedent citation deepens a standing compound royalty claim. Compound a royalty pool first: .royaltycompound compound');
     if (j.stones < ROYALTY_CLAIM_PRECEDENT_ROYALTY)
-      return R(`Citing royalty-claim precedent pays a ${ROYALTY_CLAIM_PRECEDENT_ROYALTY}-stone royalty to its holder (you hold ${j.stones}).`);
+      return royaltyGate(j, ROYALTY_CLAIM_PRECEDENT_ROYALTY, 'Citing royalty-claim precedent (royalty to its holder)', '.royaltyclaimlaw precedent cite');
     j.stones -= ROYALTY_CLAIM_PRECEDENT_ROYALTY;
     const latest = w.royaltyClaimPrecedents.at(-1);
     latest.royaltyPool = (latest.royaltyPool || 0)
@@ -41501,7 +41590,8 @@ cmd('royaltyclaimlaw', 'Patent royalty-claim precedents + lineage school graduat
     if (level >= GRADUATION_COURSE_MAX)
       return R(`💉🧬🏫🎓📚 Your ${variant[1]} graduation course stands complete (${GRADUATION_COURSE_MAX}/${GRADUATION_COURSE_MAX}; resistance ${Math.round(poisonResistanceFor(n, strain) * 100)}% total — .poisoncraft strike composes it).`);
     if (j.mats.herbs < GRADUATION_COURSE_HERBS)
-      return R(`A graduation course burns ${GRADUATION_COURSE_HERBS} herbs (you hold ${j.mats.herbs}).`);
+      return riteGate(j, `A ${variant[1]} graduation course`, `.royaltyclaimlaw course ${strain}`, [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: GRADUATION_COURSE_HERBS }], n);
     if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Study');
     j.mats.herbs -= GRADUATION_COURSE_HERBS;
     // Wave 20 graduation-course precedents (.graduationlaw): a
