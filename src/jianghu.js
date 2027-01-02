@@ -2579,48 +2579,95 @@ cmd('awaken', 'jianghu', 'Random awakening: talent grade rolled once', ctx => {
 }, ['awakening','talent']);
 cmd('path', 'jianghu', 'Choose your class/path', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
-  // Choose-door coherence: bogus subs fell through to the list
-  // unnamed, bogus ids usage-refused unnamed, extra words were
-  // ignored while choosing (and paying the switch cost), and
-  // inherited keys (constructor) passed PATHS[sub] and chose an
-  // undefined path + system.
+  // Scene-delta34: path walls were flat — no attribute bonus named,
+  // re-choose offered as a dead door, switch distance only on info,
+  // unknown/no-id bare Usage. Bonus exact, only doors that commit.
+  const bonus = id => Object.entries(PATH_ATTRS[id] || {})
+    .map(([k, v]) => `${k.toUpperCase()} +${v}`).join(' · ');
+  const pathRows = () => Object.entries(PATHS).map(([id, d]) =>
+    j.path === id
+      ? { id: '.attrs', title: `${d} · yours`, description: `Bonus ${bonus(id)} · switching away wants 100 stones` }
+      : j.path && j.stones < 100
+        ? { id: `.path ${id} info`, title: d, description: `Bonus ${bonus(id)} · switch wants 100 stones, ${100 - j.stones} more` }
+        : { id: `.path choose ${id}`, title: `Choose ${d}`, description: `Bonus ${bonus(id)}${j.path ? ' · switch 100 stones' : ' · first path free'}` });
+  const listOut = head => {
+    const doors = j.path
+      ? [{ label: '📊 Attributes', id: '.attrs', why: `bonus ${bonus(j.path)} riding you` },
+         { label: '🧬 Awaken / talent', id: '.awaken', why: j.talent ? `${j.talent.name} ×${j.talent.mult}` : 'no talent rolled yet' }]
+      : [{ label: '🧘 Choose Cultivator', id: '.path choose cultivator', why: `free · bonus ${bonus('cultivator')}` },
+         { label: '🧛 Choose Vampire', id: '.path choose vampire', why: `free · bonus ${bonus('vampire')}` }];
+    const out = doorReply(head + '\n' + Object.entries(PATHS).map(([id, d]) =>
+      `${d}${j.path === id ? ' · yours' : ''} — bonus ${bonus(id)}\n   🎙️ ${pathLoreOf(id)[0]}`).join('\n') +
+      '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, '🧭 Paths — choose applied at once');
+    out.list.sections[0].rows = pathRows();
+    return out;
+  };
   if (sub && sub !== 'choose' && !Object.hasOwn(PATHS, sub))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .path [choose <id>|<id> info]`);
+    return listOut(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. ` +
+      `First path is free, switching wants 100 stones (you hold ${j.stones}); every bonus applies at once:`);
   if (Object.hasOwn(PATHS, sub) && (ctx.args[1] || '').toLowerCase() === 'info') {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .path ${sub} info`);
-    const switching = j.path && j.path !== sub;
+    const mine = j.path === sub, switching = j.path && !mine;
     const short = switching && j.stones < 100;
-    return attachLore(R(`🧭 *${PATHS[sub]}*${j.path === sub ? ' · yours' : ''}\n🎙️ ${pathLoreOf(sub)[0]}` +
-      (switching ? `\nSwitching from ${PATHS[j.path]} wants 100 stones — ${short ? `${100 - j.stones} more (you hold ${j.stones})` : `you hold ${j.stones}, the road is paid for`}.` : ''),
-      [short
-        ? (j.sect && j.energy >= 15
-          ? { label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand', why: '15 energy · earn the switch' }
-          : { label: '⚔️ Hunt for stones', id: '.explore', why: '12 energy · victory pays stones' })
-        : { label: `🧭 Choose ${sub}`, id: `.path choose ${sub}` },
-       { label: '🎨 Photoreal art', id: pathArtDoorOf(sub) },
-       { label: '🧭 All paths', id: '.path' }]), 'path', sub, `🧭 ${PATHS[sub]}`);
+    const doors = mine
+      ? [{ label: '📊 Attributes', id: '.attrs', why: `bonus ${bonus(sub)} riding you` },
+         { label: '🎨 Photoreal art', id: pathArtDoorOf(sub) },
+         { label: '🧭 All paths', id: '.path', why: 'switching wants 100 stones' }]
+      : short
+        ? [(j.sect && j.energy >= 15
+            ? { label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand', why: `15 energy · switch wants ${100 - j.stones} more stones` }
+            : { label: '⚔️ Hunt for stones', id: '.explore', why: `12 energy · switch wants ${100 - j.stones} more stones` }),
+           { label: '🎨 Photoreal art', id: pathArtDoorOf(sub) },
+           { label: '🧭 All paths', id: '.path' }]
+        : [{ label: `🧭 Choose ${sub}`, id: `.path choose ${sub}`,
+             why: switching ? `100 stones · lands ${j.stones - 100} stones` : 'first path free' },
+           { label: '🎨 Photoreal art', id: pathArtDoorOf(sub) },
+           { label: '🧭 All paths', id: '.path' }];
+    const out = doorReply(`🧭 *${PATHS[sub]}*${mine ? ' · yours' : ''} — bonus ${bonus(sub)} on every check that reads it.\n🎙️ ${pathLoreOf(sub)[0]}` +
+      (mine ? `\nAlready walking it; re-choosing changes nothing and burns nothing.`
+        : switching ? `\nSwitching from ${PATHS[j.path]} (bonus ${bonus(j.path)}) wants 100 stones — ${short ? `${100 - j.stones} more (you hold ${j.stones})` : `you hold ${j.stones}, lands ${j.stones - 100} stones`}.`
+        : `\nFirst path is free; switching later wants 100 stones.`) +
+      '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why || ''}`).join('\n'),
+      doors, 'Path — applied at once');
+    return attachLore(out, 'path', sub, `🧭 ${PATHS[sub]}`);
   }
   if (sub && ctx.args.length > (sub === 'choose' ? 2 : 1))
     return R(`⚠️ Extra “${ctx.args.slice(sub === 'choose' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .path ${sub}${sub === 'choose' ? ' <id>' : ''}`);
   if (sub === 'choose' || Object.hasOwn(PATHS, sub)) {
     const id = Object.hasOwn(PATHS, sub) ? sub : (ctx.args[1]||'').toLowerCase();
     if (id && !Object.hasOwn(PATHS, id))
-      return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .path choose <${Object.keys(PATHS).join('|')}>`);
-    if (!id) return R('Usage: .path choose <'+Object.keys(PATHS).join('|')+'>');
-    if (j.path && j.path !== id && j.stones < 100)
+      return listOut(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Pick a road that exists:`);
+    if (!id) return listOut(`🧭 *Choosing wants a road* — first path free, bonus applies at once, switching later wants 100 stones (you hold ${j.stones}):`);
+    if (j.path === id) {
+      const doors = [{ label: '📊 Attributes', id: '.attrs', why: `bonus ${bonus(id)} riding you` },
+        { label: '🧭 All paths', id: '.path', why: 'switching wants 100 stones' }];
+      return doorReply(`🧭 *${PATHS[id]}* is already yours — nothing changed, no stones burned (you hold ${j.stones}). Bonus ${bonus(id)} rides every check:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+        doors, 'Path — applied at once');
+    }
+    if (j.path && j.stones < 100)
       return stoneGate(j, 100, `Switching ${PATHS[j.path]} → ${PATHS[id]}`, `.path choose ${id}`);
-    if (j.path && j.path !== id) j.stones -= 100;
+    const prev = j.path;
+    if (prev) j.stones -= 100;
     j.path = id;
     if (SYSTEMS[id]) j.system = id;
-    return attachLore(R(`🧭 Path chosen: *${PATHS[id]}*${j.talent?` · talent ${j.talent.name}`:' · awaken first for talent: .awaken'}\n🎙️ ${pathLoreOf(id)[0]}`, ['.awaken','.ability','.trial']), 'path', id, `🧭 ${PATHS[id]}`);
+    const doors = [];
+    if (!j.talent) doors.push({ label: '🧬 Awaken talent', id: '.awaken', why: 'talent rides the path you picked' });
+    doors.push({ label: '📊 Attributes', id: '.attrs', why: `bonus ${bonus(id)} now riding you` },
+      { label: '⚔️ Ability book', id: '.ability', why: 'grow the road' });
+    const out = doorReply(`🧭 Path chosen: *${PATHS[id]}* — bonus ${bonus(id)} applies at once` +
+      `${prev ? `, left ${PATHS[prev]} for 100 stones (${j.stones} stones left)` : ', first path free'}` +
+      `${j.talent ? ` · talent ${j.talent.name} ×${j.talent.mult}` : ' · no talent yet'}.\n🎙️ ${pathLoreOf(id)[0]}\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, 'Path — applied at once');
+    return attachLore(out, 'path', id, `🧭 ${PATHS[id]}`);
   }
-  const out = R(`🧭 *PATHS / CLASSES* — yours: ${j.path?PATHS[j.path]:'none'}\n`+Object.entries(PATHS).map(([id,d])=>`.path ${id} info — ${d}\n   🎙️ ${pathLoreOf(id)[0]}`).join('\n'),
-    ['.path choose cultivator','.path choose vampire','.awaken']);
-  out.list = { title: '🧭 Paths / classes', sections: [{ title: 'Paths', rows: Object.entries(PATHS).map(([id, d]) => ({ id: `.path ${id} info`, title: `${d}${j.path === id ? ' · yours' : ''}`, description: pathLoreOf(id)[0] })) }] };
-  return out;
+  return listOut(`🧭 *PATHS / CLASSES* — yours: ${j.path ? `${PATHS[j.path]} (bonus ${bonus(j.path)})` : 'none yet — no bonus rides you'}. ` +
+    `${j.path ? `Switching wants 100 stones (you hold ${j.stones}${j.stones < 100 ? `, ${100 - j.stones} more` : `, lands ${j.stones - 100}`}).` : 'First path is free.'} ` +
+    `Talent: ${j.talent ? `${j.talent.name} ×${j.talent.mult}` : 'unawakened — .awaken rolls it'}:`);
 }, ['class','classes']);
-
 // Level trials: difficulty scales with total level; gate major breakthroughs.
 export const totalLevel = j => j.realm * 9 + j.stage + j.sysLevel;
 const TRIAL_KINDS = [ ['cultivate','Cultivate'],['explore','Explore/hunt'],['contract','Contracts/duels'],['errand','Sect errands'],['forge','Forge/brew/work'] ];
@@ -3190,14 +3237,33 @@ export function resolveQuest(u, q, roll) {
 }
 cmd('attrs', 'jianghu', 'Attribute sheet: STR AGI VIT INT LUK PER CHA WIL + derived', ctx => {
   const a = attributes(ctx.u), j = ensureJ(ctx.u);
-  return R(`📊 *ATTRIBUTES — ${ctx.u.name}*\n${realmName(j)} · Level ${a.level} · 🧍 Body ${a.body} · ⚔️ Combat ${a.power} · ❤️ HP ${a.hp}\n` +
+  // Scene-delta34: sheet was a flat receipt — no strongest/weakest,
+  // stat points held unnamed, injury cost unpriced, doors state-blind.
+  const names = { str:'STR', agi:'AGI', vit:'VIT', int:'INT', luck:'LUK', per:'PER', cha:'CHA', wil:'WIL' };
+  const ranked = Object.keys(names).map(k => [k, a[k]]).sort((x, y) => y[1] - x[1]);
+  const [topK, topV] = ranked[0], [lowK, lowV] = ranked[ranked.length - 1];
+  const pts = Math.max(0, Math.floor(j.statPoints) || 0);
+  const doors = [];
+  if (pts > 0) doors.push({ label: `📊 Spend point on ${names[lowK]}`, id: `.sysstats add ${lowK}`,
+    why: `${pts} stat points held · weakest ${names[lowK]} ${lowV} → ${lowV + 1}` });
+  if (a.injury) doors.push({ label: '🍲 Cook & heal', id: '.cook',
+    why: `injury ${a.injury} cuts combat power ${Math.min(50, a.injury * 5)}%` });
+  if (!j.path) doors.push({ label: '🧭 Choose your path', id: '.path', why: 'path bonus rides every check' });
+  else if (!j.talent) doors.push({ label: '🧬 Awaken talent', id: '.awaken', why: 'talent multiplies qi gains' });
+  doors.push({ label: '📜 Quest board', id: '.quests', why: `checks read these numbers · combat ${a.power}` });
+  const out = doorReply(`📊 *ATTRIBUTES — ${ctx.u.name}* — strongest ${names[topK]} ${topV}, weakest ${names[lowK]} ${lowV}; checks roll against exactly these numbers.\n` +
+    `${realmName(j)} · Level ${a.level} · 🧍 Body ${a.body} · ⚔️ Combat ${a.power} · ❤️ HP ${a.hp}\n` +
     `💪 STR ${a.str} · 🏃 AGI ${a.agi} · 🛡️ VIT ${a.vit} · 🧠 INT ${a.int}\n🍀 LUK ${a.luck} · 👁️ PER ${a.per} · 🗣️ CHA ${a.cha} · 🔥 WIL ${a.wil}\n` +
     `🎯 Crit ${Math.round(a.crit*100)}% · 💨 Dodge ${Math.round(a.dodge*100)}% · 🎁 Loot ×${a.loot.toFixed(2)} · 🤝 Social ${a.social} · ⚙️ Gear ${a.gear} (combat only)` +
     `${a.bankedQi || a.bankedSysXp ? `\n🏦 Banked ${a.bankedQi} qi · ${a.bankedSysXp} XP — body tempering +${Math.round(a.tempering*100)}% while promotion quest gates the level` : ''}` +
-    `${a.injury?`\n🤕 Injury ${a.injury} — power reduced. Heal: .cook, healer profession, rest (energy regen).`:''}\n` +
-    `Path ${j.path||'none'} · Talent ${j.talent?.name||'unawakened'} · Rep ${j.rep} · Chaos ${j.chaos} · Quest streak ${j.questStreak}\n` +
-    `Grow: .sysstats add <stat> · .cells absorb · .awaken · .forge/.refine · quests: .quests`,
-    ['.quests','.sysstats','.awaken']);
+    `${a.injury ? `\n🤕 Injury ${a.injury} — combat power cut ${Math.min(50, a.injury * 5)}% until healed (.cook, healer, rest).` : ''}\n` +
+    `Path ${j.path || 'none'} · Talent ${j.talent?.name || 'unawakened'} · Rep ${j.rep} · Chaos ${j.chaos} · Quest streak ${j.questStreak} · ${pts} stat points held${pts ? ' — spend them, they lift nothing in the pouch' : ' — promotion grants +3'}\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Attributes — applied at once');
+  if (pts > 0) out.list.sections[0].rows = Object.keys(names).map(k =>
+    ({ id: `.sysstats add ${k}`, title: `📊 ${names[k]} ${a[k]} → ${a[k] + 1}`,
+       description: `${pts} stat points held${k === lowK ? ' · weakest' : k === topK ? ' · strongest' : ''}` }));
+  return out;
 }, ['attributes','power','sheet']);
 cmd('quests', 'jianghu', 'Generated quest board scaled to your power/attributes', ctx => {
   const j = ensureJ(ctx.u);
@@ -3339,17 +3405,31 @@ function jobTable(rows) { // Forbes-style table, WhatsApp-monospace safe
 // .jobs board+stations merged in workloops.js (one handler, both systems)
 cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
   const j = ensureJ(ctx.u);
-  if (!j.job || !Object.hasOwn(JOBS, j.job)) return R('No job yet. Board: .jobs — blacksmith, minehand, herb gatherer and nine more.');
+  // Scene-delta34: no-job was a flat line, success hid energy/wallet
+  // landing and mastery distance, .shift door offered when energy
+  // could not pay it again.
+  if (!j.job || !Object.hasOwn(JOBS, j.job)) {
+    const doors = Object.entries(JOBS).slice(0, 3).map(([id, job]) =>
+      ({ label: `${job.icon} ${job.name}`, id: `.jobs ${id}`,
+         why: `${job.energy} energy · pay ${fmt(job.pay)} · ${Object.entries(job.yield).map(([k, v]) => `+${v} ${k}`).join(' ')}` }));
+    const out = doorReply(`⚒️ *No job yet* — no shift was worked and no energy spent. A trade pays cash plus mats every shift and mastery raises both; pick one (all twelve on .jobs):\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, 'Jobs — applied at once');
+    out.list.sections[0].rows = Object.entries(JOBS).map(([id, job]) =>
+      ({ id: `.jobs ${id}`, title: `${job.icon} ${job.name}`,
+         description: `${job.energy} energy · pay ${fmt(job.pay)} · ${job.desc}` }));
+    return out;
+  }
   const job = JOBS[j.job];
   if (!spendEnergy(j, job.energy)) return energyGate(ctx.u, j, job.energy, 'Work shift');
   const a = attributes(ctx.u);
   const rankBefore = jobRank(j.jobs[j.job] || 0);
-  const attrEdge = job.attrs.reduce((s, k) => s + a[k], 0) / job.attrs.length;
+  const attrEdge = job.attrs.reduce((sum, k) => sum + a[k], 0) / job.attrs.length;
   const profBonus = job.prof && j.profession === job.prof ? 1.3 : 1;
   const mult = (1 + rankBefore * 0.35) * profBonus * (0.85 + attrEdge / 120) * (0.85 + ctx.peace.rng() * 0.5);
   const pay = Math.round(job.pay * mult);
   ctx.u.wallet += pay; j.shifts++;
-  const gains = [`+${fmt(pay)}`];
+  const gains = [`+${fmt(pay)} (wallet ${fmt(ctx.u.wallet)})`];
   for (const [k, v] of Object.entries(job.yield)) {
     const amt = Math.max(1, Math.round(v * (1 + rankBefore * 0.5)));
     if (k === 'ore') j.mats.ore += amt;
@@ -3359,29 +3439,80 @@ cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
     else if (k === 'qi') gainQi(ctx.u, amt);
     else if (k === 'food') j.food += amt;
     else if (k === 'energy') j.energy = Math.min(100, j.energy + amt);
-    gains.push(`+${amt} ${k}`);
+    const held = k === 'ore' || k === 'herbs' ? j.mats[k] : k === 'qi' ? j.qi : j[k];
+    gains.push(`+${amt} ${k} (now ${held})`);
   }
   const xpGain = Math.round(14 * profBonus + attrEdge / 4);
   j.jobs[j.job] = (j.jobs[j.job] || 0) + xpGain;
   quest(ctx.u, 'profession'); quest(ctx.u, 'forge');
   const rankAfter = jobRank(j.jobs[j.job]);
   const promoted = rankAfter > rankBefore;
-  const next = rankAfter < JOB_RANKS.length - 1 ? ` · next rank at ${jobXpNeed(rankAfter)} xp` : ' · peak rank';
-  return R(`${sceneCard(job.scene)}\n${job.icon} *Shift done — ${job.name}* (${JOB_RANKS[rankAfter]})\n${gains.join(' · ')} · mastery +${xpGain} xp (${j.jobs[j.job]}${next})${profBonus > 1 ? '\n🧭 Profession synergy ×1.3 — your trade and your job are one road.' : ''}${promoted ? `\n🏆 *PROMOTION EXAM PASSED — ${JOB_RANKS[rankAfter]} ${job.name}!* Pay and yields rise with rank.` : ''}`,
-    ['.shift', '.worktable', '.jobs']);
+  const next = rankAfter < JOB_RANKS.length - 1
+    ? `${jobXpNeed(rankAfter) - j.jobs[j.job]} xp to ${JOB_RANKS[rankAfter + 1]} (promotion at ${jobXpNeed(rankAfter)} xp)`
+    : 'peak rank';
+  const doors = [];
+  if (j.energy >= job.energy) doors.push({ label: `⚒️ Another shift (${job.energy} energy)`, id: '.shift',
+    why: `energy ${Math.floor(j.energy)} · ${next}` });
+  else doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)}/${job.energy} for another shift` });
+  doors.push({ label: '🏆 Work table', id: '.worktable', why: `${j.shifts} shifts worked` },
+    { label: '⚒️ All jobs', id: '.jobs', why: 'switching trades keeps mastery' });
+  return doorReply(`${sceneCard(job.scene)}\n${job.icon} *Shift done — ${job.name}* (${JOB_RANKS[rankAfter]}) · energy ${Math.floor(j.energy)} left\n` +
+    `${gains.join(' · ')} · mastery +${xpGain} xp (now ${j.jobs[j.job]} xp — ${next})` +
+    `${profBonus > 1 ? '\n🧭 Profession synergy ×1.3 — your trade and your job are one road.' : ''}` +
+    `${promoted ? `\n🏆 *PROMOTION EXAM PASSED — ${JOB_RANKS[rankAfter]} ${job.name}!* Pay and yields rise with rank.` : ''}\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Shift — applied at once');
 }, ['workshift']);
 cmd('scene', 'jianghu', 'Unicode scene cards: mine, forge, cultivate, herbs…', ctx => {
+  const j = ensureJ(ctx.u);
   const id = (ctx.args[0] || '').toLowerCase();
   const names = { mine:'Spirit Mine', forge:'Thunder Forge', cultivate:'Meditation Pool', herbs:'Herb Garden', array:'Array Hall', beast:'Beast Pens', caravan:'Trade Road', kitchen:'Sect Kitchen', talisman:'Talisman Workshop', farm:'Spirit Fields', courier:'Courier Route', auction:'Auction House' };
-  // Arcade-door coherence: bogus ids fell through to the list
-  // unnamed, inherited keys (constructor) passed SCENES[id] and
-  // threw internal, extra words were ignored.
+  // Scene-delta34: list was a flat id string, card offered a dead
+  // .shift and an irrelevant .forge; station job/energy/pay unnamed.
+  const stationJob = sid => Object.entries(JOBS).find(([, job]) => job.scene === sid);
+  const listOut = head => {
+    const doors = ['forge', 'mine', 'cultivate'].map(k =>
+      ({ label: `🎨 ${names[k]}`, id: `.scene ${k}`, why: stationJob(k) ? `${stationJob(k)[1].name} works here` : 'cultivate here' }));
+    const out = doorReply(head + '\n' + Object.keys(SCENES).map(k =>
+      `• ${names[k]} (.scene ${k})${stationJob(k) ? ` — ${stationJob(k)[1].icon} ${stationJob(k)[1].name}, ${stationJob(k)[1].energy} energy a shift` : ' — 🧘 cultivate, 10 energy'}`).join('\n') +
+      '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, '🎨 Scenes — applied at once');
+    out.list.sections[0].rows = Object.keys(SCENES).map(k =>
+      ({ id: `.scene ${k}`, title: `🎨 ${names[k]}`,
+         description: stationJob(k) ? `${stationJob(k)[1].name} · ${stationJob(k)[1].energy} energy · pay ${fmt(stationJob(k)[1].pay)}` : 'Meditation pool · cultivate 10 energy' }));
+    return out;
+  };
   if (id && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing shown. Usage: .scene <id>`);
   if (id && !Object.hasOwn(SCENES, id))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing shown. Usage: .scene <${Object.keys(SCENES).join('|')}>`);
-  if (!id) return R('🎨 *SCENES* — .scene <' + Object.keys(SCENES).join('|') + '>\nEvery job and station in the Galaxy has a face. Look: .scene forge', ['.scene forge', '.scene mine', '.scene cultivate']);
-  return R(`${sceneCard(id, names[id])}\nWork here: .jobs · cultivate: .cultivate · forge: .forge`, ['.jobs', '.shift']);
+    return listOut(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing shown. Every station has a face; pick one that exists:`);
+  if (!id) return listOut('🎨 *SCENES* — every job and station in the Galaxy has a face, and the work that happens there:');
+  const st = stationJob(id), doors = [];
+  if (st) {
+    const [jobId, job] = st;
+    if (j.job === jobId && j.energy >= job.energy)
+      doors.push({ label: `⚒️ Work a shift (${job.energy} energy)`, id: '.shift',
+        why: `${job.name} · pay ${fmt(job.pay)} · energy ${Math.floor(j.energy)}` });
+    else if (j.job === jobId)
+      doors.push({ label: '🛌 Rest & recover', id: '.rest',
+        why: `energy ${Math.floor(j.energy)}/${job.energy} for a ${job.name} shift` });
+    else
+      doors.push({ label: `${job.icon} Take the ${job.name} job`, id: `.jobs ${jobId}`,
+        why: `${job.energy} energy a shift · pay ${fmt(job.pay)} · ${job.desc}` });
+  } else if (j.energy >= 10) {
+    doors.push({ label: '🧘 Cultivate (10 energy)', id: '.cultivate', why: `energy ${Math.floor(j.energy)} · qi toward the gate` });
+  } else {
+    doors.push({ label: '🛌 Rest & recover', id: '.rest', why: `energy ${Math.floor(j.energy)}/10 to cultivate` });
+  }
+  doors.push({ label: '🎨 All scenes', id: '.scene', why: 'every station' },
+    { label: '⚒️ All jobs', id: '.jobs', why: 'twelve trades' });
+  return doorReply(`${sceneCard(id, names[id])}\n` +
+    (st ? `${st[1].icon} *${st[1].name}* works here — ${st[1].energy} energy a shift, pay ${fmt(st[1].pay)}, yield ${Object.entries(st[1].yield).map(([k, v]) => `+${v} ${k}`).join(' ')}. ${st[1].desc}` +
+      `${j.job === st[0] ? ` Your trade; energy ${Math.floor(j.energy)}.` : j.job && JOBS[j.job] ? ` Your trade is ${JOBS[j.job].name}.` : ' You hold no job yet.'}`
+      : `🧘 The pool where qi gathers — cultivate for 10 energy (you hold ${Math.floor(j.energy)}).`) +
+    '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Scene — applied at once');
 }, ['look', 'view']);
 cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group workers', ctx => {
   const j = ensureJ(ctx.u);
@@ -3393,10 +3524,30 @@ cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group worke
       best: Math.max(0, ...Object.values(u.jianghu?.jobs || {})) }))
     .filter(w => w.shifts > 0).sort((x, y) => y.best - x.best).slice(0, 10)
     .map(w => [w.name, JOB_RANKS[jobRank(w.best)], w.shifts]);
-  return R(`🏆 *WORK TABLE — mastery of the Galaxy*\nYour trades (${j.shifts} shifts):\n` +
-    (mine.length ? jobTable(mine) : 'No shifts yet — .jobs, pick a trade, .shift.') +
-    `\nGroup workers by best mastery:\n` + (workers.length ? jobTable(workers) : 'Nobody has worked a shift yet. Be first: .jobs smith'),
-    ['.jobs', '.shift', '.galaxy']);
+  // Scene-delta34: table named no next-rank distance and offered a
+  // dead .shift without a job or the energy to pay it.
+  const job = j.job && JOBS[j.job] ? JOBS[j.job] : null;
+  const rank = job ? jobRank(j.jobs[j.job] || 0) : 0;
+  const next = !job ? 'no trade held yet'
+    : rank < JOB_RANKS.length - 1
+      ? `${jobXpNeed(rank) - (j.jobs[j.job] || 0)} xp to ${JOB_RANKS[rank + 1]} ${job.name}`
+      : `peak rank ${job.name}`;
+  const doors = [];
+  if (job && j.energy >= job.energy) doors.push({ label: `⚒️ Work a shift (${job.energy} energy)`, id: '.shift',
+    why: `${job.name} · ${next}` });
+  else if (job) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)}/${job.energy} for a shift · ${next}` });
+  else doors.push({ label: '⚒️ Pick a trade', id: '.jobs', why: 'twelve trades pay cash + mats' });
+  doors.push({ label: '🌌 Galaxy', id: '.galaxy', why: 'the living world' });
+  const out = doorReply(`🏆 *WORK TABLE — mastery of the Galaxy* — ${next}; mastery raises pay and yields every rank.\nYour trades (${j.shifts} shifts):\n` +
+    (mine.length ? jobTable(mine) : 'No shifts yet — pick a trade and work it.') +
+    `\nGroup workers by best mastery:\n` + (workers.length ? jobTable(workers) : 'Nobody has worked a shift yet. Be first.') +
+    '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Work table — applied at once');
+  if (!job) out.list.sections[0].rows = Object.entries(JOBS).map(([id, jb]) =>
+    ({ id: `.jobs ${id}`, title: `${jb.icon} ${jb.name}`,
+       description: `${jb.energy} energy · pay ${fmt(jb.pay)} · ${jb.desc}` }));
+  return out;
 }, ['jobtable']);
 
 

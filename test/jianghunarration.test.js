@@ -55,7 +55,8 @@ test('.path list narrates + list-menu; info door; bogus named; choose receipt na
   assert.match(list.text, /🎙️ Old blood, older manners/);
   const rows = list.list.sections.flatMap(s => s.rows);
   assert.equal(rows.length, 10);
-  assert.ok(rows.every(x => x.id.endsWith(' info') && x.description.length > 30));
+  // scenedelta34: rows choose (commit), not info-only; bonus named.
+  assert.ok(rows.every(x => x.id.startsWith('.path choose ') && x.description.length > 30));
   const info = await H(p, '.path vampire info');
   assert.match(info.text, /🎙️ Old blood, older manners/);
   assert.ok(info.buttons.some(b => b.id === '.path choose vampire'));
