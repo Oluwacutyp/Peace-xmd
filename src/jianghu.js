@@ -196,22 +196,38 @@ function sanitizeJ(j) {
     if (!_plain(j.stats)) j.stats = {};
     for (const k of ['str','agi','vit','int','luck','per','cha','wil']) j.stats[k] = _num(j.stats[k], 5, 0, 100000);
   }
-  for (const k of ['quests','ach','flags','hidden','daily','jobs','books']) j[k] = _plain(j[k]) ? _bounded(j[k]) : {};
+  for (const k of ['quests','ach','flags','hidden','daily','jobs']) j[k] = _plain(j[k]) ? _bounded(j[k]) : {};
   {
-    const ab = {};
-    if (_plain(j.abilities)) for (const k of Object.keys(j.abilities).slice(0, 200)) {
+    // Abilities/books were bounded generically (next69):
+    // Lv9999.9999 rendered, unknown ids kept, books rendered
+    // banana/-5/1e9. Only real ABILITIES ids at Lv1-8/sub1-8
+    // and finite book counts survive. Id list mirrors
+    // ABILITIES below (defined later in this module).
+    const IDS = ['shadow','blood','earth','lightning','fire','ice',
+      'transformation','dragon'];
+    const ab = {}, bk = {};
+    if (_plain(j.abilities)) for (const k of IDS) {
       const a = j.abilities[k];
-      if (_plain(a)) ab[k.slice(0, 80)] = { ..._bounded(a), level: _num(a.level, 0, 0, 9999), sub: _num(a.sub, 0, 0, 9999) };
+      if (_plain(a)) ab[k] = { level: _num(a.level, 1, 1, 8),
+        sub: _num(a.sub, 1, 1, 8) };
     }
-    j.abilities = ab;
+    if (_plain(j.books)) for (const k of IDS)
+      if (k in j.books) bk[k] = _num(j.books[k], 0, 0, 100000);
+    j.abilities = ab; j.books = bk;
   }
   {
     const sh = {};
     if (_plain(j.shadow)) for (const k of Object.keys(j.shadow).slice(0, 200)) sh[k.slice(0, 80)] = _num(j.shadow[k], 0, 0, BIG);
     j.shadow = sh;
   }
+   // Servants kept junk name/level (next69): undefined/
+   // Lvundefined rendered, train made LvNaN, power 1e12.
+   // Exact hire shape: named, finite level, bounded power.
    j.servants = Array.isArray(j.servants)
-    ? j.servants.filter(_plain).slice(0, 100).map(x => ({ ..._bounded(x), power: _num(x.power, 0, 0, BIG) })) : [];
+    ? j.servants.filter(_plain).slice(0, 100).map(x => ({
+        name: _str(x.name, 80) || 'Servant',
+        level: _num(x.level, 1, 1, 10000),
+        power: _num(x.power, 0, 0, 100000) })) : [];
    // Junk questLog entries internal'd .quest log (next67):
    // only real deed records render; junk drops.
    j.questLog = Array.isArray(j.questLog)
@@ -894,9 +910,16 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
     if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
     if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
     j.profXp += 20; quest(ctx.u, 'profession');
-    j.work ??= { mastery:{}, board:null, commissions:null, activeShift:null, activeCommission:null, log:[], earned:0 };
-    const wm = (j.work.mastery[j.profession] ??= { xp:0, rank:0, shifts:0, earned:0, best:'-', streak:0 });
-    wm.xp += 20; wm.shifts++;
+    // Junk work/mastery internal'd here too (next69):
+    // workloops ensureWork owns the full shape; this door
+    // only needs a plain mastery record to credit.
+    if (!_plain(j.work)) j.work = { mastery:{}, board:null, commissions:null, activeShift:null, activeCommission:null, log:[], earned:0 };
+    if (!_plain(j.work.mastery)) j.work.mastery = {};
+    if (!_plain(j.work.mastery[j.profession]))
+      j.work.mastery[j.profession] = { xp:0, rank:0, shifts:0, earned:0, best:'-', streak:0 };
+    const wm = j.work.mastery[j.profession];
+    wm.xp = _num(wm.xp, 0, 0, 10000000) + 20;
+    wm.shifts = _num(wm.shifts, 0, 0, 1000000) + 1;
     const lv = 1 + Math.floor(j.profXp / 100);
     let out = '';
     if (j.profession === 'merchant') { const c = 60000 * lv; ctx.u.wallet += c; out = `Caravan profits +${fmt(c)}`; }

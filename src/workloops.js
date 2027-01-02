@@ -127,13 +127,108 @@ const sanitizeOrders = (db, ctx) => {
   return clean;
 };
 
+// Work state was sanitized nowhere (next69): work:'banana'
+// internal'd .crafts/.mastery/.jobs, mastery/log strings
+// internal'd .mastery/.learn, junk mastery rendered
+// craftsmen "undefined Blacksmith / NaN" and exam
+// "undefined", junk board/commission/active records could
+// render undefined or mint on deliver. Exact generated
+// shapes survive; junk drops/nulls, real records kept.
+const _plainW = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const _numW = (v, d, lo, hi) =>
+  (typeof v === 'number' && Number.isFinite(v))
+    ? Math.min(hi, Math.max(lo, Math.floor(v))) : d;
+const _strW = (v, cap) =>
+  typeof v === 'string' && v ? v.slice(0, cap) : null;
+const _boardOk = b => _plainW(b)
+  && Object.hasOwn(CRAFTS, b.prof)
+  && BOARD_RANKS.includes(b.rank)
+  && Number.isFinite(b.rankIdx) && b.rankIdx >= 0 && b.rankIdx <= 6
+  && _strW(b.title, 200) && _strW(b.employer, 120)
+  && Number.isFinite(b.energy) && b.energy >= 0 && b.energy <= 1000
+  && Number.isFinite(b.pay) && b.pay > 0 && b.pay <= 1e9
+  && Array.isArray(b.produce) && Object.hasOwn(GOOD_NAME, b.produce[0])
+  && Number.isFinite(b.produce[1]) && b.produce[1] > 0
+  && b.produce[1] <= 1000
+  && Number.isFinite(b.chance) && b.chance >= 0 && b.chance <= 100;
+const _boardClean = b => ({ id: _strW(b.id, 80) || 'job',
+  prof: b.prof, rank: b.rank, rankIdx: Math.floor(b.rankIdx),
+  title: b.title.slice(0, 200), employer: b.employer.slice(0, 120),
+  region: _strW(b.region, 80) || '', energy: Math.floor(b.energy),
+  pay: Math.floor(b.pay), produce: [b.produce[0], Math.floor(b.produce[1])],
+  chance: Math.floor(b.chance) });
+const _comOk = c => _plainW(c)
+  && Object.hasOwn(GOOD_NAME, c.good)
+  && Number.isFinite(c.qty) && c.qty > 0 && c.qty <= 10000
+  && _strW(c.employer, 120)
+  && Number.isFinite(c.pay) && c.pay > 0 && c.pay <= 1e9;
+const _comClean = c => ({ id: _strW(c.id, 80) || 'com', good: c.good,
+  qty: Math.floor(c.qty), employer: c.employer.slice(0, 120),
+  pay: Math.floor(c.pay) });
+
 export function ensureWork(j) {
-  j.work ??= { mastery: {}, board: null, commissions: null, activeShift: null, activeCommission: null, log: [], earned: 0 };
+  if (!_plainW(j.work))
+    j.work = { mastery: {}, board: null, commissions: null,
+      activeShift: null, activeCommission: null, log: [], earned: 0 };
   const w = j.work;
-  w.mastery ??= {}; w.log ??= []; w.earned ??= 0;
+  // Sanitize IN PLACE: doors hold mastery/activeShift
+  // references across ensureWork calls (qualityChance,
+  // mastery) and mutate them; rebuilding objects would
+  // silently drop stage/rank/xp mutations.
+  if (!_plainW(w.mastery)) w.mastery = {};
+  for (const k of Object.keys(w.mastery)) {
+    const m = w.mastery[k];
+    if (!Object.hasOwn(CRAFTS, k) || !_plainW(m)) {
+      delete w.mastery[k]; continue;
+    }
+    m.xp = _numW(m.xp, 0, 0, 10000000);
+    m.rank = _numW(m.rank, 0, 0, RANKS.length - 1);
+    m.shifts = _numW(m.shifts, 0, 0, 1000000);
+    m.earned = _numW(m.earned, 0, 0, 1e12);
+    if (!['-', 'S', 'A', 'B', 'C'].includes(m.best)) m.best = '-';
+    m.streak = _numW(m.streak, 0, 0, 1000000);
+  }
+  const cleanList = (list, ok, clean, cap) => {
+    if (!Array.isArray(list) || !list.length || !list.every(ok))
+      return null;
+    list.length = Math.min(list.length, cap);
+    for (const e of list) Object.assign(e, clean(e));
+    return list;
+  };
+  w.board = cleanList(w.board, _boardOk, _boardClean, 6);
+  w.commissions = cleanList(w.commissions, _comOk, _comClean, 3);
+  if (_boardOk(w.activeShift)
+      && ['approach', 'event'].includes(w.activeShift.stage)) {
+    const s = w.activeShift, stage = s.stage;
+    Object.assign(s, _boardClean(s));
+    s.stage = stage;
+    s.edge = Number.isFinite(s.edge)
+      ? Math.max(-1, Math.min(1, s.edge)) : 0;
+    s.risk = _numW(s.risk, 0, 0, 10);
+  } else w.activeShift = null;
+  if (_comOk(w.activeCommission))
+    Object.assign(w.activeCommission, _comClean(w.activeCommission));
+  else w.activeCommission = null;
+  if ('activeShiftProf' in w && !Object.hasOwn(CRAFTS, w.activeShiftProf))
+    delete w.activeShiftProf;
+  if (!Array.isArray(w.log)) w.log = [];
+  else {
+    const kept = w.log.filter(l => _plainW(l) && _strW(l.title, 200)
+      && ['S', 'A', 'B', 'C'].includes(l.grade)
+      && Number.isFinite(l.pay) && l.pay >= 0 && l.pay <= 1e9)
+      .slice(0, 20);
+    for (const l of kept) {
+      l.title = l.title.slice(0, 200);
+      if (!Object.hasOwn(CRAFTS, l.prof)) l.prof = null;
+      l.pay = Math.floor(l.pay);
+      if (!Number.isFinite(l.at)) l.at = 0;
+    }
+    w.log.length = 0; w.log.push(...kept);
+  }
+  w.earned = _numW(w.earned, 0, 0, 1e12);
   // migrate the old single-profession xp into per-profession mastery
   if (j.profession && CRAFTS[j.profession] && !w.mastery[j.profession] && j.profXp > 0)
-    w.mastery[j.profession] = { xp: j.profXp, rank: 0, shifts: 0, earned: 0, best: '-', streak: 0 };
+    w.mastery[j.profession] = { xp: _numW(j.profXp, 0, 0, 10000000), rank: 0, shifts: 0, earned: 0, best: '-', streak: 0 };
   return w;
 }
 const mastery = (j, prof) => (ensureWork(j).mastery[prof] ??=
@@ -511,12 +606,15 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
 
 cmd('craftsmen', 'Craftsmen table: ranked by mastery, rank, earnings', ctx => {
   const rows = Object.values(ctx.peace.db.users)
-    .map(u => { const j = u.jianghu; if (!j?.work?.mastery) return null;
+    .map(u => { if (!_plainW(u) || !_plainW(u.jianghu)) return null;
+      // One junk record must not poison the table for all.
+      const j = ensureJ(u); ensureWork(j);
+      if (!Object.keys(j.work.mastery).length) return null;
       const ms = Object.entries(j.work.mastery);
       if (!ms.length) return null;
       const xp = ms.reduce((s, [, m]) => s + m.xp, 0);
       const [bestProf, best] = ms.sort((a, b) => b[1].rank - a[1].rank || b[1].xp - a[1].xp)[0];
-      return { name: u.name, xp, earned: j.work.earned || 0,
+      return { name: _strW(u.name, 64) || 'Player', xp, earned: j.work.earned || 0,
         title: `${rankOf(best)} ${CRAFTS[bestProf].name}`, shifts: ms.reduce((s, [, m]) => s + m.shifts, 0) }; })
     .filter(Boolean).sort((a, b) => b.xp - a.xp).slice(0, 10)
     .map((r, i) => [`${i + 1}`, r.name, r.title, r.xp, r.shifts, fmt(r.earned)]);
