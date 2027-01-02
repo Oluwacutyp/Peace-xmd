@@ -5,6 +5,7 @@
 import { parsePollArgs } from './pollv6.js';
 import { jidList, modeOf } from './settings.js';
 import { resolveFact } from './auditnext.js';
+import { resolveFactTier } from './facttier.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { parseAdminBadge, readAdminBadge, recordAdminBadge, clearAdminBadge } from './adminbadge.js';
@@ -628,13 +629,15 @@ cmd('joke', 'fun', 'Random joke', async ctx => {
   const [setup, delivery] = drawFromPool(ctx.peace, `joke:${ctx.chat}`, JOKES_BANK);
   return R(`😂 ${setup}\n${delivery}`);
 });
-cmd('fact', 'fun', 'Fact: bare = random, .fact <topic> = local knowledge first', ctx => {
+cmd('fact', 'fun', 'Fact: bare = random; .fact <topic> = tiered local resolver (curated/help/bank/calc, honest unknown, ticket routing)', ctx => {
   const q = (ctx.arg || '').trim();
   if (q) { const f = resolveFact(ctx.peace.db, q);
-    if (f.tier < 3) return R(`🧠 ${f.text}`);
-    return R(`💡 No local fact for “${q.slice(0, 60)}” — random instead: ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}\nTry .find ${q.slice(0, 40)} or .assistant ${q.slice(0, 60)}`); }
+    if (f.tier < 3 && !/\b(bug|broken|not working|error|crash|suggest)\b/i.test(q))
+      return R(`🧠 ${f.text}`);
+    const r = resolveFactTier(q, C, FACTS_BANK);
+    if (r) return doorReply(r.text, r.doors, '💡 Fact doors'); }
   return R(`💡 ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}`);
-});
+}, { usage: '.fact [topic]' });
 // Proverbs are their own bank (alias .proverb/.proverbs — XMD staple
 // Peace was missing): local, rotating, works when the quote API is
 // down; .quote falls back to the same bank instead of a raw error.
