@@ -15,6 +15,7 @@
 import { ensureJ, attributes } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
 import { attachCard } from './cardart.js';
+import { energyGate } from './energy.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
@@ -110,7 +111,7 @@ cmd('doppelganger', 'Doppelganger beasts copy your strength and ability — swap
     return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .doppelganger fight [swap|blood]`);
   if ((ctx.args[0] || '').toLowerCase() !== 'fight')
     return R(`👥 *DOPPELGANGER SWAMP* — copies match your speed, strength and ability exactly\nFights ${d.doppel.fights} · wins ${d.doppel.wins} · swaps ${d.doppel.swaps}\nEqual fight is a coin toss. Blood energy attracts MORE copies. Counter: swap opponents with an ally.\nFight: .doppelganger fight [swap|blood]`, ['.doppelganger fight swap']);
-  if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+  if (j.energy < 15) return energyGate(ctx.u, j, 15, 'Doppelganger fight');
   j.energy -= 15; d.doppel.fights++;
   let chance = 0.5, note = 'Mirror fight — it knows every move you know.';
   if (sub === 'swap') { chance = 0.78; d.doppel.swaps++; note = 'You swap opponents mid-fight — the copy was tuned to YOU, not your ally.'; }
@@ -143,7 +144,7 @@ cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrysta
   const _d = door(ctx, '.nestcrystal [sync|absorb|revive]', { sync: 1, absorb: 1, revive: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'sync') {
-    if (j.energy < 20) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (j.energy < 20) return energyGate(ctx.u, j, 20, 'Nest crystal sync');
     j.energy -= 20;
     d.nest.sync = Math.min(100, d.nest.sync + 5 + Math.floor(ctx.peace.rng() * 10));
     d.nest.drain += 3;
@@ -271,7 +272,7 @@ cmd('manaki', 'Mana vs ki: outside force vs inside force, normally exclusive (.m
   }
   if (sub === 'train') {
     if (d.pool2.path === 'undecided') return R('☯️ Choose a path first: .manaki path mana|ki|both');
-    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (j.energy < 15) return energyGate(ctx.u, j, 15, 'Mana/ki training');
     j.energy -= 15;
     if (d.pool2.path !== 'ki') d.pool2.mana = Math.min(300, d.pool2.mana + 5);
     if (d.pool2.path !== 'mana') d.pool2.ki = Math.min(300, d.pool2.ki + 5);

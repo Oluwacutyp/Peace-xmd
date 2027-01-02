@@ -14,7 +14,7 @@ test('cooldown card never suggests the command just ran', async () => {
   const { run } = mk();
   await run('.daily');
   const r = await run('.daily');
-  assert.match(r.text, /Ready ~.* WAT\. Meanwhile:/);
+  assert.match(r.text, /Ready \d{1,2}:\d{2}:\d{2} (AM|PM) WAT\./);
   assert.doesNotMatch(r.text, /Try: \.daily\b/);
   const ids = r.buttons.map(x => x.id || x);
   assert.ok(!ids.includes('.daily'), 'no .daily button');

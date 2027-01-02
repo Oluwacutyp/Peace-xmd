@@ -11,6 +11,7 @@
 import { ensureJ, attributes } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
 import { attachCard } from './cardart.js';
+import { energyGate } from './energy.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
@@ -159,7 +160,7 @@ cmd('secttourney', 'Sect tournament: 1 contribution a win, +10 champion, killing
       g.tourney.forfeits++; g.tourney.wins = 0;
       return R('⚖️ *FORFEIT* — killing is forbidden, even by accident. Purposeful killing is punished. Bracket reset.', ['.secttourney']);
     }
-    if (j.energy < 10) return R(`⚡ Need 10 energy (have ${j.energy}).`);
+    if (j.energy < 10) return energyGate(ctx.u, j, 10, 'Sect tournament fight');
     j.energy -= 10;
     const a = attributes(ctx.u);
     const win = ctx.peace.rng() < Math.min(0.9, 0.45 + (a.str + a.agi) / 400 + g.technique.level * 0.03);
@@ -177,7 +178,7 @@ cmd('technique9', 'Nine-level technique: founder alone reached 9, level 3 gates 
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'train') {
     if (g.technique.level >= 9) return R('👑 Level 9 — founder territory. No one else in history.');
-    if (j.energy < 20) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (j.energy < 20) return energyGate(ctx.u, j, 20, 'Technique training');
     j.energy -= 20;
     const a = attributes(ctx.u);
     g.technique.progress += Math.round(10 + a.int + ctx.peace.rng() * 20);
@@ -254,7 +255,7 @@ cmd('soulpurity', 'Soul purity vs level: pure soul power fights above its order 
   const _d = door(ctx, '.soulpurity [refine]', { refine: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'refine') {
-    if (j.energy < 15) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (j.energy < 15) return energyGate(ctx.u, j, 15, 'Soul purity refine');
     j.energy -= 15;
     g.purity = Math.min(100, g.purity + 2 + Math.floor(ctx.peace.rng() * 5));
     return R(`✨ Soul purity ${g.purity}% — formal level understates you by ~${Math.round(g.purity / 3)} levels in a real fight.`, ['.soulpurity']);
@@ -302,7 +303,7 @@ cmd('evoltier', 'Evolution tier points: advanced tier, king tier next (.evoltier
   const _d = door(ctx, '.evoltier [hunt]', { hunt: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'hunt') {
-    if (j.energy < 12) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (j.energy < 12) return energyGate(ctx.u, j, 12, 'Evolution tier hunt');
     j.energy -= 12;
     g.tierPts += 5 + Math.floor(ctx.peace.rng() * 15);
     if (g.tierPts >= 100) { g.tierPts -= 100; return R(`🐉 *EVOLUTION TIER UP* — new form unlocked, disguise transform keeps the features hidden. Next tier: ${g.tierPts}/100.`, ['.evoltier hunt']); }

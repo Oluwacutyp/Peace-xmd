@@ -1520,9 +1520,11 @@ export class Peace {
         list: { title, sections: [{ title: 'Select — applied at once',
           rows: clean.map(d => ({ id: d.id, title: d.label,
             description: d.why || '' })) }] } }; };
-    const readyClock = left => `⏰ Ready ~${new Date(now() + left)
+    // Exact ready second (scenedelta14): "~HH:MM" hid up to 59s of
+    // the sentence the waitText beside it already names exactly.
+    const readyClock = left => `⏰ Ready ${new Date(now() + left)
       .toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit',
-        hour12: true, timeZone: 'Africa/Lagos' })} WAT.`;
+        second: '2-digit', hour12: true, timeZone: 'Africa/Lagos' })} WAT.`;
     const workDoor = () => this.cool(u, 'work', H) ? null
       : { label: '🧑‍💼 Work a shift', id: '.work', why: 'Wages now, no waiting' };
     const dailyDoor = () => this.cool(u, 'daily', 20 * H) ? null

@@ -20,6 +20,7 @@ import { ensureWorld, movePrice, chronicle, GOODS } from './livingworld.js';
 import { stress, temper } from './constitution.js';
 import { sceneReply } from './scenecard.js';
 import { existingOperative } from './geography.js';
+import { energyGate } from './energy.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -385,7 +386,7 @@ cmd('job', 'Job shift: accept/choose/deliver/abandon — sequence, not one roll'
     if (!w.board) { const g = genBoard(ctx.u, ctx.peace.rng); w.board = g.board; w.commissions = g.commissions; }
     const b = w.board[parseInt(pick) - 1];
     if (!b) return R('Pick 1-6 from .jobs');
-    if (j.energy < b.energy) return R(`⚡ Shift needs ${b.energy} energy (have ${j.energy}). Rest, cook, or wait for regen.`);
+    if (j.energy < b.energy) return energyGate(ctx.u, j, b.energy, 'Shift');
     j.energy -= b.energy; j.profession = b.prof;
     w.activeShift = { ...b, stage: 'approach', edge: 0, risk: 0 };
     const c = CRAFTS[b.prof];
@@ -489,7 +490,7 @@ cmd('learn', 'Learn a craft: lessons under a master, exam-gated ranks', ctx => {
       ? `👑 ${rankOf(m)} — peak of ${c.name}. Teach others: .craftsmen`
       : `Exam for ${RANKS[m.rank + 1]} needs ${RANK_XP[m.rank + 1]} mastery xp (have ${m.xp}). Lessons: .learn ${prof} · shifts: .jobs`,
       [`.learn ${prof}`, '.jobs']);
-    if (j.energy < 20) return R(`⚡ Exam needs 20 energy (have ${j.energy}).`);
+    if (j.energy < 20) return energyGate(ctx.u, j, 20, 'Exam');
     j.energy -= 20;
     // body/hands only — gear contributes exactly zero to an exam
     const chance = clamp(qualityChance(ctx.u, prof, m.rank + 1) + 0.12, 0.1, 0.95);
@@ -506,7 +507,7 @@ cmd('learn', 'Learn a craft: lessons under a master, exam-gated ranks', ctx => {
   }
   const cost = 20000 + m.rank * 30000;
   if (ctx.u.wallet < cost) return R(`Lesson with ${c.master} costs ${fmt(cost)}. Wallet ${fmt(ctx.u.wallet)}. Earn: .jobs`);
-  if (j.energy < 10) return R(`⚡ Lesson needs 10 energy (have ${j.energy}).`);
+  if (j.energy < 10) return energyGate(ctx.u, j, 10, 'Lesson');
   ctx.u.wallet -= cost; j.energy -= 10; j.profession = prof;
   const xp = 25 + Math.floor(ctx.peace.rng() * 20);
   m.xp += xp; j.profXp += xp; gainQi(ctx.u, 6);

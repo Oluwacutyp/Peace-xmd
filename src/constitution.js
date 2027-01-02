@@ -357,7 +357,7 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
   }, ['cultivationtype']);
   cmd('bodytrain', 'jianghu', 'Train the body track (12 energy): flesh/bone/blood progression', ctx => {
     const j = ensureJ(ctx.u), c = ensureCultivation(j);
-    if (j.energy < 12) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (j.energy < 12) return energyGate(ctx.u, j, 12, 'Body training');
     j.energy -= 12;
     const gain = Math.round((16 + c.bodyRealm * 12 + j.stats.vit) * (c.cultType === 'body' ? 1.4 : c.cultType === 'dual' ? 1.15 : 0.8) * (0.8 + ctx.peace.rng() * 0.6));
     c.bodyExp += gain;

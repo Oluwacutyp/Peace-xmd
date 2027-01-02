@@ -11,8 +11,16 @@ import { ensureJ, gainQi, qiNeed, jPower, bodyPower, attributes, REALMS, SECTS, 
 import { attachComposed } from './cardart.js';
 import { existingOperative } from './geography.js';
 import { waitText, doorReply } from './corepack.js';
+import { energyGate } from './energy.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
+// Flat-energy tail (scenedelta14): every novel energy wall rides
+// the shared gate — exact ETA, missing count, recovery doors.
+const energyWall = (ctx, j, need, action, stands) => {
+  const g = energyGate(ctx.u, j, need, action);
+  if (stands) g.text += ` ${stands}`;
+  return g;
+};
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const DAY = 86400e3;
 
@@ -28521,7 +28529,7 @@ cmd('sectexam', 'Sect disciple exam: jade hunt, beast hunt, comprehension tablet
     return R(`🏯 *${SECTS[j.sect].name} DISCIPLE EXAM* — three gates.\n1. ${EXAM_STAGES[0][0]} — ${EXAM_STAGES[0][1]}\nAttempt: .sectexam attempt`, ['.sectexam attempt']);
   }
   if (sub === 'attempt') {
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Sect disciple exam');
     const [label, , attr] = EXAM_STAGES[n.exam.stage];
     const a = attributes(ctx.u);
     const pct = Math.max(5, Math.min(100, Math.round(35 + a[attr] * 1.6 + a.luck * 0.5 + (ctx.peace.rng() - 0.5) * 40)));
@@ -28634,7 +28642,7 @@ cmd('missionhall', 'Mission hall: player jobs with escrow + contribution', ctx =
   if (sub === 'complete') {
     const m = w.missions.find(x => x.id === parseInt(ctx.args[1]));
     if (!m || m.taker !== ctx.from) return R('Take it first: .missionhall take <id>');
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Mission hall');
     w.missions = w.missions.filter(x => x !== m);
     ctx.u.wallet += m.pay;
     const contrib = Math.max(5, Math.round(m.pay / 10000));
@@ -28660,7 +28668,7 @@ cmd('missionhall', 'Mission hall: player jobs with escrow + contribution', ctx =
 // ── Enlightenment gate: full qi is not breakthrough ──────────────────────
 cmd('enlighten', 'Comprehension gate: meditate the tablet before major breakthrough', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
-  if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+  if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Comprehension gate');
   const a = attributes(ctx.u);
   const academy = effectiveBuilding(world(ctx), j.region, 'academy');
   const gain = Math.max(3, Math.round(6 + a.int * 0.5 + a.wil * 0.4 + academy * 2 + ctx.peace.rng() * 14));
@@ -28860,7 +28868,7 @@ cmd('meritvault', 'Merit vault: 1,000 locked skills, unlocked by protecting', ct
     const deeds = { save: ['Saved a traveller from bandits', 8], free: ['Freed captives from a slave caravan', 12],
       defend: ['Defended a village through the night', 15], spare: ['Spared a beaten enemy who begged', 6] };
     if (!deeds[kind]) return R('Usage: .meritvault deed save|free|defend|spare');
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Merit vault');
     if (kind === 'spare' && j.chaos >= 5) { /* demonic tension: still counts, costs chaos */ j.chaos -= 2; }
     n.merit += deeds[kind][1]; n.deeds++; n.fame += 2; gainQi(ctx.u, 25);
     return R(`🐉✨ *${deeds[kind][0]}.* Merit +${deeds[kind][1]} (total ${n.merit}) · fame +2. The vault notices. .meritvault unlock <id>`,
@@ -28886,7 +28894,7 @@ const PREY = { wolf: ['str', 'Spirit Wolf'], serpent: ['agi', 'Jade Serpent'], b
 cmd('soulhunt', 'Soul essence: typed stat gains, same-prey resistance, orbs/scrolls', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (PREY[sub]) {
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Soul essence');
     const [stat, label] = PREY[sub];
     const kills = n.soul.prey[sub] || 0;
     const resist = Math.pow(0.75, kills); // same prey teaches less every time
@@ -29044,7 +29052,7 @@ cmd('chessgrade', 'Chess grades Pawn→King gate authority and turning', ctx => 
     return R(`♟️⬆️ *${n.chess}!* Authority grows: turning others unlocks at Knight, pack commands at Rook. Rep +2.`, ['.chessgrade']);
   }
   if ((ctx.args[0] || '').toLowerCase() === 'earn') {
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Chess grades Pawn→King gate authority and turning');
     const pts = 4 + Math.floor(ctx.peace.rng() * 5);
     n.pawnPts += pts;
     return R(`♟️ Pack service done: +${pts} pawn points (${n.pawnPts}). Spend on self (promote) or pack — choose like an alpha.`, ['.chessgrade promote']);
@@ -29156,7 +29164,7 @@ cmd('settlement', 'Settlement citizen tiers: serve, rise, draw citizen stipend',
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   const region = REGIONS[j.region].name;
   if (sub === 'serve') {
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Settlement citizen tiers');
     const deeds = ['repaired the settlement wall', 'escorted grain carts through bandit country',
       'taught street kids their first breathing form', 'cleared the well of spirit leeches',
       'stood night watch while the town slept'];
@@ -29347,7 +29355,7 @@ cmd('majorquest', 'Major quest: three rewards offered, choose ONE, forfeit the r
     if (n.majorQuest) return R('A major quest already waits on your choice: .majorquest');
     if (n.majorClaimedRealm >= j.realm)
       return R(`This realm's major quest is claimed. Break through (${REALMS[j.realm]} → next) and heaven offers again. Choose-one means the forfeits stay forfeited.`);
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Major quest');
     n.majorQuest = { realm: j.realm, at: Date.now() };
     return R(`⚖️ *MAJOR QUEST COMPLETE* — the trial is done, the choice is the test.\nThree rewards. *Choose ONE.* The other two burn.\n` +
       Object.entries(MAJOR_REWARDS).map(([id, [label, , desc]]) => `.majorquest choose ${id} — ${label}: ${desc}`).join('\n'),
@@ -29387,7 +29395,7 @@ cmd('huntlaw', 'Weak-prey law: foes 2+ realms below give no EXP after breakthrou
   }
   if ((ctx.args[0] || '').toLowerCase() === 'hunt') {
     const tier = Math.max(0, Math.min(REALMS.length - 1, parseInt(ctx.args[1]) || 0));
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Weak-prey law');
     const base = 30 + tier * 25, got = expYield(j, tier, base);
     const cores = 1 + tier, cash = 20000 + tier * 15000;
     j.cores += cores; ctx.u.wallet += cash; gainQi(ctx.u, got); n.hunger = Math.min(100, n.hunger + 5);
@@ -29479,7 +29487,7 @@ cmd('dualpath', 'Qi vs mana: incompatible pools, dragon hybrids alone fuse both'
 cmd('beastcrystal', 'Beast crystals: hunt/convert, four sinks (pet/gear/pill/tree)', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'hunt') {
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Beast crystals');
     const tier = Math.max(0, Math.min(REALMS.length - 1, ctx.args[1] === undefined ? j.realm : (parseInt(ctx.args[1]) || 0)));
     const got = 1 + Math.floor(ctx.peace.rng() * 3) + Math.floor(tier / 3);
     n.beastCrystals += got;
@@ -29595,7 +29603,7 @@ cmd('beasthuman', 'Beast-human lines: manufactured solution vs natural line vs h
   }
   if (sub === 'advance') {
     if (!bh.line) return R('Choose a line first: .beasthuman manufactured|natural|hunter');
-    if (!spendEnergy(j, 18)) return R(`⚡ Need 18 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 18)) return energyWall(ctx, j, 18, 'Beast-human lines');
     if (bh.line === 'manufactured') {
       if (n.beastCrystals < 1) { bh.instability = Math.min(100, bh.instability + 15);
         return R(`🧪⚠️ Upkeep unpaid — no beast crystal. Instability climbs to ${bh.instability}%. The solution eats its host when unfed. .beastcrystal hunt`); }
@@ -29639,7 +29647,7 @@ cmd('curse', 'Cursed retainer: build loyalty, remove the curse, they choose to s
   if (!c.retainer && !c.freed) return R('⛓️ No cursed retainer. Accept one: .curse accept <name> — power now, a choice later.', ['.curse accept Ashen']);
   if (sub === 'care') {
     if (c.freed) return R('No curse left to soften. Loyalty now is just loyalty.');
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Cursed retainer');
     const deeds = ['shared your meal without being asked', 'asked their real name and used it',
       'took their night watch so they could sleep', 'defended them before the sect elders',
       'taught them a skill the curse never allowed'];
@@ -29695,7 +29703,7 @@ cmd('traitsteal', 'Trait-stealing physique: imprint foe traits into your body (s
     if (steals >= 3) return R(`🧬 ${label} is fully imprinted (×3). The physique learns nothing more from it — steal variety.`);
     if (n.traits.length >= slots && !n.traits.includes(label))
       return R(`🧬 Physique slots full (${n.traits.length}/${slots} at ${REALMS[j.realm]}). Break through for more slots, or deepen held traits. Held: ${n.traits.join(' · ')}`);
-    if (!spendEnergy(j, 18)) return R(`⚡ Need 18 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 18)) return energyWall(ctx, j, 18, 'Trait-stealing physique');
     n.traitSteals[label] = steals + 1;
     if (!n.traits.includes(label)) n.traits.push(label);
     const got = capStat(j, stat, steals === 0 ? 2 : 1);
@@ -29727,7 +29735,7 @@ cmd('ascension', 'First ascension: first to Immortal Ascension opens the world g
   if (sub === 'enter') {
     if (!w.gateOpen) return R('🌌 The world gate is sealed. Someone must ascend first (.ascension claim at Immortal Ascension) — perhaps you.');
     if (j.realm < 5) return R(`🌌 Gate winds would shred you below Soul Formation (you ${REALMS[j.realm]}). Grow, then enter.`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'First ascension');
     const qi = 150 + j.realm * 60; gainQi(ctx.u, qi); j.stones += 30; n.fame += 2;
     return R(`🌌 You step through the gate ${w.firstAscendant} opened: otherworld qi +${qi}, +30 stones, fame +2. The higher world is real now — for everyone, because one person crossed first. Regions beyond: .higherworld`, ['.higherworld', '.ascension', '.worldevo']);
   }
@@ -29793,7 +29801,7 @@ cmd('starchase', 'Star-chase race: shared points race, prize pool to the leader'
   if (!w.starchase) return R('⭐ No star-chase running. Open one: .starchase start [pool]', ['.starchase start 100000']);
   const race = w.starchase;
   if (sub === 'chase') {
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Star-chase race');
     const a = attributes(ctx.u);
     const moon = moonPhase();
     const pts = Math.max(1, Math.round(4 + a.agi * 0.35 + a.per * 0.25 + ctx.peace.rng() * 12 + (moon.full ? 4 : 0)));
@@ -29839,7 +29847,7 @@ cmd('spirittree', 'Territory spirit tree: plant, tend, harvest, grow the artifac
   if (!tree) return R(`🌳 No spirit tree in ${REGIONS[region].name}. Plant the territory artifact: .spirittree plant (3 beast crystals + 10 herbs + 50 stones)`, ['.spirittree plant', '.beastcrystal hunt']);
   if (sub === 'tend') {
     if (j.mats.herbs < 2) return R(`Tending needs 2 herbs (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Territory spirit tree');
     j.mats.herbs -= 2; tree.health = Math.min(100, tree.health + 15);
     const qi = 10 + tree.level * 8; gainQi(ctx.u, qi);
     if (tree.owner !== ctx.from) { n.citizen.pts += 3; n.citizen.lifetime += 3; } // tending another's tree is citizenship
@@ -29902,7 +29910,7 @@ cmd('higherworld', 'Higher-world regions beyond the ascension gate: travel, expl
       return R(`🌌 The world gate is sealed — the higher world is a rumour until the first ascension opens it (.ascension claim at Immortal Ascension). Nobody crosses early. Not even you.`);
     if (j.realm < r.realm)
       return R(`🌌 *${r.name}* would unmake a ${REALMS[j.realm]} body — it demands ${REALMS[r.realm]}. The gate is open; the regions still grade the body, and gear does not count.`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy to cross (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Cross');
     n.higherRegion = id;
     const first = !n.higherVisits[id];
     n.higherVisits[id] = (n.higherVisits[id] || 0) + 1;
@@ -29918,7 +29926,7 @@ cmd('higherworld', 'Higher-world regions beyond the ascension gate: travel, expl
   if (sub === 'explore') {
     if (!n.higherRegion) return R('Cross first: .higherworld travel <region> (gate must stand open).', ['.higherworld']);
     const r = HIGHER_REGIONS[n.higherRegion];
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Higher-world regions beyond the ascension gate');
     const foe = Math.round(r.danger * 90 * (0.7 + ctx.peace.rng() * 0.6));
     const mine = jPower(ctx.u) * (0.75 + ctx.peace.rng() * 0.6);
     if (mine <= foe) {
@@ -29966,7 +29974,7 @@ cmd('guildboard', 'Guild quest board: quests unlock by your lagging tag, not rea
     if (!guildQuestUnlocked(n.guildTag, grade))
       return R(`🏷️🔒 *${grade}-rank quest locked.* The board reads your tag (*${tag}-rank*), not your body (${real}-rank real power). The guild trusts paper — raise the tag one grade per assessment: .guildtag assess. That lag is the law of the board.`,
         ['.guildtag assess', '.guildboard']);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Guild quest board');
     const [title, foe, pay, cores, foeTier] = q;
     const idx = GUILD_GRADES.findIndex(([g]) => g === grade);
     const mine = Math.round(bodyPower(ctx.u) * (0.85 + ctx.peace.rng() * 0.3)); // body proof: gear stays home
@@ -30010,7 +30018,7 @@ cmd('settlementbuild', 'Settlement buildings/upgrades: spend citizen points, sha
     const cost = buildingCost(level);
     if (n.citizen.pts < cost)
       return R(`${b[0]} *${b[1]}* Lv${level} → Lv${level + 1} costs ${cost} citizen points (spendable ${n.citizen.pts}, lifetime ${n.citizen.lifetime} — tier never drops). Serve: .settlement serve · guild board: .guildboard`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to raise timbers (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Raise timbers');
     n.citizen.pts -= cost; town[id] = level + 1; town[id + 'By'] = ctx.u.name;
     n.fame += 2;
     w.chronicle2.unshift(`🏘️ ${REGIONS[region].name} ${b[1]} raised to Lv${level + 1} by ${ctx.u.name}`);
@@ -30047,7 +30055,7 @@ cmd('beasttide', 'Beast-tide defense event: the evolved world sends a stronger t
       ['.beasttide start', '.worldevo']);
   const tide = w.beastTide;
   if (sub === 'defend') {
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Beast-tide defense event');
     const wall = effectiveBuilding(w, tide.region, 'wall');
     const watch = decreeActive(w, tide.region)?.id === 'wallwatch' ? 80 : 0;
     const damage = Math.round((bodyPower(ctx.u) + petServantPower(j) + wall * 60 + watch)
@@ -30100,7 +30108,7 @@ cmd('pillpoison', 'Pill impurity/poison: cloudy pills cloud you — detox before
     if (n.impurity <= 0) return R('✨ Meridians already clean. No detox needed — brew purer: .pillforge');
     if (j.mats.herbs < 8 || j.stones < 30)
       return R(`Detox rite needs 8 herbs + 30 stones (have ${j.mats.herbs}/${j.stones}). Poison does not negotiate.`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Pill impurity/poison');
     j.mats.herbs -= 8; j.stones -= 30;
     n.impurity = Math.max(0, n.impurity - 45); n.detoxes++;
     const cleansed = noteCleansing(n);
@@ -30110,7 +30118,7 @@ cmd('pillpoison', 'Pill impurity/poison: cloudy pills cloud you — detox before
   }
   if (sub === 'vent') {
     if (n.impurity <= 0) return R('✨ Nothing to vent. Meridians clean.');
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Pill impurity/poison');
     const scattered = Math.round(j.qi * 0.05); j.qi -= scattered;
     n.impurity = Math.max(0, n.impurity - 15);
     return R(`🌬️ You vent impurity through your pores: -15 impurity (now ${n.impurity}), qi scattered -${scattered}. The poor cultivator's detox — herbs are kinder (.pillpoison detox).`, ['.pillpoison detox']);
@@ -30242,7 +30250,7 @@ cmd('factionwar', 'Higher-faction wars over spirit trees: declare, strike, defen
       return R(`⚔️ Only ${factionName(war.attacker)} pledged (or their allies: .factionpact) may strike in this war (you: ${n.higher.faction ? factionName(n.higher.faction) : 'unpledged'}). Declare your own war elsewhere, or defend.`);
     if (!attacking && n.higher.faction !== war.defender && !alliedDefend && tree?.owner !== ctx.from)
       return R(`🛡️ Only ${factionName(war.defender)} pledged, their allies, or the planter may defend this tree.`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Higher-faction wars over spirit trees');
     // Body + rank + pet: gear is combat-only and this is faction paper.
     // A vendetta against the other side sharpens every blow by 15%.
     const foeFaction = attacking ? war.defender : war.attacker;
@@ -30398,7 +30406,7 @@ const repairBuilding = (ctx, id) => {
   const cost = Math.ceil(repairCost(condition) * (isMayor ? 0.5 : 1));
   if (n.citizen.pts < cost)
     return R(`Repairing ${b[1]} (condition ${condition}${condition < 50 ? ', half effect' : ''}) costs ${cost} citizen points${isMayor ? ' (mayor rate)' : ''} (spendable ${n.citizen.pts}). Serve: .settlement serve`);
-  if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to haul timbers (have ${j.energy}).`);
+  if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Haul timbers');
   n.citizen.pts -= cost;
   (w.buildingHealth[region] ??= {})[id] = 100;
   n.citizen.lifetime += 5; n.fame += 1; // repair is citizenship too
@@ -30558,7 +30566,7 @@ cmd('guildraid', 'Guild S-rank raid party: S-tag leader, A+ party, boss grades b
     if (raid) return R(`🏷️🐉 An S-rank raid already rages (${Object.keys(raid.party).length} in party, boss ${raid.hp}/${raid.maxHp} HP). Join: .guildraid join · strike: .guildraid strike`);
     if (n.guildTag !== 'S')
       return R(`🏷️🔒 Only an *S-tag* adventurer opens an S-rank raid (your tag: ${n.guildTag || 'unassessed'}). The board reads paper; the raid reads the leader's paper first. Climb: .guildtag assess · .guildboard`);
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy to open the raid (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Open the raid');
     const hp = guildRaidHp(1);
     w.guildRaid = { leader: ctx.from, leaderName: ctx.u.name, hp, maxHp: hp,
       pool: 8000000, party: { [ctx.from]: 0 }, names: { [ctx.from]: ctx.u.name },
@@ -30579,7 +30587,7 @@ cmd('guildraid', 'Guild S-rank raid party: S-tag leader, A+ party, boss grades b
   if (sub === 'strike') {
     if (!raid) return R('🏷️ No raid open. .guildraid open (S-tag leader)');
     if (raid.party[ctx.from] === undefined) return R('🏷️ You are not in this party. A-tag or better: .guildraid join');
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Guild S-rank raid party');
     raid.roles ??= {}; raid.strikes = (raid.strikes || 0) + 1;
     raid.marks ??= 0; raid.shield ??= 0;
     const role = raid.roles[ctx.from];
@@ -30819,7 +30827,7 @@ cmd('tideboss', 'Beast-tide boss wave + tide-scarred regions: summon, strike, cl
   if (sub === 'strike' || sub === 'defend') {
     const boss = w.tideBoss;
     if (!boss) return R('🌊👹 No tide boss raging. Summon over a scarred region: .tideboss summon');
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Beast-tide boss wave + tide-scarred regions');
     const wall = effectiveBuilding(w, boss.region, 'wall');
     const watch = decreeActive(w, boss.region)?.id === 'wallwatch' ? 80 : 0;
     const damage = Math.round((bodyPower(ctx.u) + petServantPower(j) + wall * 60 + watch)
@@ -30854,7 +30862,7 @@ cmd('tideboss', 'Beast-tide boss wave + tide-scarred regions: summon, strike, cl
     const cost = 20 * scar;
     if (n.citizen.pts < cost || j.mats.herbs < 10)
       return R(`Cleansing the Lv${scar} scar on ${REGIONS[region].name} needs ${cost} citizen points + 10 herbs (have ${n.citizen.pts}/${j.mats.herbs}). Or kill its boss: .tideboss summon`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Beast-tide boss wave + tide-scarred regions');
     n.citizen.pts -= cost; j.mats.herbs -= 10;
     w.tideScars[region].level = scar - 1; w.tideScars[region].cleansed++;
     n.citizen.lifetime += 10; n.fame += 3;
@@ -30903,7 +30911,7 @@ cmd('antidote', 'Pill-poison antidote recipes: brew, carry, use — cleansing ph
     const royalty = patent && !licensed ? PATENT_ROYALTY : 0;
     if (j.mats.herbs < r.herbs || j.stones < r.stones + royalty || n.beastCrystals < r.crystals)
       return R(`*${r.name}* needs ${r.herbs} herbs + ${r.stones + royalty} stones${royalty ? ` (incl. ${royalty} patent royalty to ${patent.ownerName})` : ''}${r.crystals ? ` + ${r.crystals} beast crystals` : ''} (have ${j.mats.herbs}/${j.stones}/${n.beastCrystals}). Herbs: .higherworld explore · crystals: .beastcrystal hunt`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy at the furnace (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Furnace work');
     j.mats.herbs -= r.herbs; j.stones -= r.stones + royalty; n.beastCrystals -= r.crystals;
     if (patent && royalty) {
       const holder = ctx.peace.db.users[patent.owner];
@@ -31098,7 +31106,7 @@ cmd('factionpact', 'Faction alliances/tribute truces + tree-heart theft', ctx =>
     if (tree.artifactClaimed) return R(`🌳💚 The ${REGIONS[region].name} tree-heart is already claimed. War for the tree instead: .factionwar declare`);
     if (Date.now() - n.heartStealAt < DAY && n.heartStealAt)
       return R('🌑 The roots remember your last attempt. One theft attempt per day, thief.');
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Faction alliances/tribute truces + tree-heart theft');
     n.heartStealAt = Date.now();
     const guard = tree.level * 350 + tree.health * 4;
     const mine = Math.round((bodyPower(ctx.u) + n.higher.rank * 40 + petServantPower(j)) * (0.85 + ctx.peace.rng() * 0.3));
@@ -31176,7 +31184,7 @@ cmd('pastlife', 'Past-life memory quests + heir talent bequest/inheritance', ctx
     if (stage >= PAST_LIFE_QUESTS.length)
       return R(`🕊️✨ All ${PAST_LIFE_QUESTS.length} past-life memories of generation ${n.generation} recovered (${n.pastLife.fragments} fragments total). The next generation remembers deeper.`);
     const [title, desc, stat] = PAST_LIFE_QUESTS[stage];
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy to sit with the memory (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Sit with the memory');
     const need = 8 + stage * 4 + n.generation * 2;
     const mine = j.stats[stat] + Math.floor(n.enlightenment / 10);
     if (mine < need) {
@@ -31254,7 +31262,7 @@ cmd('nativewar', 'Native-sect wars beyond the gate + sealed-bid immortal lots', 
     const ground = IMMORTAL_SECTS[war.defender].region;
     if (n.higherRegion !== ground)
       return R(`🌌 This war is fought on ${HIGHER_REGIONS[ground].name}. Stand there: .higherworld travel ${ground} (demands ${REALMS[HIGHER_REGIONS[ground].realm]})`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Native-sect wars beyond the gate + sealed-bid immortal lots');
     const power = bodyPower(ctx.u) + petServantPower(j) + n.immortalSect.rank * 60;
     n.immortalSect.merit += 8;
     war.names[ctx.from] = ctx.u.name;
@@ -31477,7 +31485,7 @@ cmd('scarmutation', 'Tide-scar mutations: hunt mutated beasts, mutate, purge', c
   if (sub === 'hunt' || sub === 'embrace') {
     if (!scar)
       return R(`🌊 ${REGIONS[region].name} carries no tide scar — its beasts are ordinary and so are you. Scars come from repelled tides: .beasttide start → defend. Mutations: .scarmutation`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Tide-scar mutations');
     const foe = 300 + scar * 220;
     const mine = Math.round((bodyPower(ctx.u) + petServantPower(j)) * (0.85 + ctx.peace.rng() * 0.3));
     if (mine <= foe) {
@@ -31533,7 +31541,7 @@ cmd('poisoncraft', 'Antidote resistance + poison weapons: extract, brew, coat, s
   if (sub === 'extract') {
     if (n.impurity < 20)
       return R(`🧪 Extracting poison needs 20 impurity in your own meridians (have ${n.impurity}). Cloudy pills fill you: .pillforge — or brew clean: .poisoncraft brew`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Antidote resistance + poison weapons');
     n.impurity -= 20; n.poisonVials++; n.poisonCrafted++;
     return R(`🧪☠️ You sweat black impurity into a vial: impurity -20 → ${n.impurity}, poison vials ${n.poisonVials} (potency ${poisonPotencyFor(j, n)}). Your poison was always a weapon; now it has a cork. Coat: .poisoncraft coat`,
       ['.poisoncraft coat', '.pillpoison']);
@@ -31541,7 +31549,7 @@ cmd('poisoncraft', 'Antidote resistance + poison weapons: extract, brew, coat, s
   if (sub === 'brew') {
     if (j.mats.herbs < 8 || n.beastCrystals < 1)
       return R(`Brewing poison needs 8 herbs + 1 beast crystal (have ${j.mats.herbs}/${n.beastCrystals}). Or extract your own impurity: .poisoncraft extract`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Antidote resistance + poison weapons');
     j.mats.herbs -= 8; n.beastCrystals--; n.poisonVials++; n.poisonCrafted++;
     const a = attributes(ctx.u);
     if (a.int >= 15) n.poisonVials++; // a sharp mind stretches the batch
@@ -31569,7 +31577,7 @@ cmd('poisoncraft', 'Antidote resistance + poison weapons: extract, brew, coat, s
     const tj = ensureJ(target), tn = ensureNovel(target);
     if (j.realm - tj.realm >= 2)
       return R(`⚖️ Elder law: a ${REALMS[j.realm]} does not poison a ${REALMS[tj.realm]} junior. Scheme through proxies (.elderlaw) or pick a peer.`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Antidote resistance + poison weapons');
     const resist = poisonResistanceFor(tn, j.weapon.poison.strain || 'venom');
     const applied = Math.round(j.weapon.poison.power * (1 - resist));
     j.weapon.poison.charges--;
@@ -31811,7 +31819,7 @@ cmd('rivalheir', 'Rival heirs contest succession + memory theft from the reborn'
     if (!rival) return R('👑 No rival heir contests your line. Raise one: .rivalheir name <name> (heir named first)');
     if (rival.defeated)
       return R(`👑 ${rival.name} already submitted — succession is proven (+5 legacy at reincarnation). A new generation raises a new rival.`);
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Rival heirs contest succession + memory theft from the rebor');
     const foe = rivalHeirPower(n);
     const mine = Math.round((bodyPower(ctx.u) + petServantPower(j)
       + n.pastLife.fragments * 40 + n.legacyPts * 5) * (0.9 + ctx.peace.rng() * 0.2));
@@ -31845,7 +31853,7 @@ cmd('rivalheir', 'Rival heirs contest succession + memory theft from the reborn'
       return R(`⚖️ Elder law: a ${REALMS[j.realm]} does not strip a ${REALMS[tj.realm]} junior's memories. Pick a peer.`);
     if (Date.now() - n.memoryTheftAt < DAY && n.memoryTheftAt)
       return R('🌑 The dead remember your last theft. One memory theft per day, thief.');
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Rival heirs contest succession + memory theft from the rebor');
     n.memoryTheftAt = Date.now();
     const guard = memoryGuard(tj, tn);
     const mine = Math.round(memoryGuard(j, n) * (0.85 + ctx.peace.rng() * 0.3));
@@ -31935,7 +31943,7 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
       return R('🌌 The challenger has vanished from the world. Duel void — no stake matched, nothing taken.'); }
     if (!n.immortalSect.id) return R('🌌 Join a native sect before accepting a heir duel: .immortalsect');
     if (j.stones < duel.stake) return R(`Matching the stake needs ${duel.stake} stones (you hold ${j.stones}). The duel stands — fund up and accept, or decline.`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}). The duel stands.`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Native-sect heir duels + sealed-lot escrow disputes', 'The duel stands.');
     delete w.heirDuels[duel.id];
     j.stones -= duel.stake;
     const cn = challenger ? ensureNovel(challenger) : n;
@@ -32305,7 +32313,7 @@ cmd('antiduel', 'Antidote-crafting duels + poison immunity quests', ctx => {
     // servercap32: a failed accept keeps the standing duel.
     if (j.mats.herbs < r.herbs || cj.mats.herbs < r.herbs)
       return R(`Both brewers need ${r.herbs} herbs for *${r.name}* (you ${j.mats.herbs}, ${duel.challengerName} ${cj.mats.herbs}). The duel stands — gather and accept, or decline.`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy at the furnace (have ${j.energy}). The duel stands.`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Furnace work', 'The duel stands.');
     delete w.antidoteDuels[duel.id];
     j.mats.herbs -= r.herbs; cj.mats.herbs -= r.herbs;
     const mine = duelScore(ctx.u, n, r), theirs = duelScore(challenger, cn, r);
@@ -32510,7 +32518,7 @@ cmd('vendettaboard', 'Vendetta bounty boards + tree-heart insurance', ctx => {
     const tj = ensureJ(target);
     if (j.realm - tj.realm >= 2)
       return R(`⚖️ Elder law: a ${REALMS[j.realm]} does not hunt a ${REALMS[tj.realm]} junior for bounty. Pick a peer's head.`);
-    if (!spendEnergy(j, 25)) return R(`⚡ Need 25 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 25)) return energyWall(ctx, j, 25, 'Vendetta bounty boards + tree-heart insurance');
     const mine = Math.round((bodyPower(ctx.u) + petServantPower(j)) * (0.9 + ctx.peace.rng() * 0.2));
     const theirs = Math.round((bodyPower(target) + petServantPower(tj)) * (0.9 + ctx.peace.rng() * 0.2));
     if (mine <= theirs) {
@@ -32687,7 +32695,7 @@ cmd('heirfaction', 'Rival-heir factions + past-life memory markets', ctx => {
   }
   if (sub === 'skirmish') {
     if (!n.heirFaction) return R('👑 Join a succession camp first: .heirfaction join true|rival');
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Rival-heir factions + past-life memory markets');
     const other = n.heirFaction === 'true' ? 'rival' : 'true';
     const mine = Math.round((bodyPower(ctx.u) / 10 + n.heirFactionPts * 5
       + w.heirFactions[n.heirFaction].pts) * (0.9 + ctx.peace.rng() * 0.2));
@@ -32997,7 +33005,7 @@ cmd('raiddraft', 'Raid affix drafting, curses + synergy ultimates', ctx => {
         .some(([ultId, [, , syn]]) => syn === id && banned.includes(ultId)));
     if (!liveSynergies.length)
       return R(`🏷️🌟🚫 Every synergy ultimate your party composes is banned (${banned.join(', ')} — .raidbanphase). Compose a different synergy (.raidrole) or strike plain: .guildraid strike`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Raid affix drafting');
     const party = Object.keys(raid.party).length;
     // Wave 11 fusion ultimates (.curseveto): a fused curse is spent
     // whole into the ultimate for +25% — its bite then ends.
@@ -33387,7 +33395,7 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
       // servercap32: a failed accept keeps the standing duel.
       if (!canPay(j, n) || !canPay(cj, cn))
         return R(`Both poisoners bring a vial or 8 herbs (you: ${n.poisonVials} vials/${j.mats.herbs} herbs, ${duel.challengerName}: ${cn.poisonVials}/${cj.mats.herbs}). Brew: .poisoncraft brew. The duel stands.`);
-      if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}). The duel stands.`);
+      if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Poison-crafting duels + antidote patents', 'The duel stands.');
       delete w.poisonDuels[duel.id];
       for (const [jj, nn] of [[j, n], [cj, cn]]) {
         if (nn.poisonVials >= 1) nn.poisonVials--; else jj.mats.herbs -= 8;
@@ -33582,7 +33590,7 @@ cmd('hunterguild', 'Bounty hunter guilds + heart-insurance fraud investigations'
     if (!target) return R('Usage: .hunterguild investigate @user — repeat insurance payouts under a live policy prove fraud');
     if (ctx.mentions[0] === ctx.from) return R('🎯 Investigating yourself is just confession with paperwork. Name a suspect.');
     const tj = ensureJ(target), tn = ensureNovel(target);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Bounty hunter guilds + heart-insurance fraud investigations');
     n.fraudInvestigations++;
     const evidence = fraudEvidence(tn);
     if (evidence < FRAUD_THRESHOLD) {
@@ -33617,7 +33625,7 @@ cmd('heirwar', 'Heir-faction wars + past-life memory forgeries', ctx => {
     if (!n.heirFaction && !n.pastLife.fragments)
       return R('🕊️🎭 Forgers need a succession camp or a real fragment to copy. Join: .heirfaction join true|rival · remember: .pastlife remember');
     if (j.mats.herbs < 5) return R(`Forging a memory burns 5 herbs for the ink (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Heir-faction wars + past-life memory forgeries');
     j.mats.herbs -= 5;
     const quality = forgeryQuality(ctx.u, n);
     const lot = { id: w.seq++, seller: ctx.from, sellerName: ctx.u.name,
@@ -33648,7 +33656,7 @@ cmd('heirwar', 'Heir-faction wars + past-life memory forgeries', ctx => {
   if (sub === 'strike') {
     if (!n.heirFaction) return R('👑 Join a succession camp first: .heirfaction join true|rival');
     if (!w.heirWar) return R('👑🌑 No heir-faction war raging. Declare one: .heirwar declare');
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Heir-faction wars + past-life memory forgeries');
     const camp = n.heirFaction, other = camp === 'true' ? 'rival' : 'true';
     const points = Math.round((bodyPower(ctx.u) / 10 + n.heirFactionPts * 2
       + w.heirFactions[camp].pts / 2 + 20) * (0.9 + ctx.peace.rng() * 0.2));
@@ -33844,7 +33852,7 @@ cmd('raidbanphase', 'Raid draft ban-phase ultimates + curse-breaking rites', ctx
       return R(`🏷️🕯️ Your rite already stands (${Object.keys(raid.curseRite).length}/${CURSE_RITE_MEMBERS}). Another party member must answer: .raidbanphase rite`);
     if (n.beastCrystals < CURSE_RITE_CRYSTALS)
       return R(`The curse-breaking rite burns ${CURSE_RITE_CRYSTALS} beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the rite (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The rite');
     n.beastCrystals -= CURSE_RITE_CRYSTALS;
     raid.curseRite[ctx.from] = ctx.u.name; n.curseRites++;
     const done = Object.keys(raid.curseRite).length;
@@ -33975,7 +33983,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
     const theirMount = cn.offspring.filter(o => o.mount)
       .sort((a, b) => mountRaceSpeed(b, cj) - mountRaceSpeed(a, cj))[0];
     if (!theirMount) return R(`🐎 ${race.challengerName} keeps no mount now. The race stands until they saddle one or you decline.`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy to race (have ${j.energy}). The race stands.`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Race', 'The race stands.');
     delete w.mountRaces[race.id];
     j.stones -= race.stake;
     const mine = Math.round(mountRaceSpeed(mount, j) * (0.9 + ctx.peace.rng() * 0.2));
@@ -34012,7 +34020,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
       if (!n.household) return R('🧎🏠 No household founded. Found one: .mountrace household found <name>');
       if (n.beastCrystals < 3)
         return R(`Household training burns 3 beast crystals (have ${n.beastCrystals}).`);
-      if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy to drill the house (have ${j.energy}).`);
+      if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Drill the house');
       n.beastCrystals -= 3;
       n.household.level++; n.householdTrains++;
       // Wave 9 household ranks; wave 10 household marriages ally a
@@ -34106,7 +34114,7 @@ cmd('patentsuit', 'Patent infringement suits + poison resistance vaccines', ctx 
       return R('💉 A vaccine dose is brewed from a carried antidote. Brew one: .antidote brew cleardew, then .patentsuit vaccine');
     if (j.mats.herbs < 6)
       return R(`Vaccination burns 6 herbs with the antidote dose (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Patent infringement suits + poison resistance vaccines');
     n.antidotes.shift(); j.mats.herbs -= 6;
     n.vaccine.level++; n.vaccine.at = Date.now();
     n.impurity = Math.min(150, n.impurity + 5); // the dose itself is a small poison
@@ -34266,7 +34274,7 @@ cmd('hunterrank', 'Bounty hunter guild ranks + bounty insurance bonds', ctx => {
     const earned = hunterRankTierFor(n.hunterPts);
     if (n.hunterRankTier >= earned)
       return R(`🎯🏅 *${HUNTER_RANKS[n.hunterRankTier][1]}* (standing ${n.hunterPts}) — next rank ${HUNTER_RANKS[n.hunterRankTier + 1] ? `${HUNTER_RANKS[n.hunterRankTier + 1][1]} at ${HUNTER_RANKS[n.hunterRankTier + 1][0]} standing` : 'is the summit'}. Contracted bounties pay you ${Math.round(hunterPayoutRate(n.hunterRankTier) * 100)}%. Earn standing: .hunterguild contract <#>`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy for the promotion trial (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'The promotion trial');
     n.hunterRankTier++;
     n.fame += 8;
     w.chronicle2.unshift(`🎯🏅 ${ctx.u.name} promoted to ${HUNTER_RANKS[n.hunterRankTier][1]}`);
@@ -34358,7 +34366,7 @@ cmd('heirpact', 'Heir-war treaties + memory authentication guilds', ctx => {
       if (!lot) return R('Usage: .heirpact authenticate <memoryLot#> — market: .heirfaction memory');
       if (lot.seller === ctx.from) return R('🕊️🔏 Nobody stamps their own fragment. Another authenticator must read it.');
       if (lot.authenticated) return R(`🕊️🔏 Lot #${lot.id} already carries ${lot.authenticatedBy}'s stamp. Buyers pay fuller legacy for it: .heirfaction memory buy ${lot.id}`);
-      if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy to read a past life (have ${j.energy}).`);
+      if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Read a past life');
       const score = authenticationScore(j, n);
       if (lot.forged && score > lot.quality) {
         w.memoryLots = w.memoryLots.filter(x => x !== lot);
@@ -34434,7 +34442,7 @@ cmd('heirset', 'Regalia set bonuses, sect-heir succession trials + appeal preced
     const [label, bar] = SUCCESSION_GATES[gate];
     if (n.immortalSect.merit < 10)
       return R(`The ${label} spends 10 native merit (you hold ${n.immortalSect.merit}). Tribute: .immortalsect tribute stones 30`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the ${label} (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, `The ${label}`);
     n.immortalSect.merit -= 10;
     const score = successionGateScore(ctx.u, n, gate);
     if (score < bar) {
@@ -34659,7 +34667,7 @@ cmd('stablebreed', 'Mount stable breeding + servant household ranks', ctx => {
       return R('🐎🧬 The stable rests after the last foaling. Six hours, breeder.');
     if (n.beastCrystals < 8)
       return R(`Stable breeding burns 8 beast crystals (have ${n.beastCrystals}).`);
-    if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy to work the stable (have ${j.energy}).`);
+    if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Work the stable');
     const [a, b] = pair;
     const name = ctx.args.slice(1).join(' ') || `${a.name} Foal`;
     n.beastCrystals -= 8; n.stableBreedAt = Date.now();
@@ -34772,7 +34780,7 @@ cmd('patentmarket', 'Patent licensing markets + vaccine boosters', ctx => {
       return R('💉 A booster dose is brewed from a carried antidote. Brew one: .antidote brew cleardew, then .patentmarket booster');
     if (j.mats.herbs < 10)
       return R(`A booster burns 10 herbs with the antidote dose (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Patent licensing markets + vaccine boosters');
     n.antidotes.shift(); j.mats.herbs -= 10;
     n.vaccine.boosters = (n.vaccine.boosters || 0) + 1;
     n.impurity = Math.min(150, n.impurity + 3);
@@ -34978,7 +34986,7 @@ cmd('treatylaw', 'Heir-war treaty enforcement + memory authentication appeals', 
       if (lot.authenticatedById === ctx.from || appeal.appellant === ctx.from
         || lot.seller === ctx.from)
         return R('🕊️🔏⚖️ Stamper, appellant and seller do not judge their own appeal. A fresh guild score decides.');
-      if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy to re-read a past life (have ${j.energy}).`);
+      if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Re-read a past life');
       delete w.authAppeals[lotId];
       const score = authenticationScore(j, n);
       const appellant = ctx.peace.db.users[appeal.appellant];
@@ -35443,7 +35451,7 @@ cmd('patentterm', 'Patent expiry/renewal + vaccine booster variants per poison',
       return R(`💉 A ${variant[1]} variant dose is brewed from a carried ${ANTIDOTE_RECIPES[variant[2]].name}. Brew one: .antidote brew ${variant[2]}, then .patentterm booster ${strain}`);
     if (j.mats.herbs < 10)
       return R(`A variant booster burns 10 herbs with the dose (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 12)) return energyWall(ctx, j, 12, 'Patent expiry/renewal + vaccine booster variants per poison');
     n.antidotes.splice(doseAt, 1); j.mats.herbs -= 10;
     n.vaccine.variants[strain] = (n.vaccine.variants[strain] || 0) + 1;
     n.impurity = Math.min(150, n.impurity + 3);
@@ -35650,7 +35658,7 @@ cmd('treatyratify', 'Heir-war treaty ratification votes + authentication guild r
       // above are trial-gated; Stamp Keeper stays stamp-earned.
       if (n.authRankTier + 1 >= 2 && n.authTrialCredit < n.authRankTier + 1)
         return R(`🕊️🔏🏅 ${AUTH_RANKS[n.authRankTier + 1][1]} is trial-gated — pass the rank trial first (score ${authTrialScoreFor(n.authRankTier + 1)}+): .treatysunset auth trial`);
-      if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the rank trial (have ${j.energy}).`);
+      if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The rank trial');
       n.authRankTier++;
       n.fame += 6;
       w.chronicle2.unshift(`🕊️🔏🏅 ${ctx.u.name} promoted to ${AUTH_RANKS[n.authRankTier][1]}`);
@@ -36216,7 +36224,7 @@ cmd('treatysunset', 'Heir-war treaty sunset clauses + authentication rank trials
       const score = authenticationScore(j, n);
       if (score < need)
         return R(`🕊️🔏🏅 The ${AUTH_RANKS[next][1]} trial reads a guild score of ${need}+ (yours ${score}). Deepen memory guard, enlightenment and stamps: .heirpact authenticate <lot> · then .treatysunset auth trial`);
-      if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the rank trial (have ${j.energy}).`);
+      if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The rank trial');
       n.authTrialCredit = next; n.authTrialWins++; n.fame += 5;
       w.chronicle2.unshift(`🕊️🔏🏅 ${ctx.u.name} passed the ${AUTH_RANKS[next][1]} trial`);
       return R(`🕊️🔏🏅✨ *AUTH RANK TRIAL PASSED — ${ctx.u.name} reads true at score ${score}* (trial line ${need}) and banks trial credit for *${AUTH_RANKS[next][1]}*. Guild score deepens +2 a trial won (now ${authenticationScore(j, n)} — forgeries break harder). Promote when stamps reach ${AUTH_RANKS[next][0]}: .treatyratify auth promote`,
@@ -36834,7 +36842,7 @@ cmd('royaltyaudit', 'Patent compulsory-royalty audits + cross-strain booster cou
       return R(`💉🧬 ${variant[1]} variant course already complete (${VARIANT_BOOSTER_MAX}/${VARIANT_BOOSTER_MAX}). Resistance vs strain ${Math.round(poisonResistanceFor(n, strain) * 100)}%.`);
     if (j.mats.herbs < CROSS_STRAIN_COURSE_HERBS)
       return R(`A cross-strain course burns ${CROSS_STRAIN_COURSE_HERBS} herbs (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the course (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The course');
     j.mats.herbs -= CROSS_STRAIN_COURSE_HERBS;
     n.vaccine.variants[strain] = (n.vaccine.variants[strain] || 0) + 1;
     n.impurity = Math.min(150, n.impurity + 5);
@@ -37541,7 +37549,7 @@ cmd('royaltysuit', 'Patent royalty-audit suits + cross-strain master courses', c
       return R(`💉🧬👑 A ${variant[1]} master course needs its variant course COMPLETED (${n.vaccine.variants[strain] || 0}/${VARIANT_BOOSTER_MAX}). Deepen it: .patentterm booster ${strain} · cross-school it: .royaltyaudit course ${strain}`);
     if (j.mats.herbs < MASTER_COURSE_HERBS)
       return R(`A master course burns ${MASTER_COURSE_HERBS} herbs (have ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy for the master course (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The master course');
     j.mats.herbs -= MASTER_COURSE_HERBS;
     n.vaccine.masters[strain] = true;
     n.impurity = Math.min(150, n.impurity + 5);
@@ -38448,7 +38456,7 @@ cmd('royaltyappeal', 'Patent royalty-suit appeals + master-course teaching', ctx
       return R(`💉🧬👑🎓 ${student.name}'s ${variant[1]} variant course already stands complete (${VARIANT_BOOSTER_MAX}/${VARIANT_BOOSTER_MAX}).`);
     if (sj.mats.herbs < MASTER_TEACH_HERBS)
       return R(`Master teaching burns ${MASTER_TEACH_HERBS} of the student's herbs (${student.name} holds ${sj.mats.herbs}).`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to teach (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Teach');
     sj.mats.herbs -= MASTER_TEACH_HERBS;
     j.mats.herbs += MASTER_TEACH_HERBS - 5;
     sn.vaccine.variants[strain] = (sn.vaccine.variants[strain] || 0) + 1;
@@ -39023,7 +39031,7 @@ cmd('royaltyprecedent', 'Patent royalty-appeal precedents + master teaching line
     sn.vaccine.lineage ??= {};
     if (sn.vaccine.lineage[strain])
       return R(`💉🧬👑🎓🌿 ${student.name} already stands in a ${variant[1]} lineage (depth ${sn.vaccine.lineage[strain].depth}, teacher ${sn.vaccine.lineage[strain].teacherName}).`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to pass a lineage (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Pass a lineage');
     const depth = (mine?.depth || 0) + 1;
     sn.vaccine.lineage[strain] = { teacher: ctx.from,
       teacherName: ctx.u.name, depth, at: Date.now() };
@@ -39521,7 +39529,7 @@ cmd('lineageschool', 'Patent royalty-precedent royalties + master lineage school
     if (!school) {
       if (!n.vaccine.masters?.[strain] && !n.vaccine.lineage?.[strain])
         return R(`💉🧬👑🎓🏫 Founding a ${variant[1]} school needs mastery or lineage. Master the course (.royaltysuit master ${strain}) or be taught (.royaltyappeal teach) first.`);
-      if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy to found a school (have ${j.energy}).`);
+      if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Found a school');
       w.lineageSchools[strain] = { founder: ctx.from,
         founderName: ctx.u.name, students: { [ctx.from]: ctx.u.name },
         at: Date.now() };
@@ -39534,7 +39542,7 @@ cmd('lineageschool', 'Patent royalty-precedent royalties + master lineage school
     }
     if (!n.vaccine.level)
       return R(`💉🧬👑🎓🏫 A school seat roots in a vaccine course. Vaccinate first: .patentsuit vaccine`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to take a school seat (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Take a school seat');
     school.students[ctx.from] = ctx.u.name;
     n.vaccine.school[strain] = { founder: school.founder,
       founderName: school.founderName, at: Date.now() };
@@ -40059,7 +40067,7 @@ cmd('royaltycompound', 'Patent royalty-royalty compounding + lineage school cour
       return R(`💉🧬🏫📚 Your ${variant[1]} school course stands complete (${SCHOOL_COURSE_MAX}/${SCHOOL_COURSE_MAX}; resistance ${Math.round(poisonResistanceFor(n, strain) * 100)}% total — .poisoncraft strike composes it).`);
     if (j.mats.herbs < SCHOOL_COURSE_HERBS)
       return R(`A school course burns ${SCHOOL_COURSE_HERBS} herbs (you hold ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to study (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Study');
     j.mats.herbs -= SCHOOL_COURSE_HERBS;
     n.vaccine.schoolCourse[strain] = level + 1;
     n.impurity = Math.min(150, n.impurity + 2);
@@ -40657,7 +40665,7 @@ cmd('royaltyclaim', 'Patent royalty-compound claims + lineage school graduations
     n.vaccine.schoolGraduate ??= {};
     if (n.vaccine.schoolGraduate[strain])
       return R(`💉🧬🏫🎓 You already graduated ${n.vaccine.school[strain].founderName}'s ${variant[1]} school (resistance ${Math.round(poisonResistanceFor(n, strain) * 100)}% total — .poisoncraft strike composes it).`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to graduate (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Graduate');
     n.vaccine.schoolGraduate[strain] = true;
     n.schoolGraduations++; n.fame += 5;
     const title = `${variant[1]} School Graduate`;
@@ -41377,7 +41385,7 @@ cmd('royaltyclaimlaw', 'Patent royalty-claim precedents + lineage school graduat
       return R(`💉🧬🏫🎓📚 Your ${variant[1]} graduation course stands complete (${GRADUATION_COURSE_MAX}/${GRADUATION_COURSE_MAX}; resistance ${Math.round(poisonResistanceFor(n, strain) * 100)}% total — .poisoncraft strike composes it).`);
     if (j.mats.herbs < GRADUATION_COURSE_HERBS)
       return R(`A graduation course burns ${GRADUATION_COURSE_HERBS} herbs (you hold ${j.mats.herbs}).`);
-    if (!spendEnergy(j, 10)) return R(`⚡ Need 10 energy to study (have ${j.energy}).`);
+    if (!spendEnergy(j, 10)) return energyWall(ctx, j, 10, 'Study');
     j.mats.herbs -= GRADUATION_COURSE_HERBS;
     // Wave 20 graduation-course precedents (.graduationlaw): a
     // cited precedent grants a further course level; studying
