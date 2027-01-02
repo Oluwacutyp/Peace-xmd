@@ -15179,6 +15179,46 @@ const world = ctx => {
   for (const k of Object.keys(ww))
     if (k === 'reprieveBondPools') ww[k] = novelCleanBondPools(ww[k]);
     else if (/(Pools|Precedents)$/.test(k)) ww[k] = novelCleanPools(ww[k]);
+  // Servercap35: the sweep above only matched *Pools/*Precedents
+  // (capital P), so every plain world list (missions, bounties,
+  // precedents, lots, listings, auctions, syndicates...) kept junk
+  // entries forever — one null mission/bounty/precedent made its
+  // escrow door fail (internal) on every call, immortal. Junk maps
+  // and structured sub-objects likewise never healed, and a junk
+  // seq minted Mission #NaN. Clean plain lists like pools, reset
+  // non-plain maps/structured (defaults below re-seed them), and
+  // derive a corrupt seq above existing ids so ids never collide.
+  for (const k of ['missions', 'lots', 'immortalLots', 'petLots',
+    'sealedLots', 'studLots', 'primordialStuds', 'bounties',
+    'memoryLots', 'pedigreeAuctions', 'studSyndicates', 'precedents',
+    'licenseListings', 'shareListings', 'treatyBreaches',
+    'relicAuctions', 'relicSetAuctions', 'buybackAuctions',
+    'counterBidAuctionSales'])
+    if (k in ww) ww[k] = novelCleanPools(ww[k]);
+  for (const k of ['library', 'trees', 'buildings', 'factionWars',
+    'treeControl', 'treeWarAt', 'mayors', 'buildingHealth', 'tideScars',
+    'pacts', 'pactProposals', 'nativeWars', 'nativeControl',
+    'nativeWarAt', 'decrees', 'recalls', 'heartRansoms', 'vendettas',
+    'sealedClosed', 'escrowCases', 'heirDuels', 'treasuries',
+    'impeachments', 'tourneys', 'budgets', 'successionCrises',
+    'patents', 'poisonDuels', 'sectDecrees', 'arbitrationRulings',
+    'appeals', 'taxSchedules', 'mountRaces', 'patentSuits',
+    'treatyProposals', 'taxAppeals', 'regencyElections', 'authAppeals',
+    'sectRegencies', 'precedentOverrules', 'chainAppeals',
+    'appealOutcomes', 'dowryEscrows', 'authTrialPanels',
+    'authPanelRejections', 'authPanelAppeals', 'forgeryVerdicts',
+    'forgeryAppeals', 'lineageSchools', 'heirFactions', 'hunterGuild',
+    'hunterHall', 'stableLeague', 'underwritingPool', 'leaguePlayoff',
+    'relegationPlayoff', 'reprievePlayoff'])
+    if (k in ww && !novelPlain(ww[k]))
+      if (k === 'library') ww[k] = {}; else delete ww[k];
+  if (!Number.isFinite(ww.seq) || ww.seq < 1) {
+    let mx = 0;
+    for (const k of ['missions', 'bounties', 'lots'])
+      for (const x of (Array.isArray(ww[k]) ? ww[k] : []))
+        if (Number.isFinite(x?.id)) mx = Math.max(mx, Math.floor(x.id));
+    ww.seq = mx + 1;
+  } else ww.seq = Math.floor(ww.seq);
   ww.chronicle2 = (Array.isArray(ww.chronicle2) ? ww.chronicle2 : [])
     .filter(x => typeof x === 'string').slice(0, 200);
   w.worldQi ??= 0; w.gateOpen ??= false; w.firstAscendant ??= null;
