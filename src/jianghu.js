@@ -1652,32 +1652,119 @@ cmd('pass', 'jianghu', 'Free season pass & quests (VIP dormant)', ctx => {
 }, ['vip', 'seasonpass']);
 
 // ── Arcade ───────────────────────────────────────────────────────────────
-cmd('arcade', 'arcade', 'Arcade hub: mines, wheel, blackjack', ctx => R(
-  '🎰 *PEACE ARCADE*\n💣 .mines <bet> [mines] then .mines pick <1-25> · .mines cashout\n' +
-  '🎡 .wheel <bet> — spin the fortune wheel\n🃏 .blackjack <bet> then .hit / .stand\n🎲 .dice · .slots <bet> · .ttt · .trivia',
-  ['.mines 10000', '.wheel 10000', '.blackjack 10000']), ['casino']);
+// Scene-delta38: every arcade wall names exact odds, wallet
+// landing and net; doors only bet what the wallet can cover
+// (never a dead fixed ₦10,000), earn doors when it cannot.
+const ARCADE_MIN = 100;
+const WHEEL_SEG = [[0,'💀 Bust'],[0,'💀 Bust'],[0.5,'Half back'],[0.5,'Half back'],[1,'Money back'],[1.5,'Nice'],[2,'Double'],[5,'JACKPOT slice']]; // EV 0.94x — house edge, no mint
+const WHEEL_ODDS = 'wheel: bust 2 of 8 · half back 2 of 8 · money back, 1.5×, 2×, 5× jackpot 1 of 8 each — expected return 0.94× (94%)';
+const BJ_ODDS = 'blackjack: natural pays 2.5× total, win 2×, push returns the bet, dealer stands on 17';
+const netText = (win, bet) => win > bet ? `profit +${fmt(win - bet)}`
+  : win < bet ? `lost -${fmt(bet - win)}` : 'bet returned, net ₦0';
+const affordBet = ctx => Math.min(10000, Math.floor(ctx.u.wallet) || 0);
+const earnDoors = ctx => {
+  const j = ensureJ(ctx.u), doors = [];
+  if (j.energy >= 20) doors.push({ label: '📋 Escort contract (pay ₦120,000)', id: '.mercenary escort', why: 'danger 2 · 20 energy · victory pays' });
+  if (j.energy >= 12) doors.push({ label: '⚔️ Hunt (victory pays)', id: '.explore', why: '12 energy · loot by region danger' });
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest', why: `energy ${Math.floor(j.energy)} — contracts/hunts need 12–20` });
+  doors.push({ label: '🎰 Arcade hub', id: '.arcade', why: 'odds and live games' });
+  return doors;
+};
+const betDoors = (ctx, only) => {
+  const bet = affordBet(ctx);
+  if (bet < ARCADE_MIN) return earnDoors(ctx);
+  const all = [
+    { label: `💣 Mines ${fmt(bet)}`, id: `.mines ${bet}`, why: '3 bombs in 25 · first pick 12% bomb risk · cash out anytime' },
+    { label: `🎡 Wheel ${fmt(bet)}`, id: `.wheel ${bet}`, why: 'expected return 0.94× · jackpot slice 5× (1 of 8)' },
+    { label: `🃏 Blackjack ${fmt(bet)}`, id: `.blackjack ${bet}`, why: 'natural 2.5× · win 2× · push returns bet' }];
+  return only ? all.filter(d => d.id.startsWith('.' + only + ' ')) : all;
+};
+// Bet wall: under-minimum and short-wallet name exact missing
+// and only doors that work now; nothing is bet.
+const betWall = (ctx, name, bet, usage, why) => {
+  const wallet = Math.floor(ctx.u.wallet) || 0;
+  if (bet >= ARCADE_MIN && wallet < bet)
+    return cashGate(ctx.u, ensureJ(ctx.u), bet, `A ${fmt(bet)} ${name} bet`,
+      `.${name} ${bet}`, `${why}. Nothing bet.`);
+  const doors = betDoors(ctx, name);
+  return doorReply(
+    `🎰 *${name} bet wall* — minimum bet ${fmt(ARCADE_MIN)}, wallet ${fmt(wallet)}` +
+    (bet > 0 && bet < ARCADE_MIN ? `; your ${fmt(bet)} sits ${fmt(ARCADE_MIN - bet)} under the minimum` : '') +
+    (wallet < ARCADE_MIN ? `; ${fmt(ARCADE_MIN - wallet)} more reaches the minimum` : '') +
+    `. ${why}. Nothing bet. Usage: ${usage}:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Arcade — applied at once');
+};
+const validMines = g => g && Number.isFinite(g.bet) && Array.isArray(g.bombs) && Array.isArray(g.picked);
+const validBj = g => g && Number.isFinite(g.bet) && Array.isArray(g.hand) && Array.isArray(g.dealer);
+const minesBoard = game => Array.from({ length: 25 }, (_, i) => game.picked.includes(i + 1) ? '💎' : '⬜')
+  .reduce((rows, c, i) => (i % 5 === 0 ? [...rows, c] : [...rows.slice(0, -1), rows.at(-1) + c]), []).join('\n');
+const minesCash = game => Math.round(game.bet * (Number.isFinite(game.mult) ? game.mult : 1));
+const minesRisk = game => {
+  const left = 25 - game.picked.length;
+  return left > 0 ? `${game.bombs.length} of ${left} (${Math.round(game.bombs.length / left * 1000) / 10}%)` : 'none';
+};
+const minesState = game =>
+  `bet ${fmt(game.bet)} · ${game.picked.length} pick(s) · ${game.bombs.length} bombs hidden · ` +
+  `cash out now ${fmt(minesCash(game))} (${game.mult}×, ${netText(minesCash(game), game.bet)}) · next pick bomb risk ${minesRisk(game)}`;
+const minesDoors = game => [
+  { label: `💰 Cash out ${fmt(minesCash(game))}`, id: '.mines cashout', why: `${game.mult}× · ${netText(minesCash(game), game.bet)}` },
+  { label: '🎰 Arcade hub', id: '.arcade', why: 'odds and live games' }];
+cmd('arcade', 'arcade', 'Arcade hub: mines, wheel, blackjack', ctx => {
+  const tr = trailing(ctx, 0, 'done', '.arcade'); if (tr) return tr;
+  const g = ctx.peace.db.games?.[ctx.chat] || {};
+  const mines = g['mines:' + ctx.from], bj = g['bj:' + ctx.from];
+  const live = [];
+  if (validMines(mines)) live.push(`💣 Live mines: ${minesState(mines)}`);
+  if (validBj(bj)) live.push(`🃏 Live blackjack: bet ${fmt(bj.bet)} · you ${bj.hand.join(' ')} (${handVal(bj.hand)}) vs dealer shows ${bj.dealer[0]}`);
+  const doors = validMines(mines) ? minesDoors(mines)
+    : validBj(bj) ? [{ label: '🃏 Hit', id: '.hit', why: `you ${handVal(bj.hand)}, ${21 - handVal(bj.hand)} to 21` },
+        { label: '✋ Stand', id: '.stand', why: `dealer shows ${bj.dealer[0]}, stands on 17` }]
+    : betDoors(ctx);
+  return doorReply(
+    `🎰 *PEACE ARCADE* — wallet ${fmt(ctx.u.wallet)} · minimum bet ${fmt(ARCADE_MIN)}\n` +
+    `💣 Mines: 25 tiles, 1–20 bombs, multiplier climbs per safe pick, cash out anytime (.mines <bet> [mines])\n` +
+    `🎡 ${WHEEL_ODDS} (.wheel <bet>)\n🃏 ${BJ_ODDS} (.blackjack <bet>, then .hit/.stand)\n` +
+    `🎲 .dice · .slots <bet> · .ttt · .trivia` +
+    (live.length ? `\n${live.join('\n')}` : '') +
+    `\nDoors bet only what your wallet covers:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Arcade — applied at once');
+}, ['casino']);
 cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
   const g = ctx.peace.db.games[ctx.chat] ??= {};
   const key = 'mines:' + ctx.from, sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'pick' || sub === 'cashout') {
     const tr = trailing(ctx, sub === 'pick' ? 2 : 1, sub === 'pick' ? 'played' : 'cashed', sub === 'pick' ? '.mines pick <1-25>' : '.mines cashout'); if (tr) return tr;
-    const game = g[key]; if (!game) return R('No live mines game. .mines <bet> [mines]');
+    const game = g[key];
+    if (!validMines(game)) {
+      const doors = betDoors(ctx, 'mines');
+      return doorReply(`💣 *No live mines game* — nothing ${sub === 'pick' ? 'picked' : 'cashed'}. Wallet ${fmt(ctx.u.wallet)}, minimum bet ${fmt(ARCADE_MIN)}; 3 bombs in 25 is a 12% first-pick bomb risk, cash out anytime:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Mines — applied at once');
+    }
     if (sub === 'cashout') {
-      const win = Math.round(game.bet * game.mult); ctx.u.wallet += win; delete g[key];
-      return R(`💰 Cashed out ${fmt(win)} (${game.mult.toFixed(2)}×). Wallet ${fmt(ctx.u.wallet)}`, ['.mines 10000', '.arcade']);
+      const win = minesCash(game); ctx.u.wallet += win; delete g[key];
+      const doors = betDoors(ctx);
+      return doorReply(`💰 *Cashed out ${fmt(win)}* (${game.mult}× on ${fmt(game.bet)}, ${netText(win, game.bet)}). Wallet ${fmt(ctx.u.wallet)}:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Arcade — applied at once');
     }
     // Arcade-door coherence: partial tiles (1abc/1.9/01/+1) acted
     // as tile 1 and could boom a live game.
-    if (!/^[1-9]\d*$/.test(ctx.args[1] || ''))
-      return R(`⚠️ Unknown “${String(ctx.args[1] ?? '').slice(0, 40)}” — nothing picked. Usage: .mines pick <1-25>`);
+    if (!/^[1-9]\d*$/.test(ctx.args[1] || '')) {
+      const doors = minesDoors(game);
+      return doorReply(`⚠️ Unknown “${String(ctx.args[1] ?? '').slice(0, 40)}” — nothing picked. Live game: ${minesState(game)}. Usage: .mines pick <1-25>:\n${minesBoard(game)}`, doors, 'Mines — applied at once');
+    }
     const tile = parseInt(ctx.args[1]);
-    if (!(tile >= 1 && tile <= 25) || game.picked.includes(tile)) return R('Pick a fresh tile 1-25: .mines pick <n>');
+    if (!(tile >= 1 && tile <= 25) || game.picked.includes(tile)) {
+      const doors = minesDoors(game);
+      return doorReply(`💣 *Pick a fresh tile 1-25* — tile ${tile} is ${game.picked.includes(tile) ? 'already picked' : 'off the board'}, nothing picked. Live game: ${minesState(game)}:\n${minesBoard(game)}`, doors, 'Mines — applied at once');
+    }
     if (game.bombs.includes(tile)) { delete g[key];
-      return R(`💥 BOOM on tile ${tile}. Lost ${fmt(game.bet)}. Bombs were ${game.bombs.join(', ')}.`, ['.mines 10000']); }
+      const doors = betDoors(ctx);
+      return doorReply(`💥 *BOOM on tile ${tile}* — lost -${fmt(game.bet)}, bombs were ${game.bombs.join(', ')}. Wallet ${fmt(ctx.u.wallet)}:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Arcade — applied at once'); }
     game.picked.push(tile);
-    const safe = 25 - game.bombs.length;
-    const board = Array.from({ length: 25 }, (_, i) => game.picked.includes(i + 1) ? '💎' : '⬜')
-      .reduce((rows, c, i) => (i % 5 === 0 ? [...rows, c] : [...rows.slice(0, -1), rows.at(-1) + c]), []).join('\n');
+    const safe = 25 - game.bombs.length, board = minesBoard(game);
     if (game.picked.length === safe) {
       // Board cleared: the old formula divided by (safe - picked)
       // = 0 here — mult Infinity, cashout ₦∞, wallet ∞. Pay the
@@ -1685,81 +1772,130 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
       game.mult = Math.round(game.mult * (game.bombs.length + 1) * 0.97 * 100) / 100;
       const win = Math.round(game.bet * game.mult);
       ctx.u.wallet += win; delete g[key];
-      return R(`💎 Board cleared! Every safe tile picked · paid ${fmt(win)} (${game.mult}×). Wallet ${fmt(ctx.u.wallet)}\n${board}`,
-        ['.mines 10000', '.arcade']);
+      const doors = betDoors(ctx);
+      return doorReply(`💎 *Board cleared!* Every safe tile picked · paid ${fmt(win)} (${game.mult}× on ${fmt(game.bet)}, ${netText(win, game.bet)}). Wallet ${fmt(ctx.u.wallet)}:\n${board}\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Arcade — applied at once');
     }
     game.mult = Math.round(game.mult * (safe - game.picked.length + 1) / (safe - game.picked.length) * 0.97 * 100) / 100 || 1;
-    return R(`💎 Safe! ${game.picked.length} picks · next cashout ${fmt(game.bet * game.mult)} (${game.mult}×)\n${board}\n.mines pick <n> or .mines cashout`,
-      ['.mines cashout']);
+    const doors = minesDoors(game);
+    return doorReply(`💎 *Safe!* Tile ${tile} held. Live game: ${minesState(game)}.\n${board}\nPick another tile (.mines pick <n>) at that bomb risk, or take the cash:`, doors, 'Mines — applied at once');
   }
   const tr = trailing(ctx, 2, 'bet', '.mines <bet> [mines 1-20]'); if (tr) return tr;
-  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0]))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Usage: .mines <bet> [mines 1-20] · .mines pick <1-25> · .mines cashout`);
+  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0])) {
+    const doors = betDoors(ctx, 'mines');
+    return doorReply(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Wallet ${fmt(ctx.u.wallet)}, minimum ${fmt(ARCADE_MIN)}; 3 bombs in 25 is a 12% first-pick bomb risk. Usage: .mines <bet> [mines 1-20] · .mines pick <1-25> · .mines cashout:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Mines — applied at once');
+  }
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
-  if (ctx.args[1] !== undefined && !/^\d+$/.test(ctx.args[1])) return R(`Usage: .mines <bet> [mines 1-20] — '${String(ctx.args[1]).slice(0, 40)}' is not a mine count. Nothing bet.`);
+  if (ctx.args[1] !== undefined && !/^\d+$/.test(ctx.args[1])) {
+    const doors = betDoors(ctx, 'mines');
+    return doorReply(`⚠️ Usage: .mines <bet> [mines 1-20] — '${String(ctx.args[1]).slice(0, 40)}' is not a mine count. Nothing bet, wallet ${fmt(ctx.u.wallet)}:`, doors, 'Mines — applied at once');
+  }
   const mines = ctx.args[1] === undefined ? 3 : parseInt(ctx.args[1]);
-  if (mines < 1 || mines > 20) return R(`Usage: .mines <bet> [mines 1-20] — ${mines} is outside 1-20. Nothing bet.`);
-  if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .mines <bet> [mines 1-20] · wallet ${fmt(ctx.u.wallet)}`);
-  if (g[key]) return R(`💣 Mines game already live (bet ${fmt(g[key].bet)}, ${g[key].mult}×) — nothing bet. .mines pick <n> or .mines cashout first.`,
-    ['.mines cashout']);
+  if (mines < 1 || mines > 20) {
+    const doors = betDoors(ctx, 'mines');
+    return doorReply(`⚠️ Usage: .mines <bet> [mines 1-20] — ${mines} is outside 1-20. Nothing bet, wallet ${fmt(ctx.u.wallet)}; more bombs climb the multiplier faster and raise every pick's bomb risk:`, doors, 'Mines — applied at once');
+  }
+  if (validMines(g[key])) {
+    const doors = minesDoors(g[key]);
+    return doorReply(`💣 *Mines game already live* — nothing bet. Live game: ${minesState(g[key])}. Finish it first:\n${minesBoard(g[key])}`, doors, 'Mines — applied at once');
+  }
+  if (bet < ARCADE_MIN || ctx.u.wallet < bet)
+    return betWall(ctx, 'mines', bet, '.mines <bet> [mines 1-20]',
+      `${mines} bombs in 25 tiles is a ${Math.round(mines / 25 * 1000) / 10}% first-pick bomb risk; the multiplier climbs per safe pick and cashing out now returns the bet`);
   ctx.u.wallet -= bet;
   const tiles = Array.from({ length: 25 }, (_, i) => i + 1);
   for (let i = tiles.length - 1; i > 0; i--) { const k = Math.floor(ctx.peace.rng() * (i + 1)); [tiles[i], tiles[k]] = [tiles[k], tiles[i]]; }
   const bombs = new Set(tiles.slice(0, mines));
   g[key] = { bet, bombs: [...bombs], picked: [], mult: 1 };
-  return R(`💣 Mines started: bet ${fmt(bet)}, ${mines} bombs in 25 tiles.\nPick: .mines pick <1-25> · cash out anytime.`, ['.mines pick 13', '.arcade']);
+  const doors = minesDoors(g[key]);
+  return doorReply(`💣 *Mines started:* bet ${fmt(bet)}, ${mines} bombs in 25 tiles (${25 - mines} safe). Wallet left ${fmt(ctx.u.wallet)}. First pick bomb risk ${minesRisk(g[key])}; cash out now returns ${fmt(bet)} (1×), each safe pick climbs the multiplier.\nPick: .mines pick <1-25> · cash out anytime:`, doors, 'Mines — applied at once');
 });
 cmd('wheel', 'arcade', 'Fortune wheel', ctx => {
   const tr = trailing(ctx, 1, 'played', '.wheel <bet>'); if (tr) return tr;
-  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0]))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Usage: .wheel <bet>`);
+  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0])) {
+    const doors = betDoors(ctx, 'wheel');
+    return doorReply(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Wallet ${fmt(ctx.u.wallet)}, minimum ${fmt(ARCADE_MIN)}; ${WHEEL_ODDS}. Usage: .wheel <bet>:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Wheel — applied at once');
+  }
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
-  if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .wheel <bet> · wallet ${fmt(ctx.u.wallet)}`);
+  if (bet < ARCADE_MIN || ctx.u.wallet < bet)
+    return betWall(ctx, 'wheel', bet, '.wheel <bet>', WHEEL_ODDS);
   ctx.u.wallet -= bet;
-  const seg = [[0,'💀 Bust'],[0,'💀 Bust'],[0.5,'Half back'],[0.5,'Half back'],[1,'Money back'],[1.5,'Nice'],[2,'Double'],[5,'JACKPOT slice']]; // EV 0.94x — house edge, no mint
-  const [mult, label] = seg[Math.floor(ctx.peace.rng() * seg.length)];
+  const [mult, label] = WHEEL_SEG[Math.floor(ctx.peace.rng() * WHEEL_SEG.length)];
   const win = Math.round(bet * mult); ctx.u.wallet += win;
-  return R(`🎡 Wheel spins… *${label}* ${mult}× → ${fmt(win)}. Wallet ${fmt(ctx.u.wallet)}`, ['.wheel 10000', '.arcade']);
+  const doors = betDoors(ctx);
+  return doorReply(`🎡 *Wheel spins… ${label}* ${mult}× on ${fmt(bet)} → paid ${fmt(win)} (${netText(win, bet)}). Wallet ${fmt(ctx.u.wallet)}. The wheel returns 0.94× on average — the house edge is the price of the jackpot slice:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Arcade — applied at once');
 });
 const cardVal = c => c === 'A' ? 11 : 'KQJ'.includes(c) ? 10 : parseInt(c);
 const handVal = h => { let v = h.reduce((s, c) => s + cardVal(c), 0), aces = h.filter(c => c === 'A').length;
   while (v > 21 && aces--) v -= 10; return v; };
 function drawCard(ctx) { return ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][Math.floor(ctx.peace.rng() * 13)]; }
+const bjDoors = game => {
+  const v = handVal(game.hand);
+  const bust = ['A','2','3','4','5','6','7','8','9','10','J','Q','K']
+    .filter(c => handVal([...game.hand, c]) > 21).length;
+  return [{ label: '🃏 Hit', id: '.hit', why: `you ${v}, ${21 - v} to 21 · ${bust} of 13 ranks bust you` },
+    { label: '✋ Stand', id: '.stand', why: `dealer shows ${game.dealer[0]} and stands on 17 · win pays 2×` }];
+};
+const bjState = game => `bet ${fmt(game.bet)} · you ${game.hand.join(' ')} (${handVal(game.hand)}, ${21 - handVal(game.hand)} to 21) vs dealer shows ${game.dealer[0]}`;
+const bjNoLive = ctx => {
+  const doors = betDoors(ctx, 'blackjack');
+  return doorReply(`🃏 *No blackjack game* — nothing played. Wallet ${fmt(ctx.u.wallet)}, minimum bet ${fmt(ARCADE_MIN)}; ${BJ_ODDS}:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Blackjack — applied at once');
+};
+const bjDone = (ctx, head, win, bet) => {
+  const doors = betDoors(ctx);
+  return doorReply(`${head} Wallet ${fmt(ctx.u.wallet)}:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Arcade — applied at once');
+};
 cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
   const tr = trailing(ctx, 1, 'bet', '.blackjack <bet>'); if (tr) return tr;
-  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0]))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Usage: .blackjack <bet>`);
+  if (ctx.args[0] && !/^\d+$/.test(ctx.args[0])) {
+    const doors = betDoors(ctx, 'blackjack');
+    return doorReply(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bet. Wallet ${fmt(ctx.u.wallet)}, minimum ${fmt(ARCADE_MIN)}; ${BJ_ODDS}. Usage: .blackjack <bet>:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'), doors, 'Blackjack — applied at once');
+  }
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from;
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
-  if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
-  if (g[key]) return R(`🃏 Blackjack already live (bet ${fmt(g[key].bet)}): ${g[key].hand.join(' ')} vs dealer ${g[key].dealer[0]} — nothing bet. .hit or .stand first.`,
-    ['.hit', '.stand']);
+  if (validBj(g[key])) {
+    const doors = bjDoors(g[key]);
+    return doorReply(`🃏 *Blackjack already live* — nothing bet. Live game: ${bjState(g[key])}. Finish it first:`, doors, 'Blackjack — applied at once');
+  }
+  if (bet < ARCADE_MIN || ctx.u.wallet < bet)
+    return betWall(ctx, 'blackjack', bet, '.blackjack <bet>', BJ_ODDS);
   ctx.u.wallet -= bet;
   g[key] = { bet, hand: [drawCard(ctx), drawCard(ctx)], dealer: [drawCard(ctx), drawCard(ctx)] };
   const v = handVal(g[key].hand);
-  if (v === 21) { const win = Math.round(bet * 2.5); ctx.u.wallet += win; delete g[key];
-    return R(`🃏 *BLACKJACK!* Paid ${fmt(win)}. Wallet ${fmt(ctx.u.wallet)}`, ['.blackjack 10000']); }
-  return R(`🃏 You: ${g[key].hand.join(' ')} (${v}) · Dealer shows ${g[key].dealer[0]}\n.hit or .stand`, ['.hit', '.stand']);
+  if (v === 21) { const win = Math.round(bet * 2.5); ctx.u.wallet += win; const hand = g[key].hand.join(' '); delete g[key];
+    return bjDone(ctx, `🃏 *BLACKJACK!* ${hand} — paid ${fmt(win)} (2.5× on ${fmt(bet)}, ${netText(win, bet)}).`, win, bet); }
+  const doors = bjDoors(g[key]);
+  return doorReply(`🃏 *You: ${g[key].hand.join(' ')} (${v}, ${21 - v} to 21)* · dealer shows ${g[key].dealer[0]} · bet ${fmt(bet)}, wallet left ${fmt(ctx.u.wallet)}. Win pays 2×, push returns the bet:`, doors, 'Blackjack — applied at once');
 }, ['bj']);
 cmd('hit', 'arcade', 'Blackjack: take a card', ctx => {
   const tr = trailing(ctx, 0, 'played', '.hit'); if (tr) return tr;
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from, game = g[key];
-  if (!game) return R('No blackjack game. .blackjack <bet>');
+  if (!validBj(game)) return bjNoLive(ctx);
   game.hand.push(drawCard(ctx));
   const v = handVal(game.hand);
-  if (v > 21) { delete g[key]; return R(`🃏 ${game.hand.join(' ')} (${v}) — bust. Lost ${fmt(game.bet)}.`, ['.blackjack 10000']); }
-  return R(`🃏 You: ${game.hand.join(' ')} (${v}) · Dealer shows ${game.dealer[0]}\n.hit or .stand`, ['.hit', '.stand']);
+  if (v > 21) { const bet = game.bet, hand = game.hand.join(' '); delete g[key];
+    return bjDone(ctx, `🃏 ${hand} (${v}) — *bust*, lost -${fmt(bet)}.`, 0, bet); }
+  const doors = bjDoors(game);
+  return doorReply(`🃏 *You: ${game.hand.join(' ')} (${v}, ${21 - v} to 21)* · dealer shows ${game.dealer[0]} · bet ${fmt(game.bet)} still riding, win pays ${fmt(game.bet * 2)}:`, doors, 'Blackjack — applied at once');
 });
 cmd('stand', 'arcade', 'Blackjack: stand', ctx => {
   const tr = trailing(ctx, 0, 'played', '.stand'); if (tr) return tr;
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from, game = g[key];
-  if (!game) return R('No blackjack game. .blackjack <bet>');
+  if (!validBj(game)) return bjNoLive(ctx);
   while (handVal(game.dealer) < 17) game.dealer.push(drawCard(ctx));
-  const v = handVal(game.hand), d = handVal(game.dealer); delete g[key];
-  if (d > 21 || v > d) { const win = game.bet * 2; ctx.u.wallet += win;
-    return R(`🃏 You ${v} vs dealer ${game.dealer.join(' ')} (${d}) — *win ${fmt(win)}*. Wallet ${fmt(ctx.u.wallet)}`, ['.blackjack 10000']); }
-  if (v === d) { ctx.u.wallet += game.bet; return R(`🃏 Push at ${v}. Bet returned.`, ['.blackjack 10000']); }
-  return R(`🃏 You ${v} vs dealer ${game.dealer.join(' ')} (${d}) — house wins ${fmt(game.bet)}.`, ['.blackjack 10000']);
+  const v = handVal(game.hand), d = handVal(game.dealer), bet = game.bet;
+  const you = game.hand.join(' '), dealer = game.dealer.join(' '); delete g[key];
+  if (d > 21 || v > d) { const win = bet * 2; ctx.u.wallet += win;
+    return bjDone(ctx, `🃏 You ${you} (${v}) vs dealer ${dealer} (${d}) — *win ${fmt(win)}* (2× on ${fmt(bet)}, ${netText(win, bet)}).`, win, bet); }
+  if (v === d) { ctx.u.wallet += bet;
+    return bjDone(ctx, `🃏 *Push at ${v}* — you ${you} vs dealer ${dealer}. Bet ${fmt(bet)} returned, net ₦0.`, bet, bet); }
+  return bjDone(ctx, `🃏 You ${you} (${v}) vs dealer ${dealer} (${d}) — *house wins*, lost -${fmt(bet)}.`, 0, bet);
 });
 
 // ── Cultivation Online pack: dual world, auction, cores, servants ───────
