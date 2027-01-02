@@ -97,8 +97,10 @@ test('judge verdict trailing and forgery second words named', async () => {
   assert.doesNotMatch((await say(p, '.renewalratify auth judge approve')).text, /Unknown/);
   assert.match((await say(p, '.forgeryappeal vote restore uphold')).text,
     /Unknown “uphold”/);
+  // UX33: vote @holder <piece> <side> is a documented 4-token door;
+  // a second piece is now named Unknown, still nothing done.
   assert.match((await say(p, '.forgeryappeal vote crown robe restore')).text,
-    /Extra “restore”/);
+    /Unknown “robe”/);
   assert.doesNotMatch((await say(p, '.forgeryappeal vote restore crown')).text, /Unknown/);
 });
 

@@ -27728,6 +27728,12 @@ const claimRoyaltyPools = (ctx, w, o) => {
 // command, '@' = mention-first door), derived from each body's own
 // sub-doors and validated against every advertised button/usage/test
 // invocation. Bare stays status/action; bogus/extra named, nothing done.
+// UX33: seven documented forms were arity-dead here (vendettaboard post
+// @user <stones>, forgeryappeal appeal <piece> / vote @holder <piece>
+// <side>, mountrace challenge @user [stake], provenancetrial trial
+// @holder <piece>, reprievepool pool @rider <stones>, royaltyappeal
+// teach @student <strain>) — spec counted one token short, so the
+// guard named the last documented token Extra and nothing ever ran.
 const NOVEL_DOORS = {};
 for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,immunity2,quest2;ascension:claim1,enter1;' +
   'auctionhouse:bid3,close2,consign4,info1;beastcrystal:convert2,hunt2,sink2;' +
@@ -27757,7 +27763,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'forfeitbid:auction3,bid3,cite2,claim1,precedent2,royalty1;' +
   'forfeitclaim:auction3,bid3,claim1,compoundclaim1;forfeitcompound:compound1,draw1,grow1,yield1;' +
   'forfeitprecedent:cite2,precedent2,stipend1,tier1;forfeitroyalty:claim1,endow2,endowment2,royalty1;' +
-  'forgeryappeal:appeal1,buy2,buyout2,file1,judge3,vote3;forgerybid:cite2,claim1,precedent2,royalty1;' +
+  'forgeryappeal:appeal2,buy2,buyout2,file1,judge3,vote4;forgerybid:cite2,claim1,precedent2,royalty1;' +
   'forgeryclaim:auction4,buyback4,claim1,compoundclaim1;forgerycompound:buy2,buyback2,compound1,grow1;' +
   'forgerylaw:cite2,claim1,precedent2,royalty1;forgeryprecedent:cite2,counter3,counterbid3,precedent2;' +
   'forgeryroyalty:auction2,claim1,close2,royalty1;gen10syndicate:buyback2,hire2,join2,list2,sell2;' +
@@ -27789,7 +27795,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'mayorlaw:charge1,defend1,deposit4,impeach1,spend4,treasury4,vote2;' +
   'mayortax:appoint2,regent2,schedule2,set2;meritvault:deed2,unlock2;' +
   'missionhall:cancel2,complete2,post99,take2;moon:howl1;' +
-  'mountrace:accept2,challenge2,decline2,found2,household99,train2;' +
+  'mountrace:accept2,challenge3,decline2,found2,household99,train2;' +
   'mutbreed:breed99,imbue2,infuse2,purge2;mutlineage:ascend1,mount1,servant1;' +
   'nativewar:bid4,close4,consign4,declare2,defend1,sealed5,strike1;' +
   'overridelock:chain1,chains1,lock2,seal2;packrules:break1,promise99,set99;' +
@@ -27805,7 +27811,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'playoffrelegation:dowry1,enter1,interest1,join1,race1,run1;poisoncraft:brew1,coat2,extract1,strike2;' +
   'poisonpatent:challenge4,duel4,license99,patent99,register99;precedentchain:overrule2,vote2;' +
   'precedentdissent:appeal2,chain2,dissent2,opinion2,vote3;' +
-  'provenancetrial:auction3,challenge2,reserve3,trial2;qistage:train1;raidbanphase:ban2,break1,rite1;' +
+  'provenancetrial:auction3,challenge2,reserve3,trial3;qistage:train1;raidbanphase:ban2,break1,rite1;' +
   'raiddraft:ban2,curse2,open1,pick2,start1,ult2,ultimate2;raidhard:affix2,set2;' +
   'raidrole:boss1,support1,tactician1,vanguard1;recipe:corepill1,fangblade1,scalemail1;' +
   'regaliarelic:auction3,bid3,close2,decree2,dismiss2,issue2,list3,regency2,regent2,sell3;' +
@@ -27819,7 +27825,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'reprievebond:bond2,dowry2,stake2,tier1;reprieveclaim:claim2,compound1,compoundclaim2,grow1;' +
   'reprievecompound:claim1,compound2,grow2,royalty1;reprievedividend:cite2,dividend2,mark2,precedent2;' +
   'reprievelaw:auction3,bid3,cite2,claim1,precedent2,royalty1;' +
-  'reprievepool:back2,dowry1,pool2,tier1,tier31;resonanceclaim:claim1,compound1,compoundclaim1,grow1;' +
+  'reprievepool:back2,dowry1,pool3,tier1,tier31;resonanceclaim:claim1,compound1,compoundclaim1,grow1;' +
   'resonancecompound:cite2,claim1,compound1,grow1,precedent2,royalty1;' +
   'resonancedividend:claim1,dividend1,draw1,yieldclaim1;resonancelaw:cite2,claim1,precedent2,royalty1;' +
   'resonancetier:compound1,deepen1,resonate1,tier1,yield1;reunionbid:cite2,claim1,precedent2,royalty1;' +
@@ -27827,7 +27833,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'reunionreinvest:claim2,fold2,reinvest2,royalty2;' +
   'reunionyield:auction4,dividend2,draw2,royaltyauction4;' +
   'rivalheir:challenge1,duel1,name99,raise99,steal2;' +
-  'royaltyappeal:appeal99,file99,judge99,school2,teach2,vote99;royaltyaudit:audit99,course2,cross2;' +
+  'royaltyappeal:appeal99,file99,judge99,school2,teach3,vote99;royaltyaudit:audit99,course2,cross2;' +
   'royaltybid:cite2,claim1,precedent2,royalty1;royaltyclaim:claim1,compoundclaim1,graduate1,graduation1;' +
   'royaltyclaimlaw:cite2,claim1,course2,precedent2,royalty1,study1;' +
   'royaltycompound:compound1,course2,grow1,study1;royaltyprecedent:cite2,lineage2,pass2,precedent2;' +
@@ -27852,7 +27858,7 @@ for (const part of ('antidote:brew2,use1;antiduel:accept2,challenge2,decline2,im
   'treatysunset:auth2,invoke1,rank2,sunset1,trial2;' +
   'ultimatebid:auction3,bid3,claim1,compound1,grow1,royalty1;' +
   'ultimatelaw:cite2,claim1,compound1,grow1,precedent2,royalty1;' +
-  'vendettaboard:cancel2,claim2,insure2,post2;worldevo:feed3;' +
+  'vendettaboard:cancel2,claim2,insure2,post3;worldevo:feed3;' +
   'yieldbid:auction3,bid3,claim1,compound1,grow1,royalty1;yieldlaw:auction3,bid3,compound1,grow1').split(';')) {
   const [name, rest] = part.split(':');
   NOVEL_DOORS[name] = {};
