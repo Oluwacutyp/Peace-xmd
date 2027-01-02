@@ -8,7 +8,7 @@ import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
-import { SETTINGS_SCHEMA, resolveSetting, setSetting,
+import { SETTINGS_SCHEMA, settingDef, resolveSetting, setSetting,
   OWNER_VARIABLES, ownerVariable, variableValue, setVariable }
   from './settings.js';
 import vm from 'node:vm';
@@ -159,9 +159,13 @@ cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
   g.goodbyeText = ctx.arg.replace(/[\u202a-\u202e\u2066-\u2069]/g, '');
   return R('👋 Goodbye text set.');
 }, { groupOnly: true, adminOnly: true, usage: '.setgoodbye <text>' });
+// Every direct group toggle door is listed: antispam/onlyadmin/
+// bangroup/antibot/antisticker/antitagadmin used to be invisible
+// here even while ON (bangroup/onlyadmin silence the group).
 const GC_KEYS = ['antilink', 'antibadword', 'antitag',
   'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
-  'antiviewonce', 'autosticker', 'welcome', 'goodbye'];
+  'antiviewonce', 'antispam', 'antibot', 'antisticker', 'antitagadmin',
+  'onlyadmin', 'bangroup', 'autosticker', 'welcome', 'goodbye'];
 cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx => {
   const g = gset(ctx);
   // Unified settings (item 10): .gcsettings <key> <value> writes
@@ -173,19 +177,27 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
     if (!ctx.isAdmin && !ctx.isOwner)
       return R('⚙️ Group settings are admin-only to change. ' +
         'Bare .gcsettings shows what is on.');
-    const r = setSetting(ctx.peace.db, ctx.args[0].toLowerCase(),
+    // Group door writes group keys only — even the owner writing
+    // bot-wide mode here was told "in this group".
+    const def = settingDef(ctx.args[0]);
+    if (def && def.scope !== 'group')
+      return R(`⚠️ ${def.key} is ${def.scope}-scope — nothing changed. ` +
+        `Use .settings ${def.key} <value> for bot-wide keys.`,
+        { buttons: ['.gcsettings', '.settings'] });
+    const r = setSetting(ctx.peace.db, ctx.args[0],
       ctx.args[1], { chat: ctx.chat, from: ctx.from, isGroup: true,
         isAdmin: ctx.isAdmin, isOwner: ctx.isOwner });
     return R(r.ok
-      ? `⚙️ ${r.def.label} (${r.def.key}) → *${r.value}* in this group.`
+      ? `⚙️ ${r.def.label} (${r.def.key}) → *${typeof r.value === 'boolean' ? (r.value ? 'on' : 'off') : r.value}* in this group.`
       : `⚠️ ${r.reason} — nothing changed. .gcsettings lists group keys.`,
       { buttons: ['.gcsettings', '.menu group'] });
   }
   const PER = 5, pages = Math.ceil(GC_KEYS.length / PER);
   if (ctx.args.length > 1 || (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
       || Number(ctx.args[0]) > pages)
-    return R(`🛡️ Group settings has ${pages} pages — nothing shown. Use .gcsettings, .gcsettings 2 or .gcsettings 3.`,
-      { buttons: ['.gcsettings', '.gcsettings 2', '.gcsettings 3'], exactButtons: true });
+    return R(`🛡️ Group settings has ${pages} pages — nothing shown. Use .gcsettings${pages > 1 ? ' to .gcsettings ' + pages : ''}.`,
+      { buttons: Array.from({ length: pages }, (_, i) =>
+          i ? `.gcsettings ${i + 1}` : '.gcsettings'), exactButtons: true });
   const page = Number(ctx.args[0]) || 1;
   const slice = GC_KEYS.slice((page - 1) * PER, page * PER);
   const rows = GC_KEYS.map(k => k === 'antilink'

@@ -52,6 +52,9 @@ export const SETTINGS_SCHEMA = [
   { key: 'antidemote', scope: 'group', type: 'bool', default: false, label: 'Anti-demote' },
   { key: 'antiviewonce', scope: 'group', type: 'bool', default: false, label: 'Anti view-once' },
   { key: 'antispam', scope: 'group', type: 'bool', default: false, label: 'Anti-spam' },
+  { key: 'antibot', scope: 'group', type: 'bool', default: false, label: 'Anti-bot' },
+  { key: 'antisticker', scope: 'group', type: 'bool', default: false, label: 'Anti-sticker' },
+  { key: 'antitagadmin', scope: 'group', type: 'bool', default: false, label: 'Anti tag-admin' },
   { key: 'autosticker', scope: 'group', type: 'bool', default: false, label: 'Auto-sticker images', inheritOwner: true },
   { key: 'welcome', scope: 'group', type: 'bool', default: false, label: 'Welcome messages' },
   { key: 'goodbye', scope: 'group', type: 'bool', default: false, label: 'Goodbye messages' },
@@ -71,8 +74,12 @@ export const SETTINGS_SCHEMA = [
   { key: 'language', scope: 'personal', type: 'mode', modes: ['en', 'yo', 'pcm', 'ha', 'ig'], default: 'en', label: 'Language', accessKey: 'language' },
 ];
 
-const BY_KEY = new Map(SETTINGS_SCHEMA.map(s => [s.key, s]));
-export const settingDef = key => BY_KEY.get(String(key || '')) || null;
+// Keys are unique case-insensitively; doors lowercase user input,
+// which used to make camelCase keys (warnLimit/worldMode/aiTokens/
+// assistantMemory) unreachable from .gcsettings.
+const BY_KEY = new Map(SETTINGS_SCHEMA.map(s => [s.key.toLowerCase(), s]));
+export const settingDef = key =>
+  BY_KEY.get(String(key || '').toLowerCase()) || null;
 
 // Fold duplicate/legacy toggles into canonical keys. Idempotent;
 // returns names migrated. Data already canonical is untouched.
