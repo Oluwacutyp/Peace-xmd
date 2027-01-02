@@ -4,6 +4,7 @@ import { COMMANDS } from './commands.js';
 import { menuDoors, menuChoices } from './buttons.js';
 import { setFinderSource, orderCats, PROFILES } from './groupfocus.js';
 import { setDiscoverySource, categoryDoor } from './discovery.js';
+import { setBodySource } from './embodied.js';
 
 export const ECONOMY = [
   ['ping','Check bot alive'],['register','Create your account'],['help','This menu'],
@@ -23,6 +24,7 @@ export const ECONOMY = [
 export const ALL_COMMANDS = [...ECONOMY, ...COMMANDS];
 setFinderSource(ALL_COMMANDS);
 setDiscoverySource(ALL_COMMANDS);
+setBodySource(ALL_COMMANDS, null);
 // Useful-first category order: management/tools before games.
 const CAT_ORDER = ['group', 'tools', 'economy', 'ai', 'owner', 'jianghu',
   'search', 'downloaders', 'makers', 'coding', 'games', 'arcade', 'fun',

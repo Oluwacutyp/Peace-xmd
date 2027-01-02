@@ -1099,7 +1099,8 @@ export class Peace {
       // is intent-classified before any provider call — .ai/.gemini/
       // .blackbox etc. cannot bypass manipulation refusal/support
       // ticketing by calling a provider directly.
-      if ((entry.category === 'ai' || entry.name === 'ai') && arg) {
+      if ((entry.category === 'ai' || entry.name === 'ai') && arg &&
+          !['support', 'suggest'].includes(entry.name)) {
         const cls = classifyIntent(arg);
         logIntent(this.db, from, arg, cls);
         if (cls.intent === 'economy_manipulation') { this.save(); return R(REFUSAL); }

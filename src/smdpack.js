@@ -45,7 +45,7 @@ export const ticketLabel = intent => LABELS[intent] || 'Support';
 // never a spread over attacker-sized state.
 const cleanRows = (v, cap) => (Array.isArray(v) ? v.slice(-cap) : [])
   .filter(r => !!r && typeof r === 'object' && !Array.isArray(r));
-export function createTicket(db, { from, intent, grade, text, status = 'open', lastCmd = '', lastError = '' }) {
+export function createTicket(db, { from, intent, grade, text, status = 'open', lastCmd = '', lastError = '', context = null }) {
   db.supportQueue = cleanRows(db.supportQueue, 10000)
     .filter(t => Number.isFinite(Number(t.id)));
   // Permanent sequence lives outside the queue so trimming never reuses ids.
@@ -55,7 +55,8 @@ export function createTicket(db, { from, intent, grade, text, status = 'open', l
     maxId = Math.max(maxId, Math.floor(Number(t.id)) || 0);
   db.ticketSeq = maxId + 1;
   const ticket = { id: db.ticketSeq, at: Date.now(), from, intent, grade,
-    text: String(text || '').slice(0, 500), status, lastCmd, lastError };
+    text: String(text || '').slice(0, 500), status, lastCmd, lastError,
+    ...(context ? { context } : {}) };
   db.supportQueue.push(ticket);
   if (db.supportQueue.length > 500) {
     const closed = db.supportQueue.filter(t => t.status !== 'open');
@@ -164,15 +165,34 @@ cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]'
       { actions: [{ type: 'dmNotice', target: t.from,
         text: `🛟 Your ticket #${t.id} (${ticketLabel(t.intent)}) is closed${t.note ? `: ${t.note}` : ''}. Thank you.` }] });
   }
+  const sub = (args[0] || '').toLowerCase();
+  if (['patch', 'approve', 'reject'].includes(sub)) {
+    const t = findTicket(ctx.peace.db, args[1]);
+    if (!t) return R(`🛟 No ticket #${args[1] || '?'}. .tickets`);
+    if (sub === 'patch') {
+      if (!ctx.isOwner && t.from !== ctx.from) return R('🛟 That ticket is not yours.');
+      return R(t.patchDraft
+        ? `🧠 *Ticket #${t.id} patch draft* (${t.patchStatus || 'draft'})\n${String(t.patchDraft).slice(0, 2500)}\n` +
+          'Owner gate: .ticket approve ' + t.id + ' marks it approved for MANUAL apply — generated code is never auto-executed or auto-deployed.'
+        : `🧠 Ticket #${t.id} has no patch draft (${t.patchStatus || 'none yet'}).`);
+    }
+    if (!ctx.isOwner) return R('🛟 Owner only — patch approval is the owner gate. Nothing changed.');
+    if (!t.patchDraft) return R(`🛟 Ticket #${t.id} has no patch draft to ${sub}.`);
+    t.patchStatus = sub === 'approve' ? 'approved-manual' : 'rejected';
+    t.patchDecidedAt = Date.now();
+    return R(sub === 'approve'
+      ? `✅ Ticket #${t.id} patch approved for manual apply by the owner/team — not auto-executed, not auto-deployed. Ship-proof after landing: .shipproof`
+      : `🚫 Ticket #${t.id} patch draft rejected. Ticket stays open for a better draft.`);
+  }
   const t = findTicket(ctx.peace.db, args[0]);
-  if (!t) return R('🛟 Usage: .ticket <id> · .ticket close <id> [note] · .tickets');
+  if (!t) return R('🛟 Usage: .ticket <id> · .ticket patch|approve|reject <id> · .ticket close <id> [note] · .tickets');
   if (!ctx.isOwner && t.from !== ctx.from) return R('🛟 That ticket is not yours.');
   return R(renderCard({ title: `Ticket #${t.id} — ${ticketLabel(t.intent)}`,
     rows: [['Status', t.status], ['Grade', t.grade], ['Report', t.text],
       ...(t.lastCmd ? [['Last command', t.lastCmd]] : []),
       ...(t.note ? [['Resolution', t.note]] : [])],
     next: ctx.isOwner && t.status === 'open' ? [`.ticket close ${t.id}`] : ['.support <text>'] }));
-}, { usage: '.ticket <id>|close <id> [note]' });
+}, { usage: '.ticket <id>|patch <id>|approve <id>|close <id> [note]' });
 
 cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; group default admin)', ctx => {
   if (ctx.args.length > 2 || (ctx.args[1] !== undefined && ctx.args[1].toLowerCase() !== 'group'))

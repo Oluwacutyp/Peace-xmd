@@ -20,7 +20,8 @@ import { XMDALL2_COMMANDS } from './xmdallgaps2.js';
 import { XLICON_COMMANDS } from './xlicongaps.js';
 import { ANIME_COMMANDS, formatAnimeCard } from './anime.js';
 import { CHANAUTO_COMMANDS } from './chanauto.js';
-import { AIINTENT_COMMANDS } from './aiintent.js';
+import { AIINTENT_COMMANDS, aiComplete } from './aiintent.js';
+import { embodiedSystem, parseToolRequest, runSafeTool } from './embodied.js';
 import {
   drawFromPool, HANG_WORDS, renderGallows, SCRAMBLE_CONFIG, scrambleWord,
   computeSpeedPrize, TRIVIA_BANK, TRUTH_BANK, DARE_BANK, WYR_BANK, FACTS_BANK,
@@ -701,17 +702,31 @@ cmd('news', 'search', 'Top tech headlines', guarded(async ctx => {
   const j = await getJSON(ctx, 'https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5');
   return R('📰 *Headlines*\n' + j.hits.map((h, i) => `${i + 1}. ${h.title}`).join('\n'));
 }));
-cmd('ai', 'search', 'Ask the AI brain', guarded(async ctx => {
-  if (!ctx.arg) return R('Usage: .ai <question>');
-  const key = process.env.GROQ_API_KEY;
-  if (!key) return aiDownReply();
-  const j = await getJSON(ctx, 'https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-      messages: [{ role: 'system', content: 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.' },
-        { role: 'user', content: ctx.arg }] }),
-  });
-  return R(`🤖 ${scrubEnvLeak(j.choices?.[0]?.message?.content || 'No answer.').slice(0, 2000)}`);
+cmd('ai', 'search', 'Ask the AI brain — embodied: knows Peace body/state, runs safe tools', guarded(async ctx => {
+  if (!ctx.arg) return R('🤖 I am Peace-xmd itself — ask me about my systems, your state, or say what you need done. Usage: .ai <question>');
+  const system = embodiedSystem(ctx, ctx.arg);
+  const ask = prompt => aiComplete(prompt, { fetchImpl: ctx.peace.fetch,
+    order: ctx.peace.db.settings?.aiProviders, system, maxTokens: 800 });
+  let out = await ask(ctx.arg.slice(0, 2000));
+  if (!out) return aiDownReply();
+  // One validated safe tool round-trip through the real engine.
+  const tool = parseToolRequest(out.text);
+  if (tool) {
+    const ran = await runSafeTool(ctx, tool);
+    if (ran) {
+      const explained = await ask(
+        `User asked: ${ctx.arg.slice(0, 500)}\nI ran ${tool} for them. Result:\n${ran.text}\n` +
+        'Answer the user using that real result. Do not request another tool.');
+      const head = explained ? `🤖 ${explained.text.slice(0, 1500)}\n` : '';
+      return { ...ran, text: head + ran.text, exactButtons: true,
+        ...(ran.media?.caption
+          ? { media: { ...ran.media, caption: head + ran.media.caption } } : {}) };
+    }
+    out = await ask(ctx.arg.slice(0, 2000) +
+      '\n(That tool could not run — answer without it, name the real command.)');
+    if (!out) return aiDownReply();
+  }
+  return R(`🤖 ${scrubEnvLeak(out.text).slice(0, 2000)}`);
 }), { usage: '.ai <question>', aliases: ['gpt', 'ask'] });
 cmd('calc', 'tools', 'Calculator', ctx => {
   if (ctx.arg.length > 100)

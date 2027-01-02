@@ -1,6 +1,7 @@
 import { aiDownText, scrubEnvLeak } from './replyquality.js';
 import { createTicket, ticketLabel } from './smdpack.js';
 import { readBoundedJson } from './mediaguard.js';
+import { embodiedSystem, buildBodyContext } from './embodied.js';
 // Peace-xmd AI provider ladder + intent quantization.
 // Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
 // (db.settings.aiProviders: 'groq,gemini,openrouter' default, 'off' disables).
@@ -164,9 +165,11 @@ cmd('codewrite', 'AI writes code (owner/admin, never executed)', async ctx => {
   if (cls.intent === 'economy_manipulation') { logIntent(ctx.peace.db, ctx.from, ctx.arg, cls); return R(REFUSAL); }
   if (!ctx.arg) return R('💻 Usage: .codewrite <what to build, language>');
   const out = await aiComplete(`Write code for: ${ctx.arg.slice(0, 2000)}. ` +
-    'Return code in a fenced block plus 3-line usage note. No economy/balance logic.',
+    'Return code in a fenced block plus 3-line usage note. No economy/balance logic. ' +
+    'If it touches Peace, name the real file/function it belongs in and the test to run.',
     { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
-      system: 'You are a senior engineer. Write correct, minimal, production code.',
+      system: embodiedSystem(ctx, ctx.arg) +
+        '\nYou are also a senior engineer for this codebase (Node ESM, low-memory 256MB, bounded everything).',
       maxTokens: 1600 });
   return R(out ? `💻 *CODE* (${out.provider}) — generated, not executed:\n${out.text}`
     : aiDownText());
@@ -195,14 +198,15 @@ cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
   }
   if (!ctx.arg) return R('🤖 Usage: .aiask <question>');
   const out = await aiComplete(ctx.arg.slice(0, 2000),
-    { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders });
+    { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
+      system: embodiedSystem(ctx, ctx.arg) });
   return R(out ? `🤖 (${out.provider}) ${out.text}`
     : aiDownText());
 }, { usage: '.aiask <question>' });
 
 const supportCmd = (name, forced) => cmd(name,
   forced === 'support_bug' ? 'Report a bug (queued + graded)' : 'Suggest a feature (queued + graded)',
-  ctx => {
+  async ctx => {
     if (!ctx.arg) return R(`🛟 Usage: .${name} <${forced === 'support_bug' ? 'what broke' : 'your idea'}>`);
     const cls = classifyIntent(ctx.arg);
     ensureIntent(ctx.peace.db);
@@ -214,10 +218,34 @@ const supportCmd = (name, forced) => cmd(name,
     }
     const intent = cls.intent.startsWith('support') ? cls.intent : forced;
     const grade = gradeSupport(ctx.arg);
+    const lastCmd = ctx.peace.db.lastCmd?.[ctx.from] || '';
+    const context = { lastCmd, chat: ctx.isGroup ? 'group' : 'dm',
+      role: ctx.isOwner ? 'owner' : ctx.isAdmin ? 'admin' : 'member',
+      at: new Date().toISOString() };
     const t = createTicket(ctx.peace.db, { from: ctx.from, intent, grade, text: ctx.arg,
-      lastCmd: ctx.peace.db.lastCmd?.[ctx.from] || '' });
+      lastCmd, context });
+    // Embodied diagnosis + patch DRAFT for bugs: file/function,
+    // repro, test plan — behind owner approval, never executed.
+    let draftNote = '';
+    if (intent === 'support_bug') {
+      const out2 = await aiComplete(
+        `Support bug report: ${ctx.arg.slice(0, 800)}\nReporter last command: ${lastCmd || 'unknown'}\n` +
+        'Reply exactly in this shape:\nDIAGNOSIS: <likely cause>\nREPRO: <steps>\n' +
+        'FILE: <src file + function>\nPATCH: <minimal change, described or diff>\n' +
+        'TEST: <test file/command to prove it>',
+        { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
+          system: embodiedSystem(ctx, ctx.arg), maxTokens: 900 }).catch(() => null);
+      if (out2?.text) {
+        t.patchDraft = scrubEnvLeak(out2.text).slice(0, 3000);
+        t.patchStatus = 'awaiting-owner';
+        draftNote = `\n🧠 Diagnosis + patch draft ready — owner gate: .ticket patch ${t.id} · .ticket approve ${t.id} (manual apply, never auto-executed).`;
+      } else {
+        t.patchStatus = 'no-provider';
+        draftNote = '\n🧠 No AI provider reachable for a patch draft — ticket context saved for the owner.';
+      }
+    }
     const out = R(`🛟 Ticket #${t.id} — ${ticketLabel(intent)} · grade ${grade}. ` +
-      `Owner notified. Track it: .ticket ${t.id} — suggestions never execute as commands.`);
+      `Owner notified. Track it: .ticket ${t.id} — suggestions never execute as commands.${draftNote}`);
     if (ctx.peace.owner && ctx.from !== ctx.peace.owner)
       out.actions = [{ type: 'dmNotice', target: ctx.peace.owner,
         text: `🛟 Ticket #${t.id} ${ticketLabel(intent)} (${grade}): ${t.text.slice(0, 200)} — .ticket ${t.id}` }];

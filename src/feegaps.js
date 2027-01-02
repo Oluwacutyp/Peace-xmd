@@ -39,16 +39,21 @@ const act = (type, extra = {}) => ({ type, ...extra });
 // Provider ladder Groq/Gemini/OpenRouter (src/aiintent.js), order from
 // db.settings.aiProviders, honest null when no key configured.
 import { aiComplete } from './aiintent.js';
+import { embodiedSystem } from './embodied.js';
 import { antilinkMode } from './groupguards.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
-export async function aiChat(peace, prompt, system = 'You are Peace-xmd, a WhatsApp assistant. Be brief and helpful.') {
+export async function aiChat(peace, prompt, system, ctx) {
+  // Embodied by default: auto-reply brain knows its body/state.
+  const sys = system || embodiedSystem(
+    ctx || { peace, from: '', chat: '', isGroup: false }, prompt);
   const out = await aiComplete(prompt, { fetchImpl: peace.fetch,
-    order: peace.db?.settings?.aiProviders, system });
+    order: peace.db?.settings?.aiProviders, system: sys });
   return out ? out.text.slice(0, 3000) : null;
 }
 const aiCmd = (system, label) => guarded(async ctx => {
   if (!ctx.arg) return R(`Usage: .${label} <prompt>`);
-  const out = await aiChat(ctx.peace, ctx.arg, system);
+  const out = await aiChat(ctx.peace, ctx.arg,
+    embodiedSystem(ctx, ctx.arg) + '\nPersona for this door: ' + system, ctx);
   return out ? R(`🤖 ${out}`) : aiDownReply();
 });
 

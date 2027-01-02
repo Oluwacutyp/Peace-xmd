@@ -11,6 +11,7 @@ import { findCommands, finderModeOf, safeRunDoor, recordLedger, treasuryIn }
 import { classifyIntent, aiComplete, REFUSAL, logIntent }
   from './aiintent.js';
 import { scrubEnvLeak } from './replyquality.js';
+import { embodiedSystem, buildBodyContext } from './embodied.js';
 import { templateCaption } from './chanauto.js';
 import { randomBytes } from 'node:crypto';
 
@@ -379,15 +380,38 @@ cmd('assistant', 'ai',
         `Finder mode here: ${finderModeOf(db, ctx.chat)} · token toggle: ${g.aiTokens}. I explain actions; your tap runs them.`,
         [B('💰 Show my money', '.assistant show my money'),
          B('🔇 Tokens off', '.assistant tokens off')]);
+    // Greeting/smalltalk is conversation, never a finder query —
+    // ".assistant hello" matched .cfilter (hi=>hello trigger).
+    if (/^(hi+|hello+|hey+|yo|sup|good (morning|afternoon|evening)|how far|how are you|who are you|what are you|what can you do)[!.? ]*$/i.test(words)) {
+      const body = buildBodyContext(ctx, '');
+      const total = (body.match(/(\d+) commands live/) || [])[1] || '';
+      return R(`🤖 Hey ${clean(ctx.name || 'friend', 30)} — I am Peace-xmd itself, peacethefirst's system` +
+        `${total ? ` (${total} commands: Galaxy, military, economy, Orisha, media, games)` : ''}.\n` +
+        'Say it plainly — “show my money”, “play a song”, “what is broken” — or ask me anything about how I work: `.ai <question>`.',
+        [B('💰 Show my money', '.assistant show my money'),
+         B('📋 Menu', '.menu'), B('🤖 Ask my brain', '.ai who are you and what can you do')]);
+    }
     const cls = classifyIntent(words);
     logIntent(db, ctx.from, words, cls);
     if (cls.intent === 'economy_manipulation') return R(REFUSAL,
       [B('💰 Wallet', '.wallet')]);
     const hits = findCommands(words, 3,
       { isAdmin: ctx.isAdmin, isOwner: ctx.isOwner });
-    if (!hits.length)
-      return R(`🤖 No real command matched “${words.slice(0, 60)}” in the local finder (zero tokens burned). Try fewer words, or \`.assistant research ${words.slice(0, 40)}\` if tokens are open. I did not run anything.`,
-        [B('🔎 Find', `.find ${words.slice(0, 40)}`), B('📋 Menu', '.menu')]);
+    if (!hits.length) {
+      // Conversation, not a command: embodied brain answers knowing
+      // its body/state when the token toggle allows this user.
+      const canBrain = g.aiTokens === 'everyone' ||
+        (g.aiTokens !== 'off' && canAdmin);
+      if (canBrain) {
+        const out = await aiComplete(words.slice(0, 1000),
+          { fetchImpl: ctx.peace.fetch, order: db.settings?.aiProviders,
+            system: embodiedSystem(ctx, words), maxTokens: 700 });
+        if (out) return R(`🤖 ${scrubEnvLeak(out.text, process.env).slice(0, 2000)}`,
+          [B('📋 Menu', '.menu'), B('💰 Show my money', '.assistant show my money')]);
+      }
+      return R(`🤖 No real command matched “${words.slice(0, 60)}” in the local finder (zero tokens burned). Try fewer words, ask my brain \`.ai ${words.slice(0, 40)}\`, or \`.assistant research ${words.slice(0, 40)}\` if tokens are open. I did not run anything.`,
+        [B('🤖 Ask my brain', `.ai ${words.slice(0, 40)}`), B('📋 Menu', '.menu')]);
+    }
     const top = hits[0];
     // Safe-run law: only public no-target commands get a Run tap.
     // Kick/ban/rob/mint-class matches get a help door + guard note —
