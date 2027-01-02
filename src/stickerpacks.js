@@ -222,8 +222,12 @@ export const ANIMATED_MAX_FRAMES = 360;
 export const ANIMATED_MAX_DURATION_MS = 15000;
 export function webpInfo(buf) {
   if (!isWebp(buf)) return null;
-  const riffEnd = 8 + buf.readUInt32LE(4);
-  if (riffEnd > buf.length || riffEnd < 12) return null;
+  const declared = 8 + buf.readUInt32LE(4);
+  if (declared > buf.length) return null; // truncated file: unreadable
+  // Streaming writers zero/under-report the RIFF size; the chunk
+  // walk itself is the bound, so walk to the real buffer end.
+  // (Add door and legacy read must agree on the same bytes.)
+  const riffEnd = declared >= 12 ? declared : buf.length;
   let width = 0, height = 0, loop = null, frames = 0, durationMs = 0;
   let vp8xAnim = false, sawAnim = false;
   let off = 12, chunks = 0;

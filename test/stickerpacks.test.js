@@ -6,7 +6,7 @@ import { PACKS, packById, contentsJson, buildWastickers, crc32,
 import { ALL_COMMANDS } from '../src/registry.js';
 
 test('galaxy + orisha packs, art files exist', () => {
-  assert.deepEqual(PACKS.map(p => p.id), ['peacethefirst', 'peacexmd', 'orisha']);
+  assert.deepEqual(PACKS.map(p => p.id), ['peacethefirst', 'peacexmd', 'orisha', 'savage']);
   for (const p of PACKS) {
     assert.ok(p.stickers.length >= 6, p.id);
     assert.ok(fs.existsSync(p.tray), p.tray);
@@ -62,15 +62,28 @@ import { isAnimatedWebp, stickerMeta, buildNativePackZip,
   sendNativeStickerPack } from '../src/stickerpacks.js';
 import os from 'node:os'; import path from 'node:path';
 
-const vp8x = flags => { const b = Buffer.alloc(30);
-  b.write('RIFF', 0); b.write('WEBP', 8); b.write('VP8X', 12);
-  b[20] = flags; return b; };
+// Structurally valid WebP: VP8X chunk (+ ANIM/ANMF when animated).
+// Animation truth is ANIM+frames, never a lone VP8X flag (bytes win).
+const chunk = (type, payload) => { const h = Buffer.alloc(8);
+  h.write(type, 0); h.writeUInt32LE(payload.length, 4);
+  return Buffer.concat([h, payload,
+    ...(payload.length % 2 ? [Buffer.alloc(1)] : [])]); };
+const vp8x = flags => { const p = Buffer.alloc(10); p[0] = flags;
+  p.writeUIntLE(511, 4, 3); p.writeUIntLE(511, 7, 3);
+  const parts = [chunk('VP8X', p)];
+  if (flags & 0x02) { parts.push(chunk('ANIM', Buffer.alloc(6)));
+    const f = Buffer.alloc(16); f.writeUIntLE(100, 12, 3);
+    parts.push(chunk('ANMF', f)); }
+  const body = Buffer.concat([Buffer.from('WEBP'), ...parts]);
+  const head = Buffer.alloc(8); head.write('RIFF', 0);
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]); };
 
 test('animated webp detection: VP8X flag + ANIM chunk, static no', () => {
   assert.equal(isAnimatedWebp(vp8x(0x02)), true);
   assert.equal(isAnimatedWebp(vp8x(0x00)), false);
   const anim = Buffer.concat([vp8x(0), Buffer.from('ANIMxxxx')]);
-  assert.equal(isAnimatedWebp(anim), true);
+  assert.equal(isAnimatedWebp(anim), false); // stray letters != animation
   assert.equal(isAnimatedWebp(Buffer.from('notwebp')), false);
   assert.equal(isAnimatedWebp(null), false);
 });

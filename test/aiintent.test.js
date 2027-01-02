@@ -33,15 +33,15 @@ test('provider ladder order/off/no-key honest', async () => {
 test('openrouter call shape + fallthrough to next provider', async () => {
   const calls = [];
   const fetchImpl = async (url, opts) => { calls.push([url, JSON.parse(opts.body)]);
-    if (url.includes('openrouter')) return { ok: false, json: async () => ({}) };
-    return { ok: true, json: async () => ({ choices: [{ message: { content: 'groq ok' } }] }) }; };
+    if (url.includes('openrouter')) return new Response('{}', { status: 500 });
+    return Response.json({ choices: [{ message: { content: 'groq ok' } }] }); };
   const out = await aiComplete('write code', { env: { OPENROUTER_API_KEY: 'k', GROQ_API_KEY: 'g' },
     order: 'openrouter,groq,gemini', fetchImpl });
   assert.equal(out.provider, 'groq'); assert.match(out.text, /groq ok/);
   assert.match(calls[0][0], /openrouter\.ai\/api\/v1\/chat\/completions/);
   const cap = await draftCaption('proof', { env: { OPENROUTER_API_KEY: 'k' },
-    fetchImpl: async () => ({ ok: true, json: async () =>
-      ({ choices: [{ message: { content: 'OR caption' } }] }) }) });
+    fetchImpl: async () => Response.json(
+      { choices: [{ message: { content: 'OR caption' } }] }) });
   assert.equal(cap.source, 'openrouter');
 });
 
@@ -89,8 +89,8 @@ test('support routed to queue with grade, never executed', async () => {
 });
 
 test('codewrite/codereview gated, provider-backed, no execution', async () => {
-  const fetchImpl = async () => ({ ok: true, json: async () =>
-    ({ choices: [{ message: { content: '```js\nconst x=1;\n``` review: ok' } }] }) });
+  const fetchImpl = async () => Response.json(
+    { choices: [{ message: { content: '```js\nconst x=1;\n``` review: ok' } }] });
   process.env.OPENROUTER_API_KEY = 'test-key';
   try {
     const p = mk(fetchImpl);

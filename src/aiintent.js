@@ -211,17 +211,18 @@ cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
   const cls = classifyIntent(ctx.arg);
   logIntent(ctx.peace.db, ctx.from, ctx.arg, cls);
   if (cls.intent === 'economy_manipulation') return R(REFUSAL);
+  if (!ctx.arg) return R('🤖 Usage: .aiask <question>');
+  // Tiered resolver first (audit): local facts/rules answer at
+  // zero tokens — a question local knowledge answers is never a
+  // support ticket; provider only sees what local can't.
+  const fact = resolveFact(ctx.peace.db, ctx.arg);
+  if (fact.tier <= 2) return R(`🧠 ${fact.text}`);
   if (cls.intent.startsWith('support')) {
     ensureIntent(ctx.peace.db);
     const t = createTicket(ctx.peace.db, { from: ctx.from, intent: cls.intent,
       grade: gradeSupport(ctx.arg), text: ctx.arg });
     return R(`🛟 Ticket #${t.id} — ${ticketLabel(cls.intent)} (${t.grade}) queued. Track it: .ticket ${t.id}`);
   }
-  if (!ctx.arg) return R('🤖 Usage: .aiask <question>');
-  // Tiered resolver first (audit): local facts/rules answer at
-  // zero tokens; the provider only sees what local knowledge can't.
-  const fact = resolveFact(ctx.peace.db, ctx.arg);
-  if (fact.tier <= 2) return R(`🧠 ${fact.text}`);
   const out = await aiComplete(ctx.arg.slice(0, 2000),
     { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
       system: embodiedSystem(ctx, ctx.arg) });

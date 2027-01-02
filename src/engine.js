@@ -41,7 +41,7 @@ import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, syncAllInstances, instanceLines, outcomeText, applyCoefficient, coefficientFor } from './worldcontract.js';
 import { marketHeatMult, communityModeForChat } from './auditnext.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
-import { emitEvent, registerFactRegistry } from './auditnext.js';
+import { emitEvent, registerFactRegistry, resolveFact } from './auditnext.js';
 import { takeTextFormAnswer } from './nativeform.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
@@ -2065,12 +2065,21 @@ export class Peace {
       // ONE AI gate (whole-system audit): every AI-category command
       // is intent-classified before any provider call — .ai/.gemini/
       // .blackbox etc. cannot bypass manipulation refusal/support
-      // ticketing by calling a provider directly.
+      // ticketing by calling a provider directly. Exempt doors carry
+      // their own gate: support/suggest queue, aiask/assistant
+      // classify+refuse+explain themselves, intent/aiprovider are
+      // owner diagnostics whose arg is the thing being classified.
       if ((entry.category === 'ai' || entry.name === 'ai') && arg &&
-          !['support', 'suggest'].includes(entry.name)) {
+          !['support', 'suggest', 'aiask', 'assistant', 'intent', 'aiprovider'].includes(entry.name)) {
         const cls = classifyIntent(arg);
         logIntent(this.db, from, arg, cls);
         if (cls.intent === 'economy_manipulation') { this.save(); return R(REFUSAL); }
+        // Local fact first: a question local knowledge answers is
+        // never a support ticket (zero tokens, no queue spam).
+        if (cls.intent === 'support_question') {
+          const fact = resolveFact(this.db, arg);
+          if (fact.tier <= 2) return R(`🧠 ${fact.text}`);
+        }
         if (cls.intent.startsWith('support')) {
           ensureIntent(this.db);
           const t = createTicket(this.db, { from, intent: cls.intent,
