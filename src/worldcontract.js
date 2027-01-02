@@ -123,12 +123,23 @@ export const resourceLines = () => RESOURCES
 // committed event, never invented by the reply.
 export function outcomeText({ title, summary = '', changes = [],
     costs = [], consequences = [], next = [] } = {}) {
-  const lines = [`*${title}*`];
-  if (summary) lines.push(summary);
-  for (const c of changes) lines.push(`• ${c}`);
-  for (const c of costs) lines.push(`• Cost: ${c}`);
-  for (const c of consequences) lines.push(`🌍 ${c}`);
-  if (next.length) lines.push(`Next: ${next.join(' · ')}`);
+  // Bounded + junk-safe for real command adoption (audit residue:
+  // renderer existed test-only and unbounded). Only strings/numbers
+  // render, each line capped, each section capped — a committed
+  // receipt can never become an unbounded/internal wall.
+  const line = (v, n = 220) => (typeof v === 'string' ||
+      (typeof v === 'number' && Number.isFinite(v)))
+    ? String(v).replace(/[\r\n]+/g, ' ').slice(0, n).trim() : '';
+  const section = (arr, n) => (Array.isArray(arr) ? arr : [])
+    .map(v => line(v)).filter(Boolean).slice(0, n);
+  const lines = [`*${line(title, 160) || 'Outcome'}*`];
+  const sum = line(summary, 320);
+  if (sum) lines.push(sum);
+  for (const c of section(changes, 6)) lines.push(`• ${c}`);
+  for (const c of section(costs, 3)) lines.push(`• Cost: ${c}`);
+  for (const c of section(consequences, 3)) lines.push(`🌍 ${c}`);
+  const doors = section(next, 4).map(v => line(v, 40)).filter(Boolean);
+  if (doors.length) lines.push(`Next: ${doors.join(' · ')}`);
   return lines.join('\n');
 }
 

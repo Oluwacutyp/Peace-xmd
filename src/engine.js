@@ -38,7 +38,7 @@ import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLim
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
-import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanceLines } from './worldcontract.js';
+import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanceLines, outcomeText } from './worldcontract.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
 import { emitEvent } from './auditnext.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
@@ -2508,7 +2508,13 @@ export class Peace {
         const pull=Math.max(0,price-u.wallet); if(pull>0){u.bank-=pull;u.wallet+=pull;} u.wallet-=price;
         u.cars[car.id]=(u.cars[car.id]||0)+1; syncInstances(u,'car',u.cars); this.gain(u,50); recordEvent(this.db,{type:'car.buy',from,amount:-price,detail:car.id});
         treasuryIn(this.db, price, { kind: 'sink', from, detail: `car buy ${car.id}` });
-        const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}!${loreOf(car.id) ? `\n🎙️ ${loreOf(car.id)[0]}` : ''} Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
+        const receipt=outcomeText({ title:`🚗 ${car.name} is yours for ${fmt(price)}!`,
+          summary: loreOf(car.id) ? `🎙️ ${loreOf(car.id)[0]}` : '',
+          changes:[`Clout +${car.clout} (total ${cloutOf(u)})`,
+            `Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`],
+          costs:[`${fmt(price)}${pull?` (🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank)`:''}`],
+          consequences:[`upkeep ${fmt(car.upkeep)}/day drains on .daily`],
+          next:['.garage','.cars','.wallet'] });
         const out=R(receipt,[{label:'🏎️ Garage',id:'.garage'},{label:'🚗 Dealership',id:'.cars'},{label:'💰 Wallet',id:'.wallet'}]);
         attachItemArt(out,car.id,`🚗 ${car.name}`);
         if(!out.media){ out.exactButtons=true;out.nativeCard=true;out.cardTitle=`🚗 ${car.name}`;
@@ -2522,7 +2528,10 @@ export class Peace {
         const want=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; syncInstances(u,'car',u.cars);
         const val=treasuryPay(this.db,want,{kind:'sink',to:from,detail:`car sellback ${car.id}`}).paid;
         u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
-        return R(`💸 Sold ${car.name} for ${fmt(val)} (60% market). Clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day. Wallet: ${fmt(u.wallet)}`,['.garage','.cars','.wallet']);
+        return R(outcomeText({ title:`💸 Sold ${car.name} for ${fmt(val)} (60% market)`,
+          changes:[`Wallet +${fmt(val)} (now ${fmt(u.wallet)})`],
+          consequences:[`clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day`],
+          next:['.garage','.cars','.wallet'] }),['.garage','.cars','.wallet']);
       }
       case 'sellall': {
         if (args[0] !== undefined) return R(`⚠️ .sellall takes no argument (“${args[0]}”) — nothing sold. Bare .sellall sells everything.`);
@@ -2598,7 +2607,11 @@ export class Peace {
         u.wallet += pay.paid - tax; u.last.rent = now();
         if (tax > 0) treasuryIn(this.db, tax, { to: `city:${landNode}`, kind: 'tax', from, detail: 'rent tax' });
         recordEvent(this.db,{type:'land.rent',from,amount:pay.paid-tax,detail:`tax ${tax}`});
-        return R(`🏠 Rent ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''} − tax ${fmt(tax)} → ${landNode} city fund = ${fmt(pay.paid - tax)}. 🍂 ${season.name} rent ×${season.rent}. Wallet: ${fmt(u.wallet)}`);
+        return R(outcomeText({ title:`🏠 Rent ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(total)})` : ''} − tax ${fmt(tax)}`,
+          summary:`🍂 ${season.name} rent ×${season.rent}`,
+          changes:[`Wallet +${fmt(pay.paid - tax)} = ${fmt(pay.paid - tax)} · now ${fmt(u.wallet)}`],
+          consequences:[`${fmt(tax)} tax → ${landNode} city fund`],
+          next:['.land','.wallet'] }),['.land','.wallet']);
       }
       case 'hire': {
         { const tr = trailing(2, 'hired', '.hire <unit> [n|all|info]'); if (tr) return tr; }
