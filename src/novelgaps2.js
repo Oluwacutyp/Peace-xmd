@@ -155,6 +155,35 @@ function celestialGate(d, needCel, needPts, action, retry) {
 
 cmd('energyshare', 'Energy Share: permanently give your energy to another — imbalance is real (.energyshare @user <amount>)', ctx => {
   const d = deep(ctx.u);
+  const j = ensureJ(ctx.u);
+  // Reserve refill source: stones buy reserve back up to the 100
+  // starting cap (received energy may sit above it). Priced and
+  // exact — a full reserve or short stones burns nothing.
+  const refillDoor = () => (d.energy < 100 && (j.stones || 0) >= 10)
+    ? [{ label: `🔋 Refill reserve +${Math.min(25, 100 - d.energy)} (10 stones)`,
+        id: '.energyshare refill',
+        why: `reserve ${d.energy} → ${Math.min(100, d.energy + 25)} · stones ${j.stones} → ${j.stones - 10}` }]
+    : [];
+  if ((ctx.args[0] || '').toLowerCase() === 'refill' && !ctx.mentions?.[0]) {
+    const tr = trailing(ctx, 1, 'refilled', '.energyshare refill'); if (tr) return tr;
+    if (d.energy >= 100)
+      return doorReply(`🔋 *Reserve full at ${d.energy}* — refill caps at 100 and burns no stones (you hold ${j.stones || 0}). Received energy can sit above the cap; giving is the door that spends it.`,
+        [{ label: '🔋 Give energy now', id: '.energyshare', why: `reserve ${d.energy} · imbalance ${imbalanceOf(d)}` }],
+        'Energy share — applied at once');
+    if ((j.stones || 0) < 10) {
+      const short = 10 - (j.stones || 0);
+      return doorReply(`🔋 Refill wants *10 stones* for +${Math.min(25, 100 - d.energy)} reserve — you hold ${j.stones || 0}, ${short} short, nothing burned. Reserve ${d.energy}/100, imbalance ${imbalanceOf(d)}.`,
+        [{ label: '🧭 Earn stones — explore', id: '.explore', why: `${short} more stones opens the refill` },
+         { label: '🔋 Give what you hold', id: '.energyshare', why: `reserve ${d.energy} in hand now` }],
+        'Energy share — applied at once');
+    }
+    const before = d.energy, gain = Math.min(25, 100 - d.energy);
+    j.stones -= 10; d.energy += gain;
+    return doorReply(`🔋 *Reserve refilled* ${before} → ${d.energy}/100 (+${gain}) for 10 stones — stones ${j.stones} left. Given energy stays permanent; this only buys back your own well.`,
+      [...refillDoor(),
+       { label: '🔋 Give energy now', id: '.energyshare', why: `reserve ${d.energy} · imbalance ${imbalanceOf(d)}` }],
+      'Energy share — applied at once');
+  }
   // Tag shapes (scenedelta15): a resolved @name is stripped by the
   // engine seam (args = [amount], mentions = [jid]); an unresolved
   // @token stays in args. Reading args[1] blindly lost every real
@@ -171,35 +200,58 @@ cmd('energyshare', 'Energy Share: permanently give your energy to another — im
     return R(`⚠️ “${String(amountArg).slice(0, 40)}” is not an amount — nothing given. Usage: .energyshare @user <1-50>`);
   const amount = amountArg === undefined ? NaN : parseInt(amountArg);
   if (!target || !Number.isFinite(amount))
-    return R(`🔋 *ENERGY SHARE* — reserve ${d.energy}, shared out ${d.sharedOut}, received ${d.sharedIn}, imbalance ${imbalanceOf(d)}\nTransfer is PERMANENT. Recipient may evolve — and your influence over them weakens as they grow.\nGive: .energyshare @user <1-50>`, ['.doppelganger']);
+    return doorReply(`🔋 *ENERGY SHARE* — reserve ${d.energy}/100, shared out ${d.sharedOut}, received ${d.sharedIn}, imbalance ${imbalanceOf(d)}.\nTransfer is PERMANENT: the recipient's reserve rises by what yours falls, and they may evolve — your influence weakens as they grow. Refill buys +25 reserve (cap 100) for 10 stones; you hold ${j.stones || 0}.\nGive: .energyshare @user <1-50>`,
+      [...refillDoor(),
+       { label: '👥 Doppelganger', id: '.doppelganger', why: 'your copy, your strength' }],
+      'Energy share — applied at once');
+  // Mechanics: energy only moves to a real, played recipient.
+  // An unresolved name used to deduct into nobody; a self-give
+  // would farm the evolve line. Both refuse, nothing deducted.
+  if (!targetUser)
+    return doorReply(`🔋 *No one by that name has played here* — nothing given, reserve still ${d.energy}. Tag them, reply to their message, or use the exact name they play under: .energyshare @user ${amount}.`,
+      [{ label: '🔋 Energy share status', id: '.energyshare', why: `reserve ${d.energy} · imbalance ${imbalanceOf(d)}` }],
+      'Energy share — applied at once');
+  if (targetUser === ctx.u)
+    return doorReply(`🔋 *That is your own reserve* — giving to yourself moves nothing and burns nothing. Reserve ${d.energy}/100, imbalance ${imbalanceOf(d)}. Name another cultivator to share, or refill your own well.`,
+      [...refillDoor(),
+       { label: '🔋 Energy share status', id: '.energyshare', why: `reserve ${d.energy} in hand` }],
+      'Energy share — applied at once');
   if (amount < 1 || amount > 50) {
     const maxGive = Math.min(50, d.energy);
-    const doors = maxGive >= 1 ? [{ label: `🔋 Give ${maxGive} to ${targetLabel} now`,
+    const doors = [...(maxGive >= 1 ? [{ label: `🔋 Give ${maxGive} to ${targetLabel} now`,
       id: `.energyshare ${String(targetLabel).replace(/^@/, '')} ${maxGive}`,
-      why: `largest give your reserve ${d.energy} allows · permanent` }] : [];
+      why: `largest give your reserve ${d.energy} allows · permanent` }] : []),
+      ...refillDoor()];
     return doorReply(
       `🔋 Amount 1-50 a transfer — you named ${amount}. One give moves at most 50, ` +
       `and every point given is permanent: reserve ${d.energy}, imbalance ${imbalanceOf(d)}.` +
-      (doors.length ? `\n• Give ${maxGive} to ${targetLabel} now — ${doors[0].why}` :
-        '\nYour reserve is empty and does not refill on its own.'),
+      (maxGive >= 1 ? `\n• Give ${maxGive} to ${targetLabel} now — ${doors[0].why}` :
+        '\nYour reserve is empty — refill buys +25 (cap 100) for 10 stones.'),
       doors, 'Give energy — applied at once');
   }
   if (d.energy < amount) {
     const maxGive = Math.min(50, d.energy);
-    const doors = maxGive >= 1 ? [{ label: `🔋 Give ${maxGive} to ${targetLabel} now`,
+    const doors = [...(maxGive >= 1 ? [{ label: `🔋 Give ${maxGive} to ${targetLabel} now`,
       id: `.energyshare ${String(targetLabel).replace(/^@/, '')} ${maxGive}`,
-      why: `all your reserve holds · leaves 0 · permanent` }] : [];
+      why: `all your reserve holds · leaves 0 · permanent` }] : []),
+      ...refillDoor()];
     return doorReply(
       `🔋 *Reserve ${d.energy}* — giving ${amount} to ${targetLabel} is ${amount - d.energy} short. ` +
-      `Shared energy is permanent and the reserve does not refill on its own; ` +
-      `imbalance ${imbalanceOf(d)} already leans on you.` +
-      (doors.length ? `\n• Give ${maxGive} to ${targetLabel} now — ${doors[0].why}` :
-        '\nNothing left to give until energy is shared back to you.'),
+      `Shared energy is permanent; refill buys +25 reserve (cap 100) for 10 stones ` +
+      `(you hold ${j.stones || 0}), and imbalance ${imbalanceOf(d)} already leans on you.` +
+      (maxGive >= 1 ? `\n• Give ${maxGive} to ${targetLabel} now — ${doors[0].why}` :
+        '\nNothing in hand to give — refill first, then the give door opens.'),
       doors, 'Give energy — applied at once');
   }
+  const td = deep(targetUser);
+  const theirBefore = td.energy;
   d.energy -= amount; d.sharedOut += amount;
+  td.energy += amount; td.sharedIn += amount;
   const evolved = amount >= 25;
-  return R(`🔋 Gave *${amount} energy* to ${targetLabel} permanently. Reserve ${d.energy}, imbalance ${imbalanceOf(d)}.${evolved ? ' They surge and evolve — your hold on them loosens. That is the price.' : ''}`, ['.energyshare']);
+  return doorReply(`🔋 Gave *${amount} energy* to ${targetLabel} permanently — your reserve falls to ${d.energy}, theirs rises ${theirBefore} → ${td.energy}, imbalance ${imbalanceOf(d)}.${evolved ? ' They surge and evolve — your hold on them loosens. That is the price.' : ''}`,
+    [...refillDoor(),
+     { label: '🔋 Energy share status', id: '.energyshare', why: `reserve ${d.energy} · received ${d.sharedIn}` }],
+    'Energy share — applied at once');
 });
 
 cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrystal sync|absorb|revive)', ctx => {

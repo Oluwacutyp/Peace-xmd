@@ -42,9 +42,13 @@ test('doppelganger swap counter wins, blood attracts copies', async () => {
 
 test('energyshare permanent, imbalance, evolution price', async () => {
   const p = mk(); rich(p);
+  // Recipient must have played (energyshare mechanics): energy
+  // given to nobody no longer deducts or evolves a ghost.
+  const bea = p.user('bea@s.whatsapp.net', 'Bea'); ensureNovel(bea);
   assert.match((await say(p, '.energyshare')).text, /ENERGY SHARE/);
-  assert.match((await say(p, '.energyshare @x 30')).text, /evolve/);
-  assert.match((await say(p, '.energyshare @x 99')).text, /1-50/);
+  assert.match((await say(p, '.energyshare @Bea 30')).text, /evolve/);
+  assert.equal(ensureNovel(bea).deep.sharedIn, 30);
+  assert.match((await say(p, '.energyshare @Bea 99')).text, /1-50/);
 });
 
 test('nest crystal sync/absorb/revive + celestial mark spend', async () => {
