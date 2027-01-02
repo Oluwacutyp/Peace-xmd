@@ -765,6 +765,36 @@ export function sanitizeUserState(u) {
     ? Math.max(0, Math.min(SF_TIERS.length - 1,
         Math.floor(u.sfLv))) : 0;
   if (u.ammo !== undefined) u.ammo = qtyOf(u.ammo);
+  // Biz/favs/recent junk (next65): biz records as
+  // ['banana',123,null] internal'd .biz forever, junk biz
+  // fields rendered Lvbanana/stock banana, junk collect
+  // NaN'd and zeroed the wallet, over-cap fields rendered
+  // past every cap; junk favs/recent rendered phantom
+  // ".banana-cmd" doors. Same reader: junk drops, real
+  // records kept, fields counted (type caps at the door).
+  if (u.biz !== undefined) {
+    if (!Array.isArray(u.biz)) { repaired.push('biz'); u.biz = []; }
+    u.biz = u.biz.filter(b => plainObj(b)).slice(0, 3);
+    for (const b of u.biz) {
+      if (typeof b.type !== 'string' || !b.type) b.type = 'stall';
+      b.level = Math.min(100, Math.max(1, qtyOf(b.level) || 1));
+      b.stock = qtyOf(b.stock);
+      b.staff = qtyOf(b.staff);
+      for (const k of ['till', 'equip', 'stockCost'])
+        b[k] = Number.isFinite(b[k]) && b[k] > 0
+          ? Math.floor(b[k]) : 0;
+      for (const k of ['lastCollectAt', 'openedAt', 'equipAt'])
+        if (!Number.isFinite(b[k]) || b[k] <= 0
+            || b[k] > t + 3600e3) b[k] = t;
+      if (typeof b.node !== 'string' || !b.node) delete b.node;
+      if (typeof b.id !== 'string' || !b.id) delete b.id;
+    }
+  }
+  for (const [k, cap] of [['favs', 20], ['recent', 10]])
+    if (u[k] !== undefined)
+      u[k] = (Array.isArray(u[k]) ? u[k] : [])
+        .filter(n => typeof n === 'string' && META_ALL.has(n))
+        .slice(0, cap);
   if (repaired.length)
     u._stateRepaired = [...new Set([
       ...(Array.isArray(u._stateRepaired) ? u._stateRepaired : []),

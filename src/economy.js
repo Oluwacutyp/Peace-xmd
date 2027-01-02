@@ -417,7 +417,25 @@ cmd('biz',
   'Business ownership: open/stock/staff/collect/upgrade/close — income from customers (city/market), never minted (.biz [open <type>|stock <n>|staff hire|collect])',
   ctx => {
     const db = ctx.peace.db, u = ctx.u;
-    u.biz = Array.isArray(u.biz) ? u.biz.slice(0, 3) : [];
+    // Door guard (next65): junk biz records internal'd .biz
+    // and over-cap stock/staff rendered past every cap;
+    // sanitizeUserState counts fields, the door honours the
+    // type caps it owns.
+    u.biz = (Array.isArray(u.biz) ? u.biz : [])
+      .filter(b => b && typeof b === 'object' && !Array.isArray(b))
+      .slice(0, 3);
+    for (const b of u.biz) {
+      const bt = BIZ_TYPES[b.type] || BIZ_TYPES.stall;
+      b.level = Math.min(100, Math.max(1,
+        Number.isFinite(b.level) ? Math.floor(b.level) : 1));
+      b.stock = Math.min(bt.stockCap * b.level,
+        Number.isFinite(b.stock) && b.stock > 0
+          ? Math.floor(b.stock) : 0);
+      b.staff = Math.min(bt.staffCap,
+        Number.isFinite(b.staff) && b.staff > 0
+          ? Math.floor(b.staff) : 0);
+      b.till = moneyOf(b.till);
+    }
     const sub = (ctx.args[0] || '').toLowerCase();
     const node = locationOf(u).node;
     const season = econSeasonOf(db);

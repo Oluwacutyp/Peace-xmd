@@ -167,12 +167,19 @@ const RECENT_SKIP = new Set(['menu', 'help', 'fav', 'home', 'access',
   'undo', 'start', 'retry', 'find', 'ping']);
 export function recordRecent(u, primary) {
   if (!u || !primary || RECENT_SKIP.has(primary)) return;
-  const cur = Array.isArray(u.recent) ? u.recent : [];
+  const cur = recentOf(u);
   u.recent = [primary, ...cur.filter(n => n !== primary)]
     .slice(0, RECENT_MAX);
 }
+// Door guard (next65): junk favs/recent rendered phantom
+// ".banana-cmd" doors; only registry-known names are doors.
+// SOURCE unset (unit import) keeps the string filter only.
 export const favsOf = u => (Array.isArray(u?.favs) ? u.favs : [])
-  .filter(n => typeof n === 'string').slice(0, FAV_MAX);
+  .filter(n => typeof n === 'string'
+    && (!SOURCE?.length || metaOf(n))).slice(0, FAV_MAX);
+export const recentOf = u => (Array.isArray(u?.recent) ? u.recent : [])
+  .filter(n => typeof n === 'string'
+    && (!SOURCE?.length || metaOf(n))).slice(0, RECENT_MAX);
 
 // Best next action by live state (shared by personal menu + home).
 export function bestNext(db, u, from) {
@@ -205,8 +212,7 @@ function unfinishedQuests(u) {
 }
 
 export function personalMenu(db, u, from, chat) {
-  const recent = (Array.isArray(u.recent) ? u.recent : [])
-    .slice(0, RECENT_MAX);
+  const recent = recentOf(u);
   const favs = favsOf(u);
   const next = bestNext(db, u, from);
   const quests = unfinishedQuests(u);
