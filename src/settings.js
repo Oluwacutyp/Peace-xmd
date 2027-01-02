@@ -95,6 +95,16 @@ export const settingDoor = def => !def.scope || def.scope === 'owner'
   : def.key === 'language' ? '.access language <code>'
   : `.access ${def.key === 'reducedbuttons' ? 'reduced' : def.key} on|off`;
 
+// Join guard country code: a real antiforeign code wins, real
+// antifake (=== true) means +234. Junk strings are truthy, so
+// antiforeign:'off' used to remove EVERY joiner (no number
+// starts with 'off') while the .antiforeign door said off, and
+// antifake:'off' removed every non-234 joiner.
+export const joinCountryCode = g =>
+  /^[1-9]\d{0,3}$/.test(String(g?.antiforeign || ''))
+    ? String(g.antiforeign)
+    : g?.antifake === true ? '234' : null;
+
 // Fold duplicate/legacy toggles into canonical keys. Idempotent;
 // returns names migrated. Data already canonical is untouched.
 export function migrateSettings(db) {
@@ -149,6 +159,37 @@ export function migrateSettings(db) {
       delete g.antilinkMode;
       migrated.push('group.antilinkMode:junk->default');
     }
+    // Non-schema group toggles carry the same junk: antifake/
+    // antigm/antigst/amute 'off' read ON at their doors, and
+    // antiforeign 'off' removed every joiner at the join guard.
+    for (const k of ['antifake', 'antigm', 'antigst', 'amute']) {
+      if (g[k] !== undefined && typeof g[k] !== 'boolean') {
+        delete g[k];
+        migrated.push(`group.${k}:junk->default`);
+      }
+    }
+    if (g.antiforeign !== undefined && g.antiforeign !== null
+        && !/^[1-9]\d{0,3}$/.test(String(g.antiforeign))) {
+      delete g.antiforeign;
+      migrated.push('group.antiforeign:junk->default');
+    }
+  }
+  // accessPrefs junk ('off'/'banana') is truthy: every access
+  // preference read ON. Drop non-bool/invalid-language values.
+  for (const prefs of Object.values(db.accessPrefs || {})) {
+    if (!prefs || typeof prefs !== 'object') continue;
+    for (const k of ['compact', 'largeText', 'audioReply',
+      'reducedButtons']) {
+      if (prefs[k] !== undefined && typeof prefs[k] !== 'boolean') {
+        delete prefs[k];
+        migrated.push(`accessPrefs.${k}:junk->default`);
+      }
+    }
+    if (prefs.language !== undefined
+        && !['en', 'yo', 'pcm', 'ha', 'ig'].includes(prefs.language)) {
+      delete prefs.language;
+      migrated.push('accessPrefs.language:junk->default');
+    }
   }
   return migrated;
 }
@@ -185,19 +226,18 @@ export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
       : { value: def.default, source: 'default', def };
   }
   if (def.scope === 'personal') {
-    if (def.accessKey) {
-      const v = db.accessPrefs?.[from]?.[def.accessKey];
-      return v !== undefined
-        ? { value: v, source: 'personal', def }
-        : { value: def.default, source: 'default', def };
-    }
-    const v = db.personalFocus?.[from];
-    return v !== undefined
+    // Junk personal values read as the default, never raw:
+    // compact:'off' is truthy and language:'banana' is no mode.
+    const v = def.accessKey
+      ? db.accessPrefs?.[from]?.[def.accessKey]
+      : db.personalFocus?.[from];
+    return v !== undefined && validValue(def, v)
       ? { value: v, source: 'personal', def }
       : { value: def.default, source: 'default', def };
   }
   // group scope
-  if (def.personalKey && from && db.personalFocus?.[from])
+  if (def.personalKey && from
+      && validValue(def, db.personalFocus?.[from]))
     return { value: db.personalFocus[from], source: 'personal', def };
   const g = chat ? db.groups?.[chat] : null;
   if (def.key === 'antilink' && g) {

@@ -37,7 +37,7 @@ const onOff = (ctx) => /^(on|1|yes|true)$/i.test((ctx.arg || '').trim()) ? true 
 function toggleCmd(name, cat, desc, key, scope, label) {
   return cmd(name, cat, desc, (ctx) => {
     const store = scope === 'group' ? gset(ctx) : settings(ctx);
-    const cur = !!store[key];
+    const cur = store[key] === true; // junk 'off' is not ON
     const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
     if ((ctx.arg || '').trim().toLowerCase() === 'status')
       return R(`${label}: *${cur ? 'ON' : 'OFF'}* — nothing changed.`,
@@ -118,7 +118,7 @@ export const AHMED_COMMANDS = [
   toggleCmd('antigm', 'group', 'Block group-mention spam .antigm on|off', 'antigm', 'group', 'Anti group-mention'),
   toggleCmd('antifake', 'group', 'Block fake/foreign numbers joining .antifake on|off', 'antifake', 'group', 'Anti fake numbers'),
   cmd('amute', 'group', 'Admins-only posting .amute on|off', (ctx) => {
-    const g = gset(ctx), cur = !!g.amute;
+    const g = gset(ctx), cur = g.amute === true;
     if ((ctx.arg || '').trim().toLowerCase() === 'status')
       return R(`Admins-only posting: *${cur ? 'ON' : 'OFF'}* — nothing changed.`,
         { buttons: [`.amute ${cur ? 'off' : 'on'}`], exactButtons: true });

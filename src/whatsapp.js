@@ -27,6 +27,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Peace } from './engine.js';
+import { joinCountryCode } from './settings.js';
 import { cardArt } from './cardart.js';
 // House card art via cardArt so the manifest-gated photoreal
 // override serves poll/livephoto/products headers and sticker
@@ -483,9 +484,10 @@ async function runAction(action, msg, chat, replyText = '') {
       const g = (peace.db.groups[chat] ??= {});
       g.name = meta.subject; peace.save();
       const prot = ['antibadword','antitag','antistatusmention','antidelete',
-        'antiedit','antiviewonce','welcome','goodbye'].filter(k => g[k]);
+        'antiedit','antiviewonce','welcome','goodbye']
+        .filter(k => g[k] === true);
       if (g.antilinkMode && g.antilinkMode !== 'off') prot.unshift(`antilink (${g.antilinkMode})`);
-      else if (g.antilink || g.deletelinks || g.antilinkkick) prot.unshift('antilink');
+      else if (g.antilink === true || g.deletelinks === true || g.antilinkkick === true) prot.unshift('antilink');
       await sendActionText(chat,
         `👥 *${String(meta.subject || 'Group').slice(0, 100)}*\nMembers: ${people.length} · Admins: ${admins.length}` +
         (admins.length ? ` (${admins.slice(0, 50).map(a => tagOf(a.canonical)).join(' ')}${admins.length > 50 ? ` +${admins.length - 50} more` : ''})` : '') +
@@ -2236,7 +2238,7 @@ async function start() {
     // one name-not-JID alert, per-joiner welcomes paused for the
     // wave; ban/foreign security below still runs per participant.
     let joinFlood = false;
-    if (action === 'add' && g.antispam) {
+    if (action === 'add' && g.antispam === true) {
       const hit = trackJoins(g, participants);
       joinFlood = hit.kind === 'joinflood' ||
         (g.defence?.joins?.length >= 8 &&
@@ -2252,10 +2254,13 @@ async function start() {
     for (const p of participants) {
       const tag = tagOf(p);
       // LID ids are not phone prefixes (audit): unknown identity skips.
-      if (action === 'add' && (g.antiforeign || g.antifake) && jidOf(p).endsWith('@s.whatsapp.net')
-          && !jidOf(p).split('@')[0].startsWith(g.antiforeign || '234')) {
+      // Junk antiforeign:'off' is truthy and removed every
+      // joiner; only a real code / real antifake guards joins.
+      const joinCode = joinCountryCode(g);
+      if (action === 'add' && joinCode && jidOf(p).endsWith('@s.whatsapp.net')
+          && !jidOf(p).split('@')[0].startsWith(joinCode)) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
-        await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${g.antiforeign} numbers allowed here.`,
+        await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${joinCode} numbers allowed here.`,
           mentions: [p] }).catch(() => {});
         continue;
       }
@@ -2265,10 +2270,10 @@ async function start() {
           mentions: [p] }).catch(() => {});
         continue;
       }
-      if (action === 'add' && g.welcome && !joinFlood && peace.db.settings?.gcevents !== false)
+      if (action === 'add' && g.welcome === true && !joinFlood && peace.db.settings?.gcevents !== false)
         await sock.sendMessage(id, { text: (g.welcomeText || '👋 Welcome @user! Send .menu to start.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
-      if (action === 'remove' && g.goodbye && peace.db.settings?.gcevents !== false)
+      if (action === 'remove' && g.goodbye === true && peace.db.settings?.gcevents !== false)
         await sock.sendMessage(id, { text: (g.goodbyeText || '👋 @user left.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
     }

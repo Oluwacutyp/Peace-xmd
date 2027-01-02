@@ -251,7 +251,7 @@ cmd('groupstatus', 'group', 'Post a silent group status (text or quoted media)',
 cmd('antigst', 'group', 'Auto-delete group-status messages here on/off', ctx => {
   const g = gset(ctx);
   const on = (ctx.args[0] || '').toLowerCase();
-  const cur = !!g.antigst;
+  const cur = g.antigst === true; // junk 'banana' is not on
   if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
     return R(`🛡️ Anti group-status is ${cur ? 'on' : 'off'} here — nothing changed. Use .antigst on, off or status.`,
       { buttons: [`.antigst ${cur ? 'off' : 'on'}`, '.antigst status'],

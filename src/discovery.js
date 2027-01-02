@@ -462,9 +462,11 @@ export const ACCESS_DEFAULTS = { compact: false, largeText: false,
 export const LANGUAGES = ['en', 'yo', 'pcm', 'ha', 'ig'];
 export function accessPrefsOf(db, from) {
   const raw = db?.accessPrefs?.[from] || {};
-  return { compact: !!raw.compact, largeText: !!raw.largeText,
-    audioReply: !!raw.audioReply,
-    reducedButtons: !!raw.reducedButtons,
+  // Junk strings are truthy: compact:'off' must not compact.
+  return { compact: raw.compact === true,
+    largeText: raw.largeText === true,
+    audioReply: raw.audioReply === true,
+    reducedButtons: raw.reducedButtons === true,
     language: LANGUAGES.includes(raw.language) ? raw.language : 'en' };
 }
 export const GREETINGS = { en: 'Welcome home', yo: 'Káàbọ̀ sílé',

@@ -70,7 +70,7 @@ const PROTECTION = [
 ];
 for (const [name, label] of PROTECTION) {
   cmd(name, 'group', `${label} on/off`, ctx => {
-    const g = gset(ctx), cur = !!g[name];
+    const g = gset(ctx), cur = g[name] === true;
     const on = (ctx.args[0] || '').toLowerCase();
     const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
     if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
