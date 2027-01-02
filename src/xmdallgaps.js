@@ -12,6 +12,7 @@ import { normalizePhone, pairingInstructions, sessionStatus } from './pairing.js
 import { drawFromPool, EIGHTBALL_BANK } from './gamepools.js';
 import { friendlyError } from './replyquality.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
+import { OWNER_VARIABLES, ownerVariable, variableValue } from './settings.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -66,17 +67,14 @@ cmd('update', 'owner', 'Check for a newer Peace-xmd release', guarded(async ctx 
   return R(info.updateAvailable ? updateMessage(info)
     : `✅ Peace-xmd v${version} is up to date (latest v${info.latest}).`);
 }), { ownerOnly: true });
-const ENV_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
-  'autostatus', 'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents',
-  'multiprefix', 'autobio', 'autoreact', 'gcpresence', 'autoreply', 'autosticker', 'statussaver',
-  'statusReactMode', 'statusReactEmoji', 'selfreply'];
 cmd('env', 'owner', 'Bot variables (whitelisted settings, never secrets)', ctx => {
-  const k = (ctx.args[0] || '').toLowerCase();
   if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing shown. Usage: .env [name]`);
-  if (k && !ENV_KEYS.includes(k)) return R(`⚠️ Unknown variable "${k.slice(0, 40)}". Variables: ${ENV_KEYS.join(', ')}`);
-  const keys = k ? [k] : ENV_KEYS;
+  const def = ctx.args[0] ? ownerVariable(ctx.args[0]) : null;
+  if (ctx.args[0] && !def)
+    return R(`⚠️ Unknown variable "${ctx.args[0].slice(0, 40)}". Variables: ${OWNER_VARIABLES.map(v => v.key).join(', ')}`);
+  const vars = def ? [def] : OWNER_VARIABLES;
   return R('⚙️ *Environment*\n' +
-    keys.map(key => `${key} = ${JSON.stringify(settings(ctx)[key] ?? null)}`).join('\n') +
+    vars.map(v => `${v.key} = ${JSON.stringify(variableValue(ctx.peace.db, v))}`).join('\n') +
     '\nChange: .setvar <name> <value>');
 }, { ownerOnly: true, usage: '.env [name]' });
 cmd('clearsession', 'owner', 'Clear session junk (pre-keys etc, keeps login)', ctx =>

@@ -195,3 +195,79 @@ export function setSetting(db, key, value,
   }
   return { ok: true, value: c.value, def };
 }
+
+// ── Owner variables (.allvar/.getvar/.setvar/.env) ──────────────
+// One registry for every bot-wide variable door. Before this the
+// doors each carried their own key list: unset vars rendered
+// `null` (autoreply/gcevents/econseason default true, so .settings
+// disagreed), camelCase statusReactMode/Emoji were listed but
+// unreachable (lookup lowercased), env advertised .setvar for keys
+// setvar refused, econseason/pulsefx/sanctionfee were in neither
+// list, and setvar stored junk verbatim (mode="banana",
+// anticall="banana" — truthy, so anticall read ON). Values shown
+// are effective (schema/known default when unset); writes validate
+// by type and refuse junk unchanged. Never secrets: whitelisted
+// settings only.
+import { isEmojiToken } from './statusreact.js';
+const EXTRA_VARIABLES = [
+  { key: 'autostatus', type: 'bool', default: false },
+  { key: 'autobio', type: 'text', default: 'off' },
+  { key: 'autoreact', type: 'emojiOrOff', default: 'off' },
+  { key: 'autosticker', type: 'bool', default: false },
+  { key: 'statusReactMode', type: 'mode',
+    modes: ['content', 'random', 'fixed'], default: 'content' },
+  { key: 'statusReactEmoji', type: 'emoji', default: '❤️' },
+];
+const VARIABLE_ORDER = ['mode', 'prefix', 'anticall', 'autoread',
+  'autoview', 'autolike', 'autostatus', 'chatbotpm', 'autoai',
+  'autoreply', 'stealth', 'startmessage', 'gcevents', 'multiprefix',
+  'autobio', 'autoreact', 'gcpresence', 'autosticker', 'statussaver',
+  'econseason', 'pulsefx', 'sanctionfee', 'statusReactMode',
+  'statusReactEmoji', 'selfreply'];
+export const OWNER_VARIABLES = VARIABLE_ORDER.map(key =>
+  EXTRA_VARIABLES.find(v => v.key === key) ||
+  SETTINGS_SCHEMA.find(s => s.key === key && s.scope === 'owner'));
+export const ownerVariable = name => OWNER_VARIABLES.find(
+  v => v.key.toLowerCase() === String(name || '').toLowerCase()) || null;
+export function variableValue(db, def) {
+  const stored = db.settings?.[def.key];
+  if (stored === undefined || stored === null) return def.default;
+  if (def.type === 'mode' && !def.modes.includes(stored))
+    return def.default; // readers fall back the same way
+  if (def.type === 'emoji' && !isEmojiToken(stored)) return def.default;
+  return stored;
+}
+export function setVariable(db, name, raw) {
+  const def = ownerVariable(name);
+  if (!def) return { ok: false, reason: `Unknown variable "${String(name).slice(0, 40)}"` };
+  const value = String(raw ?? '').trim();
+  const bad = want => ({ ok: false, def,
+    reason: `${def.key} must be ${want} — unchanged` });
+  let stored;
+  if (def.type === 'bool') {
+    const s = value.toLowerCase();
+    if (['on', 'true', 'yes', '1'].includes(s)) stored = true;
+    else if (['off', 'false', 'no', '0'].includes(s)) stored = false;
+    else return bad('on|off');
+  } else if (def.type === 'mode') {
+    const s = value.toLowerCase();
+    if (!def.modes.includes(s)) return bad(def.modes.join('|'));
+    stored = s;
+  } else if (def.key === 'prefix') {
+    if (!value || value.length > 2 || /\s/.test(value))
+      return bad('1-2 characters');
+    stored = value;
+  } else if (def.type === 'emoji') {
+    if (!isEmojiToken(value)) return bad('one emoji');
+    stored = value;
+  } else if (def.type === 'emojiOrOff') {
+    if (value.toLowerCase() === 'off') stored = null;
+    else if (isEmojiToken(value)) stored = value;
+    else return bad('one emoji|off');
+  } else { // text (autobio): multiword allowed, off clears
+    if (!value) return bad('text|off');
+    stored = value.toLowerCase() === 'off' ? null : value.slice(0, 120);
+  }
+  (db.settings ??= {})[def.key] = stored;
+  return { ok: true, def, value: variableValue(db, def) };
+}

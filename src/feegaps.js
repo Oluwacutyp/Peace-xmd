@@ -8,7 +8,8 @@ import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
-import { SETTINGS_SCHEMA, resolveSetting, setSetting }
+import { SETTINGS_SCHEMA, resolveSetting, setSetting,
+  OWNER_VARIABLES, ownerVariable, variableValue, setVariable }
   from './settings.js';
 import vm from 'node:vm';
 
@@ -590,31 +591,30 @@ cmd('prefix', 'owner', 'Show/change prefix', ctx => {
   settings(ctx).prefix = ctx.args[0];
   return R(`⚙️ Prefix is now *${ctx.args[0]}*`);
 }, { ownerOnly: true, usage: '.prefix [symbol]' });
-const VAR_KEYS = ['mode', 'prefix', 'anticall', 'autoread', 'autoview', 'autolike',
-  'chatbotpm', 'autoai', 'stealth', 'startmessage', 'gcevents', 'multiprefix', 'autobio', 'autoreact', 'gcpresence',
-  'statusReactMode', 'statusReactEmoji', 'selfreply'];
+const VAR_KEYS = OWNER_VARIABLES.map(v => v.key);
 cmd('allvar', 'owner', 'All bot variables', ctx => R('⚙️ *Variables*\n' +
-  VAR_KEYS.map(k => `${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`).join('\n')), { ownerOnly: true });
+  OWNER_VARIABLES.map(v =>
+    `${v.key} = ${JSON.stringify(variableValue(ctx.peace.db, v))}`).join('\n')),
+  { ownerOnly: true });
 cmd('getvar', 'owner', 'Get a bot variable', ctx => {
   if (ctx.args.length > 1)
     return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing shown. Usage: .getvar <name>`);
-  const k = (ctx.args[0] || '').toLowerCase();
-  if (!VAR_KEYS.includes(k)) return R(`Variables: ${VAR_KEYS.join(', ')}`);
-  return R(`${k} = ${JSON.stringify(settings(ctx)[k] ?? null)}`);
+  const def = ownerVariable(ctx.args[0]);
+  if (!def) return R(`⚠️ Unknown variable "${(ctx.args[0] || '').slice(0, 40)}". Variables: ${VAR_KEYS.join(', ')}`);
+  return R(`${def.key} = ${JSON.stringify(variableValue(ctx.peace.db, def))}`);
 }, { ownerOnly: true, usage: '.getvar <name>' });
 cmd('setvar', 'owner', 'Set a bot variable', ctx => {
   const [k, ...rest] = ctx.args;
-  const key = (k || '').toLowerCase();
-  if (!VAR_KEYS.includes(key) || !rest.length) return R(`Usage: .setvar <${VAR_KEYS.join('|')}> <value>`);
-  // Single-token vars must stay single-token: a joined value like
+  const def = ownerVariable(k);
+  if (!def || !rest.length)
+    return R(`⚠️ ${def ? 'Missing value' : `Unknown variable "${(k || '').slice(0, 40)}"`} — unchanged. Usage: .setvar <${VAR_KEYS.join('|')}> <value>`);
+  // Single-token vars must stay single-token: <redacted>
   // prefix="on banana" locks every command behind a phrase.
-  if (key !== 'autobio' && rest.length > 1)
-    return R(`⚠️ Extra "${rest.slice(1).join(' ').slice(0, 40)}" — ${key} unchanged. Usage: .setvar ${key} <value>`);
-  if (key === 'prefix' && rest[0].length > 2)
-    return R('⚠️ Prefix must be 1-2 characters — unchanged. Usage: .setvar prefix <symbol>');
-  const v = rest.join(' ');
-  settings(ctx)[key] = v === 'true' ? true : v === 'false' ? false : v;
-  return R(`⚙️ ${key} = ${JSON.stringify(settings(ctx)[key])}`);
+  if (def.key !== 'autobio' && rest.length > 1)
+    return R(`⚠️ Extra "${rest.slice(1).join(' ').slice(0, 40)}" — ${def.key} unchanged. Usage: .setvar ${def.key} <value>`);
+  const r = setVariable(ctx.peace.db, def.key, rest.join(' '));
+  if (!r.ok) return R(`⚠️ ${r.reason}. Usage: .setvar ${def.key} <value>`);
+  return R(`⚙️ ${def.key} = ${JSON.stringify(r.value)}`);
 }, { ownerOnly: true, usage: '.setvar <name> <value>' });
 cmd('cleartmp', 'owner', 'Clear temp download files', () =>
   R('🧹 Temp cleared.', { action: act('clearTmp') }), { ownerOnly: true });
