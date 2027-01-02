@@ -1,4 +1,4 @@
-// Next41 census probe: bare replies + button taps for all 3,691
+// Next41 census probe: bare replies + button taps for all 3,694
 // primaries (11,096 taps) — .getcmd said "Unknown command" for every
 // one of the 42 economy primaries (ping/wallet/slots/…) and for
 // .menu, because allCommands() returned COMMANDS without the

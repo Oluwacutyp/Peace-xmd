@@ -1,4 +1,4 @@
-// Next40 census: all 3,691 primaries bare in DM (owner, offline
+// Next40 census: all 3,694 primaries bare in DM (owner, offline
 // fetch) — 161 usage replies, tapping their Try buttons looped back
 // to the same usage 12 times: bare ⚠️-retry buttons (.wyrvote,
 // .unb64, .addmoney, .takemoney), ".agecalculator 2000-01-01 (or
