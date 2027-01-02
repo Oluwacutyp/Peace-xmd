@@ -20,8 +20,11 @@ export const worldIdOf = scope =>
 // the group profile grants or denies it. Blend = both capability
 // sets on ONE character/wallet with shared heat/ledger — that shared
 // contract is the balancing rule, stated where players can read it.
+// Street crime only. 'raid' is NOT here: .raid is the jianghu boss
+// raid (Galaxy content); the crime raid is the .clan raid subcommand.
 export const CRIME_CMDS = new Set(['rob', 'clash', 'heist', 'shoot',
-  'joint', 'nuke', 'raid', 'gangwar', 'vaultrob']);
+  'joint', 'nuke', 'gangwar', 'vaultrob']);
+export const CRIME_SUBS = { clan: new Set(['raid']) };
 export const WORLD_PROFILES = {
   real: { name: 'Real World', grants: ['economy', 'crime', 'social',
       'group', 'tools', 'games', 'trading'],
@@ -38,17 +41,21 @@ export const WORLD_PROFILES = {
 export const profileOf = mode =>
   WORLD_PROFILES[mode === 'galaxy' ? 'cultivation' : mode] ||
   WORLD_PROFILES.blend;
-export function capabilityOf(name = '', category = '') {
-  if (CRIME_CMDS.has(name)) return 'crime';
+export function capabilityOf(name = '', category = '', sub = '') {
+  // Category wins over name: a jianghu door is cultivation whatever
+  // it is called (.raid boss raid), never street crime.
   if (category === 'jianghu') return 'cultivation';
+  if (CRIME_CMDS.has(name)) return 'crime';
+  if (CRIME_SUBS[name]?.has(String(sub || '').toLowerCase()))
+    return 'crime';
   if (category === 'economy' || category === 'trading') return 'economy';
   if (category === 'group') return 'group';
   if (category === 'games' || category === 'arcade') return 'games';
   return 'social';
 }
 // Returns null when allowed, else the denied capability.
-export function modeDenies(mode, name = '', category = '') {
-  const capName = capabilityOf(name, category);
+export function modeDenies(mode, name = '', category = '', sub = '') {
+  const capName = capabilityOf(name, category, sub);
   return profileOf(mode).denies.includes(capName) ? capName : null;
 }
 export const modePreview = mode => {

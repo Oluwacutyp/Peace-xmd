@@ -1952,7 +1952,7 @@ export class Peace {
           [{ label: `▶️ .${entry.name}`, id: `.${entry.name}`, why: 'Bare command, applied at once' },
            { label: '📖 Help', id: `.help ${entry.name}`, why: 'What this door does' }], '▶️ Bare door — applied at once');
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
-      const denied = modeDenies(wmode, entry.name, entry.category);
+      const denied = modeDenies(wmode, entry.name, entry.category, args[0]);
       if (denied) return R(`🌍 This group is *${profileOf(wmode).name}* mode — ${denied} capability locked here, nothing done. Admin preview/change: .worldmode blend|real|galaxy`);
       // ONE AI gate (whole-system audit): every AI-category command
       // is intent-classified before any provider call — .ai/.gemini/
