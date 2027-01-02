@@ -32,7 +32,7 @@ import { recordRecent, personalMenu, onboardingReply, contextualHelp,
   accessPrefsOf, applyAccess, invalidateHome, recordUndo,
   CONFIRM_THRESHOLD, favsOf, bestNext } from './discovery.js';
 import { antilinkMode } from './groupguards.js';
-import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue, filterMap, touchLastCmd } from './defence.js';
+import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue, cleanGameChat, filterMap, touchLastCmd } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
@@ -806,7 +806,13 @@ export class Peace {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
     this.db.banned = jidList(this.db.banned);
-    this.db.games ??= {}; this.db.reminders ??= [];
+    // Junk persisted queues/games clean at the door, like
+    // sudo/banned: .getschedule crashed on a string queue,
+    // .scramble on a string games map, plain numbers trapped
+    // by a junk math entry. Real entries/rounds untouched.
+    this.db.reminders = sanitizeQueue(this.db.reminders);
+    this.db.schedules = sanitizeQueue(this.db.schedules);
+    cleanGameChat(this.db, chat, from);
     this.db.sudo = jidList(this.db.sudo);
     const isOwnerEarly = (this.owner && from === this.owner) || this.db.sudo.includes(from);
     if (this.db.banned.includes(from) && !isOwnerEarly) return null;
@@ -916,6 +922,7 @@ export class Peace {
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
       if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${String(afkHit.afk).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').slice(0, 200)}`, buttons: [], mentions };
       // No-prefix game answers: active scramble/maths/trivia in this chat.
+      cleanGameChat(this.db, chat, from);
       const gstate = this.db.games[chat] || {};
       if (gstate.scramble && /^[a-z]+$/i.test(raw))
         return this._handle({ from, name, chat, text: `.scramble ${raw}`, mentions, isGroup, isAdmin, botAdmin, botJid });

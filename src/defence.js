@@ -242,9 +242,62 @@ export function boundedQueuePush(db, key, entry) {
 }
 export function sanitizeQueue(list) {
   if (!Array.isArray(list)) return [];
-  return list.filter(e => e && typeof e === 'object'
+  // A queue entry without a real chat/from can never be delivered
+  // or listed — it only crashed .getschedule on null.chat and
+  // would send to nowhere in the due tick. Drop it here, the one
+  // queue reader, so every door sees the same clean list.
+  return list.filter(e => isObj(e)
     && Number.isFinite(e.at) && typeof e.text === 'string'
-    && e.text.length <= 1000);
+    && e.text.length > 0 && e.text.length <= 1000
+    && typeof e.chat === 'string' && e.chat.length > 0
+    && e.chat.length <= 128
+    && typeof e.from === 'string' && e.from.length > 0
+    && e.from.length <= 128).slice(0, QUEUE_GLOBAL);
+}
+
+// Persisted game maps (db.games/db.math) are the same class:
+// db.games='banana' crashed every game door (cannot create
+// property on string), a junk math entry trapped every plain
+// number as a wrong answer forever, junk trivia/hotpotato/wcg
+// subgames trapped or crashed their doors. Clean the maps and
+// this chat's known subgames at engine entry; real rounds —
+// incl. legacy string scramble — are untouched. Other chats
+// clean on their own first message, so per-message cost stays
+// flat however many groups hold state.
+const cleanScramble = v => (typeof v === 'string' && v.length > 0
+    && v.length <= 64)
+  || (isObj(v) && typeof v.word === 'string' && v.word.length > 0
+    && v.word.length <= 64);
+const cleanTrivia = v => isObj(v) && typeof v.q === 'string' && v.q
+  && Array.isArray(v.o) && v.o.length >= 2 && v.o.length <= 8
+  && v.o.every(o => typeof o === 'string')
+  && Number.isInteger(v.a) && v.a >= 0 && v.a < v.o.length;
+const cleanHotpotato = v => isObj(v) && Array.isArray(v.players)
+  && v.players.every(p => typeof p === 'string');
+const cleanWcg = v => isObj(v) && typeof v.last === 'string' && v.last
+  && Array.isArray(v.used) && isObj(v.players);
+export function cleanGameChat(db, chat, from) {
+  if (!isObj(db.games)) db.games = {};
+  if (!isObj(db.math)) db.math = {};
+  if (chat && db.games[chat] !== undefined && !isObj(db.games[chat]))
+    delete db.games[chat];
+  const g = chat ? db.games[chat] : null;
+  if (isObj(g)) {
+    if (g.scramble !== undefined && !cleanScramble(g.scramble))
+      delete g.scramble;
+    if (g.trivia !== undefined && !cleanTrivia(g.trivia))
+      delete g.trivia;
+    if (g.hotpotato !== undefined && !cleanHotpotato(g.hotpotato))
+      delete g.hotpotato;
+    if (g.wcg !== undefined && !cleanWcg(g.wcg)) delete g.wcg;
+  }
+  for (const key of [chat, from]) {
+    if (!key) continue;
+    const m = db.math[key];
+    if (m !== undefined && !(isObj(m) && Number.isFinite(m.ans)
+        && Number.isFinite(m.at)))
+      delete db.math[key];
+  }
 }
 
 // Group notes are persisted attacker-sized state too: unbounded
