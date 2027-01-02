@@ -6,8 +6,22 @@ export function drawFromPool(peace, key, pool) {
   if (!Array.isArray(pool) || !pool.length) return undefined;
   if (pool.length === 1) return pool[0];
   const rng = peace?.rng || Math.random;
-  const bags = peace?.db ? (peace.db.poolBags ??= {}) : null;
-  const state = bags ? (bags[key] ??= { order: [], last: -1 }) : { order: [], last: -1 };
+  let bags = null;
+  if (peace?.db) {
+    if (!peace.db.poolBags || typeof peace.db.poolBags !== 'object'
+        || Array.isArray(peace.db.poolBags)) peace.db.poolBags = {};
+    bags = peace.db.poolBags;
+  }
+  let state = bags ? bags[key] : null;
+  if (!state || typeof state !== 'object' || Array.isArray(state)
+      || !Array.isArray(state.order)) {
+    state = { order: [], last: -1 };
+    if (bags) bags[key] = state;
+  }
+  state.order = [...new Set(state.order.filter(i =>
+    Number.isInteger(i) && i >= 0 && i < pool.length))];
+  if (!Number.isInteger(state.last) || state.last < -1
+      || state.last >= pool.length) state.last = -1;
   if (!state.order.length || state.order.some(i => i >= pool.length)) {
     const order = pool.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) {

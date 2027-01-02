@@ -535,6 +535,64 @@ export function sanitizeDoorStores(db) {
     db.pulse[k] = moneyOk(db.pulse[k])
       ? Math.floor(db.pulse[k]) : 0;
   if (!Array.isArray(db.pulse.rssTrend)) db.pulse.rssTrend = [];
+  // Top stores beyond the ??= family (next62): onboardKits/
+  // poolBags/escrowLocks/rankSeasons/strikes as a bare string
+  // threw at their doors forever (starter kit, game draws,
+  // escrow move, leaderboard freeze, career strike); junk pool
+  // records threw on draw; a junk season month froze as spread
+  // banana; a strike stamped years out paid +15% forever.
+  if (!plainObj(db.onboardKits)) db.onboardKits = {};
+  for (const [id, at] of Object.entries(db.onboardKits))
+    if (!stampOk(at, 60000)) delete db.onboardKits[id];
+  const kitIds = Object.keys(db.onboardKits);
+  if (kitIds.length > 5000)
+    for (const id of kitIds.slice(0, kitIds.length - 5000))
+      delete db.onboardKits[id];
+  if (!plainObj(db.poolBags)) db.poolBags = {};
+  for (const [key, bag] of Object.entries(db.poolBags)) {
+    if (!plainObj(bag) || !Array.isArray(bag.order)) {
+      delete db.poolBags[key]; continue;
+    }
+    bag.order = [...new Set(bag.order.filter(i =>
+      Number.isInteger(i) && i >= 0))].slice(0, 1000);
+    if (!Number.isInteger(bag.last) || bag.last < -1)
+      bag.last = -1;
+  }
+  if (!plainObj(db.escrowLocks)) db.escrowLocks = {};
+  for (const [key, at] of Object.entries(db.escrowLocks))
+    if (!stampOk(at, 60000) || at < t - 3600e3)
+      delete db.escrowLocks[key];
+  const cleanRank = store => {
+    if (!plainObj(store)) return {};
+    for (const [m, snap] of Object.entries(store)) {
+      const rows = Array.isArray(snap) ? snap
+        : plainObj(snap) && Array.isArray(snap.rows) ? snap.rows
+        : null;
+      if (!rows || !rows.length || rows.length > 10
+          || rows.some(r => !plainObj(r)
+            || typeof r.name !== 'string' || !r.name
+            || !Number.isFinite(r.worth) || r.worth < 0))
+        delete store[m];
+    }
+    return store;
+  };
+  db.rankSeasons = cleanRank(db.rankSeasons);
+  if (plainObj(db.scopes))
+    for (const scope of Object.values(db.scopes))
+      if (plainObj(scope) && scope.rankSeasons !== undefined)
+        scope.rankSeasons = cleanRank(scope.rankSeasons);
+  if (!plainObj(db.strikes)) db.strikes = {};
+  for (const [key, st] of Object.entries(db.strikes)) {
+    if (!plainObj(st) || !Array.isArray(st.strikers)
+        || !Number.isFinite(st.until) || st.until <= t
+        || st.until > t + 25 * 3600e3) {
+      delete db.strikes[key]; continue;
+    }
+    st.strikers = [...new Set(st.strikers.filter(x =>
+      typeof x === 'string' && x))].slice(-50);
+    st.count = st.strikers.length;
+    if (!st.count) delete db.strikes[key];
+  }
   return db;
 }
 export function sanitizeUserState(u) {

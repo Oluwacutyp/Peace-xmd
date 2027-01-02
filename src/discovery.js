@@ -245,12 +245,16 @@ export function identityForms(db, from) {
   return [...forms];
 }
 export function kitClaimed(db, from) {
-  const kits = db?.onboardKits || {};
-  return identityForms(db, from).some(f => kits[f]);
+  const kits = db?.onboardKits && typeof db.onboardKits === 'object'
+    && !Array.isArray(db.onboardKits) ? db.onboardKits : {};
+  return identityForms(db, from).some(f =>
+    Number.isFinite(kits[f]) && kits[f] > 0
+    && kits[f] <= Date.now() + 60000);
 }
 export function claimKit(db, u, from) {
   if (kitClaimed(db, from)) return { ok: false, already: true };
-  db.onboardKits ??= {};
+  if (!db.onboardKits || typeof db.onboardKits !== 'object'
+      || Array.isArray(db.onboardKits)) db.onboardKits = {};
   for (const f of identityForms(db, from)) db.onboardKits[f] = Date.now();
   const keys = Object.keys(db.onboardKits);
   while (keys.length > KIT_LEDGER_MAX)

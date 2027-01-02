@@ -29,7 +29,8 @@ export const exportableWallet = u =>
   Math.max(0, (u.wallet || 0) - (u.tainted || 0) - (u.nonExportable || 0));
 // Escrow move: lock + revalidate at execute, atomic delete/set.
 export function escrowMove(db, source, targetScope, id, snapshot) {
-  db.escrowLocks ??= {};
+  if (!db.escrowLocks || typeof db.escrowLocks !== 'object'
+      || Array.isArray(db.escrowLocks)) db.escrowLocks = {};
   const key = `${source}:${id}`;
   if (db.escrowLocks[key]) return { ok: false, why: 'Escrow already in flight.' };
   db.escrowLocks[key] = Date.now();

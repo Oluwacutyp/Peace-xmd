@@ -29,13 +29,30 @@ export const sortRanked = rows => [...rows].sort(rankCompare);
 // must be too — a global store leaked Arena names/worth into an
 // isolated group's snapshot and stole its freeze. Arena keeps the
 // legacy db.rankSeasons shape; other realms store on their scope.
-const seasonStore = (db, scope) => scope && scope !== 'arena'
-  ? ((db.scopes ??= {})[scope] ??= { users: {} }).rankSeasons ??= {}
-  : db.rankSeasons ??= {};
+const plainStore = v => !!v && typeof v === 'object'
+  && !Array.isArray(v);
+const seasonStore = (db, scope) => {
+  if (scope && scope !== 'arena') {
+    if (!plainStore(db.scopes)) db.scopes = {};
+    if (!plainStore(db.scopes[scope]))
+      db.scopes[scope] = { users: {} };
+    if (!plainStore(db.scopes[scope].rankSeasons))
+      db.scopes[scope].rankSeasons = {};
+    return db.scopes[scope].rankSeasons;
+  }
+  if (!plainStore(db.rankSeasons)) db.rankSeasons = {};
+  return db.rankSeasons;
+};
+const validRows = rows => Array.isArray(rows) && rows.length > 0
+  && rows.length <= 10 && rows.every(r => plainStore(r)
+    && typeof r.name === 'string' && r.name
+    && Number.isFinite(r.worth) && r.worth >= 0);
 export function freezeSeasonSnapshot(db, ranked, nowMs = Date.now(), scope = 'arena') {
   const month = new Date(nowMs).toISOString().slice(0, 7);
   const store = seasonStore(db, scope);
-  if (!store[month]) {
+  const curRows = Array.isArray(store[month]) ? store[month]
+    : plainStore(store[month]) ? store[month].rows : null;
+  if (!validRows(curRows)) {
     store[month] = { month, frozenAt: nowMs,
       rows: ranked.slice(0, 10).map((x, i) => ({ rank: fin(x.rank) || i + 1, id: x.id,
         name: String(x.name || '').trim() || 'Player', worth: fin(x.worth) })) };
@@ -46,8 +63,9 @@ export function freezeSeasonSnapshot(db, ranked, nowMs = Date.now(), scope = 'ar
 }
 export function snapshotText(db, month, fmt, scope = 'arena') {
   const snap = seasonStore(db, scope)[month];
-  const rows = Array.isArray(snap) ? snap : snap?.rows;
-  if (!rows?.length)
+  const rows = Array.isArray(snap) ? snap
+    : plainStore(snap) ? snap.rows : null;
+  if (!validRows(rows))
     return `📸 *Season snapshot ${month}* — none frozen yet. First .leaderboard view of the month freezes the receipt.`;
   return [`📸 *SEASON SNAPSHOT ${month}* — frozen receipt, never rewrites`,
     ...rows.map((x, i) => `${fin(x?.rank) || i + 1}. ${String(x?.name || '').trim() || 'Player'} — ${fmt(fin(x?.worth))}`),

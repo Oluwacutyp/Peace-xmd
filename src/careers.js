@@ -202,9 +202,19 @@ cmd('career', 'Your career: level, streak, fatigue, demand, strike, rival, skill
     // strike: collective action with real cost — you sit out, the
     // trade's city demand wage rises when enough workers join.
     const db = ctx.peace.db;
-    db.strikes ??= {};
+    if (!db.strikes || typeof db.strikes !== 'object'
+        || Array.isArray(db.strikes)) db.strikes = {};
     const key = `${job.id}:${node.id}`;
-    const st = db.strikes[key] ??= { count: 0, until: 0, strikers: [] };
+    let st = db.strikes[key];
+    if (!st || typeof st !== 'object' || Array.isArray(st)
+        || !Array.isArray(st.strikers)
+        || !Number.isFinite(st.until)
+        || st.until > Date.now() + 25 * 3600e3) {
+      st = { count: 0, until: 0, strikers: [] };
+      db.strikes[key] = st;
+    }
+    st.strikers = [...new Set(st.strikers.filter(x =>
+      typeof x === 'string' && x))].slice(-50);
     if (!liveUntil(st.until)) { st.count = 0; st.strikers = []; }
     if (st.strikers.includes(ctx.from))
       return R(`✊ Already on strike for ${job.name} in ${node.name} — ${st.count} worker(s) out, demand wage ${st.count>=3?'+15% won':'needs 3+ for +15%'}. Next shift after the strike settles.`,
