@@ -206,8 +206,10 @@ export const novelWorldClean = (w, scope = 'arena') => {
       const rows = {};
       if (novelPlain(pool[k]))
         for (const [id, v] of Object.entries(pool[k]).slice(0, 500))
-          if (novelJid(id) && Number.isFinite(v) && v > 0)
-            rows[id] = novelCap(v, 100000);
+          // yieldCompoundBy marks are booleans (true) in older saves;
+          // preserve them as 1 instead of wiping the compound flag.
+          if (novelJid(id) && (v === true || (Number.isFinite(v) && v > 0)))
+            rows[id] = v === true ? 1 : novelCap(v, 100000);
       pool[k] = rows;
     }
   if (pool.solvencyReport !== undefined
