@@ -63,6 +63,34 @@ const riteGate = (j, action, retry, parts) => {
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Gather — applied at once');
 };
+// Branch-evolution gate (scenedelta18): cores + jianghu crystals
+// (not beast crystals) named a flat "costs A + B (have x/y)".
+// Name both missing; cores via hunt/evolution stone, crystals via
+// a held soul orb at once or soulhunt essence progress to the next.
+const branchGate = (j, n, label, cores, crystals, retry) => {
+  const doors = [], missing = [];
+  if (j.cores < cores) { missing.push(`${cores - j.cores} more cores`);
+    if (j.stones >= 20) { const packs = Math.ceil((cores - j.cores) / 10);
+      doors.push({ label: '🧬 Evolution stone (+10 cores)', id: '.systemshop evolutionstone',
+        why: `20 stones · lands ${j.cores + 10} cores${packs > 1 ? ` · ${packs} stones (${packs * 20} stones) close it` : ''}` }); }
+    if (j.energy >= 12) { const r = REGIONS[j.region] || REGIONS.qinghe;
+      doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger} cores)`, id: '.explore',
+        why: `victory pays +${r.danger} cores · 12 energy` }); } }
+  if (j.crystals < crystals) { missing.push(`${crystals - j.crystals} more crystal${crystals - j.crystals === 1 ? '' : 's'}`);
+    if (n.soul.orbs > 0) doors.push({ label: '🔮 Crack treasure orb (+1 crystal, +40 stones)',
+      id: '.soulhunt orb', why: `${n.soul.orbs} orb${n.soul.orbs === 1 ? '' : 's'} held · lands ${j.crystals + 1} crystals` });
+    else if (j.energy >= 15) doors.push({ label: '🔮 Soul hunt (essence to next orb)',
+      id: '.soulhunt wolf',
+      why: `essence ${n.soul.essence}/100 · 100 condenses an orb worth +1 crystal · 15 energy` }); }
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)} — hunts need 12–15` });
+  return doorReply(
+    `🌿 *Branch ${label}* — wants ${cores} cores + ${crystals} crystals; ` +
+    `you hold ${j.cores}/${j.crystals}, ${missing.join(' and ')}. ` +
+    `Neither ticks back; hunt now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Gather — applied at once');
+};
 const DAY = 86400e3;
 
 // ── ensureNovel corrupt-state coherence ─────────────────────────────
@@ -29371,7 +29399,7 @@ cmd('branchevolve', 'Branch evolutions: choose your evolution tree branch, pay i
     if (n.branches[tier]) return R(`Tier ${tier} branch already chosen: *${tree[n.branches[tier]][0]}*. Branches do not re-grow — the next evolution tier branches again.`);
     const cores = 20 + tier * 20, crystals = 1 + tier;
     if (j.cores < cores || j.crystals < crystals)
-      return R(`Branch *${tree[sub][0]}* costs ${cores} cores + ${crystals} crystals (have ${j.cores}/${j.crystals}). Hunt: .contracts .soulhunt · crystals: .trial .crystalshop`);
+      return branchGate(j, n, tree[sub][0], cores, crystals, `.branchevolve ${sub}`);
     j.cores -= cores; j.crystals -= crystals; n.branches[tier] = sub;
     const got = capStat(j, tree[sub][1], 3 + tier * 2);
     j.aura += 1;
@@ -31061,7 +31089,7 @@ cmd('petfusion', 'Pet third-generation apex fusion + breeding market (offspring 
         n.offspring.push(lot.offspring); syncOffspring(j, n);
         return R(`🐾 Lot #${lot.id} reclaimed — ${lot.offspring.name} (${lot.offspring.form}) returns to your side.`);
       }
-      if (j.stones < lot.price) return R(`Lot #${lot.id} costs ${lot.price} stones (you hold ${j.stones}). Explore: .higherworld explore`);
+      if (j.stones < lot.price) return stoneGate(j, lot.price, `Breeding lot #${lot.id}`, `.petfusion market buy ${lot.id}`);
       j.stones -= lot.price;
       const seller = ctx.peace.db.users[lot.seller];
       if (seller) ensureJ(seller).stones += Math.round(lot.price * 0.9); // 10% market fee
@@ -31707,7 +31735,7 @@ cmd('petmythic', 'Pet fourth-generation mythic fusion + stud market (gen3 at stu
       if (!mate)
         return R('🐾 Stud breeding needs your own third-generation apex to mate. Fuse gen2 pairs: .petfusion fuse <name>');
       if (j.stones < lot.price)
-        return R(`Stud lot #${lot.id} costs ${lot.price} stones (you hold ${j.stones}). Explore: .higherworld explore`);
+        return stoneGate(j, lot.price, `Stud lot #${lot.id}`, `.petmythic stud hire ${lot.id}`);
       j.stones -= lot.price;
       const seller = ctx.peace.db.users[lot.seller];
       if (seller) {
@@ -31967,7 +31995,7 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
     if (j.realm - tj.realm >= 2 || tj.realm - j.realm >= 2)
       return R(`⚖️ Elder law: heir duels are peer duels (${REALMS[j.realm]} vs ${REALMS[tj.realm]} is not).`);
     const stake = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
-    if (j.stones < stake) return R(`Stake is ${stake} stones (you hold ${j.stones}).`);
+    if (j.stones < stake) return stoneGate(j, stake, 'Heir-duel stake', '.heirduel');
     if (Object.values(w.heirDuels).some(d => d.challenger === ctx.from || d.target === ctx.from))
       return R('🌌 A heir duel already waits on you. Accept/decline it first: .heirduel');
     j.stones -= stake;
@@ -31994,7 +32022,7 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
     if (!challenger || duel.challenger === ctx.botJid) { delete w.heirDuels[duel.id];
       return R('🌌 The challenger has vanished from the world. Duel void — no stake matched, nothing taken.'); }
     if (!n.immortalSect.id) return R('🌌 Join a native sect before accepting a heir duel: .immortalsect');
-    if (j.stones < duel.stake) return R(`Matching the stake needs ${duel.stake} stones (you hold ${j.stones}). The duel stands — fund up and accept, or decline.`);
+    if (j.stones < duel.stake) { const g = stoneGate(j, duel.stake, 'Matching the heir-duel stake', `.heirduel accept ${duel.id}`); g.text += ' The duel stands — or decline: .heirduel decline ' + duel.id + '.'; return g; }
     if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Native-sect heir duels + sealed-lot escrow disputes', 'The duel stands.');
     delete w.heirDuels[duel.id];
     j.stones -= duel.stake;
@@ -32492,7 +32520,7 @@ cmd('petprimordial', 'Pet fifth-generation primordial fusion + pedigree-priced s
       if (!mate)
         return R('🐾 Primordial stud breeding needs your own gen4 mythic to mate. Fuse gen3 apexes: .petmythic fuse <name>');
       if (j.stones < lot.price)
-        return R(`Primordial stud #${lot.id} costs ${lot.price} stones (pedigree ${lot.stud.pedigree}; you hold ${j.stones}).`);
+        return stoneGate(j, lot.price, `Primordial stud #${lot.id} (pedigree ${lot.stud.pedigree})`, `.petprimordial stud hire ${lot.id}`);
       j.stones -= lot.price;
       const seller = ctx.peace.db.users[lot.seller];
       if (seller) {
@@ -32785,7 +32813,7 @@ cmd('heirfaction', 'Rival-heir factions + past-life memory markets', ctx => {
       if (lot.seller === ctx.from)
         return R('🕊️ Your own memory needs no buying back — reclaim it: .heirfaction memory cancel ' + lot.id);
       if (j.stones < lot.price)
-        return R(`Memory lot #${lot.id} costs ${lot.price} stones (you hold ${j.stones}).`);
+        return stoneGate(j, lot.price, `Memory lot #${lot.id}`, `.heirfaction memory buy ${lot.id}`);
       // Wave 7 memory forgeries (.heirwar forge): a strong memory guard
       // smells the fake before stones move; a weak one buys the lie.
       if (lot.forged && memoryGuard(j, n) > lot.quality) {
@@ -33476,7 +33504,7 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
     // expired one is public formula anyone may re-register.
     if (w.patents[key] && patentActive(w.patents[key]))
       return R(`☠️📜 *${w.patents[key].name}* is already patented by ${w.patents[key].ownerName} (until ${new Date(w.patents[key].expiresAt).toDateString()}). License it: .poisonpatent license ${w.patents[key].name}`);
-    if (j.stones < 100) return R(`Registering a patent costs 100 stones (you hold ${j.stones}).`);
+    if (j.stones < 100) return stoneGate(j, 100, 'Patent registration', `.poisonpatent patent ${name}`);
     j.stones -= 100;
     w.patents[key] = { name, owner: ctx.from, ownerName: ctx.u.name, royalties: 0,
       at: Date.now(), expiresAt: Date.now() + PATENT_TERM_DAYS * DAY };
@@ -33492,7 +33520,7 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
       return R(`☠️📜 *${patent.name}* expired ${patentExpiryLabel(patent)} — the formula is public, brew free: .antidote brew cleardew. The holder renews: .patentterm renew ${patent.name}`);
     if (patent.owner === ctx.from)
       return R(`☠️📜 *${patent.name}* is your own patent (royalties earned ${patent.royalties} stones). Brew under it free: .antidote brew cleardew`);
-    if (j.stones < 50) return R(`Licensing ${patent.name} costs 50 stones (you hold ${j.stones}).`);
+    if (j.stones < 50) return stoneGate(j, 50, `Licensing ${patent.name}`, `.poisonpatent license ${patent.name}`);
     j.stones -= 50;
     const holder = ctx.peace.db.users[patent.owner];
     if (holder) ensureJ(holder).stones += 45;
@@ -33763,7 +33791,7 @@ cmd('sectregalia', 'Coronation regalia, sect-heir decrees + arbitration appeals'
     if (n.regalia.includes(id))
       return R(`${piece[0]} The *${piece[1]}* already rests on you (regalia power ${regaliaPower(n)}). Forge the next piece: .sectregalia`);
     if (j.stones < piece[2])
-      return R(`Forging the ${piece[1]} costs ${piece[2]} stones (you hold ${j.stones}).`);
+      return stoneGate(j, piece[2], `Forging the ${piece[1]}`, `.sectregalia forge ${id}`);
     j.stones -= piece[2]; n.regalia.push(id); n.fame += 6;
     recordProvenance(n, id, ctx.u.name); // wave 12 provenance
     w.chronicle2.unshift(`👑 ${ctx.u.name} forged the ${piece[1]}`);
@@ -34030,7 +34058,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
       return R('🐎 The challenger has vanished from the world. Race void — no stake matched, nothing taken.'); }
     const mount = myMount();
     if (!mount) return R('🐎 Your mount is gone. Saddle another: .mutlineage mount. The race stands.');
-    if (j.stones < race.stake) return R(`Matching the stake needs ${race.stake} stones (you hold ${j.stones}). The race stands — fund up and accept, or decline.`);
+    if (j.stones < race.stake) { const g = stoneGate(j, race.stake, 'Matching the mount-race stake', `.mountrace accept ${race.id}`); g.text += ' The race stands — or decline it.'; return g; }
     const cj = ensureJ(challenger), cn = ensureNovel(challenger);
     const theirMount = cn.offspring.filter(o => o.mount)
       .sort((a, b) => mountRaceSpeed(b, cj) - mountRaceSpeed(a, cj))[0];
@@ -34236,7 +34264,7 @@ cmd('petsource', 'Pet seventh-generation source beasts + origin stud syndicates'
       const lot = w.studSyndicates.find(x => x.id === parseInt(ctx.args[argAt]));
       if (!lot) return R('Usage: .petsource syndicate join <lot> — syndicates: .petsource syndicate');
       if (lot.members[ctx.from]) return R(`🐾🤝 Already a shareholder in syndicate #${lot.id} (${Object.keys(lot.members).length} members, ${lot.hires} hires).`);
-      if (j.stones < 200) return R(`A syndicate share costs 200 stones (you hold ${j.stones}).`);
+      if (j.stones < 200) return stoneGate(j, 200, `Syndicate #${lot.id} share`, `.petsource syndicate join ${lot.id}`);
       j.stones -= 200;
       const owner = ctx.peace.db.users[lot.owner];
       if (owner) ensureJ(owner).stones += 200;
@@ -34910,7 +34938,7 @@ cmd('petdao', 'Pet eighth-generation dao beasts + syndicate share trading', ctx 
         return R(`🐾🤝🏪 ${listing.sellerName} no longer holds that seat — listing #${listing.id} is void.`);
       }
       if (j.stones < listing.price)
-        return R(`Share #${listing.id} (syndicate #${lot.id}, ${lot.stud.name}) costs ${listing.price} stones (you hold ${j.stones}).`);
+        return stoneGate(j, listing.price, `Share #${listing.id} (syndicate #${lot.id}, ${lot.stud.name})`, `.petdao share buy ${listing.id}`);
       j.stones -= listing.price;
       const seller = ctx.peace.db.users[listing.seller];
       if (seller) {
@@ -35603,7 +35631,7 @@ cmd('hallpool', 'Hunter guild hall upgrades + underwriting pools', ctx => {
     if (hall.level < level)
       return R(`🎯🏛️ The ${label} needs guild hall Lv${level} (hall is Lv${hall.level}). Raise it: .hunterhall contribute <stones>`);
     if (j.stones < cost)
-      return R(`Building the ${label} costs ${cost} stones (you hold ${j.stones}).`);
+      return stoneGate(j, cost, `Building the ${label}`, `.hallpool upgrade ${id}`);
     j.stones -= cost;
     hall.upgrades[id] = true;
     n.hallUpgradesBought++; n.hunterPts += 3; w.hunterGuild.pts += 3;
@@ -36941,7 +36969,7 @@ cmd('gen10syndicate', 'Pet gen10 origin-void stud syndicates + dividend buybacks
     if (!lot) return R('Usage: .gen10syndicate join <lot> — syndicates: .gen10syndicate');
     if (lot.members[ctx.from]) return R(`🐾🤝 Already a shareholder in syndicate #${lot.id} (${Object.keys(lot.members).length} members, ${lot.hires} hires).`);
     if (j.stones < GEN10_SYNDICATE_SHARE)
-      return R(`A syndicate share costs ${GEN10_SYNDICATE_SHARE} stones (you hold ${j.stones}).`);
+      return stoneGate(j, GEN10_SYNDICATE_SHARE, `Gen10 syndicate #${lot.id} share`, `.gen10syndicate join ${lot.id}`);
     j.stones -= GEN10_SYNDICATE_SHARE;
     const owner = ctx.peace.db.users[lot.owner];
     if (owner) ensureJ(owner).stones += GEN10_SYNDICATE_SHARE;
@@ -37050,7 +37078,7 @@ cmd('hallcapstone', 'Hunter guild hall tier-3 capstones + pool solvency reports'
       return R(`🎯🏛️👑 The ${label} capstone needs guild hall Lv${level + 2} (hall is Lv${hall.level}). Raise it: .hunterhall contribute <stones>`);
     const price = capstoneCost(id);
     if (j.stones < price)
-      return R(`The ${label} capstone costs ${price} stones (you hold ${j.stones}).`);
+      return stoneGate(j, price, `The ${label} capstone`, `.hallcapstone capstone ${id}`);
     j.stones -= price;
     hall.upgrades[id] = HALL_CAPSTONE_TIER;
     n.hallCapstones++; n.hunterPts += 8; w.hunterGuild.pts += 8;
