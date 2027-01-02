@@ -86,25 +86,51 @@ export const isTargetCommand = (cmd, meta) =>
 // resolution (".sudo Del" can still mean a person called Del).
 export const SUBCOMMAND_DOORS = {
   addowner: [['del']], antiduel: [['challenge']],
+  arena: [['challenge']],
   bunker: [['eject']], clan: [['demote'], ['invite'], ['promote']],
-  companion: [['contract']], elderlaw: [['proxy']],
+  companion: [['contract']], court: [['bail'], ['rescue']],
+  elderlaw: [['proxy']],
   fame: [['bond']], family: [['knight']],
   federation: [['admin', 'remove'], ['admin'], ['transfer']],
-  heirduel: [['challenge']], hotpotato: [['pass']],
+  forgeryappeal: [['vote']],
+  heirduel: [['challenge']], heirinherit: [['designate']],
+  hotpotato: [['pass']],
   hunterguild: [['investigate']], icu: [['visit']],
   importaccount: [['approve']], knights: [['appoint'], ['dismiss']],
+  mayor: [['vote']], mayorbudget: [['support']],
+  mayortax: [['regent', 'appoint']],
   mountrace: [['challenge']], packrules: [['promise']],
   patentsuit: [['sue']], poisoncraft: [['strike']],
-  poisonpatent: [['duel', 'challenge']], sudo: [['del']],
-  traitsteal: [['player']], vendettaboard: [['post']],
+  poisonpatent: [['duel', 'challenge']],
+  provenancetrial: [['trial']],
+  renewalratify: [['auth', 'judge']],
+  reprievepool: [['pool']], rivalheir: [['steal']],
+  royaltyappeal: [['teach']],
+  royaltyprecedent: [['lineage'], ['pass']],
+  splitreunion: [['lendfee', '*'], ['fee', '*'], ['lend', '*']],
+  stableleague: [['marry', 'propose']], sudo: [['del']],
+  syndicatesplit: [['lend', '*'], ['loan', '*']],
+  taxappeal: [['election', 'vote'], ['support']],
+  traitsteal: [['player']],
+  treatyrenewal: [['auth', 'judge']],
+  vehicle: [['race']], vendettaboard: [['post']],
 };
+// servercap33: the map above missed every documented
+// ".cmd sub @person" door added after the first audit (arena/
+// vehicle escrow, court bail/rescue, reprievepool pool, mayor
+// vote, the novel appeal/teach/lineage doors…), so those doors
+// demanded a tag while ".fame bond Stephanie" worked — a
+// name-not-JID dead end, and ".court bail Bola" answered Unknown.
+// '*' is the numeric lot slot in ".syndicatesplit lend 1 @borrower":
+// the name sits after the amount, and only a number is skipped.
 export function subcommandDoorOffset(cmd, meta, arg) {
   const doors = SUBCOMMAND_DOORS[cmd] || SUBCOMMAND_DOORS[meta?.name];
   if (!doors) return 0;
   const tokens = String(arg || '').trim().toLowerCase().split(/\s+/);
   let best = 0;
   for (const door of doors)
-    if (door.length > best && door.every((w, i) => tokens[i] === w))
+    if (door.length > best && door.every((w, i) =>
+      w === '*' ? /^\d+$/.test(tokens[i] || '') : tokens[i] === w))
       best = door.length;
   return best;
 }
