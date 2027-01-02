@@ -2,6 +2,7 @@ import { aiDownText, scrubEnvLeak } from './replyquality.js';
 import { createTicket, ticketLabel } from './smdpack.js';
 import { readBoundedJson } from './mediaguard.js';
 import { embodiedSystem, buildBodyContext } from './embodied.js';
+import { aiProvidersOf } from './settings.js';
 // Peace-xmd AI provider ladder + intent quantization.
 // Providers: Groq / Gemini / OpenRouter, env keys, unified order setting
 // (db.settings.aiProviders: 'groq,gemini,openrouter' default, 'off' disables).
@@ -158,7 +159,7 @@ const cmd = (name, desc, run, opts = {}) => C.push({ name, category: opts.catego
   ownerOrAdmin: !!opts.ownerOrAdmin });
 
 cmd('aiprovider', 'AI provider ladder Groq/Gemini/OpenRouter: status|order|off', ctx => {
-  const order = ctx.peace.db.settings.aiProviders;
+  const order = aiProvidersOf(ctx.peace.db);
   const sub = (ctx.args[0] || 'status').toLowerCase();
   if (sub !== 'status') {
     const val = ctx.args.join(',').toLowerCase().replace(/\s+/g, '');

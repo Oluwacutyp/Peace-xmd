@@ -11,7 +11,8 @@ import { RetryRegistry, errorReply } from './errors.js';
 import { journalBegin, journalComplete, journalInterrupted,
   journalDigest, journalKey, commandKind } from './journal.js';
 import { resolveSetting, migrateSettings, settingDef,
-  ownerVariable, settingDoor, jidList } from './settings.js';
+  ownerVariable, settingDoor, jidList, prefixOf, modeOf }
+  from './settings.js';
 import { displayNameFor } from './identity.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { randomBytes } from 'node:crypto';
@@ -1591,7 +1592,7 @@ export class Peace {
         return { text: r.text, buttons: r.buttons, mentions: [from],
           action: { type: 'deleteCurrent' } }; }
     }
-    const prefix = this.db.settings.prefix || '.';
+    const prefix = prefixOf(this.db);
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = raw.match(new RegExp(`^(?:${esc}|[.!/#])(\\w+)\\s*(.*)$`, 's'));
     if (!m) {
@@ -1760,7 +1761,7 @@ export class Peace {
     // .profile/.titles showed Peace/stranger a seeded net worth.
     const target = () => mentions[0] ? existingOperative(this, mentions[0]) : null;
     const noAccount = door => R(`👤 They have no account here yet — never played, so nothing was done. Their own first command creates their account. Usage: ${door}`);
-    if (this.db.settings.mode === 'self' && !isOwner) return null;
+    if (modeOf(this.db) === 'self' && !isOwner) return null;
     if (isGroup && this.db.groups[chat]?.bangroup === true && !isOwner && cmd !== 'bangroup') return null;
     if (isGroup && this.db.groups[chat]?.onlyadmin === true && !isAdmin && !isOwner) return null;
     // UX23 exact doors: .help/.menu extra tokens were ignored
@@ -1886,7 +1887,7 @@ export class Peace {
           favs: favsOf(u).slice(0, 3),
           next: bestNext(this.db, u, from) } : null,
         uptimeSec: (Date.now() - (this.startedAt || Date.now())) / 1000,
-        mode: this.db.settings.mode || 'public', emphasis: emphasisOf(this.db, chat, from) });
+        mode: modeOf(this.db), emphasis: emphasisOf(this.db, chat, from) });
       this.save(); return out;
     }
     if (HEAVY.has(cmd) && !isOwner && !this.heavyLimiter.allow(from)) {
@@ -1987,7 +1988,7 @@ export class Peace {
     switch (cmd) {
       case 'ping': {
         const up = Math.floor((Date.now() - this.startedAt) / 60000);
-        return R(`🏓 Peace-xmd alive · ${ALL_COMMANDS.length.toLocaleString()} commands · mode ${this.db.settings.mode || 'public'} · up ${up >= 60 ? Math.floor(up / 60) + 'h ' + (up % 60) + 'm' : up + 'm'}\nTry .menu · .daily · .nextmove`, ['.menu', '.daily', '.nextmove']);
+        return R(`🏓 Peace-xmd alive · ${ALL_COMMANDS.length.toLocaleString()} commands · mode ${modeOf(this.db)} · up ${up >= 60 ? Math.floor(up / 60) + 'h ' + (up % 60) + 'm' : up + 'm'}\nTry .menu · .daily · .nextmove`, ['.menu', '.daily', '.nextmove']);
       }
       case 'stop': if (!isOwner) return R('Owner only.'); this.db.stopped = true; return R('🛑 Stopped. Owner: .start to resume.');
       case 'start': {

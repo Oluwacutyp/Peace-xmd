@@ -119,6 +119,35 @@ export const joinCountryCode = g =>
     ? String(g.antiforeign)
     : g?.antifake === true ? '234' : null;
 
+// Owner-settings exact shapes (next91): junk prefix (object /
+// 5000-char) crashed every command at prefix.replace and
+// walled boards; junk mode walled .stats/.ping and resolved
+// raw; junk autobio/aiProviders walled their doors. Writers
+// only ever store: prefix 1-2 non-space chars, mode
+// public|self, autobio one line <=120 or null, aiProviders
+// off|deduped provider list. Readers heal to defaults.
+export const prefixOf = db => {
+  const v = db?.settings?.prefix;
+  return typeof v === 'string' && v.length >= 1 && v.length <= 2
+    && !/\s/.test(v) ? v : '.';
+};
+export const modeOf = db =>
+  db?.settings?.mode === 'self' ? 'self' : 'public';
+export const autobioOf = db => {
+  const v = db?.settings?.autobio;
+  return typeof v === 'string' && v.trim() && v.length <= 120
+    && !/[\r\n]/.test(v) ? v : null;
+};
+const PROVIDER_NAMES = ['groq', 'gemini', 'openrouter'];
+export const aiProvidersOf = db => {
+  const v = db?.settings?.aiProviders;
+  if (v === 'off') return 'off';
+  if (typeof v !== 'string') return null;
+  const parts = v.split(',');
+  return parts.length && parts.every(x => PROVIDER_NAMES.includes(x))
+    && new Set(parts).size === parts.length ? v : null;
+};
+
 // Fold duplicate/legacy toggles into canonical keys. Idempotent;
 // returns names migrated. Data already canonical is untouched.
 export function migrateSettings(db) {
@@ -153,6 +182,38 @@ export function migrateSettings(db) {
       delete db.settings[def.key];
       migrated.push(`${def.key}:junk->default`);
     }
+  }
+  // Owner text/mode shapes: junk prefix/mode/autobio/
+  // aiProviders/statusReact* drop to schema defaults.
+  if (db.settings.prefix !== undefined
+      && prefixOf(db) !== db.settings.prefix) {
+    delete db.settings.prefix;
+    migrated.push('prefix:junk->default');
+  }
+  if (db.settings.mode !== undefined
+      && !['public', 'self'].includes(db.settings.mode)) {
+    delete db.settings.mode;
+    migrated.push('mode:junk->default');
+  }
+  if (db.settings.autobio !== undefined
+      && db.settings.autobio !== null && !autobioOf(db)) {
+    delete db.settings.autobio;
+    migrated.push('autobio:junk->default');
+  }
+  if (db.settings.aiProviders !== undefined && !aiProvidersOf(db)) {
+    delete db.settings.aiProviders;
+    migrated.push('aiProviders:junk->default');
+  }
+  if (db.settings.statusReactMode !== undefined
+      && !['content', 'random', 'fixed']
+        .includes(db.settings.statusReactMode)) {
+    delete db.settings.statusReactMode;
+    migrated.push('statusReactMode:junk->default');
+  }
+  if (db.settings.statusReactEmoji !== undefined
+      && !isEmojiToken(db.settings.statusReactEmoji)) {
+    delete db.settings.statusReactEmoji;
+    migrated.push('statusReactEmoji:junk->default');
   }
   // Same junk in a GROUP store is worse: bangroup:'off' and
   // onlyadmin:'banana' are truthy, so the engine silently
@@ -270,6 +331,12 @@ export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
     // Legacy junk strings are truthy; bool keys read default.
     if (def.type === 'bool' && typeof v !== 'boolean')
       return { value: def.default, source: 'default', def };
+    if (def.key === 'mode')
+      return { value: modeOf(db),
+        source: v === modeOf(db) ? 'owner' : 'default', def };
+    if (def.key === 'prefix')
+      return { value: prefixOf(db),
+        source: v === prefixOf(db) ? 'owner' : 'default', def };
     return v !== undefined
       ? { value: v, source: 'owner', def }
       : { value: def.default, source: 'default', def };
@@ -435,6 +502,8 @@ export function variableValue(db, def) {
   // matching the !== false readers for default-true keys.
   if (def.type === 'bool' && typeof stored !== 'boolean')
     return def.default;
+  if (def.key === 'prefix') return prefixOf(db);
+  if (def.key === 'autobio') return autobioOf(db) || 'off';
   return stored;
 }
 export function setVariable(db, name, raw) {

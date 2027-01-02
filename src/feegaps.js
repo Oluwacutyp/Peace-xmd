@@ -9,7 +9,7 @@ import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { SETTINGS_SCHEMA, settingDef, settingDoor, resolveSetting,
-  setSetting, OWNER_VARIABLES, ownerVariable, variableValue,
+  setSetting, OWNER_VARIABLES, ownerVariable, variableValue, autobioOf,
   setVariable, jidList }
   from './settings.js';
 import vm from 'node:vm';
@@ -439,7 +439,7 @@ cmd('selfreply', 'owner', 'Bot replies to its own commands in groups/DMs on/off/
 }, { ownerOnly: true, usage: '.selfreply on|off|status' });
 cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
   if (String(ctx.arg || '').trim().toLowerCase() === 'off') { settings(ctx).autobio = null; return R('⚪ Auto-bio off.'); }
-  if (!ctx.arg) return R(`Usage: .autobio <text>|off (now: ${settings(ctx).autobio || 'off'})`);
+  if (!ctx.arg) return R(`Usage: .autobio <text>|off (now: ${autobioOf(ctx.peace.db) || 'off'})`);
   settings(ctx).autobio = ctx.arg.slice(0, 120);
   return R('📝 Auto-bio set — updates hourly with uptime.', { action: act('autobio') });
 }, { ownerOnly: true, usage: '.autobio <text>|off' });
@@ -550,9 +550,9 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   // and autostatus/econseason/pulsefx/sanctionfee never listed.
   const rows = OWNER_VARIABLES.filter(d => d.type === 'bool')
     .map(d => `${variableValue(ctx.peace.db, d) ? '🟢' : '⚪'} ${d.key}`);
-  return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
+  return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${autobioOf(ctx.peace.db) || 'off'}` +
     `\n💟 autoreact: ${variableValue(ctx.peace.db, ownerVariable('autoreact'))} · gcpresence: ${variableValue(ctx.peace.db, ownerVariable('gcpresence'))}` +
-    `\n👁️ status react mode: ${s.statusReactMode || 'content'}${s.statusReactMode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''} (.autolike content|random|<emoji>)` +
+    `\n👁️ status react mode: ${variableValue(ctx.peace.db, ownerVariable('statusReactMode'))}${variableValue(ctx.peace.db, ownerVariable('statusReactMode')) === 'fixed' ? ' ' + variableValue(ctx.peace.db, ownerVariable('statusReactEmoji')) : ''} (.autolike content|random|<emoji>)` +
     `\nMode: ${variableValue(ctx.peace.db, ownerVariable('mode'))} · Prefix: ${variableValue(ctx.peace.db, ownerVariable('prefix'))} · Sudo: ${jidList(ctx.peace.db.sudo).length}`);
 }, { ownerOnly: true });
 

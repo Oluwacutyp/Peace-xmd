@@ -3,7 +3,7 @@
 // Reply shape: {text, buttons, mentions, media:{type,url|buffer,caption,mimetype},
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { parsePollArgs } from './pollv6.js';
-import { jidList } from './settings.js';
+import { jidList, modeOf } from './settings.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { parseAdminBadge, readAdminBadge, recordAdminBadge, clearAdminBadge } from './adminbadge.js';
@@ -1453,7 +1453,7 @@ cmd('presence', 'owner', 'Set bot presence', ctx => {
 }, { ownerOnly: true, usage: '.presence online|typing|recording|unavailable|status' });
 cmd('stats', 'owner', 'Bot statistics', ctx => R(
   `📊 Users ${Object.keys(ctx.peace.db.users).length} · Groups ${Object.keys(ctx.peace.db.groups).length}` +
-  ` · Banned ${jidList(ctx.peace.db.banned).length} · Mode ${ctx.peace.db.settings.mode}` +
+  ` · Banned ${jidList(ctx.peace.db.banned).length} · Mode ${modeOf(ctx.peace.db)}` +
   ` · Economy ₦${Object.values(ctx.peace.db.users).reduce((s, u) => s + u.wallet + u.bank, 0).toLocaleString()}`),
   { ownerOnly: true });
 cmd('restart', 'owner', 'Restart the bot process', () =>
