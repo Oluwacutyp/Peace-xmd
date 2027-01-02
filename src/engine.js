@@ -10,7 +10,8 @@ import { DeliveryLedger } from './delivery.js';
 import { RetryRegistry, errorReply } from './errors.js';
 import { journalBegin, journalComplete, journalInterrupted,
   journalDigest, journalKey, commandKind } from './journal.js';
-import { resolveSetting, migrateSettings } from './settings.js';
+import { resolveSetting, migrateSettings, settingDef,
+  ownerVariable, settingDoor } from './settings.js';
 import { displayNameFor } from './identity.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { randomBytes } from 'node:crypto';
@@ -2272,6 +2273,15 @@ export class Peace {
         return pr;
       }
       default: {
+        // A setting key with no direct command (.econseason,
+        // .warnLimit, .compact) is not an unknown command —
+        // name the door that owns it, write nothing.
+        const sDef = settingDef(cmd) || ownerVariable(cmd);
+        if (sDef) return R(`⚙️ *${sDef.key}* is a setting, not a ` +
+          `command — nothing changed. Use ${settingDoor(sDef)}.`,
+          [{ label: `⚙️ ${sDef.key}`, id: settingDoor(sDef)
+              .replace(/ <[^>]+>$/, '').replace(/ on\|off$/, '') },
+            { label: '🥷 Menu', id: '.menu' }]);
         const sug = fuzzySuggest(cmd, [...COMMANDS.flatMap(c => [c.name, ...(c.aliases || [])]), 'wallet','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','buygold','profile','give','deposit','withdraw','register','ping']);
         const hits = finderModeOf(this.db, chat) !== 'off' ? findCommands(cmd, 3) : [];
         const best = sug || hits[0]?.name;

@@ -1198,7 +1198,7 @@ cmd('setprefix', 'owner', 'Change command prefix', ctx => {
   return R(`⚙️ Prefix is now *${p}* — try ${p}help`);
 }, { ownerOnly: true, usage: '.setprefix <symbol>' });
 cmd('anticall', 'owner', 'Reject incoming calls on/off', ctx => {
-  const cur = !!ctx.peace.db.settings.anticall;
+  const cur = ctx.peace.db.settings.anticall === true;
   const doors = (on, except = '') => [`.anticall ${on ? 'off' : 'on'}`, ...(except === 'status' ? ['.house'] : ['.anticall status']), '.menu'];
   const on = (ctx.args[0] || 'status').toLowerCase();
   if (ctx.args.length > 1 || !['on', 'off', 'status'].includes(on))

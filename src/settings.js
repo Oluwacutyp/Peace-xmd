@@ -81,6 +81,20 @@ const BY_KEY = new Map(SETTINGS_SCHEMA.map(s => [s.key.toLowerCase(), s]));
 export const settingDef = key =>
   BY_KEY.get(String(key || '').toLowerCase()) || null;
 
+// The real door for a key, by scope. .settings used to write
+// group keys into db.groups[<DM jid>] (a phantom group) and
+// personal keys for the owner only, calling both bot-wide;
+// .gcsettings sent personal keys to .settings; and keys with no
+// direct command (.econseason/.warnLimit/.compact) answered
+// Unknown command. Every door names the one that owns the key.
+// Extra owner variables carry no scope — they are owner keys.
+export const settingDoor = def => !def.scope || def.scope === 'owner'
+  ? `.settings ${def.key} <value>`
+  : def.scope === 'group' ? `.gcsettings ${def.key} <value>`
+  : def.key === 'focus' ? '.focus me <profile>'
+  : def.key === 'language' ? '.access language <code>'
+  : `.access ${def.key === 'reducedbuttons' ? 'reduced' : def.key} on|off`;
+
 // Fold duplicate/legacy toggles into canonical keys. Idempotent;
 // returns names migrated. Data already canonical is untouched.
 export function migrateSettings(db) {
@@ -94,6 +108,18 @@ export function migrateSettings(db) {
         delete db.settings[legacy];
         migrated.push(`${legacy}->${def.key}`);
       }
+    }
+  }
+  // Legacy junk strings ("off"/"banana") stored by old doors are
+  // truthy: direct doors read ON, .getvar showed the raw string,
+  // strict readers (selfreply === true) read OFF. Drop non-bool
+  // values for bool keys so every door reads the schema default.
+  for (const def of [...SETTINGS_SCHEMA.filter(s =>
+      s.scope === 'owner'), ...EXTRA_VARIABLES]) {
+    if (def.type === 'bool' && db.settings[def.key] !== undefined
+        && typeof db.settings[def.key] !== 'boolean') {
+      delete db.settings[def.key];
+      migrated.push(`${def.key}:junk->default`);
     }
   }
   return migrated;
@@ -113,6 +139,9 @@ export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
       return { value: v === 'composing' ? 'typing'
         : v === 'recording' ? 'recording' : 'off',
         source: v ? 'owner' : 'default', def };
+    // Legacy junk strings are truthy; bool keys read default.
+    if (def.type === 'bool' && typeof v !== 'boolean')
+      return { value: def.default, source: 'default', def };
     return v !== undefined
       ? { value: v, source: 'owner', def }
       : { value: def.default, source: 'default', def };
@@ -267,6 +296,12 @@ export function variableValue(db, def) {
   if (def.type === 'emoji' && !isEmojiToken(stored)) return def.default;
   if (def.type === 'emojiOrOff' && !isEmojiToken(stored))
     return def.default; // legacy junk is not a live reaction
+  // Legacy junk strings ("off"/"banana") stored by old doors are
+  // truthy, so direct doors and the board read ON while .getvar
+  // showed the raw string. Non-boolean reads as the default,
+  // matching the !== false readers for default-true keys.
+  if (def.type === 'bool' && typeof stored !== 'boolean')
+    return def.default;
   return stored;
 }
 export function setVariable(db, name, raw) {

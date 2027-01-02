@@ -8,8 +8,9 @@ import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { imagineReply } from './imagine.js';
 import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
-import { SETTINGS_SCHEMA, settingDef, resolveSetting, setSetting,
-  OWNER_VARIABLES, ownerVariable, variableValue, setVariable }
+import { SETTINGS_SCHEMA, settingDef, settingDoor, resolveSetting,
+  setSetting, OWNER_VARIABLES, ownerVariable, variableValue,
+  setVariable }
   from './settings.js';
 import vm from 'node:vm';
 
@@ -167,17 +168,6 @@ cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
 // Every direct group toggle door is listed: antispam/onlyadmin/
 // bangroup/antibot/antisticker/antitagadmin used to be invisible
 // here even while ON (bangroup/onlyadmin silence the group).
-// The real door for a schema key, by scope. .settings used to
-// write group keys into db.groups[<DM jid>] (a phantom group)
-// and personal keys for the owner only, calling both bot-wide;
-// .gcsettings sent personal keys to .settings. Name the door
-// that actually owns the key.
-const settingDoor = def => def.scope === 'owner'
-  ? `.settings ${def.key} <value>`
-  : def.scope === 'group' ? `.gcsettings ${def.key} <value>`
-  : def.key === 'focus' ? '.focus me <profile>'
-  : def.key === 'language' ? '.access language <code>'
-  : `.access ${def.key === 'reducedbuttons' ? 'reduced' : def.key} on|off`;
 const settingVal = v => typeof v === 'boolean' ? (v ? 'on' : 'off') : v;
 const GC_KEYS = ['antilink', 'antibadword', 'antitag',
   'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
@@ -261,7 +251,11 @@ for (const [name, label] of AUTO) {
   cmd(name, 'owner', `${label} on/off`, ctx => {
     const s = settings(ctx);
     const on = (ctx.args[0] || '').toLowerCase();
-    const cur = !!s[name];
+    // Effective value, not stored truthiness: gcevents defaults
+    // ON (reader is !== false) but bare .gcevents said off and
+    // offered ".gcevents on"; legacy junk strings read default.
+    const cur = variableValue(ctx.peace.db,
+      ownerVariable(name)) === true;
     const doors = [`${name} ${cur ? 'off' : 'on'}`, `${name} status`]
       .map(x => '.' + x);
     if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
