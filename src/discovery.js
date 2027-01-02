@@ -127,7 +127,7 @@ export const CATEGORY_DOORS = {
     examples: ['.galaxy', '.cultivate', '.quests'] },
   group: { blurb: 'Run your group — admins, anti-link, welcome, focus and safety.',
     examples: ['.adminpanel', '.gcsettings', '.focus'] },
-  tools: { blurb: 'Useful utilities — finder, settings, stickers, converters and helpers.',
+  tools: { blurb: 'Useful utilities — JobForge real jobs (.jobforge search), finder, settings, stickers, converters.',
     examples: ['.find show my money', '.settings', '.menu tools'] },
   games: { blurb: 'Play — races, trivia, word games and PvP wagers.',
     examples: ['.topgames', '.trivia', '.dice'] },

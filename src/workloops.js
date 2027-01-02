@@ -21,6 +21,7 @@ import { stress, temper } from './constitution.js';
 import { sceneReply } from './scenecard.js';
 import { existingOperative } from './geography.js';
 import { energyGate } from './energy.js';
+import { isJobForgeIntent, jobforgeReply } from './jobforge.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -341,7 +342,9 @@ cmd('workplace', 'Visit a workplace: scene card, master, chain, jobs', ctx => {
     caption, ['.jobs', `.learn ${prof}`, '.mastery']);
 }, ['place']);
 
-cmd('jobs', 'Cultivation jobs + generated board + commissions', ctx => {
+cmd('jobs', 'Cultivation jobs + generated board + commissions · .jobs search/list/draft = JobForge real jobs', ctx => {
+  // JobForge bridge intents delegate; bare/station stays cultivation.
+  if (isJobForgeIntent(ctx.arg)) return jobforgeReply(ctx, ctx.arg);
   const j = ensureJ(ctx.u), w = ensureWork(j);
   const station = (ctx.args[0] || '').toLowerCase();
   if (JOBS[station]) { // station job (parallel lane): take it, .shift works it

@@ -110,7 +110,7 @@ const SYN = { money:['wallet','bank','balance'], cash:['wallet','bank'], rich:['
   remove:['kick','ban'], spammer:['kick','ban','warn'], kickout:['kick'], silence:['mute','warn'],
   play:['games','dice','trivia'], song:['play','music'], picture:['imagine','logo'],
   pray:['orisha','ase','ayat'], ancestor:['egun'], thunder:['orisha'], iron:['orisha'],
-  war:['clash','hq','clan'], army:['hire','hq'], shopbuy:['shop','buy'], job:['work','careers'],
+  war:['clash','hq','clan'], army:['hire','hq'], shopbuy:['shop','buy'], job:['work','careers','jobforge'], jobs:['jobforge','jobs'], jobsearch:['jobforge'], vacancy:['jobforge'], vacancies:['jobforge'], hiring:['jobforge'], employment:['jobforge'], cv:['jobforge','careers'],
   steal:['rob'], bankaccount:['bank'], save:['deposit'], groupsettings:['gcsettings'],
   settings:['gcsettings','focus'], print:['mint'], president:['mint','clan'], borrow:['loan'],
   debt:['loan'], credit:['loan'], protect:['protection'],
