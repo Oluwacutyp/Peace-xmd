@@ -807,12 +807,38 @@ export function sanitizeUserState(u) {
         ? Math.max(1, Math.min(9, Math.floor(j.stage))) : 1;
       j.rep = Number.isFinite(j.rep) ? Math.floor(j.rep) : 0;
       for (const k of ['qi', 'stones', 'cores']) j[k] = qtyOf(j[k]);
-      if (j.activeQuest !== undefined && j.activeQuest !== null
-          && !(plainObj(j.activeQuest)
-            && typeof j.activeQuest.title === 'string'
-            && j.activeQuest.title))
+      // Full quest shape (next67): title-only rendered
+      // "[undefined]" and internal'd attempt; junk fields
+      // NaN-poisoned the wallet. Exact ranks/attrs are
+      // re-checked in sanitizeJ; this reader keeps raw
+      // doors (discovery/profile) honest before ensureJ.
+      const aq = j.activeQuest;
+      if (aq !== undefined && aq !== null
+          && !(plainObj(aq)
+            && typeof aq.title === 'string' && aq.title
+            && typeof aq.rank === 'string' && aq.rank
+            && Array.isArray(aq.checks) && aq.checks.length
+            && plainObj(aq.reward)
+            && ['cash', 'stones', 'qi', 'cores', 'xp'].every(k =>
+              Number.isFinite(aq.reward[k]) && aq.reward[k] >= 0)))
         j.activeQuest = null;
     }
+  }
+  // Market-trade junk (next67): marketTrades 'banana'
+  // charged wallet+goods then internal'd claiming nothing
+  // charged; [null,...] internal'd every quote; trades
+  // stamped years out wash-fee'd round-trips forever.
+  // Same reader: junk drops, real recent trades kept.
+  if (u.marketTrades !== undefined) {
+    if (!Array.isArray(u.marketTrades)) {
+      repaired.push('marketTrades'); u.marketTrades = [];
+    }
+    u.marketTrades = u.marketTrades.filter(tr => plainObj(tr)
+      && typeof tr.good === 'string' && tr.good
+      && ['buy', 'sell'].includes(tr.side)
+      && Number.isFinite(tr.at) && tr.at > 0
+      && tr.at <= t + 60000).slice(-20);
+    for (const tr of u.marketTrades) tr.qty = qtyOf(tr.qty) || 1;
   }
   if (u.friends !== undefined)
     u.friends = (Array.isArray(u.friends) ? u.friends : [])

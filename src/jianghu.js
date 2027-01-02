@@ -212,18 +212,52 @@ function sanitizeJ(j) {
   }
    j.servants = Array.isArray(j.servants)
     ? j.servants.filter(_plain).slice(0, 100).map(x => ({ ..._bounded(x), power: _num(x.power, 0, 0, BIG) })) : [];
-   j.questLog = Array.isArray(j.questLog) ? j.questLog.slice(0, 200).map(x => _bounded(x)) : [];
+   // Junk questLog entries internal'd .quest log (next67):
+   // only real deed records render; junk drops.
+   j.questLog = Array.isArray(j.questLog)
+     ? j.questLog.filter(e => _plain(e)
+         && typeof e.title === 'string' && e.title
+         && typeof e.rank === 'string' && e.rank
+         && ['critical', 'success', 'partial', 'failure']
+           .includes(e.outcome)
+         && Number.isFinite(e.chance))
+       .slice(0, 20).map(e => ({ ..._bounded(e),
+         title: e.title.slice(0, 200), rank: e.rank.slice(0, 10),
+         chance: Math.max(0, Math.min(100, Math.round(e.chance))) }))
+     : [];
   for (const k of ['weapon','armor','soulbound']) if (k in j)
     j[k] = _plain(j[k]) ? { ..._bounded(j[k]), name: _str(j[k].name, 80) ?? 'Gear', power: _num(j[k].power, 0, 0, BIG) } : null;
   if ('talent' in j) j.talent = _plain(j.talent)
     ? { name: _str(j.talent.name, 80) ?? 'Mortal', mult: (typeof j.talent.mult === 'number' && Number.isFinite(j.talent.mult)) ? Math.min(3, Math.max(1, j.talent.mult)) : 1 } : null;
   for (const k of ['contract','board','job','promotion','trial']) if (k in j)
     j[k] = _plain(j[k]) ? _bounded(j[k]) : null;
-  // Junk activeQuest rendered "[undefined] undefined" (next66).
-  if ('activeQuest' in j)
-    j.activeQuest = _plain(j.activeQuest)
-      && typeof j.activeQuest.title === 'string' && j.activeQuest.title
-      ? _bounded(j.activeQuest) : null;
+  // Junk activeQuest rendered "[undefined] undefined"
+  // (next66); title-only internal'd attempt and junk
+  // fields NaN-poisoned the wallet (next67). Only the
+  // full questBoard shape survives; junk nulls.
+  if ('activeQuest' in j) {
+    const q = j.activeQuest;
+    const ok = _plain(q)
+      && typeof q.title === 'string' && q.title
+      && typeof q.icon === 'string' && q.icon
+      && typeof q.type === 'string' && q.type
+      && RANKS.includes(q.rank)
+      && Number.isFinite(q.foe) && q.foe > 0
+      && Number.isFinite(q.energy) && q.energy >= 0
+      && Number.isFinite(q.mult) && q.mult > 0
+      && Number.isFinite(q.repFx)
+      && Array.isArray(q.paths)
+      && q.paths.every(x => typeof x === 'string')
+      && Array.isArray(q.checks) && q.checks.length
+      && q.checks.every(c => _plain(c)
+        && ['str', 'agi', 'vit', 'int', 'luck', 'per', 'cha', 'wil']
+          .includes(c.attr)
+        && Number.isFinite(c.w) && c.w > 0)
+      && _plain(q.reward)
+      && ['cash', 'stones', 'qi', 'cores', 'xp'].every(k =>
+        Number.isFinite(q.reward[k]) && q.reward[k] >= 0);
+    j.activeQuest = ok ? _bounded(q) : null;
+  }
   if ('constitution' in j) {
     if (!_plain(j.constitution)) j.constitution = {};
     const c = j.constitution;

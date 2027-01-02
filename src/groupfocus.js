@@ -439,13 +439,17 @@ export function econSeasonOf(db, now = Date.now()) {
 // Wash-trade guard (item 23): round-tripping the same good inside
 // 10 minutes pays an escalating guard fee on top of slippage+spread.
 export function washFeePct(u, good, side, now = Date.now()) {
+  // Junk records internal'd every quote and future-stamped
+  // trades wash-fee'd forever (next67): only real trades
+  // inside the window count.
   const rows = (Array.isArray(u?.marketTrades) ? u.marketTrades : [])
-    .filter(t => t.good === good && t.side !== side &&
-      now - t.at < 600e3);
+    .filter(t => !!t && typeof t === 'object' && t.good === good
+      && t.side !== side && Number.isFinite(t.at)
+      && now - t.at >= 0 && now - t.at < 600e3);
   return rows.length >= 2 ? 0.1 : rows.length === 1 ? 0.05 : 0;
 }
 export function recordMarketTrade(u, good, side, qty, now = Date.now()) {
-  u.marketTrades ??= [];
+  if (!Array.isArray(u.marketTrades)) u.marketTrades = [];
   u.marketTrades.push({ good, side, qty, at: now });
   if (u.marketTrades.length > 20) u.marketTrades = u.marketTrades.slice(-20);
 }
