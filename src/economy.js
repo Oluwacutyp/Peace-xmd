@@ -77,7 +77,7 @@ cmd('moneyledger',
     const s = ledgerSummary(db, ctx.from);
     const a = ledgerAudit(db);
     const mine = (db.ledger || []).filter(e =>
-      e.debit?.account === ctx.from || e.credit?.account === ctx.from)
+      e?.debit?.account === ctx.from || e?.credit?.account === ctx.from)
       .slice(-6).reverse();
     return R(`📒 *MONEY LEDGER — sources & sinks*\n` +
       `In ${fmt(s.in)} · Out ${fmt(s.out)} · movements ${s.entries}\n` +

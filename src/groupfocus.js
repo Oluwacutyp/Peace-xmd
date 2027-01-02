@@ -212,16 +212,50 @@ export const finderModeOf = (db, chat) =>
 // Every mint/burn/transfer writes debit+credit legs. Printing money
 // is allowed for president/clan-boss/owner — recorded as issuance
 // against a treasury liability, raising supply + inflation pressure.
+// Wallet bound: no money field ever exceeds 1e15 (next79 city
+// funds); junk 1e18 treasury/supply rendered quadrillion reserves
+// and 1e20% inflation (next80).
 const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
-  ? Math.floor(v) : 0;
+  ? Math.min(1e15, Math.floor(v)) : 0;
+const plainRow = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const legOf = l => plainRow(l) ? {
+  account: typeof l.account === 'string' ? l.account.slice(0, 80) : '',
+  amount: moneyOf(l.amount) } : { account: '', amount: 0 };
 export function ensureLedger(db) {
   if (!Array.isArray(db.ledger)) db.ledger = [];
-  if (!db.supply || typeof db.supply !== 'object') db.supply = {};
+  // Exact generated row shape: a null row internal'd
+  // .moneyledger, object kind rendered [object Object] beside a
+  // 200-char id, 5000-char detail walled the reply (next80).
+  db.ledger = db.ledger.filter(plainRow).slice(-500).map(e => ({
+    id: Number.isFinite(e.id) && e.id > 0
+      ? Math.min(1e12, Math.floor(e.id)) : 0,
+    at: Number.isFinite(e.at) && e.at > 0
+      && e.at <= Date.now() + 864e5 ? Math.floor(e.at) : 0,
+    kind: typeof e.kind === 'string' && e.kind.trim()
+      ? e.kind.slice(0, 24) : 'movement',
+    amount: moneyOf(e.amount),
+    detail: typeof e.detail === 'string' ? e.detail.slice(0, 120) : '',
+    debit: legOf(e.debit), credit: legOf(e.credit),
+    ...(Array.isArray(e.legs) && e.legs.length ? { legs: e.legs
+      .filter(plainRow).slice(0, 20).map(l => ({
+        account: typeof l.account === 'string'
+          ? l.account.slice(0, 80) : '',
+        delta: Number.isFinite(l.delta)
+          ? Math.max(-1e15, Math.min(1e15, Math.round(l.delta))) : 0 }))
+      .filter(l => l.delta !== 0) } : {}),
+    ...(e.unbalanced === true ? { unbalanced: true } : {}),
+    ...(Number.isFinite(e.tax) ? { tax: moneyOf(e.tax) } : {}),
+    ...(Number.isFinite(e.net) ? { net: moneyOf(e.net) } : {}),
+  }));
+  if (!db.supply || typeof db.supply !== 'object'
+      || Array.isArray(db.supply)) db.supply = {};
   // Corrupt persisted supply (junk string, NaN, negative) rendered
   // NaN% inflation / ₦-5 burned. Money fields are counts: finite
   // non-negative integers or 0, never rendered raw.
-  for (const k of ['issued', 'burned', 'godIssued', 'liability', 'seq', 'genesis'])
+  for (const k of ['issued', 'burned', 'godIssued', 'liability', 'genesis'])
     db.supply[k] = moneyOf(db.supply[k]);
+  db.supply.seq = Number.isFinite(db.supply.seq) && db.supply.seq > 0
+    ? Math.min(1e12, Math.floor(db.supply.seq)) : 0;
   return db.supply;
 }
 export const LEDGER_CAP = 500;
@@ -288,6 +322,12 @@ export function ledgerAudit(db) {
 export const GENESIS_RESERVE = 500_000_000;
 export function ensureTreasury(db) {
   ensureLedger(db);
+  if (typeof db.systemTreasury === 'number'
+      && Number.isFinite(db.systemTreasury) && db.systemTreasury > 1e15)
+    db.systemTreasury = 1e15;
+  else if (typeof db.systemTreasury === 'number'
+      && Number.isFinite(db.systemTreasury) && db.systemTreasury >= 0)
+    db.systemTreasury = Math.floor(db.systemTreasury);
   if (typeof db.systemTreasury !== 'number' ||
       !Number.isFinite(db.systemTreasury) || db.systemTreasury < 0) {
     db.systemTreasury = GENESIS_RESERVE;
@@ -471,7 +511,7 @@ export function supplyOf(db) {
   return { ...s, circulating, legacy, treasuryHeld,
     reconciles: (s.genesis || 0) + s.issued + legacy - s.burned -
       treasuryHeld === circulating,
-    inflationPct: Math.round(s.issued / base * 1000) / 10,
+    inflationPct: Math.min(1e6, Math.round(s.issued / base * 1000) / 10),
     pricePressure: Math.min(3, 1 + s.issued / base) };
 }
 export const MINT_CAPS = { boss: 50_000_000, coboss: 10_000_000, president: 50_000_000 };
