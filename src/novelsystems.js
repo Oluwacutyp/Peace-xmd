@@ -91,6 +91,43 @@ const branchGate = (j, n, label, cores, crystals, retry) => {
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Gather — applied at once');
 };
+
+// Bond/escrow/entry/auction gate (scenedelta19): flat "escrows N
+// stones (you hold X)." / "bonds N stones (you hold X)." walls named
+// no missing count, no why, no earn door. Ride the shared stone
+// gate (exact missing, only earn doors that work now, commit +
+// quick-menu) and name the escrow consequence: held while it
+// stands, refunded or paid out by its own law.
+const escrowGate = (j, need, action, retry) => {
+  const g = stoneGate(j, need, action, retry);
+  g.text = g.text.replace('Stones do not tick back; earn now:',
+    'Those stones sit escrowed while it stands — refunded or ' +
+    'paid out by its own law, never spent twice. Stones do not ' +
+    'tick back; earn now:');
+  return g;
+};
+// Fusion-crystal gate (scenedelta19): flat "burns N beast crystals
+// (have X)." walls. Name exact missing and only gather doors that
+// work now: crystal hunt (15 energy, +1-3), core convert (5 cores
+// a crystal, priced to close), rest when neither is in hand.
+const crystalGate = (j, n, need, action, retry) => {
+  const have = Math.max(0, Math.floor(n.beastCrystals) || 0),
+    missing = need - have, doors = [];
+  if (j.energy >= 15) doors.push({ label: '💎 Hunt beast crystals (+1–3)',
+    id: '.beastcrystal hunt',
+    why: `crystal beasts · 15 energy · lands ${have + 1}–${have + 3}` });
+  if (j.cores >= 5) { const qty = Math.min(missing, Math.floor(j.cores / 5));
+    doors.push({ label: `💎 Convert cores (${qty * 5} → ${qty} crystal${qty === 1 ? '' : 's'})`,
+      id: `.beastcrystal convert ${qty}`,
+      why: `${j.cores} cores held · lands ${have + qty} crystals` }); }
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)}/15 to hunt crystals, ${j.cores}/5 cores to convert` });
+  return doorReply(
+    `💎 *Beast crystals ${have}* — ${action} wants ${need}, ${missing} more. ` +
+    `Crystals do not tick back; gather now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Gather crystals — applied at once');
+};
 const DAY = 86400e3;
 
 // ── ensureNovel corrupt-state coherence ─────────────────────────────
@@ -28032,7 +28069,7 @@ const poolAuction = (ctx, w, o) => {
       return R(`${o.icon} A ${o.label.toLowerCase()} bid must beat the standing ${auction.bid} stones.`);
     const credit = auction.bidder === ctx.from ? auction.bid : 0;
     if (j.stones < amount - credit)
-      return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+      return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, `.${o.cmdName} auction bid ${amount}`);
     if (auction.bidder && auction.bidder !== ctx.from) {
       const prev = ctx.peace.db.users[auction.bidder];
       if (prev) ensureJ(prev).stones += auction.bid;
@@ -29640,7 +29677,7 @@ cmd('pet', 'Pet: adopt, feed crystals, branching evolution (swift/armored/arcane
           `.pet evolve ${id} — ${label} (+${stat.toUpperCase()} to you, ${desc})`).join('\n') +
         `\nNeeds ${need} pet XP (have ${n.pet.xp}) + 2 beast crystals (have ${n.beastCrystals}). Branches lock per evolution.`);
     if (n.pet.xp < need) return R(`${n.pet.name} needs ${need} pet XP to evolve (have ${n.pet.xp}). Feed: .pet feed`);
-    if (n.beastCrystals < 2) return R(`Branch evolution burns 2 beast crystals (have ${n.beastCrystals}).`);
+    if (n.beastCrystals < 2) return crystalGate(j, n, 2, `Branch evolution`, '.pet');
     n.beastCrystals -= 2; n.pet.xp -= need; n.pet.evolutions++; n.pet.level += 5;
     n.pet.branch = branch; n.pet.form = PET_BRANCHES[branch][0];
     n.pet.power += 80 + n.pet.evolutions * 40;
@@ -30241,7 +30278,7 @@ cmd('petbreed', 'Pet breeding: evolved pets birth second-generation branch offsp
       return R(`🐾 ${partnerUser?.name || 'Their'} pet has not branch-evolved — it cannot breed true. Wild mate instead: .petbreed breed <name> (no mention, +2 crystals).`);
     const cost = partnerPet ? 3 : 5;
     if (n.beastCrystals < cost)
-      return R(`Breeding burns ${cost} beast crystals (${partnerPet ? 'partnered' : 'wild mate'}; have ${n.beastCrystals}). Hunt: .beastcrystal hunt`);
+      return crystalGate(j, n, cost, `Breeding (${partnerPet ? 'partnered' : 'wild mate'})`, '.petbreed');
     const branches = Object.keys(PET_BRANCHES);
     const mateBranch = partnerPet ? partnerPet.branch
       : branches[Math.floor(ctx.peace.rng() * branches.length)];
@@ -30274,7 +30311,7 @@ cmd('petbreed', 'Pet breeding: evolved pets birth second-generation branch offsp
         `\nNeeds 100 XP + 2 beast crystals. The child chooses a shape neither parent had.`);
     if (o.branch2) return R(`${o.name} already chose the ${GEN2_BRANCHES[o.branch2][0]} branch. Branches lock — breed the next generation.`);
     if (o.xp < 100) return R(`${o.name} needs 100 XP to branch (have ${o.xp}). Feed: .petbreed feed`);
-    if (n.beastCrystals < 2) return R(`Second-generation evolution burns 2 beast crystals (have ${n.beastCrystals}).`);
+    if (n.beastCrystals < 2) return crystalGate(j, n, 2, `Second-generation evolution`, '.petbreed');
     n.beastCrystals -= 2; o.xp -= 100; o.evolutions++; o.branch2 = branch;
     o.form = `${GEN2_BRANCHES[branch][0]} ${o.form}`; o.power += 120;
     const got = capStat(j, GEN2_BRANCHES[branch][1], 2);
@@ -30597,7 +30634,7 @@ cmd('immortalsect', 'Higher-world native sects beyond the gate + immortal-market
       if (lot.seller === ctx.from) return R('No bidding on your own lot. The natives see everything.');
       const min = lot.bidder ? Math.ceil(lot.price * 1.1) : lot.price;
       if (amount < min) return R(`Minimum bid ${min} stones (10% increments at the immortal tier).`);
-      if (j.stones < amount) return R(`You hold ${j.stones} stones; ${amount} escrows while you lead. Explore: .higherworld explore`);
+      if (j.stones < amount) return escrowGate(j, amount, `immortalsect bid (escrows ${amount} while you lead)`, '.immortalsect');
       if (lot.bidder) { const prev = ctx.peace.db.users[lot.bidder]; if (prev) ensureJ(prev).stones += lot.price; }
       j.stones -= amount; lot.price = amount; lot.bidder = ctx.from; lot.bidderName = ctx.u.name;
       return R(`🌌🔨 Leading immortal lot #${lot.id} (${lot.qty} ${lot.kind}) at ${amount} stones, escrowed. Seller closes: .immortalsect market close ${lot.id}`, ['.immortalsect market']);
@@ -31051,7 +31088,7 @@ cmd('petfusion', 'Pet third-generation apex fusion + breeding market (offspring 
     if (ready.length < 2)
       return R(`🐾🧬 Apex fusion needs TWO second-generation offspring that each chose a branch (apex/guardian/mystic) — you have ${ready.length} ready of ${n.offspring.length} offspring. Breed: .petbreed breed <name> · branch: .petbreed evolve <branch>`);
     if (n.beastCrystals < 8)
-      return R(`Apex fusion burns 8 beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt · higher world: .higherworld explore`);
+      return crystalGate(j, n, 8, `Apex fusion`, '.petfusion');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Apex';
     n.beastCrystals -= 8;
@@ -31134,7 +31171,7 @@ cmd('factionpact', 'Faction alliances/tribute truces + tree-heart theft', ctx =>
     if (sub === 'truce') {
       tribute = parseInt(ctx.args[2]) || 0;
       if (tribute < 50) return R('Usage: .factionpact truce <faction> <tributeStones≥50> — truces are bought, not begged');
-      if (j.stones < tribute) return R(`Tribute escrows ${tribute} stones (you hold ${j.stones}).`);
+      if (j.stones < tribute) return escrowGate(j, tribute, `Tribute`, '.factionpact');
       j.stones -= tribute;
     }
     const key = pactKey(n.higher.faction, other);
@@ -31405,7 +31442,7 @@ cmd('nativewar', 'Native-sect wars beyond the gate + sealed-bid immortal lots', 
       if (!lot || amount < 10) return R('Usage: .nativewar sealed bid <lot> <stones≥10> — your bid is sealed; nobody sees it but the gate');
       if (lot.seller === ctx.from) return R('No bidding on your own sealed lot. The natives see everything, even sealed.');
       const prev = lot.bids[ctx.from]?.amount || 0;
-      if (j.stones + prev < amount) return R(`You hold ${j.stones} stones${prev ? ` (+${prev} already sealed)` : ''}; ${amount} escrows until close.`);
+      if (j.stones + prev < amount) return escrowGate(j, amount - prev, `Sealed bid (escrows ${amount}${prev ? `, ${prev} already sealed` : ''} until close)`, '.nativewar sealed');
       j.stones += prev - amount;
       lot.bids[ctx.from] = { amount, name: ctx.u.name };
       return R(`🌌🤐 Sealed bid locked on lot #${lot.id} (${lot.qty} ${lot.kind}) — ${Object.keys(lot.bids).length} bid(s) sealed, amounts hidden. Seller closes to reveal: .nativewar sealed close ${lot.id}`,
@@ -31692,7 +31729,7 @@ cmd('petmythic', 'Pet fourth-generation mythic fusion + stud market (gen3 at stu
     if (ready.length < 2)
       return R(`🐾👑 Mythic fusion needs TWO third-generation apex offspring — you have ${ready.length}. Fuse gen2 pairs first: .petfusion fuse <name> · or hire a stud: .petmythic stud`);
     if (n.beastCrystals < 15)
-      return R(`Mythic fusion burns 15 beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt · higher world: .higherworld explore`);
+      return crystalGate(j, n, 15, `Mythic fusion`, '.petmythic');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Mythic';
     n.beastCrystals -= 15;
@@ -32054,7 +32091,7 @@ cmd('heirduel', 'Native-sect heir duels + sealed-lot escrow disputes', ctx => {
       return R(`🌌🤐 Lot #${lot.id} is already under dispute. The other party answers: .heirduel answer ${lot.id}`);
     const bond = escrowBond(lot.amount);
     if (j.stones < bond)
-      return R(`Disputing lot #${lot.id} (${lot.amount} stones) bonds ${bond} stones (you hold ${j.stones}).`);
+      return escrowGate(j, bond, `Disputing lot #${lot.id} (${lot.amount} stones)`, '.heirduel');
     j.stones -= bond; n.escrowDisputes++;
     const other = lot.seller === ctx.from ? lot.winner : lot.seller;
     const otherName = lot.seller === ctx.from ? lot.winnerName : lot.sellerName;
@@ -32293,7 +32330,7 @@ cmd('mutbreed', 'Mutation breeding into pets: imbue offspring, breed mutated lin
     if ((o.mutation?.level || 0) >= myLevel)
       return R(`🧬 ${o.name} already carries a Lv${o.mutation.level} mutation — your Lv${myLevel} blood teaches it nothing deeper. Deepen yours: .scarmutation hunt`);
     if (n.beastCrystals < 3)
-      return R(`Imbuing a mutation burns 3 beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt`);
+      return crystalGate(j, n, 3, `Imbuing a mutation`, '.mutbreed');
     n.beastCrystals -= 3;
     const gain = mutationPetPower(myLevel) - mutationPetPower(o.mutation?.level || 0);
     o.mutation = { level: myLevel, trait: scarMutationFor(myLevel)[1], region: myRegion, depth: 1 };
@@ -32310,7 +32347,7 @@ cmd('mutbreed', 'Mutation breeding into pets: imbue offspring, breed mutated lin
     if (Date.now() - n.mutBreedAt < 6 * 3600e3 && n.mutBreedAt)
       return R('🧬 The mutated line needs rest after the last breeding. Six hours, breeder.');
     if (n.beastCrystals < 5)
-      return R(`Mutation breeding burns 5 beast crystals (have ${n.beastCrystals}).`);
+      return crystalGate(j, n, 5, `Mutation breeding`, '.mutbreed');
     const [a, b] = mutated.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Scarling';
     n.beastCrystals -= 5; n.mutBreedAt = Date.now();
@@ -32462,7 +32499,7 @@ cmd('petprimordial', 'Pet fifth-generation primordial fusion + pedigree-priced s
     if (ready.length < 2)
       return R(`🐾🌌 Primordial fusion needs TWO fourth-generation mythic offspring — you have ${ready.length}. Fuse gen3 apexes first: .petmythic fuse <name> · or hire a primordial stud: .petprimordial stud`);
     if (n.beastCrystals < 25)
-      return R(`Primordial fusion burns 25 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+      return crystalGate(j, n, 25, `Primordial fusion`, '.petprimordial');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Primordial';
     n.beastCrystals -= 25;
@@ -32576,7 +32613,7 @@ cmd('vendettaboard', 'Vendetta bounty boards + tree-heart insurance', ctx => {
     if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('🌑 No bounty on Peace itself — nothing escrowed, no head marked. Name a rival: .vendettaboard post @user <stones>');
     const stones = parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0;
     if (stones < 100) return R('Usage: .vendettaboard post @user <stones≥100>');
-    if (j.stones < stones) return R(`Bounty escrows ${stones} stones (you hold ${j.stones}).`);
+    if (j.stones < stones) return escrowGate(j, stones, `Bounty`, '.vendettaboard');
     const tn = ensureNovel(target);
     const vendetta = n.higher.faction && tn.higher.faction
       && vendettaActive(w, n.higher.faction, tn.higher.faction);
@@ -32884,7 +32921,7 @@ cmd('heirtourney', 'Heir-duel tournaments, sect-heir coronation + escrow arbitra
     if (!n.immortalSect.id)
       return R('🌌 Tournaments are native-sect business. Join beyond the gate: .immortalsect join <id>');
     const entry = Math.max(0, parseInt(ctx.args[1]) || 0);
-    if (j.stones < entry) return R(`Entry escrows ${entry} stones (you hold ${j.stones}).`);
+    if (j.stones < entry) return escrowGate(j, entry, `Entry`, '.heirtourney');
     if (Object.values(w.tourneys).some(t => t.host === ctx.from && t.status === 'open'))
       return R('🌌🏆 You already host an open tournament. Entrants gather, then: .heirtourney start <id>');
     j.stones -= entry;
@@ -32903,7 +32940,7 @@ cmd('heirtourney', 'Heir-duel tournaments, sect-heir coronation + escrow arbitra
     if (!n.immortalSect.id)
       return R('🌌 Only native-sect heirs enter. Join beyond the gate: .immortalsect join <id>');
     if (t.entrants[ctx.from]) return R(`🌌🏆 Already entered in tournament #${t.id} (${Object.keys(t.entrants).length} heirs). Host starts: .heirtourney start ${t.id}`);
-    if (j.stones < t.entry) return R(`Entry escrows ${t.entry} stones (you hold ${j.stones}).`);
+    if (j.stones < t.entry) return escrowGate(j, t.entry, `Entry`, '.heirtourney');
     j.stones -= t.entry; t.entrants[ctx.from] = ctx.u.name;
     return R(`🌌🏆 ${ctx.u.name} (${IMMORTAL_SECTS[n.immortalSect.id].name}, heir power ${heirDuelPower(ctx.u, n)}) enters tournament #${t.id} — ${Object.keys(t.entrants).length} heirs, pool ${t.entry * Object.keys(t.entrants).length} stones. Host starts: .heirtourney start ${t.id}`,
       ['.heirtourney start ' + t.id]);
@@ -33387,7 +33424,7 @@ cmd('mutlineage', 'Mutation lineages: mutated beasts take mount/servant form, de
     if (o.mount) return R(`🐎 ${o.name} already rides as your mount (power ${o.power}). It fights from the saddle: tides, raids, bounties.`);
     if (o.servantForm) return R(`🧎 ${o.name} already took servant form — forms lock. Another beast rides: .mutlineage mount <offspring#>`);
     if (n.beastCrystals < 4)
-      return R(`Mount form burns 4 beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt`);
+      return crystalGate(j, n, 4, `Mount form`, '.mutlineage');
     n.beastCrystals -= 4;
     o.mount = true;
     const gain = mutationMountPower(o.mutation.level);
@@ -33403,7 +33440,7 @@ cmd('mutlineage', 'Mutation lineages: mutated beasts take mount/servant form, de
     if (o.servantForm) return R(`🧎 ${o.name} already serves in humanoid form (power ${o.power}, Lv${1 + o.mutation.level}). Train servants: .servant train`);
     if (o.mount) return R(`🐎 ${o.name} already rides as your mount — forms lock. Another beast serves: .mutlineage servant <offspring#>`);
     if (n.beastCrystals < 4)
-      return R(`Servant form burns 4 beast crystals (have ${n.beastCrystals}).`);
+      return crystalGate(j, n, 4, `Servant form`, '.mutlineage');
     n.beastCrystals -= 4;
     o.servantForm = true;
     const gain = mutationMountPower(o.mutation.level) + 20;
@@ -33420,7 +33457,7 @@ cmd('mutlineage', 'Mutation lineages: mutated beasts take mount/servant form, de
     if (lineageDepth(o) < 2 && o.mutation.level < 3)
       return R(`🧬 Lineage ascension needs depth 2+ (mutated parents) or mutation Lv3+ — ${o.name} is depth ${lineageDepth(o)}, Lv${o.mutation.level}. Breed mutated pairs deeper: .mutbreed breed <name>`);
     if (n.beastCrystals < 8)
-      return R(`Lineage ascension burns 8 beast crystals (have ${n.beastCrystals}).`);
+      return crystalGate(j, n, 8, `Lineage ascension`, '.mutlineage');
     n.beastCrystals -= 8;
     o.lineageAscended = true;
     o.form = `Lineage ${o.form}`;
@@ -33549,7 +33586,7 @@ cmd('petorigin', 'Pet sixth-generation origin beasts + pedigree auctions', ctx =
     if (ready.length < 2)
       return R(`🐾🌌 Origin fusion needs TWO fifth-generation primordial offspring — you have ${ready.length}. Fuse gen4 mythics first: .petprimordial fuse <name> · or buy pedigree at auction: .petorigin auction`);
     if (n.beastCrystals < 40)
-      return R(`Origin fusion burns 40 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+      return crystalGate(j, n, 40, `Origin fusion`, '.petorigin');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Origin';
     n.beastCrystals -= 40;
@@ -33595,7 +33632,7 @@ cmd('petorigin', 'Pet sixth-generation origin beasts + pedigree auctions', ctx =
       if (lot.seller === ctx.from) return R('🐾 No bidding on your own pedigree lot. Close it: .petorigin auction close ' + lot.id);
       const min = lot.bidder ? Math.ceil(lot.bid * 1.1) : lot.reserve;
       if (amount < min) return R(`Minimum bid ${min} stones (reserve, then 10% increments).`);
-      if (j.stones < amount) return R(`You hold ${j.stones} stones; ${amount} escrows while you lead.`);
+      if (j.stones < amount) return escrowGate(j, amount, `petorigin bid (escrows ${amount} while you lead)`, '.petorigin');
       if (lot.bidder) {
         const prev = ctx.peace.db.users[lot.bidder];
         if (prev) ensureJ(prev).stones += lot.bid;
@@ -33882,7 +33919,7 @@ cmd('sectregalia', 'Coronation regalia, sect-heir decrees + arbitration appeals'
       + citationChainSurcharge(ruling.citationChain)
       - dissentBondDiscount(ruling)); // wave 12 dissent opinions
     if (j.stones < bond)
-      return R(`Appealing lot #${lotId} bonds ${bond} stones (twice the escrow bond; you hold ${j.stones}).`);
+      return escrowGate(j, bond, `Appealing lot #${lotId} (twice the escrow bond)`, '.sectregalia');
     j.stones -= bond; n.appeals++;
     w.appeals[lotId] = { lot: lotId, appellant: ctx.from, appellantName: ctx.u.name,
       winner: ruling.winner, winnerName: ruling.winnerName, bond, votes: {},
@@ -33931,7 +33968,7 @@ cmd('raidbanphase', 'Raid draft ban-phase ultimates + curse-breaking rites', ctx
     if (raid.curseRite[ctx.from])
       return R(`🏷️🕯️ Your rite already stands (${Object.keys(raid.curseRite).length}/${CURSE_RITE_MEMBERS}). Another party member must answer: .raidbanphase rite`);
     if (n.beastCrystals < CURSE_RITE_CRYSTALS)
-      return R(`The curse-breaking rite burns ${CURSE_RITE_CRYSTALS} beast crystals (have ${n.beastCrystals}). Hunt: .beastcrystal hunt`);
+      return crystalGate(j, n, CURSE_RITE_CRYSTALS, `The curse-breaking rite`, '.raidbanphase');
     if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'The rite');
     n.beastCrystals -= CURSE_RITE_CRYSTALS;
     raid.curseRite[ctx.from] = ctx.u.name; n.curseRites++;
@@ -34032,7 +34069,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
     if (!tn.offspring.some(o => o.mount))
       return R(`🐎 ${target.name} keeps no mount. They saddle a mutated beast first: .mutlineage mount`);
     const stake = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
-    if (j.stones < stake) return R(`Stake escrows ${stake} stones (you hold ${j.stones}).`);
+    if (j.stones < stake) return escrowGate(j, stake, `Stake`, '.mountrace');
     if (Object.values(w.mountRaces).some(r => r.challenger === ctx.from || r.target === ctx.from))
       return R('🐎 A mount race already waits on you. Accept/decline: .mountrace accept <id>');
     j.stones -= stake;
@@ -34089,7 +34126,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
       if (!servantForms || j.servants.length < 2)
         return R(`🧎🏠 A servant household needs a servant-form beast (.mutlineage servant) and 2+ servants total (servant-forms ${servantForms}, servants ${j.servants.length}). Hire: .servant hire`);
       if (n.beastCrystals < 6)
-        return R(`Founding a household burns 6 beast crystals (have ${n.beastCrystals}).`);
+        return crystalGate(j, n, 6, `Founding a household`, '.mountrace');
       n.beastCrystals -= 6;
       n.household = { name, level: 1, at: Date.now() };
       n.fame += 6;
@@ -34099,7 +34136,7 @@ cmd('mountrace', 'Mount racing + servant households', ctx => {
     if (action === 'train') {
       if (!n.household) return R('🧎🏠 No household founded. Found one: .mountrace household found <name>');
       if (n.beastCrystals < 3)
-        return R(`Household training burns 3 beast crystals (have ${n.beastCrystals}).`);
+        return crystalGate(j, n, 3, `Household training`, '.mountrace');
       if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Drill the house');
       n.beastCrystals -= 3;
       n.household.level++; n.householdTrains++;
@@ -34149,7 +34186,7 @@ cmd('patentsuit', 'Patent infringement suits + poison resistance vaccines', ctx 
     if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('☠️📜 Peace itself brews nothing unlicensed — no suit filed, no bond escrowed. Sue a brewer: .patentsuit sue @user <patent>');
     if (Object.values(w.patentSuits).some(s => s.plaintiff === ctx.from || s.defendant === ctx.from))
       return R('☠️📜 A patent suit already waits on you. Answer it: .patentsuit answer <id>');
-    if (j.stones < 50) return R(`Filing an infringement suit bonds 50 stones (you hold ${j.stones}).`);
+    if (j.stones < 50) return escrowGate(j, 50, `Filing an infringement suit`, '.patentsuit');
     j.stones -= 50; n.patentSuits++;
     const brews = patent.brews?.[ctx.mentions[0]] || 0;
     const id = w.seq++;
@@ -34219,7 +34256,7 @@ cmd('petsource', 'Pet seventh-generation source beasts + origin stud syndicates'
     if (ready.length < 2)
       return R(`🐾🌌 Source fusion needs TWO sixth-generation origin offspring — you have ${ready.length}. Fuse gen5 primordials first: .petorigin fuse <name> · or hire a syndicate stud: .petsource syndicate`);
     if (n.beastCrystals < 60)
-      return R(`Source fusion burns 60 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+      return crystalGate(j, n, 60, `Source fusion`, '.petsource');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Source';
     n.beastCrystals -= 60;
@@ -34370,7 +34407,7 @@ cmd('hunterrank', 'Bounty hunter guild ranks + bounty insurance bonds', ctx => {
     if (bounty.contractHunter !== ctx.from)
       return R(`🎯 Bond only your own guild contract. Contract bounty #${bounty.id} first: .hunterguild contract ${bounty.id}`);
     if (bounty.bond) return R(`🎯 Bounty #${bounty.id} already carries your ${bounty.bond}-stone bond. Claim it: .vendettaboard claim ${bounty.id}`);
-    if (j.stones < amount) return R(`Bond escrows ${amount} stones (you hold ${j.stones}).`);
+    if (j.stones < amount) return escrowGate(j, amount, `Bond`, '.hunterrank');
     j.stones -= amount;
     bounty.bond = amount; bounty.bondHunter = ctx.from; n.bountyBonds++;
     return R(`🎯🛡️ *BOUNTY INSURANCE BOND POSTED — ${amount} stones on bounty #${bounty.id}* (${bounty.stones} on ${bounty.targetName}). Claim it (.vendettaboard claim ${bounty.id}) and the bond returns + ${bountyBondBonus(amount)} bonus; fail the hunt and half forfeits to ${bounty.targetName}. Confidence, escrowed.`,
@@ -34599,7 +34636,7 @@ cmd('cursephase', 'Raid ban-phase curse drafting + curse-transfer rites', ctx =>
     if (raid.curseTransfer.members[ctx.from])
       return R(`🏷️🌕🔄 Your rite already stands (${Object.keys(raid.curseTransfer.members).length}/${CURSE_TRANSFER_MEMBERS}). Another party member must answer: .cursephase transfer ${id}`);
     if (n.beastCrystals < CURSE_TRANSFER_CRYSTALS)
-      return R(`The transfer rite burns ${CURSE_TRANSFER_CRYSTALS} beast crystals (have ${n.beastCrystals}).`);
+      return crystalGate(j, n, CURSE_TRANSFER_CRYSTALS, `The transfer rite`, '.cursephase');
     n.beastCrystals -= CURSE_TRANSFER_CRYSTALS;
     raid.curseTransfer.members[ctx.from] = ctx.u.name;
     const done = Object.keys(raid.curseTransfer.members).length;
@@ -34746,7 +34783,7 @@ cmd('stablebreed', 'Mount stable breeding + servant household ranks', ctx => {
     if (Date.now() - n.stableBreedAt < 6 * 3600e3 && n.stableBreedAt)
       return R('🐎🧬 The stable rests after the last foaling. Six hours, breeder.');
     if (n.beastCrystals < 8)
-      return R(`Stable breeding burns 8 beast crystals (have ${n.beastCrystals}).`);
+      return crystalGate(j, n, 8, `Stable breeding`, '.stablebreed');
     if (!spendEnergy(j, 20)) return energyWall(ctx, j, 20, 'Work the stable');
     const [a, b] = pair;
     const name = ctx.args.slice(1).join(' ') || `${a.name} Foal`;
@@ -34778,7 +34815,7 @@ cmd('stablebreed', 'Mount stable breeding + servant household ranks', ctx => {
         return R(`🧎🏠 Promotion to *${label}* needs house power ${needPower} (yours ${householdPower(j)}). Train the house and grow the stable: .mountrace household train · .stablebreed breed <name>`);
       const cost = 6 * next;
       if (n.beastCrystals < cost)
-        return R(`Household promotion burns ${cost} beast crystals (have ${n.beastCrystals}).`);
+        return crystalGate(j, n, cost, `Household promotion`, '.stablebreed');
       n.beastCrystals -= cost;
       n.household.rankTier = next; n.fame += 6;
       return R(`🧎🏠⬆️✨ *HOUSEHOLD PROMOTED — ${n.household.name} is now a ${label}!* House power ${householdPower(j)}, fame +6. Household training now grants servant-form beasts +${householdTrainGain(next)} power (.mountrace household train composes the rank).`,
@@ -34884,7 +34921,7 @@ cmd('petdao', 'Pet eighth-generation dao beasts + syndicate share trading', ctx 
     if (ready.length < 2)
       return R(`🐾☯️ Dao fusion needs TWO seventh-generation source offspring — you have ${ready.length}. Fuse gen6 origins first: .petsource fuse <name>`);
     if (n.beastCrystals < 100)
-      return R(`Dao fusion burns 100 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+      return crystalGate(j, n, 100, `Dao fusion`, '.petdao');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Dao';
     n.beastCrystals -= 100;
@@ -35006,7 +35043,7 @@ cmd('hunterhall', 'Hunter guild halls + bounty bond underwriting', ctx => {
       return R(`🎯🛡️ Bounty #${bounty.id}'s bond is already underwritten by ${bounty.underwriterName}.`);
     const cover = underwritingCover(bounty.bond);
     if (j.stones < cover)
-      return R(`Underwriting bounty #${bounty.id} escrows ${cover} stones of cover (you hold ${j.stones}).`);
+      return escrowGate(j, cover, `Underwriting bounty #${bounty.id} (cover escrow)`, '.hunterhall');
     j.stones -= cover;
     bounty.underwriter = ctx.from; bounty.underwriterName = ctx.u.name;
     bounty.underwriteCover = cover;
@@ -35104,7 +35141,7 @@ cmd('treatylaw', 'Heir-war treaty enforcement + memory authentication appeals', 
     if (w.authAppeals[lotId])
       return R(`🕊️🔏⚖️ An appeal already stands on lot #${lotId}. A fresh guild member judges: .treatylaw appeal judge ${lotId}`);
     if (j.stones < AUTH_APPEAL_BOND)
-      return R(`Appealing a stamp bonds ${AUTH_APPEAL_BOND} stones (you hold ${j.stones}).`);
+      return escrowGate(j, AUTH_APPEAL_BOND, `Appealing a stamp`, '.treatylaw');
     j.stones -= AUTH_APPEAL_BOND;
     w.authAppeals[lotId] = { lot: lotId, appellant: ctx.from,
       appellantName: ctx.u.name, bond: AUTH_APPEAL_BOND, at: Date.now() };
@@ -35264,7 +35301,7 @@ cmd('cursefusion', 'Raid curse drafting pick-phase + curse fusion', ctx => {
     if (raid.curseFusion.members[ctx.from])
       return R(`🏷️🌕🧬 Your fusion rite already stands (${Object.keys(raid.curseFusion.members).length}/${CURSE_FUSION_MEMBERS}). Another party member must answer: .cursefusion fuse ${id}`);
     if (n.beastCrystals < CURSE_FUSION_CRYSTALS)
-      return R(`Curse fusion burns ${CURSE_FUSION_CRYSTALS} beast crystals (have ${n.beastCrystals}).`);
+      return crystalGate(j, n, CURSE_FUSION_CRYSTALS, `Curse fusion`, '.cursefusion');
     n.beastCrystals -= CURSE_FUSION_CRYSTALS;
     raid.curseFusion.members[ctx.from] = ctx.u.name;
     const done = Object.keys(raid.curseFusion.members).length;
@@ -35382,7 +35419,7 @@ cmd('stableleague', 'Stable racing leagues + household marriages', ctx => {
     const entry = leagueEntryFor(n.leaguePts);
     const division = LEAGUE_DIVISIONS[leagueDivisionFor(n.leaguePts)][1];
     if (j.stones < entry)
-      return R(`League entry escrows ${entry} stones (${division}; you hold ${j.stones}).`);
+      return escrowGate(j, entry, `League entry (${division})`, '.stableleague');
     j.stones -= entry; league.pool += entry;
     league.entries[ctx.from] = { name: ctx.u.name, mountName: mount.name,
       division, entry, at: Date.now() };
@@ -35558,7 +35595,7 @@ cmd('petvoid', 'Pet ninth-generation void beasts + syndicate dividends', ctx => 
     if (ready.length < 2)
       return R(`🐾🕳️ Void fusion needs TWO eighth-generation dao offspring — you have ${ready.length}. Fuse gen7 source beasts first: .petdao fuse <name>`);
     if (n.beastCrystals < 150)
-      return R(`Void fusion burns 150 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+      return crystalGate(j, n, 150, `Void fusion`, '.petvoid');
     const [a, b] = ready.slice(-2);
     const name = ctx.args.slice(1).join(' ') || 'Void';
     n.beastCrystals -= 150;
@@ -35812,7 +35849,7 @@ cmd('regaliarelic', 'Regalia relic auctions + abdication regencies', ctx => {
       return R(`👑🏺 The ${REGALIA[lot.piece][1]} already rests on you — a second piece sings no louder (regalia power ${regaliaPower(n)}).`);
     const min = lot.bidder ? Math.ceil(lot.price * 1.1) : lot.price;
     if (amount < min) return R(`Minimum bid ${min} stones (10% increments).`);
-    if (j.stones < amount) return R(`You hold ${j.stones} stones; ${amount} escrows while you lead.`);
+    if (j.stones < amount) return escrowGate(j, amount, `regaliarelic bid (escrows ${amount} while you lead)`, '.regaliarelic');
     if (lot.bidder) {
       const prev = ctx.peace.db.users[lot.bidder];
       if (prev) ensureJ(prev).stones += lot.price;
@@ -36143,7 +36180,7 @@ cmd('petgen10', 'Pet tenth-generation origin-void beasts + dividend reinvestment
     if (!voidBeast || !origin)
       return R(`🐾🌌🕳️ Origin-void fusion weds a gen9 VOID beast to a gen6 ORIGIN beast — you hold ${voidBeast ? 'void ✓' : 'no void (.petvoid fuse)'} and ${origin ? 'origin ✓' : 'no origin (.petorigin fuse)'}.`);
     if (n.beastCrystals < 200)
-      return R(`Origin-void fusion burns 200 beast crystals (have ${n.beastCrystals}). Higher world: .higherworld explore`);
+      return crystalGate(j, n, 200, `Origin-void fusion`, '.petgen10');
     const name = ctx.args.slice(1).join(' ') || 'OriginVoid';
     n.beastCrystals -= 200;
     n.offspring = n.offspring.filter(o => o !== voidBeast && o !== origin);
@@ -36245,7 +36282,7 @@ cmd('halltier', 'Hunter guild hall upgrade tiers + underwriting pool reinsurance
     if (pool.balance < premium)
       return R(`The pool pays the ${premium}-stone reinsurance premium from its balance (pool holds ${pool.balance}). Fund it first: .hallpool pool contribute <stones>`);
     if (j.stones < cover)
-      return R(`Reinsurance escrows ${cover} stones (you hold ${j.stones}).`);
+      return escrowGate(j, cover, `Reinsurance`, '.halltier');
     j.stones -= cover;
     pool.balance -= premium; j.stones += premium;
     pool.reinsurance = { by: ctx.from, name: ctx.u.name, cover, premium, at: Date.now() };
@@ -36396,7 +36433,7 @@ cmd('relicprovenance', 'Regalia relic provenance, set escrows + regency successi
         return R(`👑🏺 You already wear part of that set (regalia power ${regaliaPower(n)}) — a second piece sings no louder.`);
       const min = lot.bidder ? Math.ceil(lot.price * 1.1) : lot.price;
       if (amount < min) return R(`Minimum bid ${min} stones (10% increments).`);
-      if (j.stones < amount) return R(`You hold ${j.stones} stones; ${amount} escrows while you lead.`);
+      if (j.stones < amount) return escrowGate(j, amount, `relicprovenance bid (escrows ${amount} while you lead)`, '.relicprovenance');
       if (lot.bidder) {
         const prev = ctx.peace.db.users[lot.bidder];
         if (prev) ensureJ(prev).stones += lot.price;
@@ -36529,7 +36566,7 @@ cmd('precedentdissent', 'Precedent dissent opinions + chain-of-appeals', ctx => 
       return R(`👑⚖️⛓️ Lot #${lotId} already rode the chain — two appeals is where the law stops.`);
     const bond = chainAppealBond(outcome.bond);
     if (j.stones < bond)
-      return R(`Chaining lot #${lotId} bonds ${bond} stones (double the appeal bond; you hold ${j.stones}).`);
+      return escrowGate(j, bond, `Chaining lot #${lotId} (double the appeal bond)`, '.precedentdissent');
     j.stones -= bond; n.chainAppeals++;
     w.chainAppeals[lotId] = { lot: lotId, appellant: ctx.from,
       appellantName: ctx.u.name, winner: outcome.outcomeWinner,
@@ -36754,7 +36791,7 @@ cmd('leagueplayoff', 'Stable league promotion playoffs + marriage dowry escrows'
     const entry = playoffEntryFor(n.leaguePts);
     const division = LEAGUE_DIVISIONS[leagueDivisionFor(n.leaguePts)][1];
     if (j.stones < entry)
-      return R(`Playoff entry escrows ${entry} stones (${division} + 100 playoff stake; you hold ${j.stones}).`);
+      return escrowGate(j, entry, `Playoff entry (${division} + 100 playoff stake)`, '.leagueplayoff');
     j.stones -= entry; playoff.pool += entry;
     playoff.entries[ctx.from] = { name: ctx.u.name, mountName: mount.name,
       division, entry, pts: n.leaguePts, at: Date.now() };
@@ -36808,7 +36845,7 @@ cmd('leagueplayoff', 'Stable league promotion playoffs + marriage dowry escrows'
       if (w.dowryEscrows[ctx.from])
         return R(`🧎💍💰 Your dowry escrow already stands (${w.dowryEscrows[ctx.from].amount} stones to ${w.dowryEscrows[ctx.from].toHouse}). ${n.household.spouse.houseName} releases: .leagueplayoff dowry release · or cancel: .leagueplayoff dowry cancel`);
       if (j.stones < amount)
-        return R(`Dowry escrow holds ${amount} stones (you hold ${j.stones}).`);
+        return escrowGate(j, amount, `Dowry escrow`, '.leagueplayoff');
       j.stones -= amount;
       w.dowryEscrows[ctx.from] = { amount, from: ctx.from,
         fromName: ctx.u.name, fromHouse: n.household.name,
@@ -37270,7 +37307,7 @@ cmd('provenancetrial', 'Regalia provenance forgery trials + set-escrow reserve a
     if (!hn.regalia.includes(id))
       return R(`👑🏺⚖️ ${holder.name} does not wear the ${REGALIA[id][1]} — no chain to try. Their regalia: ${hn.regalia.map(x => REGALIA[x][1]).join(' · ') || 'none'}`);
     if (j.stones < FORGERY_TRIAL_BOND)
-      return R(`A forgery trial bonds ${FORGERY_TRIAL_BOND} stones (you hold ${j.stones}).`);
+      return escrowGate(j, FORGERY_TRIAL_BOND, `A forgery trial`, '.provenancetrial');
     j.stones -= FORGERY_TRIAL_BOND; n.forgeryTrials++;
     const chain = hn.relicProvenance[id] || [];
     const verified = (hn.provenanceVerified || []).includes(id);
@@ -37474,7 +37511,7 @@ cmd('removalbond', 'Regent removal-appeal bonds + audit-ledger whistleblower bou
     if (amount < REMOVAL_APPEAL_BOND_MIN)
       return R(`Usage: .removalbond bond <stones≥${REMOVAL_APPEAL_BOND_MIN}> — escrow stones behind your removal appeal; reseating returns bond +10%`);
     if (j.stones < amount)
-      return R(`Appeal bond escrows ${amount} stones (you hold ${j.stones}).`);
+      return escrowGate(j, amount, `Appeal bond`, '.removalbond');
     j.stones -= amount; removal.bond = amount; n.removalBonds++;
     return R(`🏛️👑⚖️💎✨ *REMOVAL APPEAL BOND POSTED — ${ctx.u.name} escrows ${amount} stones behind the appeal* of the ${removal.reason} removal. Reseating returns ${removalBondReturn(amount)} (bond +10% — .regentappeal support composes the bond); the town sees a regent who stakes stones on their own name. Citizens: .regentappeal support`,
       ['.regentappeal support', '.regentappeal ledger']);
@@ -37526,7 +37563,7 @@ cmd('playoffrelegation', 'Stable league playoff relegation + dowry escrow intere
     const entry = leagueEntryFor(n.leaguePts);
     const division = LEAGUE_DIVISIONS[leagueDivisionFor(n.leaguePts)][1];
     if (j.stones < entry)
-      return R(`Relegation entry escrows ${entry} stones (${division}; you hold ${j.stones}).`);
+      return escrowGate(j, entry, `Relegation entry (${division})`, '.playoffrelegation');
     j.stones -= entry; playoff.pool += entry;
     playoff.entries[ctx.from] = { name: ctx.u.name, mountName: mount.name,
       division, entry, pts: n.leaguePts, at: Date.now() };
@@ -37709,7 +37746,7 @@ cmd('syndicatemerger', 'Pet gen10 syndicate mergers + shareholder buyback auctio
         return R(`🐾💎🔨 You already hold a seat in syndicate #${lot.id} — a second seat splits no deeper.`);
       const min = auction.bidder ? Math.ceil(auction.price * 1.1) : auction.reserve;
       if (amount < min) return R(`Minimum bid ${min} stones (10% increments over reserve).`);
-      if (j.stones < amount) return R(`You hold ${j.stones} stones; ${amount} escrows while you lead.`);
+      if (j.stones < amount) return escrowGate(j, amount, `syndicatemerger bid (escrows ${amount} while you lead)`, '.syndicatemerger');
       if (auction.bidder) {
         const prev = ctx.peace.db.users[auction.bidder];
         if (prev) ensureJ(prev).stones += auction.price;
@@ -37868,7 +37905,7 @@ cmd('renewalratify', 'Heir-war treaty renewal ratification + authentication pane
       const appealBond = authPanelAppealBondFor(w, n.authPrecedentCited);
       n.authPrecedentCited = false;
       if (j.stones < appealBond)
-        return R(`A panel appeal bonds ${appealBond} stones (you hold ${j.stones}).`);
+        return escrowGate(j, appealBond, `A panel appeal`, '.renewalratify');
       j.stones -= appealBond;
       w.authPanelAppeals[ctx.from] = { candidate: ctx.from,
         candidateName: ctx.u.name, next: rejection.next,
@@ -37977,7 +38014,7 @@ cmd('forgeryappeal', 'Provenance forgery-trial appeals + reserve-auction buyouts
     const bond = forgeryAppealBondFor(w, n.forgeryPrecedentCited);
     n.forgeryPrecedentCited = false;
     if (j.stones < bond)
-      return R(`A forgery appeal bonds ${bond} stones (you hold ${j.stones}).`);
+      return escrowGate(j, bond, `A forgery appeal`, '.forgeryappeal');
     j.stones -= bond; n.forgeryAppeals++;
     w.forgeryAppeals[`${ctx.from}:${id}`] = { ...verdict,
       bond, votes: {}, at: Date.now() };
@@ -38056,7 +38093,7 @@ cmd('forgeryappeal', 'Provenance forgery-trial appeals + reserve-auction buyouts
     const credit = (lot.bidder === ctx.from ? lot.price : 0)
       + (lot.counterBidder === ctx.from ? lot.counterBid : 0);
     if (j.stones < price - credit)
-      return R(`The buyout prices ${price} stones (${lot.counterBid ? `110% of the ${lot.counterBid} counter-bid` : `120% of the ${lot.reserve} reserve`}${credit ? `, your ${credit} escrowed bid credited` : ''}; you hold ${j.stones}).`);
+      return escrowGate(j, price - credit, `The buyout (buyout ${price}${credit ? `, your ${credit} escrowed bid credited` : ''})`, '.forgeryappeal');
     if (lot.bidder && lot.bidder !== ctx.from) {
       const prev = ctx.peace.db.users[lot.bidder];
       if (prev) ensureJ(prev).stones += lot.price;
@@ -38110,7 +38147,7 @@ cmd('dissentappeal', 'Precedent dissent-overrule appeals + chain-citation royalt
     const bond = dissentAppealBondFor(w, n.dissentPrecedentCited);
     n.dissentPrecedentCited = false;
     if (j.stones < bond)
-      return R(`A dissent appeal bonds ${bond} stones (you hold ${j.stones}).`);
+      return escrowGate(j, bond, `A dissent appeal`, '.dissentappeal');
     j.stones -= bond; n.dissentAppeals++;
     ruling.dissent.appeal = { bond, votes: {}, at: Date.now() };
     return R(`👑⚖️📜↩️ *DISSENT-OVERRULE APPEAL FILED — ${ctx.u.name} appeals the striking of their lot #${lotId} dissent* (bond ${bond} escrowed). ${DISSENT_APPEAL_VOTES} eligible voices restoring revives the ${DISSENT_BOND_DISCOUNT}-stone appeal-bond discount (.sectregalia appeal composes the restored dissent): .dissentappeal vote ${lotId} restore|uphold`,
@@ -38332,7 +38369,7 @@ cmd('reprieve', 'Stable league relegation reprieves + dowry interest compounding
     const entry = leagueEntryFor(n.leaguePts);
     const division = LEAGUE_DIVISIONS[leagueDivisionFor(n.leaguePts)][1];
     if (j.stones < entry)
-      return R(`Reprieve entry escrows ${entry} stones (${division}; you hold ${j.stones}).`);
+      return escrowGate(j, entry, `Reprieve entry (${division})`, '.reprieve');
     j.stones -= entry; playoff.pool += entry;
     playoff.entries[ctx.from] = { name: ctx.u.name, mountName: mount.name,
       division, entry, pts: n.leaguePts, at: Date.now() };
@@ -38460,7 +38497,7 @@ cmd('royaltyappeal', 'Patent royalty-suit appeals + master-course teaching', ctx
     const bond = royaltyAppealBondFor(damages, w, n.royaltyPrecedentCited);
     n.royaltyPrecedentCited = false;
     if (j.stones < bond)
-      return R(`Appealing the ${damages}-stone suit bonds ${bond} stones (you hold ${j.stones}).`);
+      return escrowGate(j, bond, `Appealing the ${damages}-stone suit`, '.royaltyappeal');
     j.stones -= bond; n.royaltySuitAppeals++;
     const licenseeUser = ctx.peace.db.users[licensee];
     patent.royaltySuitAppeals[licensee] = { licensee,
@@ -38811,7 +38848,7 @@ cmd('forgeryprecedent', 'Provenance forgery-appeal precedents + reserve buyout c
       return R(`👑🏺🔨↩️ A counter-bid must clear the buyout road: at least ${floor} stones on lot #${lot.id} (buyout now ${reserveBuyoutPrice(lot)} — .forgeryappeal buyout ${lot.id}).`);
     const credit = lot.counterBidder === ctx.from ? lot.counterBid : 0;
     if (j.stones < amount - credit)
-      return R(`The counter-bid escrows ${amount} stones${credit ? ` (your ${credit} standing counter-bid credited)` : ''} (you hold ${j.stones}).`);
+      return escrowGate(j, amount - credit, `The counter-bid (escrows ${amount}${credit ? `, your ${credit} standing counter-bid credited` : ''})`, '.forgeryprecedent');
     if (lot.counterBidder && lot.counterBidder !== ctx.from) {
       const prev = ctx.peace.db.users[lot.counterBidder];
       if (prev) ensureJ(prev).stones += lot.counterBid;
@@ -39046,7 +39083,7 @@ cmd('reprievebond', 'Stable league reprieve bonds + dowry compound tiers', ctx =
     if (n.reprieveBond)
       return R(`🐎⬆️🕊️💎 Your ${n.reprieveBond}-stone reprieve bond already stands. Win the reprieve race and it returns +10%: .reprieve race`);
     if (j.stones < amount)
-      return R(`The reprieve bond escrows ${amount} stones (you hold ${j.stones}).`);
+      return escrowGate(j, amount, `The reprieve bond`, '.reprievebond');
     j.stones -= amount; n.reprieveBond = amount; n.reprieveBonds++;
     return R(`🐎⬆️🕊️💎✨ *REPRIEVE BOND STAKED — ${ctx.u.name} bonds ${amount} stones on the reprieve* (+${n.reprievePending} league pts pending). Winning the reprieve playoff returns ${reprieveBondReturn(amount)} (+10% — .reprieve race composes the bond); losing forfeits half into the next reprieve pool. Enter and race: .reprieve join → .reprieve race`,
       ['.reprieve join', '.reprieve race']);
@@ -39544,7 +39581,7 @@ cmd('reprievepool', 'Stable league reprieve-bond pools + dowry tier-3', ctx => {
     if (!rn.reprievePending)
       return R(`🐎⬆️🕊️💎🤝 ${rider.name} carries no pending reprieve to back. Relegation writes one: .playoffrelegation race`);
     if (j.stones < amount)
-      return R(`The bond pool escrows ${amount} stones (you hold ${j.stones}).`);
+      return escrowGate(j, amount, `The bond pool`, '.reprievepool');
     j.stones -= amount;
     w.reprieveBondPools ??= {};
     const bondPool = (w.reprieveBondPools[riderId] ??=
@@ -39705,7 +39742,7 @@ cmd('reuniondividend', 'Pet syndicate reunion dividends + seat lending-fee aucti
         return R(`🐾🤝🪑🔨 Seat holders do not bid for a loan of their own syndicate #${lot.id}.`);
       const credit = auction.bids[ctx.from]?.amount || 0;
       if (j.stones < amount - credit)
-        return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+        return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, '.reuniondividend');
       j.stones -= amount - credit;
       auction.bids[ctx.from] = { amount, name: ctx.u.name };
       return R(`🐾🤝🪑🔨 *LENDING-FEE BID — ${ctx.u.name} bids ${amount} stones* for ${auction.lenderName}'s syndicate #${lot.id} seat loan (${Object.keys(auction.bids).length} bidder${Object.keys(auction.bids).length === 1 ? '' : 's'}). Lender closes: .reuniondividend auction close ${lot.id}`,
@@ -40048,7 +40085,7 @@ cmd('forfeitroyalty', 'Regent forfeit-precedent royalties + whistleblower stipen
     if (!town.whistleblower)
       return R('🏛️👑🔔💎🏦 No whistleblower stands in this town to endow. Whistles: .removalbond whistle');
     if (j.stones < amount)
-      return R(`The endowment escrows ${amount} stones (you hold ${j.stones}).`);
+      return escrowGate(j, amount, `The endowment`, '.forfeitroyalty');
     j.stones -= amount;
     town.stipendEndowment = (town.stipendEndowment || 0) + amount;
     town.endowmentBy ??= {};
@@ -40424,7 +40461,7 @@ cmd('forgeryclaim', 'Provenance forgery-compound claims + buyback auctions', ctx
         return R(`👑🏺🔨↩️🔨 A buyback bid must clear ${floor} stones on lot #${sale.lot} (reserve ${auction.reserve}).`);
       const credit = auction.bidder === ctx.from ? auction.bid : 0;
       if (j.stones < amount - credit)
-        return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+        return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, '.forgeryclaim');
       if (auction.bidder && auction.bidder !== ctx.from) {
         const prev = ctx.peace.db.users[auction.bidder];
         if (prev) ensureJ(prev).stones += auction.bid;
@@ -40842,7 +40879,7 @@ cmd('reunionyield', 'Pet syndicate reunion-reinvestment dividends + royalty auct
         return R(`🐾🤝🪑🔨💎🔨 A royalty bid must beat the standing ${auction.bid} stones on syndicate #${lot.id}.`);
       const credit = auction.bidder === ctx.from ? auction.bid : 0;
       if (j.stones < amount - credit)
-        return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+        return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, '.reunionyield');
       if (auction.bidder && auction.bidder !== ctx.from) {
         const prev = ctx.peace.db.users[auction.bidder];
         if (prev) ensureJ(prev).stones += auction.bid;
@@ -41143,7 +41180,7 @@ cmd('dissentbid', 'Precedent dissent-claim compounding + claim-royalty auctions'
         return R(`👑⚖️⛓️📈💎🔨 A claim-royalty bid must beat the standing ${auction.bid} stones.`);
       const credit = auction.bidder === ctx.from ? auction.bid : 0;
       if (j.stones < amount - credit)
-        return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+        return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, '.dissentbid');
       if (auction.bidder && auction.bidder !== ctx.from) {
         const prev = ctx.peace.db.users[auction.bidder];
         if (prev) ensureJ(prev).stones += auction.bid;
@@ -41317,7 +41354,7 @@ cmd('forfeitclaim', 'Regent forfeit-compound claims + stipend endowment auctions
         return R(`🏛️👑🔔💎🏦🔨 An endowment bid must beat the standing ${auction.bid} stones.`);
       const credit = auction.bidder === ctx.from ? auction.bid : 0;
       if (j.stones < amount - credit)
-        return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+        return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, '.forfeitclaim');
       if (auction.bidder && auction.bidder !== ctx.from) {
         const prev = ctx.peace.db.users[auction.bidder];
         if (prev) ensureJ(prev).stones += auction.bid;
@@ -41675,7 +41712,7 @@ cmd('sunsetclaim', 'Heir-war sunset-compound claims + panel-royalty auctions', c
         return R(`🕊️🔏📜💎📈💎🔨 A panel-royalty bid must beat the standing ${auction.bid} stones.`);
       const credit = auction.bidder === ctx.from ? auction.bid : 0;
       if (j.stones < amount - credit)
-        return R(`The bid escrows ${amount} stones${credit ? ` (your ${credit} standing bid credited)` : ''} (you hold ${j.stones}).`);
+        return escrowGate(j, amount - credit, `The bid (escrows ${amount}${credit ? `, your ${credit} standing bid credited` : ''})`, '.sunsetclaim');
       if (auction.bidder && auction.bidder !== ctx.from) {
         const prev = ctx.peace.db.users[auction.bidder];
         if (prev) ensureJ(prev).stones += auction.bid;
