@@ -34,7 +34,7 @@ import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } fro
 import { bumpWarn, warnCount, clearWarn, warnLimitOf, boundedQueuePush, QUEUE_PER_USER, sanitizeNotes, NOTE_MAX, NOTE_KEY_MAX, NOTE_TEXT_MAX } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
-import { CORE_COMMANDS, TtlCache } from './corepack.js';
+import { CORE_COMMANDS, TtlCache, doorReply } from './corepack.js';
 import { REALM_COMMANDS } from './realms.js';
 import { CAREER_COMMANDS } from './careers.js';
 import { PULSE_COMMANDS } from './pulse.js';
@@ -74,6 +74,16 @@ const pick = (ctx, arr) => arr[Math.floor(ctx.peace.rng() * arr.length)];
 const who = ctx => ctx.mentions[0] ? '@' + ctx.mentions[0].split('@')[0] : (ctx.arg || ctx.name || 'you');
 const gset = ctx => (ctx.peace.db.groups[ctx.chat] ??= {});
 const games = ctx => (ctx.peace.db.games[ctx.chat] ??= {});
+// Scenedelta39: dice/ttt/trivia doors commit, state-aware.
+const fmtN = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('en-NG');
+// Settle receipts ride buttons only: the deed-narration
+// wrapper skips list replies, and a win/loss must narrate.
+const settleReply = (text, doors, title) => {
+  const out = doorReply(text, doors, title); delete out.list; return out; };
+const earnDoors = ctx => [
+  { label: '🎁 Claim daily', id: '.daily', why: 'Refill toward the stake' },
+  { label: '🧑‍💼 Work a shift', id: '.work', why: 'Wages toward the stake' },
+  { label: '🧠 Trivia', id: '.trivia', why: 'Win ₦20,000, no stake' }];
 // UX38: PvP doors read existing operatives only. A challenge to a
 // stranger locked escrow / blocked the standing game on someone who
 // never played, and a legacy row naming Peace/a stranger seeded a
@@ -123,7 +133,15 @@ const cmd = (name, category, desc, run, opts = {}) =>
     ...(opts.cost ? { cost: opts.cost } : {}) });
 
 // ── Games ────────────────────────────────────────────────────────────────
-cmd('dice', 'games', 'Roll a dice', ctx => R(`🎲 You rolled *${1 + Math.floor(ctx.peace.rng() * 6)}*`));
+cmd('dice', 'games', 'Roll a dice', ctx => {
+  const doors = [{ label: '🎲 Roll again', id: '.dice', why: 'Free, no stake' },
+    { label: '🧠 Trivia', id: '.trivia', why: 'Win ₦20,000, no stake' },
+    { label: '❌⭕ Tic-tac-toe', id: '.ttt', why: 'Beat Devon for ₦10,000' }];
+  if (ctx.args.length)
+    return doorReply(`🎲 Extra “${ctx.args.join(' ').slice(0, 40)}” — nothing rolled, no stake moved. A roll is bare and free:`, doors, '🎲 Dice doors');
+  const face = 1 + Math.floor(ctx.peace.rng() * 6);
+  return settleReply(`🎲 You rolled *${face}* ${'⚀⚁⚂⚃⚄⚅'[face - 1]} — free roll, no stake, wallet ${fmtN(ctx.u.wallet)} untouched. Roll again or play for cash:`, doors, '🎲 Dice doors');
+});
 cmd('coinflip', 'games', 'Flip a coin', ctx => R(`🪙 *${ctx.peace.rng() < 0.5 ? 'Heads' : 'Tails'}*`), { aliases: ['cf', 'flip'] });
 cmd('rps', 'games', 'Rock paper scissors — vs Devon or PvP wager .rps @user rock [bet]', ctx => {
   const extra = ctx.args.filter(a => !['rock','paper','scissors','decline','cancel'].includes(a.toLowerCase()) && !/^\d+$/.test(a) && !a.startsWith('@'));
@@ -204,6 +222,18 @@ cmd('guess', 'games', 'Guess the number 1-100', ctx => {
   if (n < g.guess) st.lo = Math.max(st.lo, n + 1); else st.hi = Math.min(st.hi, n - 1);
   return R(`${n < g.guess ? '⬆️ *Higher*' : '⬇️ *Lower*'} — range now *${st.lo}–${st.hi}* · tries: ${st.tries}\n• 🚪 To leave: \`.guess quit\``);
 });
+const tttMoveDoors = board => board.map((c, i) => c ? null :
+  { label: `❌⭕ Cell ${i + 1}`, id: `.ttt ${i + 1}`, why: 'Play this cell now' })
+  .filter(Boolean);
+// Every free cell is a commit door (button + select-and-apply
+// row), not cap-3: a board game with only cells 1-3 tappable
+// is a dead door for the rest of the board.
+const tttMoveReply = (text, board) => { const doors = tttMoveDoors(board);
+  return { text, buttons: doors, exactButtons: true,
+    list: { title: '❌⭕ TTT move — applied at once', sections: [
+      { title: 'Select — applied at once', rows: doors.map(d =>
+        ({ id: d.id, title: d.label, description: d.why })) }] } }; };
+const tttFree = board => board.filter(c => !c).length;
 cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx => {
   const extraT = ctx.mentions[0] ? ctx.args.slice(2) : ctx.args.slice(1);
   const badBet = ctx.mentions[0] && ctx.args[1] && !/^\d+$/.test(ctx.args[1]) ? [ctx.args[1]] : [];
@@ -217,7 +247,9 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
     if (!pvpOperative(ctx, target))
       return R('❌⭕ They have no account here yet — never played, so nothing was challenged and no escrow moved. Their own first command creates their account. PvP: .ttt @user [bet]');
     const bet = Math.max(0, parseInt(ctx.args.find(a => /^\d+$/.test(a))) || 0);
-    if (bet > ctx.u.wallet) return R(`Bet ₦${bet.toLocaleString()} exceeds wallet ₦${ctx.u.wallet.toLocaleString()}.`);
+    if (bet > ctx.u.wallet) return doorReply(`❌⭕ Bet ${fmtN(bet)} exceeds wallet ${fmtN(ctx.u.wallet)} — ${fmtN(bet - ctx.u.wallet)} short, nothing challenged, no escrow moved. Earn the gap or challenge for what you hold:`,
+      [{ label: `❌⭕ Challenge ${fmtN(ctx.u.wallet)}`, id: `.ttt @${target.split('@')[0]} ${Math.floor(ctx.u.wallet)}`, why: 'All-in challenge that works now' },
+       ...earnDoors(ctx).slice(0, 2)], '❌⭕ TTT doors');
     // Escrow law: a standing game is never overwritten — a live pot
     // would vanish. Only the challenger may replace their own
     // pending (unescrowed) challenge.
@@ -225,11 +257,16 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
     if (standing && !(standing.state === 'pending' && standing.x === ctx.from))
       return R(`❌⭕ A TTT game is already ${standing.state}${standing.state === 'live' && standing.bet ? ` with ₦${(standing.bet * 2).toLocaleString()} pot escrowed` : ''} — nothing challenged, pot untouched. ${standing.state === 'live' ? 'Players exit with .ttt resign (forfeits the pot).' : 'Challenger cancels with .ttt cancel, opponent answers .ttt accept|decline.'}`);
     g.tttPvp = { x: ctx.from, o: target, bet, board: Array(9).fill(''), turn: ctx.from, state: 'pending' };
-    return R(`❌⭕ *TTT challenge!* @${target.split('@')[0]} — ${ctx.u.name} challenges you${bet ? ` for ₦${bet.toLocaleString()} (escrow on accept)` : ''}.\nAccept: .ttt accept · Decline: .ttt decline`,
-      { mentions: [target] });
+    const out = doorReply(`❌⭕ *TTT challenge!* @${target.split('@')[0]} — ${ctx.u.name} challenges you${bet ? ` for ${fmtN(bet)} a side, pot ${fmtN(bet * 2)} (escrow on accept, your wallet ${fmtN(ctx.u.wallet)} → ${fmtN(ctx.u.wallet - bet)} left)` : ' for pride, no stake'}. Winner takes the pot, draw refunds both. Answer:`,
+      [{ label: '❌⭕ Accept', id: '.ttt accept', why: bet ? `Escrow ${fmtN(bet)}, pot ${fmtN(bet * 2)}` : 'Play for pride' },
+       { label: '🚪 Decline', id: '.ttt decline', why: 'No escrow moves' },
+       { label: '🎮 Game stats', id: '.gamestats', why: 'Check the record first' }], '❌⭕ TTT challenge doors');
+    return { ...out, mentions: [target] };
   }
   const m = g.tttPvp;
-  if (m && arg === 'decline' && ctx.from === m.o) { delete g.tttPvp; return R('❌⭕ Challenge declined.'); }
+  if (m && arg === 'decline' && ctx.from === m.o) { delete g.tttPvp;
+    return settleReply(`❌⭕ Challenge declined — no escrow had moved, wallet ${fmtN(ctx.u.wallet)} untouched. Play solo for ₦10,000 or earn:`,
+      [{ label: '❌⭕ Solo vs Devon', id: '.ttt', why: 'Win ₦10,000, no stake' }, ...earnDoors(ctx).slice(0, 2)], '❌⭕ TTT doors'); }
   if (arg === 'cancel' || arg === 'resign') {
     if (!m) return R('❌⭕ No PvP TTT game standing — nothing changed, no escrow moved.');
     if (ctx.from !== m.x && ctx.from !== m.o)
@@ -246,21 +283,29 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
     winner.wallet += m.bet * 2;
     recordGame(winner, 'win', m.bet); recordGame(ctx.u, 'loss', -m.bet);
     delete g.tttPvp;
-    return R(`❌⭕ ${ctx.u.name} resigns — @${winnerJid.split('@')[0]} takes the pot${m.bet ? ` ₦${(m.bet * 2).toLocaleString()}` : ''}.`,
-      { mentions: [winnerJid] });
+    const out = settleReply(`❌⭕ ${ctx.u.name} resigns — @${winnerJid.split('@')[0]} takes the pot${m.bet ? ` ${fmtN(m.bet * 2)} (profit ${fmtN(m.bet)}, wallet ${fmtN(winner.wallet)})` : ''}. Your wallet ${fmtN(ctx.u.wallet)}${m.bet ? `, net -${fmtN(m.bet)}` : ''}. Rematch or rebuild:`,
+      [{ label: '❌⭕ Solo vs Devon', id: '.ttt', why: 'Win ₦10,000, no stake' }, ...earnDoors(ctx).slice(0, 2)], '❌⭕ TTT doors');
+    return { ...out, mentions: [winnerJid] };
   }
   if (m && arg === 'accept' && ctx.from === m.o && m.state === 'pending') {
     const x = pvpOperative(ctx, m.x); m.bet = pvpBetOf(m.bet);
     if (!x) { delete g.tttPvp; return R('❌⭕ Challenge void — the challenger has no account here, nothing was escrowed.'); }
-    if (m.bet && (x.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.tttPvp; return R('💸 Someone cannot cover the bet. Challenge void.'); }
+    if (m.bet && (x.wallet < m.bet || ctx.u.wallet < m.bet)) { delete g.tttPvp;
+      const shortWho = ctx.u.wallet < m.bet ? `You are ${fmtN(m.bet - ctx.u.wallet)} short (wallet ${fmtN(ctx.u.wallet)} of ${fmtN(m.bet)})` : `The challenger is ${fmtN(m.bet - x.wallet)} short (wallet ${fmtN(x.wallet)} of ${fmtN(m.bet)})`;
+      return doorReply(`💸 ${shortWho} — challenge void, no escrow moved, wallet ${fmtN(ctx.u.wallet)} untouched. Earn the gap or play solo:`,
+        [{ label: '❌⭕ Solo vs Devon', id: '.ttt', why: 'Win ₦10,000, no stake' }, ...earnDoors(ctx).slice(0, 2)], '❌⭕ TTT doors'); }
     x.wallet -= m.bet; ctx.u.wallet -= m.bet; m.state = 'live';
-    return R(`❌⭕ *TTT LIVE*${m.bet ? ` · pot ₦${(m.bet*2).toLocaleString()} escrowed` : ''}\n${tttBoard(m.board)}\n@${m.x.split('@')[0]} (X) moves first: .ttt <1-9>`,
-      { mentions: [m.x, m.o] });
+    const out = tttMoveReply(`❌⭕ *TTT LIVE*${m.bet ? ` · pot ${fmtN(m.bet * 2)} escrowed, your wallet ${fmtN(ctx.u.wallet)} left` : ' · pride only'}\n${tttBoard(m.board)}\n@${m.x.split('@')[0]} (X) moves first — ${tttFree(m.board)} free cells:`,
+      m.board);
+    return { ...out, mentions: [m.x, m.o] };
   }
   if (m && m.state === 'live' && (ctx.from === m.x || ctx.from === m.o) && /^\d$/.test(arg)) {
-    if (ctx.from !== m.turn) return R(`⏳ Not your turn — @${m.turn.split('@')[0]} moves.\n${tttBoard(m.board)}`, { mentions: [m.turn] });
+    if (ctx.from !== m.turn) { const out = doorReply(`⏳ Not your turn — @${m.turn.split('@')[0]} moves, ${tttFree(m.board)} free cells, pot ${fmtN(pvpBetOf(m.bet) * 2)} standing:\n${tttBoard(m.board)}`,
+      [{ label: '🎮 Game stats', id: '.gamestats', why: 'Record while you wait' },
+       { label: '🏳️ Resign', id: '.ttt resign', why: 'Forfeits the pot' }], '❌⭕ TTT doors');
+      return { ...out, mentions: [m.turn] }; }
     const pos = parseInt(arg) - 1;
-    if (!(pos >= 0 && pos < 9) || m.board[pos]) return R(`Pick a free cell 1-9:\n${tttBoard(m.board)}`);
+    if (!(pos >= 0 && pos < 9) || m.board[pos]) return tttMoveReply(`❌⭕ Cell ${arg} is taken — no move played, ${tttFree(m.board)} free cells left:\n${tttBoard(m.board)}`, m.board);
     m.board[pos] = ctx.from === m.x ? 'X' : 'O';
     const w = tttWinner(m.board), board = tttBoard(m.board);
     if (w) {
@@ -271,21 +316,25 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
       if (!x || !o) return R(`${board}\n❌⭕ Game void — a player has no account here, nothing was paid.`);
       if (w === 'draw') {
         x.wallet += m.bet; o.wallet += m.bet; recordGame(x, 'draw'); recordGame(o, 'draw');
-        return R(`${board}\n🤝 Draw — bets refunded.`);
+        return settleReply(`${board}\n🤝 Draw — bets refunded${m.bet ? ` ${fmtN(m.bet)} each, your wallet ${fmtN(ctx.u.wallet)}` : ''}. Rematch or play solo:`,
+          [{ label: '❌⭕ Solo vs Devon', id: '.ttt', why: 'Win ₦10,000, no stake' }, ...earnDoors(ctx).slice(0, 2)], '❌⭕ TTT doors');
       }
       const winner = w === 'X' ? x : o, loser = w === 'X' ? o : x;
       winner.wallet += m.bet * 2; recordGame(winner, 'win', m.bet); recordGame(loser, 'loss', -m.bet);
-      return R(`${board}\n🏆 *${winner.name} wins*${m.bet ? ` ₦${(m.bet*2).toLocaleString()}` : ''}!`);
+      return settleReply(`${board}\n🏆 *${winner.name} wins*${m.bet ? ` ${fmtN(m.bet * 2)} pot, profit +${fmtN(m.bet)}, wallet ${fmtN(winner.wallet)} · ${loser.name} net -${fmtN(m.bet)}, wallet ${fmtN(loser.wallet)}` : ' the pride'}! Rematch or play solo:`,
+        [{ label: '❌⭕ Solo vs Devon', id: '.ttt', why: 'Win ₦10,000, no stake' }, ...earnDoors(ctx).slice(0, 2)], '❌⭕ TTT doors');
     }
     m.turn = ctx.from === m.x ? m.o : m.x;
-    return R(`${board}\n@${m.turn.split('@')[0]} (${m.turn === m.x ? 'X' : 'O'}) — .ttt <1-9>`, { mentions: [m.turn] });
+    const out = tttMoveReply(`${board}\n@${m.turn.split('@')[0]} (${m.turn === m.x ? 'X' : 'O'}) to move — ${tttFree(m.board)} free cells, pot ${fmtN(pvpBetOf(m.bet) * 2)}. Move: .ttt <1-9>`, m.board);
+    return { ...out, mentions: [m.turn] };
   }
   if (!g.ttt && arg && arg !== 'new')
     return R(`❌⭕ Unknown move *${arg}* — no game was started. Start: \`.ttt\` · PvP: .ttt @user [bet]`);
-  if (!g.ttt || arg === 'new') { g.ttt = Array(9).fill(''); return R(`❌⭕ Your move (X): .ttt <1-9> · PvP: .ttt @user [bet]\n${tttBoard(g.ttt)}`); }
-  if (!/^[1-9]$/.test(arg)) return R(`Usage: .ttt <1-9> — no move played:\n${tttBoard(g.ttt)}`);
+  if (!g.ttt || arg === 'new') { g.ttt = Array(9).fill('');
+    return tttMoveReply(`❌⭕ *TTT vs Devon* — you are X, Devon answers at random, win pays ₦10,000, no stake. Your move, 9 free cells (PvP wager: .ttt @user [bet]):\n${tttBoard(g.ttt)}`, g.ttt); }
+  if (!/^[1-9]$/.test(arg)) return tttMoveReply(`❌⭕ “${arg.slice(0, 40)}” is not a cell — no move played, ${tttFree(g.ttt)} free cells, win still pays ₦10,000. Usage: .ttt <1-9>:\n${tttBoard(g.ttt)}`, g.ttt);
   const pos = parseInt(arg) - 1;
-  if (!(pos >= 0 && pos < 9) || g.ttt[pos]) return R(`Pick a free cell 1-9:\n${tttBoard(g.ttt)}`);
+  if (!(pos >= 0 && pos < 9) || g.ttt[pos]) return tttMoveReply(`❌⭕ Cell ${arg} is taken — no move played, ${tttFree(g.ttt)} free cells left:\n${tttBoard(g.ttt)}`, g.ttt);
   g.ttt[pos] = 'X';
   let w = tttWinner(g.ttt);
   if (!w) {
@@ -295,8 +344,11 @@ cmd('ttt', 'games', 'Tic-tac-toe vs Devon or PvP wager .ttt @user [bet]', ctx =>
   }
   const board = tttBoard(g.ttt);
   if (w) { delete g.ttt; if (w === 'X') ctx.u.wallet += 10000;
-    return R(`${board}\n${w === 'draw' ? '🤝 Draw' : w === 'X' ? '🏆 You win +₦10,000!' : '💀 Devon wins'}`); }
-  return R(`${board}\nYour move: .ttt <1-9>`);
+    return settleReply(`${board}\n${w === 'draw' ? `🤝 Draw — no prize, wallet ${fmtN(ctx.u.wallet)}` : w === 'X' ? `🏆 You win +₦10,000! Wallet ${fmtN(ctx.u.wallet)}` : `💀 Devon wins — no stake lost, wallet ${fmtN(ctx.u.wallet)}`}. Run it back:`,
+      [{ label: '❌⭕ New game', id: '.ttt new', why: 'Win ₦10,000, no stake' },
+       { label: '🧠 Trivia', id: '.trivia', why: 'Win ₦20,000, no stake' },
+       { label: '🎲 Dice', id: '.dice', why: 'Free roll' }], '❌⭕ TTT doors'); }
+  return tttMoveReply(`${board}\nYour move — ${tttFree(g.ttt)} free cells left, win pays ₦10,000:`, g.ttt);
 }, { aliases: ['tictactoe'] });
 cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
   if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing played, no guess used. Usage: .hangman [letter|new]`);
@@ -333,22 +385,43 @@ cmd('hangman', 'games', 'Hangman word game with visual board', ctx => {
   return R(`🪢 *${g.hang.cat}*\n${renderGallows(g.hang.wrong)}\n${shown} · wrong ${g.hang.wrong}/6\nTried: ${tried}`);
 });
 cmd('trivia', 'games', 'Trivia quiz, win cash', ctx => {
-  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing answered, question still live. Usage: .trivia [A-D]`);
   const g = games(ctx);
-  if (!g.trivia && ctx.args[0])
-    return R(`🧠 Unknown option *${ctx.args[0].slice(0, 40)}* — no question was started. Start: \`.trivia\``);
-  if (!g.trivia || !ctx.args[0]) {
+  const live = g.trivia && typeof g.trivia === 'object' && !Array.isArray(g.trivia)
+    && typeof g.trivia.q === 'string' && Array.isArray(g.trivia.o)
+    && g.trivia.o.length === 4 && Number.isInteger(g.trivia.a)
+    && g.trivia.a >= 0 && g.trivia.a < 4 ? g.trivia : null;
+  const card = (t, head) => R(`${head}\n${t.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nTap a button, react 1️⃣-4️⃣, or answer .trivia <A-D>`,
+    { choices: t.o.map((o, i) => ({ label: `${'ABCD'[i]}. ${o}`.slice(0, 40), cmd: `.trivia ${'abcd'[i]}` })) });
+  const streakOf = () => { const st = ctx.u.streaks?.trivia;
+    return st && typeof st === 'object' ? Math.min(100000, Math.floor(Number(st.cur)) || 0) : 0; };
+  if (ctx.args.length > 1) return live
+    ? card(live, `⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing answered, question still live for ₦20,000:\n🧠${live.cat ? ` [${live.cat}]` : ''} ${live.q}`)
+    : doorReply(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing answered, no question live. Start one for ₦20,000:`,
+      [{ label: '🧠 New question', id: '.trivia', why: 'Win ₦20,000, no stake' }], '🧠 Trivia doors');
+  if (!live && ctx.args[0])
+    return doorReply(`🧠 Unknown option *${ctx.args[0].slice(0, 40)}* — no question was started, nothing answered. Start one for ₦20,000:`,
+      [{ label: '🧠 New question', id: '.trivia', why: 'Win ₦20,000, no stake' },
+       { label: '🎲 Dice', id: '.dice', why: 'Free roll' }], '🧠 Trivia doors');
+  // Bare while live re-shows the round — it used to silently
+  // reroll a fresh question over the standing one.
+  if (live && !ctx.args[0])
+    return card(live, `🧠 Question already live — still live for ₦20,000, streak 🔥${streakOf()} riding on it:\n🧠${live.cat ? ` [${live.cat}]` : ''} ${live.q}`);
+  if (!live) {
     g.trivia = { ...drawFromPool(ctx.peace, `trivia:${ctx.chat}`, TRIVIA_BANK), at: Date.now() };
     const cat = g.trivia.cat ? ` [${g.trivia.cat}]` : '';
-    return R(`🧠${cat} ${g.trivia.q}\n${g.trivia.o.map((o, i) => `${'ABCD'[i]}. ${o}`).join('\n')}\nTap a button, react 1️⃣-4️⃣, or answer .trivia <A-D>`,
-      { choices: g.trivia.o.map((o, i) => ({ label: `${'ABCD'[i]}. ${o}`.slice(0, 40), cmd: `.trivia ${'abcd'[i]}` })) });
+    return card(g.trivia, `🧠${cat} ${g.trivia.q}\n💰 Correct pays ₦20,000, no stake · streak 🔥${streakOf()}`);
   }
   const idx = 'abcd'.indexOf(ctx.args[0].toLowerCase());
-  if (idx < 0) return R(`🧠 Unknown option *${ctx.args[0]}* — question still live. Answer: .trivia <A-D>`);
-  const t = g.trivia; delete g.trivia;
+  if (idx < 0) return card(live,
+    `🧠 Unknown option *${ctx.args[0].slice(0, 40)}* — question still live for ₦20,000:\n🧠${live.cat ? ` [${live.cat}]` : ''} ${live.q}`);
+  const t = live; delete g.trivia;
   recordStreak(ctx.u, 'trivia', idx === t.a);
-  if (idx === t.a) { ctx.u.wallet += 20000; return R(`✅ Correct! +₦20,000. Wallet ₦${ctx.u.wallet.toLocaleString()}`); }
-  return R(`❌ Wrong. Answer: ${'ABCD'[t.a]}. ${t.o[t.a]}`);
+  const doors = [{ label: '🧠 Next question', id: '.trivia', why: 'Win another ₦20,000' },
+    { label: '🎲 Dice', id: '.dice', why: 'Free roll' },
+    { label: '❌⭕ Tic-tac-toe', id: '.ttt', why: 'Beat Devon for ₦10,000' }];
+  if (idx === t.a) { ctx.u.wallet += 20000;
+    return settleReply(`✅ Correct! +₦20,000. Wallet ${fmtN(ctx.u.wallet)} · streak 🔥${streakOf()}${streakOf() > 1 ? ' — keep it burning' : ''}. Next:`, doors, '🧠 Trivia doors'); }
+  return settleReply(`❌ Wrong. Answer: ${'ABCD'[t.a]}. ${t.o[t.a]} — streak reset to 🔥0, no stake lost, wallet ${fmtN(ctx.u.wallet)}. Run it back:`, doors, '🧠 Trivia doors');
 }, { aliases: ['quiz'] });
 cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', ctx => {
   if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing started. Usage: .scramble [easy|medium|hard]`);

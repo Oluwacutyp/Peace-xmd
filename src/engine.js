@@ -1890,7 +1890,9 @@ export class Peace {
         // UX25: ocr/update doors (handlers take no argument):
         'ocr','update'];
       if (NO_ARG.includes(entry.name) && args.length)
-        return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done. Usage: .${entry.name}`);
+        return doorReply(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${entry.name} takes no argument, nothing shown or done, nothing rolled or changed. Usage: .${entry.name} — bare door below applies at once:`,
+          [{ label: `▶️ .${entry.name}`, id: `.${entry.name}`, why: 'Bare command, applied at once' },
+           { label: '📖 Help', id: `.help ${entry.name}`, why: 'What this door does' }], '▶️ Bare door — applied at once');
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
       if (wmode === 'real' && entry.category === 'jianghu')
         return R('🌆 This group is Real World mode — Galaxy locked. Admin: .worldmode blend|galaxy');
@@ -2885,11 +2887,22 @@ export class Peace {
         return { text, buttons: defeatDoors(t.name), mentions };
       }
       case 'slots': case 'slot': {
-        { const tr = trailing(1, 'played', '.slots <bet>'); if (tr) return tr; }
-        if (args[0] !== undefined && !(/^\d+$/.test(args[0]) && parseInt(args[0]) >= 100 && parseInt(args[0]) <= u.wallet))
-          return R(`Usage: .slots <bet> — bet must be ₦100 to ${fmt(u.wallet)} (your wallet). Nothing played.`, ['.slots 1000', '.wallet']);
+        const slotOdds = 'Odds: triple 7️⃣ 50× (1 in 216), 💎 20×, other triple 8×, adjacent pair 1.5× — expected return 0.89×, minimum ₦100.';
+        const spinDoor = () => u.wallet >= 100
+          ? { label: `🎰 Spin ${fmt(Math.min(u.wallet, 1000))}`, id: `.slots ${Math.min(u.wallet, 1000)}`, why: 'Bet your wallet covers' } : null;
+        const slotDoors = () => [spinDoor(), dailyDoor(), workDoor()].filter(Boolean);
+        if (args.length > 1)
+          return doorReply(`⚠️ Extra “${args.slice(1).join(' ').slice(0, 40)}” — nothing played, wallet ${fmt(u.wallet)} untouched. ${slotOdds}`, slotDoors(), '🎰 Slots doors');
+        if (args[0] !== undefined && !(/^\d+$/.test(args[0]) && parseInt(args[0]) >= 100 && parseInt(args[0]) <= u.wallet)) {
+          const want = /^\d+$/.test(args[0]) ? parseInt(args[0]) : null;
+          const why = want === null ? `“${args[0].slice(0, 40)}” is not a bet`
+            : want < 100 ? `Bet ${fmt(want)} is ${fmt(100 - want)} under the ₦100 minimum`
+            : `Bet ${fmt(want)} exceeds wallet ${fmt(u.wallet)} — ${fmt(want - u.wallet)} short`;
+          return doorReply(`🎰 ${why}. Nothing played. Usage: .slots <bet>. ${slotOdds}`, slotDoors(), '🎰 Slots doors');
+        }
         const bet = args[0] === undefined ? Math.min(u.wallet, 1000) : parseInt(args[0]);
-        if (bet < 100) return R('Not enough to play (min ₦100). .daily — Nothing played.');
+        if (bet < 100) return doorReply(`🎰 Wallet ${fmt(u.wallet)} is ${fmt(100 - u.wallet)} short of the ₦100 minimum — nothing played. ${slotOdds} Earn the gap:`,
+          [dailyDoor(), workDoor(), storyDoor].filter(Boolean), '🎰 Slots doors');
         u.wallet -= bet;
         treasuryIn(this.db, bet, { kind: 'sink', from, detail: 'slots bet' });
         const faces = ['🍒', '🍋', '💎', '⭐', '🔔', '7️⃣'];
@@ -2901,7 +2914,12 @@ export class Peace {
         const win = treasuryPay(this.db, winWant, { kind: 'reward', to: from, detail: 'slots win' }).paid;
         u.wallet += win; this.gain(u, 10); recordEvent(this.db,{type:'slots',from,amount:win-bet,detail:spin.join('')});
         this.save();
-        return slotReply({ spin, bet, win, mult, wallet: u.wallet, name: u.name || '' });
+        const card = slotReply({ spin, bet, win, mult, wallet: u.wallet, name: u.name || '', want: winWant });
+        // No list here: econNarrate deed wrapper skips list
+        // replies, and the slots card must narrate in sync.
+        const doors = [...card.buttons,
+          ...(u.wallet >= 100 ? [] : [workDoor()].filter(Boolean))].slice(0, 3);
+        return { ...card, buttons: doors };
       }
       case 'math': {
         const tierArg = (args[0] || '').toLowerCase();

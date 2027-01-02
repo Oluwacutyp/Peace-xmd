@@ -41,10 +41,13 @@ export function slotCardSvg({ spin, bet, win, mult, wallet, name = '' } = {}) {
   <text x="515" y="499" font-family="sans-serif" font-size="24" font-weight="bold" fill="#FFD700" text-anchor="middle">♛ Forbes</text>
 </svg>`;
 }
-export function slotReply({ spin, bet, win, mult, wallet, name } = {}) {
+export function slotReply({ spin, bet, win, mult, wallet, name, want } = {}) {
   const faces = (Array.isArray(spin) ? spin.slice(0, 3) : []).map(f => clean(f, 8));
   const m = multFmt(mult);
-  const caption = `🎰 ${faces.join(' | ')}\n${win ? `Won ${money(win)}${m}` : `Lost ${money(bet)}`}. Wallet: ${money(wallet)}`;
+  const net = (Number.isFinite(win) ? win : 0) - (Number.isFinite(bet) ? bet : 0);
+  const short = Number.isFinite(want) && want > win
+    ? ` Treasury paid ${money(win)} of ${money(want)} wanted — ${money(want - win)} short.` : '';
+  const caption = `🎰 ${faces.join(' | ')}\n${win ? `Won ${money(win)}${m}` : `Lost ${money(bet)}`}. Wallet: ${money(wallet)} · net ${net >= 0 ? '+' : '-'}${money(Math.abs(net))}.${short} Odds: triple 7️⃣ 50×, 💎 20×, other triple 8×, adjacent pair 1.5× — expected return 0.89×.`;
   // exactButtons: spin-again is the current command repeated —
   // the decorator drops self-buttons unless the set is designed.
   return { text: caption, exactButtons: true,
@@ -52,7 +55,10 @@ export function slotReply({ spin, bet, win, mult, wallet, name } = {}) {
       mimetype: 'image/svg+xml', caption },
     // Button ids are the command sent on tap — label text as id
     // ("🎰 Spin again: .slots 1000") was a dead door.
-    buttons: [{ label: '🎰 Spin again',
-      id: Number.isFinite(bet) && bet > 0 ? `.slots ${Math.floor(Math.min(bet, 1e15))}` : '.slots' },
+    buttons: [Number.isFinite(bet) && bet > 0 && Number.isFinite(wallet) && wallet >= bet
+      ? { label: '🎰 Spin again', id: `.slots ${Math.floor(Math.min(bet, 1e15))}` }
+      : Number.isFinite(wallet) && wallet >= 100
+        ? { label: '🎰 Spin again', id: `.slots ${Math.floor(Math.min(wallet, 1000))}` }
+        : { label: '🎁 Claim daily', id: '.daily' },
       { label: '👑 Forbes', id: '.forbes' }] };
 }
