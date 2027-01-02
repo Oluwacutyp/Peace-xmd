@@ -343,6 +343,110 @@ const cleanFlag = v => Array.isArray(v) && v.length === 3
   && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(v[1])
   && typeof v[2] === 'string'
   && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(v[2]);
+// PvP/solo subgames are the same class (next51 residual): a
+// string bet on a live ttt/connect4 resign paid a
+// ₦1,999,999,998 pot nobody escrowed, junk rpsPvp/tttPvp/c4
+// trapped their doors forever or crashed internal, and junk
+// solo entries crashed .ttt/.guess/.hangman/.wordle/.riddle
+// or trapped .emojiguess at NaNs left. Real rounds — integer
+// escrowed bet, two real players, a board the door itself
+// could have produced (counts, turn, no settled winner) —
+// are untouched.
+const jidStr = v => typeof v === 'string' && v.length > 0
+  && v.length <= 128;
+const pvpBet = v => Number.isInteger(v) && v >= 0 && v <= 1e15;
+const cleanRpsPvp = v => isObj(v) && jidStr(v.from)
+  && jidStr(v.to) && v.from !== v.to
+  && ['rock', 'paper', 'scissors'].includes(v.choice)
+  && pvpBet(v.bet) && Number.isFinite(v.at);
+const TTT_LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],
+  [2,5,8],[0,4,8],[2,4,6]];
+const tttBoardOk = b => Array.isArray(b) && b.length === 9
+  && b.every(c => c === '' || c === 'X' || c === 'O')
+  && !TTT_LINES.some(([a, c, d]) => b[a] && b[a] === b[c]
+    && b[a] === b[d])
+  && b.some(c => !c);
+const tttCounts = b => [b.filter(c => c === 'X').length,
+  b.filter(c => c === 'O').length];
+const cleanTttSolo = b => tttBoardOk(b)
+  && tttCounts(b)[0] === tttCounts(b)[1];
+const cleanTttPvp = v => {
+  if (!isObj(v) || !jidStr(v.x) || !jidStr(v.o) || v.x === v.o
+      || !pvpBet(v.bet) || !tttBoardOk(v.board)) return false;
+  const [x, o] = tttCounts(v.board);
+  if (v.state === 'pending')
+    return x === 0 && o === 0 && v.turn === v.x;
+  return v.state === 'live'
+    && ((x === o && v.turn === v.x)
+      || (x === o + 1 && v.turn === v.o));
+};
+const c4Win = (b, p) => {
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
+    if (b[r][c] !== p) continue;
+    for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+      let n = 1;
+      while (n < 4 && b[r + dr * n]?.[c + dc * n] === p) n++;
+      if (n === 4) return true;
+    }
+  }
+  return false;
+};
+const cleanC4 = v => {
+  if (!isObj(v) || !jidStr(v.red) || !jidStr(v.yellow)
+      || v.red === v.yellow || !pvpBet(v.bet)
+      || !Array.isArray(v.board) || v.board.length !== 6
+      || !v.board.every(row => Array.isArray(row)
+        && row.length === 7
+        && row.every(c => c === '' || c === 'R' || c === 'Y'))
+      || c4Win(v.board, 'R') || c4Win(v.board, 'Y')
+      || !v.board.some(row => row.some(c => !c))) return false;
+  // Gravity: no piece floats above an empty cell.
+  for (let c = 0; c < 7; c++) {
+    let empty = false;
+    for (let r = 5; r >= 0; r--) {
+      if (!v.board[r][c]) empty = true;
+      else if (empty) return false;
+    }
+  }
+  const flat = v.board.flat();
+  const red = flat.filter(c => c === 'R').length;
+  const yellow = flat.filter(c => c === 'Y').length;
+  if (v.state === 'pending')
+    return red === 0 && yellow === 0 && v.turn === v.red;
+  return v.state === 'live'
+    && ((red === yellow && v.turn === v.red)
+      || (red === yellow + 1 && v.turn === v.yellow));
+};
+const cleanGuess = v => Number.isInteger(v) && v >= 1 && v <= 100;
+const cleanGuessState = v => isObj(v)
+  && Number.isInteger(v.lo) && Number.isInteger(v.hi)
+  && v.lo >= 1 && v.hi <= 100 && v.lo <= v.hi
+  && Number.isInteger(v.tries) && v.tries >= 0
+  && v.tries <= 10000;
+const letterList = v => Array.isArray(v) && v.length <= 26
+  && v.every(c => /^[a-z]$/.test(c))
+  && new Set(v).size === v.length;
+const cleanHang = v => isObj(v)
+  && typeof v.word === 'string' && /^[a-z]{3,20}$/.test(v.word)
+  && typeof v.cat === 'string' && v.cat.length <= 40
+  && letterList(v.got)
+  && (v.missed === undefined || letterList(v.missed))
+  && !(v.missed || []).some(c => v.got.includes(c))
+  && Number.isInteger(v.wrong) && v.wrong >= 0 && v.wrong <= 5
+  && [...v.word].some(c => !v.got.includes(c));
+const cleanWordle = v => isObj(v)
+  && typeof v.word === 'string' && /^[a-z]{5}$/.test(v.word)
+  && Array.isArray(v.tries) && v.tries.length <= 5
+  && v.tries.every(t => typeof t === 'string'
+    && /^[a-z]{5}$/.test(t) && t !== v.word);
+const cleanQuiz = (v, prompt) => isObj(v)
+  && typeof v[prompt] === 'string' && v[prompt].length > 0
+  && v[prompt].length <= 300
+  && Array.isArray(v.a) && v.a.length >= 1 && v.a.length <= 4
+  && v.a.every(a => typeof a === 'string' && a.length > 0
+    && a.length <= 64)
+  && typeof v.hint === 'string' && v.hint.length <= 200
+  && Number.isFinite(v.at) && v.at <= Date.now() + 60000;
 export function cleanGameChat(db, chat, from) {
   if (!isObj(db.games)) db.games = {};
   if (!isObj(db.math)) db.math = {};
@@ -360,6 +464,23 @@ export function cleanGameChat(db, chat, from) {
     if (g.squid !== undefined && !cleanSquid(g.squid))
       delete g.squid;
     if (g.flag !== undefined && !cleanFlag(g.flag)) delete g.flag;
+    if (g.rpsPvp !== undefined && !cleanRpsPvp(g.rpsPvp))
+      delete g.rpsPvp;
+    if (g.tttPvp !== undefined && !cleanTttPvp(g.tttPvp))
+      delete g.tttPvp;
+    if (g.c4 !== undefined && !cleanC4(g.c4)) delete g.c4;
+    if (g.ttt !== undefined && !cleanTttSolo(g.ttt)) delete g.ttt;
+    if (g.guess !== undefined && !cleanGuess(g.guess)) {
+      delete g.guess; delete g.guessState;
+    } else if (g.guessState !== undefined
+        && !cleanGuessState(g.guessState)) delete g.guessState;
+    if (g.hang !== undefined && !cleanHang(g.hang)) delete g.hang;
+    if (g.wordle !== undefined && !cleanWordle(g.wordle))
+      delete g.wordle;
+    if (g.riddle !== undefined && !cleanQuiz(g.riddle, 'q'))
+      delete g.riddle;
+    if (g.emoji !== undefined && !cleanQuiz(g.emoji, 'e'))
+      delete g.emoji;
     if (from) {
       cleanMinesEntry(g, 'mines:' + from);
       const bj = g['bj:' + from];
