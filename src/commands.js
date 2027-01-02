@@ -3,6 +3,7 @@
 // Reply shape: {text, buttons, mentions, media:{type,url|buffer,caption,mimetype},
 //               action:{type,...} | actions:[...]} — adapter executes actions.
 import { parsePollArgs } from './pollv6.js';
+import { jidList } from './settings.js';
 import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import { aiDownReply, scrubEnvLeak, friendlyError } from './replyquality.js';
 import { parseAdminBadge, readAdminBadge, recordAdminBadge, clearAdminBadge } from './adminbadge.js';
@@ -1133,14 +1134,14 @@ cmd('ban', 'group', 'Ban user from THIS group only (.fban = federation-wide)', c
     (targets.length < all.length ? '\n(owner/bot/you skipped)' : '');
   if (!ctx.isGroup) {
     if (!ctx.isOwner) return R('Owner only in DM. In a group, admins .ban locally.');
+    ctx.peace.db.banned = jidList(ctx.peace.db.banned);
     for (const t of targets)
       if (!ctx.peace.db.banned.includes(t)) ctx.peace.db.banned.push(t);
     return R(`🚫 ${targets.map(t => '@' + t.split('@')[0]).join(' ')} banned from the bot.${tail}`,
       { mentions: targets });
   }
   if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
-  const g = gset(ctx); (g.banned ??= []);
-  if (!Array.isArray(g.banned)) g.banned = [];
+  const g = gset(ctx); g.banned = jidList(g.banned);
   for (const t of targets) if (!g.banned.includes(t)) g.banned.push(t);
   return R(`🚫 ${targets.map(t => '@' + t.split('@')[0]).join(' ')} banned from this group (local only — other groups unaffected; .fban for federation-wide).${tail}`,
     { mentions: targets, action: act('participants', { op: 'remove', targets }) });
@@ -1150,6 +1151,7 @@ cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
   if (!targets.length) return R('✅ Who is unbanned? .unban @user, or reply to their message with .unban');
   if (!ctx.isGroup) {
     if (!ctx.isOwner) return R('Owner only in DM.');
+    ctx.peace.db.banned = jidList(ctx.peace.db.banned);
     const before = ctx.peace.db.banned.length;
     ctx.peace.db.banned = ctx.peace.db.banned.filter(x => !targets.includes(x));
     return R(ctx.peace.db.banned.length < before
@@ -1159,8 +1161,9 @@ cmd('unban', 'group', 'Lift local group ban (owner DM: bot-wide)', ctx => {
   }
   if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
   const g = gset(ctx);
-  const before = Array.isArray(g.banned) ? g.banned.length : 0;
-  g.banned = (Array.isArray(g.banned) ? g.banned : []).filter(x => !targets.includes(x));
+  g.banned = jidList(g.banned);
+  const before = g.banned.length;
+  g.banned = g.banned.filter(x => !targets.includes(x));
   return R(g.banned.length < before
     ? `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} unbanned in this group.`
     : `✅ ${targets.map(t => '@' + t.split('@')[0]).join(' ')} was not banned in this group — nothing changed.`,
@@ -1273,7 +1276,7 @@ cmd('presence', 'owner', 'Set bot presence', ctx => {
 }, { ownerOnly: true, usage: '.presence online|typing|recording|unavailable|status' });
 cmd('stats', 'owner', 'Bot statistics', ctx => R(
   `📊 Users ${Object.keys(ctx.peace.db.users).length} · Groups ${Object.keys(ctx.peace.db.groups).length}` +
-  ` · Banned ${ctx.peace.db.banned.length} · Mode ${ctx.peace.db.settings.mode}` +
+  ` · Banned ${jidList(ctx.peace.db.banned).length} · Mode ${ctx.peace.db.settings.mode}` +
   ` · Economy ₦${Object.values(ctx.peace.db.users).reduce((s, u) => s + u.wallet + u.bank, 0).toLocaleString()}`),
   { ownerOnly: true });
 cmd('restart', 'owner', 'Restart the bot process', () =>

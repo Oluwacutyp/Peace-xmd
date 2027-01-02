@@ -10,6 +10,7 @@ import { syncTreasury } from './coherence.js';
 import { regroupRefusal, recordRegroup, travelPlan } from './regroup.js';
 import { resolveForces } from './forces.js';
 import { recordLedger, treasuryIn } from './groupfocus.js';
+import { jidList } from './settings.js';
 const R=(text,extra={})=>({text,buttons:[],...extra});
 // servercap25: live-tail law (servercap24 sibling) — finite, future,
 // <=31d, no coercion; corrupt tails grant no benefit.
@@ -107,7 +108,7 @@ export function ensureOwnerSyndicate(db, owner, chat='', opts={}){
  // bot itself is never Boss when a real owner identity is known (sudo).
  let boss=canonicalJid(db,owner);
  if(botJid&&sameIdentity(db,boss,botJid)){
-   const alt=(db.sudo||[]).map(j=>canonicalJid(db,j))
+   const alt=jidList(db.sudo).map(j=>canonicalJid(db,j))
      .find(j=>j&&!sameIdentity(db,j,botJid));
    if(alt) boss=alt;
  }

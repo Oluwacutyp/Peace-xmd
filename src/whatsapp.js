@@ -27,7 +27,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Peace } from './engine.js';
-import { joinCountryCode } from './settings.js';
+import { joinCountryCode, jidList } from './settings.js';
 import { cardArt } from './cardart.js';
 // House card art via cardArt so the manifest-gated photoreal
 // override serves poll/livephoto/products headers and sticker
@@ -2221,7 +2221,7 @@ async function start() {
     const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
     // Anti-promote/demote: revert changes not made by owner/sudo/bot itself.
     const decision = adminEventDecision({ action, author,
-      trusted: [me, peace.owner, ...(peace.db.sudo || [])],
+      trusted: [me, peace.owner, ...jidList(peace.db.sudo)],
       antipromote: g.antipromote, antidemote: g.antidemote });
     if (decision.revert) {
       await sock.groupParticipantsUpdate(id, participants,
@@ -2264,7 +2264,7 @@ async function start() {
           mentions: [p] }).catch(() => {});
         continue;
       }
-      if (action === 'add' && ((g.banned || []).includes(p) || fedBanHit(peace.db, id, p))) {
+      if (action === 'add' && (jidList(g.banned).includes(p) || fedBanHit(peace.db, id, p))) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
         await sock.sendMessage(id, { text: `🚫 ${tag} removed — banned here${fedBanHit(peace.db, id, p) ? ' (federation ban)' : ' (local ban)'}.`,
           mentions: [p] }).catch(() => {});

@@ -30,15 +30,20 @@ export const PROFILES = {
     doors: [['🛠️ Admin panel','.adminpanel'],['🥷 Menu','.menu']],
     home: 'Utility and admin only up front. Minimal buttons, minimal pulse.', pulse: 0, footer: false },
 };
+// hasOwn, not PROFILES[x]: 'constructor'/'toString' resolve
+// through the prototype and read as a profile with no icon,
+// doors or home -- .focus showed undefined and crashed.
+const isProfile = v => typeof v === 'string'
+  && Object.hasOwn(PROFILES, v);
 export const emphasisOf = (db, chat, from) => {
   const personal = db?.personalFocus?.[from] || db?.users?.[from]?.emphasis;
-  if (PROFILES[personal]) return personal;
+  if (isProfile(personal)) return personal;
   const group = db?.groups?.[chat]?.emphasis;
-  return PROFILES[group] ? group : 'galaxy';
+  return isProfile(group) ? group : 'galaxy';
 };
 export const profileOf = (db, chat, from) => PROFILES[emphasisOf(db, chat, from)];
 export function orderCats(cats, emphasis) {
-  const lead = PROFILES[emphasis]?.cats || [];
+  const lead = isProfile(emphasis) ? PROFILES[emphasis].cats : [];
   return [...lead.filter(c => cats.includes(c)), ...cats.filter(c => !lead.includes(c))];
 }
 // Post-decorator density: quiet caps buttons at 2 and drops footer;
@@ -51,7 +56,7 @@ export function applyEmphasis(reply, emphasis) {
   // pairs): profile doors must not pad it. Quiet is the one
   // exception (Batch 2 item 19, quiet-2 law): truly minimal means
   // designed sets slice to 2 too — confirm pairs are 2 and survive.
-  const p = PROFILES[emphasis] || PROFILES.galaxy;
+  const p = isProfile(emphasis) ? PROFILES[emphasis] : PROFILES.galaxy;
   if (emphasis === 'quiet') {
     reply.buttons = (reply.buttons || []).slice(0, 2);
     reply.choices = (reply.choices || []).slice(0, 2);
@@ -525,13 +530,13 @@ cmd('focus', 'group', 'Group emphasis: galaxy|military|yoruba|business|gaming|qu
   if (args[0] === 'me') {
     if (args[1] === 'off') { delete ctx.u.emphasis; if (db.personalFocus) delete db.personalFocus[ctx.from];
       return R('🎛️ Personal focus cleared — you follow the group focus again.', { buttons: [{ label: '🎛️ Focus', id: '.focus' }] }); }
-    if (!PROFILES[args[1]]) return R('🎛️ Personal focus: .focus me galaxy|military|yoruba|business|gaming|quiet',
+    if (!isProfile(args[1])) return R('🎛️ Personal focus: .focus me galaxy|military|yoruba|business|gaming|quiet',
       { buttons: profileButtons() });
     ctx.u.emphasis = args[1]; (db.personalFocus ??= {})[ctx.from] = args[1];
     return R(`${PROFILES[args[1]].icon} Your personal focus: *${PROFILES[args[1]].label}* — your menu/home lead with it in every group. Commands unchanged.`,
       { buttons: [{ label: '🥷 Menu', id: '.menu' }, { label: '🎛️ Focus', id: '.focus' }] });
   }
-  if (!PROFILES[args[0]]) return R(`🎛️ Unknown focus “${args[0].slice(0, 40)}” — nothing changed. Focus profiles: galaxy · military · yoruba · business · gaming · quiet\nExample: .focus yoruba`,
+  if (!isProfile(args[0])) return R(`🎛️ Unknown focus “${args[0].slice(0, 40)}” — nothing changed. Focus profiles: galaxy · military · yoruba · business · gaming · quiet\nExample: .focus yoruba`,
     { buttons: profileButtons() });
   if (ctx.isGroup && !ctx.isAdmin && !ctx.isOwner)
     return R('🎛️ Group focus is admin-only. Your own: .focus me ' + args[0],

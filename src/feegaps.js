@@ -10,7 +10,7 @@ import { rssMbSafe } from './corepack.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { SETTINGS_SCHEMA, settingDef, settingDoor, resolveSetting,
   setSetting, OWNER_VARIABLES, ownerVariable, variableValue,
-  setVariable }
+  setVariable, jidList }
   from './settings.js';
 import vm from 'node:vm';
 
@@ -451,7 +451,7 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
     `\n💟 autoreact: ${variableValue(ctx.peace.db, ownerVariable('autoreact'))} · gcpresence: ${variableValue(ctx.peace.db, ownerVariable('gcpresence'))}` +
     `\n👁️ status react mode: ${s.statusReactMode || 'content'}${s.statusReactMode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''} (.autolike content|random|<emoji>)` +
-    `\nMode: ${variableValue(ctx.peace.db, ownerVariable('mode'))} · Prefix: ${variableValue(ctx.peace.db, ownerVariable('prefix'))} · Sudo: ${(ctx.peace.db.sudo || []).length}`);
+    `\nMode: ${variableValue(ctx.peace.db, ownerVariable('mode'))} · Prefix: ${variableValue(ctx.peace.db, ownerVariable('prefix'))} · Sudo: ${jidList(ctx.peace.db.sudo).length}`);
 }, { ownerOnly: true });
 
 // ── Presence / privacy (owner) ───────────────────────────────────────────
@@ -613,22 +613,22 @@ cmd('addsudo', 'owner', 'Add sudo user (owner-level commands)', ctx => {
   // live bug family); mention, quoted author, or a real number.
   const t = resolveGroupTargets(ctx).targets[0];
   if (!t) return R('🥷 Who becomes sudo? .addsudo @user, reply to their message with .addsudo, or .addsudo 2348012345678');
-  const sudo = (ctx.peace.db.sudo ??= []);
+  const sudo = (ctx.peace.db.sudo = jidList(ctx.peace.db.sudo));
   if (!sudo.includes(t)) sudo.push(t);
   return R(`🥷 @${t.split('@')[0]} is now sudo.`, { mentions: [t] });
 }, { ownerOnly: true, trueOwnerOnly: true, usage: '.addsudo @user' });
 cmd('delsudo', 'owner', 'Remove sudo user', ctx => {
   const t = ctx.mentions[0]; if (!t) return R('Usage: .delsudo @user');
-  ctx.peace.db.sudo = (ctx.peace.db.sudo || []).filter(x => x !== t);
+  ctx.peace.db.sudo = jidList(ctx.peace.db.sudo).filter(x => x !== t);
   return R(`⚪ @${t.split('@')[0]} sudo removed.`, { mentions: [t] });
 }, { ownerOnly: true, trueOwnerOnly: true, usage: '.delsudo @user' });
 cmd('sudolist', 'owner', 'List sudo users', ctx => {
-  const sudo = ctx.peace.db.sudo || [];
+  const sudo = jidList(ctx.peace.db.sudo);
   return R(sudo.length ? `🥷 Sudo:\n${sudo.map(s => '@' + s.split('@')[0]).join('\n')}` : 'No sudo users.',
     { mentions: sudo });
 }, { ownerOnly: true, aliases: ['checksudo'] });
 cmd('banlist', 'owner', 'List banned users', ctx => {
-  const b = ctx.peace.db.banned || [];
+  const b = jidList(ctx.peace.db.banned);
   return R(b.length ? `🚫 Banned:\n${b.map(s => '@' + s.split('@')[0]).join('\n')}` : 'Nobody banned.',
     { mentions: b });
 }, { ownerOnly: true });

@@ -100,6 +100,19 @@ export const settingDoor = def => !def.scope || def.scope === 'owner'
 // antiforeign:'off' used to remove EVERY joiner (no number
 // starts with 'off') while the .antiforeign door said off, and
 // antifake:'off' removed every non-234 joiner.
+// Sudo/banned lists: a legacy/corrupt store may hold a bare
+// string, an object, or junk entries. A string's .includes is a
+// SUBSTRING match -- sudo merely containing a member's JID
+// granted owner commands, a group banned string removed that
+// member -- while .map/.push/.filter crashed the list doors and
+// an object crashed every command. One reader: a real JID
+// string is one entry, an array keeps its real JID entries
+// (deduped), anything else is nobody.
+export const jidList = v => [...new Set(
+  (Array.isArray(v) ? v : typeof v === 'string' ? [v] : [])
+    .filter(x => typeof x === 'string'
+      && /^[^\s@]+@(s\.whatsapp\.net|lid)$/.test(x)))];
+
 export const joinCountryCode = g =>
   /^[1-9]\d{0,3}$/.test(String(g?.antiforeign || ''))
     ? String(g.antiforeign)
@@ -189,6 +202,33 @@ export function migrateSettings(db) {
         && !['en', 'yo', 'pcm', 'ha', 'ig'].includes(prefs.language)) {
       delete prefs.language;
       migrated.push('accessPrefs.language:junk->default');
+    }
+  }
+  // Sudo/banned/personalFocus stored shapes (see jidList):
+  // normalize at load so no reader meets a string/object list,
+  // and drop focus values that are not real profiles
+  // ('constructor' passed PROFILES[] prototype lookup).
+  for (const k of ['sudo', 'banned']) {
+    if (db[k] !== undefined
+        && JSON.stringify(db[k]) !== JSON.stringify(jidList(db[k]))) {
+      db[k] = jidList(db[k]); migrated.push(`${k}:junk->list`);
+    }
+  }
+  for (const g of Object.values(db.groups || {})) {
+    if (!g || typeof g !== 'object' || g.banned === undefined)
+      continue;
+    if (JSON.stringify(g.banned)
+        !== JSON.stringify(jidList(g.banned))) {
+      g.banned = jidList(g.banned);
+      migrated.push('group.banned:junk->list');
+    }
+  }
+  const profiles = ['galaxy', 'military', 'yoruba', 'business',
+    'gaming', 'quiet'];
+  for (const [who, v] of Object.entries(db.personalFocus || {})) {
+    if (!profiles.includes(v)) {
+      delete db.personalFocus[who];
+      migrated.push('personalFocus:junk->default');
     }
   }
   return migrated;

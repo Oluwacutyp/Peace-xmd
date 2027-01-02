@@ -11,7 +11,7 @@ import { RetryRegistry, errorReply } from './errors.js';
 import { journalBegin, journalComplete, journalInterrupted,
   journalDigest, journalKey, commandKind } from './journal.js';
 import { resolveSetting, migrateSettings, settingDef,
-  ownerVariable, settingDoor } from './settings.js';
+  ownerVariable, settingDoor, jidList } from './settings.js';
 import { displayNameFor } from './identity.js';
 import { resolveGroupTargets } from './grouptargets.js';
 import { randomBytes } from 'node:crypto';
@@ -785,7 +785,7 @@ export class Peace {
       const rendered = renderDisplayNames(fixLidMentions(applyEmphasis(decorateReply(r, { cmd,
         arg, known: KNOWN, meta: META_ALL,
         isGroup, isAdmin: !!opts.isAdmin, isTrueOwner,
-        isOwner: isTrueOwner || (this.db.sudo || []).includes(from),
+        isOwner: isTrueOwner || jidList(this.db.sudo).includes(from),
         category: meta?.category || 'economy' }), emphasisOf(this.db, opts.chat, from)), users), users);
       return applyAccess(rendered, accessPrefsOf(this.db, from),
         { from, skipAudio: cmd === 'access' });
@@ -805,11 +805,13 @@ export class Peace {
   _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false, meta = null, _confirmed = '' }) {
     const raw = String(text).trim();
     this.db.settings ??= { mode: 'public', prefix: '.', anticall: false };
-    this.db.banned ??= []; this.db.games ??= {}; this.db.reminders ??= []; this.db.sudo ??= [];
+    this.db.banned = jidList(this.db.banned);
+    this.db.games ??= {}; this.db.reminders ??= [];
+    this.db.sudo = jidList(this.db.sudo);
     const isOwnerEarly = (this.owner && from === this.owner) || this.db.sudo.includes(from);
     if (this.db.banned.includes(from) && !isOwnerEarly) return null;
     if (isGroup && !isAdmin && !isOwnerEarly &&
-        (this.db.groups[chat]?.banned || []).includes(from))
+        jidList(this.db.groups[chat]?.banned).includes(from))
       return { text: `🚫 @${from.split('@')[0]} is banned from this group (local ban).`,
         buttons: [], mentions: [from],
         actions: [{ type: 'participants', op: 'remove', targets: [from] }] };

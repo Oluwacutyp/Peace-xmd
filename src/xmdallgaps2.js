@@ -8,6 +8,7 @@
 // mainmenu) are menu labels in the mined repos, not commands — skipped.
 // No stubs: key-gated AI says so honestly when unconfigured.
 import { warnLimitOf, filterMap, setFilter, FILTER_MAX, FILTER_KW_MAX } from './defence.js';
+import { jidList } from './settings.js';
 import fs from 'node:fs';
 import { publicUrlGuard } from './smdpack.js';
 import { aiDownText, scrubEnvLeak, friendlyError } from './replyquality.js';
@@ -191,7 +192,7 @@ cmd('fancytext', 'makers', 'Fancy unicode text in 14 styles', ctx => {
 
 // ── Sudo / pairing / update (owner) ──────────────────────────────────────
 cmd('sudo', 'owner', 'Sudo list, or .sudo @user / .sudo del @user (true owner)', ctx => {
-  const list = (ctx.peace.db.sudo ??= []);
+  const list = (ctx.peace.db.sudo = jidList(ctx.peace.db.sudo));
   const sub = (ctx.args[0] || '').toLowerCase();
   const target = ctx.mentions[0]
     || (ctx.args.find(a => /^\d{8,15}$/.test(a.replace(/\D/g, '')))

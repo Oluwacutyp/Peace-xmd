@@ -8,6 +8,7 @@
 // name->gender guessing. Peace already beat ~half their plugin list
 // (bible, carbon, warn, poll, tts, viewonce, autoreact, setprefix...).
 import { HOUSE, frame } from './house.js';
+import { jidList } from './settings.js';
 import { friendlyError } from './replyquality.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
 
@@ -513,7 +514,7 @@ cmd('ytsearch', 'downloaders', 'Search YouTube: top 5 results with links', guard
     '\n\nDownload: .play <title> · .video <link>');
 }), { usage: '.ytsearch <query>' });
 cmd('addowner', 'owner', 'Owner list: .addowner @user | del @user | list', ctx => {
-  const sudo = (ctx.peace.db.sudo ??= []);
+  const sudo = (ctx.peace.db.sudo = jidList(ctx.peace.db.sudo));
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'list' || (!ctx.mentions[0] && sub !== 'del'))
     return R(`👑 Owners: ${[ctx.peace.owner, ...sudo].filter(Boolean).map(tag).join(' ') || 'none set'}`,
