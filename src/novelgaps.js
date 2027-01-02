@@ -8,7 +8,7 @@
 // Blood Warlock ch.819-833 (soul purity vs level, world evolution
 // stages, loyal follower binding, blueprint/taming pact).
 // Original text. VIP dormant, gear combat-only, body levels.
-import { ensureJ, attributes } from './jianghu.js';
+import { ensureJ, attributes, stoneGate } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
 import { attachCard } from './cardart.js';
 import { energyGate } from './energy.js';
@@ -138,7 +138,7 @@ cmd('pointstore', 'Point store: hidden stock limits, sold out is sold out (.poin
     if (!Object.hasOwn(STORE, item)) return R(`Unknown item “${String(ctx.args[1] || '').slice(0, 40)}” — nothing bought. Stock: ${Object.keys(STORE).join(', ')}`);
     if (g.store[item] <= 0) return R(`🚫 *${STORE[item][0]} SOLD OUT* — the store never reveals stock limits; when it is gone, it is gone.`);
     const price = STORE[item][1];
-    if (j.stones < price) return R(`Need ${price} spirit stones (have ${j.stones}).`);
+    if (j.stones < price) return stoneGate(j, price, `Buying the ${STORE[item][0]}`, `.pointstore buy ${item}`);
     j.stones -= price; g.store[item]--; g.bought[item] = (g.bought[item] || 0) + 1;
     return attachCard(R(`🛒 Bought *${STORE[item][0]}* for ${price} stones. Owned: ${g.bought[item]}. Remaining stock: the store does not say.\n🎙️ ${STORE_LORE[item][0]}`, ['.pointstore']), `lore/store-${item}.jpg`, `🛒 ${STORE[item][0]}`);
   }
@@ -290,7 +290,7 @@ cmd('blueprintpact', 'Pact for formulas, blueprints and beast-taming methods (.b
   const _d = door(ctx, '.blueprintpact [sign]', { sign: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), g = gaps(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'sign') {
-    if (j.stones < 100) return R(`Need 100 stones as pact earnest (have ${j.stones}).`);
+    if (j.stones < 100) return stoneGate(j, 100, 'Signing the blueprint pact (earnest stones)', '.blueprintpact sign');
     j.stones -= 100;
     const got = ['Lesser Energy Generator formula', 'Sky Destroyer blueprint fragment', 'Mutant beast taming method', 'Soul Stone refining formula'][Math.floor(ctx.peace.rng() * 4)];
     g.blueprints.push(got);

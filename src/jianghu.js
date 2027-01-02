@@ -1620,7 +1620,8 @@ function bloodGate(j, need, action, resource, retry) {
 // player now. Name the exact shortfall and only earn/refill doors
 // whose price/energy/sect the player already meets, priced, with
 // the landing total; progress doors when none is in hand yet.
-function coreGate(j, need, action, retry) {
+// Exported scenedelta17: novel stones/cores walls ride the same gates.
+export function coreGate(j, need, action, retry) {
   const have = Math.max(0, Math.floor(j.cores) || 0), missing = need - have, doors = [];
   if (j.stones >= 20) { const packs = Math.ceil(missing / 10);
     doors.push({ label: '🧬 Evolution stone (+10 cores)', id: '.systemshop evolutionstone',
@@ -1639,7 +1640,7 @@ function coreGate(j, need, action, retry) {
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Earn cores — applied at once');
 }
-function stoneGate(j, need, action, retry) {
+export function stoneGate(j, need, action, retry) {
   const have = Math.max(0, Math.floor(j.stones) || 0), missing = need - have, doors = [];
   if (j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
     why: `${SECTS[j.sect]?.name || 'your sect'} · 15 energy` });

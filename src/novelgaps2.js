@@ -12,7 +12,7 @@
 // exclusive for normal humans, shadow/dragon exception, shared pool
 // drain, crystal overfill breaks, body limit).
 // Original text. VIP dormant, gear combat-only, body levels.
-import { ensureJ, attributes } from './jianghu.js';
+import { ensureJ, attributes, coreGate, stoneGate } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
 import { attachCard } from './cardart.js';
 import { energyGate } from './energy.js';
@@ -251,7 +251,7 @@ cmd('gluttonraise', 'Raise a Glutton: feast to grow, hunger to pay (.gluttonrais
   const _d = door(ctx, '.gluttonraise [feast|cure]', { feast: 1, cure: 1 }); if (_d) return _d;
   const j = ensureJ(ctx.u), d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'feast') {
-    if (j.cores < 3) return R(`🍖 Feasting needs 3 monster cores (have ${j.cores}). Hunt first.`);
+    if (j.cores < 3) return coreGate(j, 3, 'Feasting to raise the Glutton', '.gluttonraise feast');
     j.cores -= 3; d.glutton.feasts++;
     d.glutton.hunger = Math.min(100, d.glutton.hunger + 15);
     if (d.glutton.feasts % 4 === 0 && d.glutton.stage < 4) d.glutton.stage++;
@@ -259,7 +259,7 @@ cmd('gluttonraise', 'Raise a Glutton: feast to grow, hunger to pay (.gluttonrais
   }
   if (sub === 'cure') {
     if (d.glutton.stage === 0) return R('🍖 No Glutton corruption to cure.');
-    if (j.stones < 50) return R(`Need 50 stones for medallion + qi rite (have ${j.stones}).`);
+    if (j.stones < 50) return stoneGate(j, 50, 'The medallion + qi cure rite', '.gluttonraise cure');
     j.stones -= 50; d.glutton.stage = 0; d.glutton.hunger = 50; d.glutton.cured++;
     return R('🪙 Medallion pressed to chest, qi drives the red corruption out as mist. Human again — no Glutton abilities remain.', ['.gluttonraise']);
   }

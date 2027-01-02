@@ -7,7 +7,7 @@
 // manual economy, unique-donor blood, qi stages, pack rules/bond marks,
 // chess grades, companion contracts, recipe crafting, knight cap.
 // Original text/world; genre mechanics. VIP dormant, gear combat-only.
-import { ensureJ, gainQi, qiNeed, jPower, bodyPower, attributes, REALMS, SECTS, REGIONS, SYSTEMS, statCapFor, expYield, ABILITIES } from './jianghu.js';
+import { ensureJ, gainQi, qiNeed, jPower, bodyPower, attributes, REALMS, SECTS, REGIONS, SYSTEMS, statCapFor, expYield, ABILITIES, coreGate, stoneGate } from './jianghu.js';
 import { attachComposed } from './cardart.js';
 import { existingOperative } from './geography.js';
 import { waitText, doorReply } from './corepack.js';
@@ -22,6 +22,47 @@ const energyWall = (ctx, j, need, action, stands) => {
   return g;
 };
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
+// Multi-resource rite gate (scenedelta17): cure/detox/curse/tree/scar
+// walls named a flat "needs A + B (have x/y)" with no missing count
+// and no door. Name every short part's exact missing and only earn
+// doors that work for this player now, commit + quick-menu.
+const riteGate = (j, action, retry, parts) => {
+  const short = parts.filter(x => x.have < x.need), doors = [];
+  for (const x of short) {
+    if (x.kind === 'herbs') {
+      if (j.profession && j.energy >= 15) doors.push({
+        label: `🌿 Profession work (+${j.profession === 'herbalist' ? 3 : 2} herbs)`,
+        id: '.profession work',
+        why: `${j.profession} gathering · 15 energy · lands ${x.have + (j.profession === 'herbalist' ? 3 : 2)} herbs` });
+      else if (j.energy >= 12) { const r = REGIONS[j.region] || REGIONS.qinghe;
+        doors.push({ label: `🌿 Roam ${r.name} for herbs`, id: '.explore',
+          why: r.loot === 'herbs' ? `roaming finds herbs here · 12 energy` : `victory pays stones/cores, roaming finds ${r.loot} · 12 energy` }); }
+    } else if (x.kind === 'stones') {
+      if (j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+5–19 stones)',
+        id: '.sect errand', why: `${SECTS[j.sect]?.name || 'your sect'} · 15 energy` });
+      else if (j.energy >= 12) { const r = REGIONS[j.region] || REGIONS.qinghe;
+        doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger * 6} stones)`, id: '.explore',
+          why: `victory pays +${r.danger * 6} stones · 12 energy` }); }
+      else if (!j.sect) doors.push({ label: '🏯 Join a sect (errands pay stones)',
+        id: '.sect', why: 'errands pay +5–19 stones a run' });
+    } else if (x.kind === 'crystals') {
+      if (j.energy >= 15) doors.push({ label: '💎 Hunt beast crystals (+1–3)',
+        id: '.beastcrystal hunt', why: 'crystal beasts · 15 energy' });
+      else if (j.cores >= 5) doors.push({ label: '💎 Convert cores (5 → 1 crystal)',
+        id: '.beastcrystal convert 1', why: `${j.cores} cores held` });
+    }
+  }
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)} — gathering/hunts need 12–15` });
+  const wants = parts.map(x => `${x.need} ${x.label}`).join(' + ');
+  const held = parts.map(x => x.have).join('/');
+  const missing = short.map(x => `${x.need - x.have} more ${x.label}`).join(' and ');
+  return doorReply(
+    `🪷 *${action}* — wants ${wants}; you hold ${held}, ${missing}. ` +
+    `None of it ticks back; gather now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Gather — applied at once');
+};
 const DAY = 86400e3;
 
 // ── ensureNovel corrupt-state coherence ─────────────────────────────
@@ -29001,7 +29042,7 @@ cmd('qistage', 'Qi stages: internal circulation, weapon infusion, external proje
     if (n.qiStage >= 2) return R('☯️ External Projection mastered. Qi leaves the body and obeys.');
     const needRealm = n.qiStage; // infusion at Qi Condensation, projection at Foundation
     if (j.realm < needRealm) return R(`*${stages[n.qiStage + 1]}* needs ${REALMS[needRealm]} (you ${REALMS[j.realm]}).`);
-    if (j.stones < 30) return R('Training costs 30 spirit stones.');
+    if (j.stones < 30) return stoneGate(j, 30, `Training ${stages[n.qiStage + 1]}`, '.qistage train');
     j.stones -= 30; n.qiStage++; j.aura += 1;
     return R(`☯️⚡ *QI STAGE — ${stages[n.qiStage]}!* Aura +1, power ${jPower(ctx.u)}. ${n.qiStage === 1 ? 'Qi coats your weapon.' : 'Qi strikes at range now.'}`, ['.qistage', '.duel']);
   }
@@ -29087,7 +29128,7 @@ cmd('recipe', 'Recipe crafting: specific beast cores unlock specific gear', ctx 
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (RECIPES[sub]) {
     const [label, cores, fx] = RECIPES[sub];
-    if (j.cores < cores) return R(`*${label}* recipe needs ${cores} monster cores (have ${j.cores}). Specific cores, specific gear — no generic crafting.`);
+    if (j.cores < cores) return coreGate(j, cores, `Crafting the ${label} (specific cores, specific gear — no generic crafting)`, `.recipe ${sub}`);
     j.cores -= cores; fx(j);
     return R(`⚒️🧪 *${label} crafted* from ${cores} cores. Power ${jPower(ctx.u)}. (Combat gear — breakthrough still belongs to the body.)`, ['.recipe', '.duel']);
   }
@@ -29133,7 +29174,9 @@ cmd('deathodds', 'Death penalty odds + cure quest for crippled constitution', ct
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u);
   if ((ctx.args[0] || '').toLowerCase() === 'cure') {
     if (!n.crippled) return R('Your constitution is whole. No cure needed.');
-    if (j.mats.herbs < 10 || j.stones < 50) return R(`Cure quest needs 10 herbs + 50 stones (have ${j.mats.herbs}/${j.stones}). A healer, a furnace, a second chance.`);
+    if (j.mats.herbs < 10 || j.stones < 50) return riteGate(j, 'The cure quest (a healer, a furnace, a second chance)', '.deathodds cure', [
+      { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 },
+      { label: 'stones', kind: 'stones', have: j.stones, need: 50 }]);
     j.mats.herbs -= 10; j.stones -= 50; n.crippled = false;
     return R('🪷 *Constitution cured.* Meridians re-knit. Death took its price and gave you back.');
   }
@@ -29474,7 +29517,7 @@ cmd('dualpath', 'Qi vs mana: incompatible pools, dragon hybrids alone fuse both'
   }
   if (sub === 'purge') {
     if (!n.dual.path) return R('No pool shaped yet. .dualpath qi|mana');
-    if (j.stones < 50) return R(`Purging your ${n.dual.path} meridians costs 50 stones (have ${j.stones}).`);
+    if (j.stones < 50) return stoneGate(j, 50, `Purging your ${n.dual.path} meridians`, '.dualpath purge');
     j.stones -= 50; const old = n.dual.path;
     n.dual.path = null; n.dual.qiPool = 0; n.dual.manaPool = 0;
     return R(`🪷 Meridians purged of ${old}. Empty, aching, free. Choose again: .dualpath qi|mana`, ['.dualpath qi', '.dualpath mana']);
@@ -29496,7 +29539,7 @@ cmd('beastcrystal', 'Beast crystals: hunt/convert, four sinks (pet/gear/pill/tre
   }
   if (sub === 'convert') {
     const qty = Math.max(1, parseInt(ctx.args[1]) || 1);
-    if (j.cores < qty * 5) return R(`Converting needs 5 monster cores per beast crystal (have ${j.cores}).`);
+    if (j.cores < qty * 5) return coreGate(j, qty * 5, `Converting ${qty} beast crystal${qty > 1 ? 's' : ''} (5 cores each)`, `.beastcrystal convert ${qty}`);
     j.cores -= qty * 5; n.beastCrystals += qty;
     return R(`💎 ${qty * 5} cores condensed into ${qty} beast crystal(s). Held ${n.beastCrystals}.`, ['.beastcrystal']);
   }
@@ -29548,7 +29591,7 @@ cmd('pet', 'Pet: adopt, feed crystals, branching evolution (swift/armored/arcane
   if (sub === 'adopt') {
     if (n.pet) return R(`🐾 ${n.pet.name} already rides with you (${n.pet.form}, power ${n.pet.power}). One heart, one pet.`);
     const name = ctx.args.slice(1).join(' ') || 'Little Beast';
-    if (j.cores < 10) return R(`Adopting a spirit-beast egg costs 10 monster cores (have ${j.cores}).`);
+    if (j.cores < 10) return coreGate(j, 10, 'Adopting a spirit-beast egg', `.pet adopt ${name}`);
     j.cores -= 10;
     n.pet = { name, form: 'Spirit Cub', xp: 0, level: 1, power: 30, branch: null, evolutions: 0 };
     syncServant();
@@ -29592,7 +29635,7 @@ cmd('beasthuman', 'Beast-human lines: manufactured solution vs natural line vs h
   const bh = n.beastHuman;
   if (BEASTHUMAN[sub] && sub !== bh.line) {
     if (bh.line) {
-      if (j.stones < 60) return R(`Purging the ${BEASTHUMAN[bh.line][1]} from your blood costs 60 stones (have ${j.stones}). Lines do not stack.`);
+      if (j.stones < 60) return stoneGate(j, 60, `Purging the ${BEASTHUMAN[bh.line][1]} from your blood (lines do not stack)`, `.beasthuman ${sub}`);
       j.stones -= 60; bh.level = 0; bh.instability = 0;
     }
     bh.line = sub;
@@ -29657,7 +29700,9 @@ cmd('curse', 'Cursed retainer: build loyalty, remove the curse, they choose to s
   if (sub === 'remove') {
     if (c.freed) return R('Already freed.');
     if (j.mats.herbs < 6 || j.stones < 40)
-      return R(`Curse-removal rite needs 6 herbs + 40 stones (have ${j.mats.herbs}/${j.stones}).`);
+      return riteGate(j, 'The curse-removal rite', '.curse remove', [
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 6 },
+        { label: 'stones', kind: 'stones', have: j.stones, need: 40 }]);
     j.mats.herbs -= 6; j.stones -= 40; c.freed = true;
     const stayChance = Math.min(0.95, 0.15 + c.loyalty / 125 + n.merit / 500);
     const stays = ctx.peace.rng() < stayChance;
@@ -29836,7 +29881,10 @@ cmd('spirittree', 'Territory spirit tree: plant, tend, harvest, grow the artifac
   if (sub === 'plant') {
     if (tree) return R(`🌳 ${REGIONS[region].name} already holds a spirit tree (Lv${tree.level}, planted by ${tree.ownerName}). Tend or harvest it.`);
     if (n.beastCrystals < 3 || j.mats.herbs < 10 || j.stones < 50)
-      return R(`Planting a territory spirit tree needs 3 beast crystals + 10 herbs + 50 stones (have ${n.beastCrystals}/${j.mats.herbs}/${j.stones}). Crystals: .beastcrystal hunt`);
+      return riteGate(j, 'Planting a territory spirit tree', '.spirittree plant', [
+        { label: 'beast crystals', kind: 'crystals', have: n.beastCrystals, need: 3 },
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 },
+        { label: 'stones', kind: 'stones', have: j.stones, need: 50 }]);
     n.beastCrystals -= 3; j.mats.herbs -= 10; j.stones -= 50;
     w.trees[region] = { owner: ctx.from, ownerName: ctx.u.name, level: 1, health: 100, at: Date.now(), artifactClaimed: false };
     w.chronicle2.unshift(`🌳 Spirit tree planted in ${REGIONS[region].name} by ${ctx.u.name}`);
@@ -30107,7 +30155,9 @@ cmd('pillpoison', 'Pill impurity/poison: cloudy pills cloud you — detox before
   if (sub === 'detox') {
     if (n.impurity <= 0) return R('✨ Meridians already clean. No detox needed — brew purer: .pillforge');
     if (j.mats.herbs < 8 || j.stones < 30)
-      return R(`Detox rite needs 8 herbs + 30 stones (have ${j.mats.herbs}/${j.stones}). Poison does not negotiate.`);
+      return riteGate(j, 'The detox rite (poison does not negotiate)', '.pillpoison detox', [
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 8 },
+        { label: 'stones', kind: 'stones', have: j.stones, need: 30 }]);
     if (!spendEnergy(j, 15)) return energyWall(ctx, j, 15, 'Pill impurity/poison');
     j.mats.herbs -= 8; j.stones -= 30;
     n.impurity = Math.max(0, n.impurity - 45); n.detoxes++;
@@ -31511,7 +31561,9 @@ cmd('scarmutation', 'Tide-scar mutations: hunt mutated beasts, mutate, purge', c
   if (sub === 'purge') {
     if (!level) return R(`🧬 No mutation from ${REGIONS[region].name} in your blood. Hunt scarred beasts: .scarmutation hunt`);
     if (j.mats.herbs < 10 || j.stones < 20)
-      return R(`Purging the Lv${level} mutation needs 10 herbs + 20 stones (have ${j.mats.herbs}/${j.stones}).`);
+      return riteGate(j, `Purging the Lv${level} mutation`, '.scarmutation purge', [
+        { label: 'herbs', kind: 'herbs', have: j.mats.herbs, need: 10 },
+        { label: 'stones', kind: 'stones', have: j.stones, need: 20 }]);
     j.mats.herbs -= 10; j.stones -= 20;
     n.scarMutations[region] = 0;
     n.traits = n.traits.filter(t => !SCAR_MUTATIONS.some(m => m[1] === t));
