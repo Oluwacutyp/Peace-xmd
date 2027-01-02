@@ -34,9 +34,38 @@ const bailOf = v => { const n = fin(v, NaN);
 const jailBailOf = v => { const n = fin(v, NaN);
   return n > 0 ? Math.min(Math.round(n), 1e12) : 250_000; };
 export const jailLive = (u, now = Date.now()) => liveUntil(u?.jailUntil, now);
+// next90: exact case/watchlist shapes. openCase writes one of
+// three charges and a known force name, courtAt = opened+30m;
+// applyBust caps strikes at 100. A junk charge (5000 chars +
+// forged line) walled .court/.whereami, junk force forged
+// agency lines, absurd courtAt blocked trial forever, future
+// openedAt froze evidence decay, junk strikes rendered 1e18.
+const CHARGES = new Set(['Street robbery',
+  'Grand theft / EFCC fraud count', 'Armed vault robbery']);
+const FORCES_KNOWN = new Set(['Police', '🚔 Police', 'EFCC',
+  '🦅 EFCC', 'FBI', '🕵️ FBI Joint Task Force',
+  'police', 'efcc', 'fbi']);
+const chargeOf = c => CHARGES.has(c?.charge)
+  ? c.charge : 'Street robbery';
+const forceOf = (v, fallback) => FORCES_KNOWN.has(v)
+  ? v : fallback;
+const strikesOf = v => clamp(Math.floor(fin(v, 1)), 1, 100);
+// Heal junk case clocks in place: future openedAt decays from
+// now; courtAt past a sane window heals to ready (like a
+// non-finite courtAt), so trial is never blocked forever.
+const cleanCase = (u, now = Date.now()) => {
+  const c = u?.case;
+  if (!c || typeof c !== 'object') return null;
+  const t = fin(now, NaN) > 0 ? now : Date.now();
+  const opened = fin(c.openedAt, NaN);
+  if (opened > t) c.openedAt = t;
+  const courtAt = fin(c.courtAt, NaN);
+  if (courtAt > t + 31 * 864e5) c.courtAt = t;
+  return c;
+};
 // One bond truth for court/ally/bailbond: open case and/or live jail.
 export const bailBondOf = (u, now = Date.now()) => Math.max(
-  u?.case && typeof u.case === 'object' ? bailOf(u.case.bail) : 0,
+  cleanCase(u, now) ? bailOf(u.case.bail) : 0,
   jailLive(u, now) ? jailBailOf(u.jailBail) : 0);
 const heatOf = u => clamp(fin(u?.heat), 0, 100);
 // Pay from finite balances only; a corrupt pocket is left untouched
@@ -386,7 +415,7 @@ export function openCase(u, { node = 'yaba', stakes: stakesIn = 0, force = 'Poli
   const stakes = money(stakesIn);
   const now = fin(nowIn, NaN) > 0 ? nowIn : Date.now();
   u.case = { node: nodeOf(node).id,
-    force: typeof force === 'string' && force ? force.slice(0, 60) : 'Police',
+    force: forceOf(force, 'Police'),
     charge: stakes >= 5_000_000 ? 'Armed vault robbery'
       : stakes >= 1_500_000 ? 'Grand theft / EFCC fraud count' : 'Street robbery',
     bail: Math.min(1e12, Math.max(100_000, Math.round(stakes * 0.2))),
@@ -396,9 +425,10 @@ export function openCase(u, { node = 'yaba', stakes: stakesIn = 0, force = 'Poli
 }
 export const evidenceNow = (u, now = Date.now()) => {
   if (!u?.case || typeof u.case !== 'object') return 0;
+  const t = fin(now, NaN) > 0 ? now : Date.now();
+  cleanCase(u, t);
   const ev = clamp(fin(u.case.evidence, 40), 5, 95);
   const opened = fin(u.case.openedAt, NaN);
-  const t = fin(now, NaN) > 0 ? now : Date.now();
   return Number.isFinite(opened)
     ? clamp(Math.round(ev - Math.max(0, t - opened) / 60000), 5, 95) : ev;
 };
@@ -423,6 +453,7 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
       (['smuggle', 'convoy'].includes(sub) && args.length > 2) ||
       (['go', 'travel'].includes(sub) && (args.length > 3 || (args[2] && !MODES[args[2].toLowerCase()]))))
     return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing travelled or claimed. Usage: .whereami · .whereami map · .whereami claim · .whereami go <node> [${Object.keys(MODES).join('|')}] · .whereami smuggle|convoy <node> · .whereami informant`);
+  cleanCase(u);
   const loc = locationOf(u);
   if (sub === 'go' || sub === 'travel') {
     const dest = findNode(args[1]);
@@ -537,9 +568,9 @@ cmd('whereami', 'Your place on the living map — travel, turf, prices', ({ u, f
     `┌─ム 📍 *${n.name}, ${n.state}*${loc.enRoute ? ` — en route to ${nodeOf(loc.enRoute.to).name}, ${waitText(loc.enRoute.arriveAt - Date.now())} to arrival` : ''}`,
     `│ 🚔 Police strength ${n.police}/3${n.efcc ? ' · 🦅 EFCC office' : ''}${n.fbi ? ' · 🕵️ FBI liaison' : ''} · 🏥 Hospital tier ${n.hospital}${n.court ? ' · ⚖️ Court' : ''}${n.airport ? ' · ✈️ Airport' : ''}${n.port ? ' · ⛵ Port' : ''}`,
     `│ 💹 Prices ×${n.price} — arbitrage: buy ${cheap.name} ×${cheap.price}, sell ${dear.name} ×${dear.price} (run the route, carry the risk)`,
-    `│ 🔥 Heat ${heatOf(u)}/100 · 🥵 Fatigue ${Math.round(clamp(fin(u.fatigue), 0, 100))}/100${fatiguePenalty(u) ? ` (−${Math.round(fatiguePenalty(u) * 100)}% fight power)` : ''}${u.case && typeof u.case === 'object' ? ` · ⚖️ Open case: ${typeof u.case.charge === 'string' ? u.case.charge : 'Street robbery'}, bail ${fmt(bailOf(u.case.bail))}` : ''}`,
+    `│ 🔥 Heat ${heatOf(u)}/100 · 🥵 Fatigue ${Math.round(clamp(fin(u.fatigue), 0, 100))}/100${fatiguePenalty(u) ? ` (−${Math.round(fatiguePenalty(u) * 100)}% fight power)` : ''}${u.case && typeof u.case === 'object' ? ` · ⚖️ Open case: ${chargeOf(u.case)}, bail ${fmt(bailOf(u.case.bail))}` : ''}`,
     ...(turf?.presence ? [`│ 🏴 Turf: ${turf.gang} presence ${turf.presence}/100`] : []),
-    ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail (strike ${Math.max(1, Math.floor(fin(u.watchlist.strikes, 1)))}) — ${waitText(u.watchlist.until - Date.now())} left, intercept odds raised · \`.court watchlist\``] : []),
+    ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail (strike ${strikesOf(u.watchlist.strikes)}) — ${waitText(u.watchlist.until - Date.now())} left, intercept odds raised · \`.court watchlist\``] : []),
     ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction — bank door shut ${waitText(u.depositSanctionUntil - Date.now())}, pocket ${fmt(u.wallet)} exposed to robbers`] : []),
     ...(jailLive(u) ? [`│ 🚔 Jailed ${waitText(u.jailUntil - Date.now())} left · bail ${fmt(jailBailOf(u.jailBail))} \`.court bail\``] : []),
     '│ ```.whereami go <node> [mode]``` · ```.whereami map``` · ```.whereami claim```',
@@ -602,6 +633,7 @@ cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
 });
 
 cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, args, mentions, peace, from, botJid }) => {
+  cleanCase(u);
   const sub0 = (args[0] || '').toLowerCase();
   const courtRest = args.slice(1).filter(a => !/^@/.test(a));
   if ((sub0 && !['watchlist', 'tail', 'surveillance', 'bail', 'rescue', 'trial'].includes(sub0)) ||
@@ -613,7 +645,7 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
     return doorReply([
       `┌─ム 👁️ *WATCHLIST FILE — SURVEILLANCE ACTIVE*`,
-      `│ Agency: ${typeof w.force === 'string' && w.force ? w.force.slice(0, 60) : 'Federal'} · Strike ${Math.max(1, Math.floor(fin(w.strikes, 1)))} · Tail ${waitText(w.until - Date.now())} left`,
+      `│ Agency: ${forceOf(w.force, 'Federal')} · Strike ${strikesOf(w.strikes)} · Tail ${waitText(w.until - Date.now())} left`,
       `│ Effect: intercept/checkpoint odds raised everywhere (shown = applied), flight manifests report your landing, federal vaults pre-position SWAT.`,
       `│ Not a lock: you may still rob/heist — the response is simply already there. A repeat bust extends the tail and lengthens sanctions.`,
       ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction: bank door shut ${waitText(u.depositSanctionUntil - Date.now())}, pocket ${fmt(u.wallet)} exposed — clan vault seals, but heats your syndicate.`] : []),
@@ -735,15 +767,15 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
         { to: `city:${c.node}`, kind: 'seizure', from,
           detail: 'court fine' });
       u.heat = Math.min(100, heatOf(u) + 10);
-      return R(`⚖️ *CONVICTED* — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'}. Evidence ${ev}%, conviction odds were ${convictOdds}%. Fine ${fmt(fine)}, record ${u.convictions} conviction(s), heat +10. A lawyer (.lawyer) cuts evidence hard next time.`,
+      return R(`⚖️ *CONVICTED* — ${chargeOf(c)}. Evidence ${ev}%, conviction odds were ${convictOdds}%. Fine ${fmt(fine)}, record ${u.convictions} conviction(s), heat +10. A lawyer (.lawyer) cuts evidence hard next time.`,
         [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
     }
     u.heat = Math.max(0, heatOf(u) - 30);
-    return R(`⚖️ *ACQUITTED* — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'} thrown out. Evidence had rotted to ${ev}%. Heat −30 (now ${u.heat}/100). Walk free.`,
+    return R(`⚖️ *ACQUITTED* — ${chargeOf(c)} thrown out. Evidence had rotted to ${ev}%. Heat −30 (now ${u.heat}/100). Walk free.`,
       [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
   }
   const courtAt2 = fin(c.courtAt, NaN);
-  return doorReply(`┌─ム ⚖️ *CASE FILE — ${typeof c.charge === 'string' ? c.charge : 'Street robbery'}*\n│ Arresting force: ${typeof c.force === 'string' && c.force ? c.force.slice(0, 60) : 'Police'} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer && liveUntil(u.lawyerUntil) ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(bail)} — closes the case, heat −20\n│ Trial: ${!Number.isFinite(courtAt2) || Date.now() >= courtAt2 ? 'ready — `.court trial`' : `in ${waitText(courtAt2 - Date.now())} at ${nodeOf(c.node).name} court`}\n╰──────────────────╯`,
+  return doorReply(`┌─ム ⚖️ *CASE FILE — ${chargeOf(c)}*\n│ Arresting force: ${forceOf(c.force, 'Police')} · Court: ${nodeOf(c.node).name}\n│ Evidence: ${ev}% (decays ~1%/min — time is a defence${u.lawyer && liveUntil(u.lawyerUntil) ? ' · your lawyer cuts 25% at trial' : ''})\n│ Bail: ${fmt(bail)} — closes the case, heat −20\n│ Trial: ${!Number.isFinite(courtAt2) || Date.now() >= courtAt2 ? 'ready — `.court trial`' : `in ${waitText(courtAt2 - Date.now())} at ${nodeOf(c.node).name} court`}\n╰──────────────────╯`,
     [{ label: `💸 Post Bail ${fmt(bail)}`, id: '.court bail',
        why: 'closes the case, heat −20' },
      (!Number.isFinite(courtAt2) || Date.now() >= courtAt2)

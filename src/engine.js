@@ -2072,7 +2072,7 @@ export class Peace {
           `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
-          ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail strike ${Math.max(1, Math.floor(finN(u.watchlist.strikes, 1)))} · ${waitText(u.watchlist.until - Date.now())} left, intercept odds raised — \`.court watchlist\``] : []),
+          ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail strike ${Math.min(100, Math.max(1, Math.floor(finN(u.watchlist.strikes, 1))))} · ${waitText(u.watchlist.until - Date.now())} left, intercept odds raised — \`.court watchlist\``] : []),
           ...(liveUntil(u.depositSanctionUntil) ? [`│ ⛔ Deposit sanction ${waitText(u.depositSanctionUntil - Date.now())} left — bank door shut, pocket ${fmt(u.wallet)} exposed (\`.clan vault deposit all\` seals it)`] : []),
           ...(liveUntil(u.jailUntil) ? [`│ 🚔 Jailed ${waitText(u.jailUntil - Date.now())} left · bail ${fmt(jailBailOf(u.jailBail))} \`.court bail\``] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(plainObj(u.cars)?u.cars:{}).reduce((a,q)=>a+qtyOf(q),0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
