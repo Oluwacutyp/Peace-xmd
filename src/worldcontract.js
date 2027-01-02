@@ -67,8 +67,50 @@ export const modePreview = mode => {
 // ── Canonical power vector ──────────────────────────────────────────
 // One source vector from source stats; each surface applies a named
 // weighting. No module invents its own "power" arithmetic again.
+// Galaxy sources (body/skills/aura/system/servants/gear) live in
+// jianghu's tables, so jianghu registers its exact parts here
+// (registerValuers pattern) instead of worldcontract duplicating
+// formulas that would drift. Before this, the vector counted none
+// of them: tournament seeding disagreed with the Power jPower shows
+// on every Galaxy card, and transform/sect multipliers were
+// untracked. Situational multipliers are named modifiers with
+// provenance, never folded silently into a dimension.
+let powerPartsFn = null;
+export const registerPowerParts = fn => {
+  if (typeof fn === 'function') powerPartsFn = fn;
+};
+const registeredParts = u => {
+  if (!powerPartsFn) return {};
+  const p = powerPartsFn(u);
+  return plain(p) ? p : {};
+};
+export function powerModifiers(u = {}, parts = {}) {
+  const mods = Array.isArray(parts.modifiers) ? parts.modifiers
+    : registeredParts(u).modifiers;
+  const named = (Array.isArray(mods) ? mods : [])
+    .filter(m => plain(m) && typeof m.name === 'string' && m.name &&
+      Number.isFinite(m.mult) && m.mult > 0 && m.mult <= 10)
+    .slice(0, 8)
+    .map(m => ({ name: m.name.slice(0, 40), mult: m.mult,
+      source: typeof m.source === 'string' ? m.source.slice(0, 40) : 'situational',
+      effect: typeof m.effect === 'string' ? m.effect.slice(0, 80) : `×${m.mult}` }));
+  // Provenance-only modifiers (mult 1): observable, never folded.
+  const j = plain(u.jianghu) ? u.jianghu : {};
+  const c = plain(j.constitution) ? j.constitution : {};
+  if (c.blessed) named.push({ name: 'heaven-blessed', mult: 1,
+    source: c.blessedSource || 'innate',
+    effect: 'no stuck gate, breakthrough favour' });
+  if (c.favor) named.push({ name: `favor:${c.favor}`, mult: 1,
+    source: 'admin grant (Favor Ledger)',
+    effect: 'recorded exception, revocable' });
+  if (num(u.heat) > 0) named.push({ name: 'heat', mult: 1,
+    source: 'forces attention', effect: 'situational risk, not base power' });
+  return named.slice(0, 12);
+}
 export function powerVector(u = {}, parts = {}) {
   const j = plain(u.jianghu) ? u.jianghu : {};
+  const reg = registeredParts(u);
+  const pick = k => cap(parts[k] ?? reg[k], 0, 1e9);
   const units = plain(u.units)
     ? Object.values(u.units).reduce((a, n) => a + cap(n, 0, 100000), 0) : 0;
   return {
@@ -78,7 +120,12 @@ export function powerVector(u = {}, parts = {}) {
       Math.min(50, Math.floor(cap(j.qi, 0, 1e9) / 100))),
     body: Math.round(cap(j.constitution?.bodyRealm, 0, 100) * 25 +
       cap(j.constitution?.bodyStage, 1, 99) * 2),
-    equipment: Math.round(cap(parts.atk, 0, 1e9) + cap(parts.def, 0, 1e9)),
+    // Galaxy body (realm/stage/skills/aura/system/evolution/cells/
+    // abilities/shadow/tempering) as jianghu itself computes it.
+    galaxy: Math.round(pick('galaxy')),
+    retinue: Math.round(pick('retinue')),
+    equipment: Math.round(cap(parts.atk, 0, 1e9) + cap(parts.def, 0, 1e9) +
+      pick('gear')),
     influence: Math.round(cap(u.rep, 0, 1e9) / 10 +
       cap(u.followers, 0, 1e9) / 100),
     system: Math.round(cap(j.sysLevel, 0, 10000) * 3 +
@@ -92,30 +139,15 @@ export function powerVector(u = {}, parts = {}) {
   };
 }
 export const POWER_PROFILES = {
-  combat: { physical: 1, qi: 1, body: 1, equipment: 1, influence: 0, system: 0.5, knowledge: 0, mobility: 0.25, resilience: 0.5 },
-  tournament: { physical: 1, qi: 1, body: 0.5, equipment: 0.25, influence: 0, system: 0.25, knowledge: 0, mobility: 0.25, resilience: 0.25 },
-  standing: { physical: 0.25, qi: 0.5, body: 0.25, equipment: 0.25, influence: 1, system: 0.25, knowledge: 0.5, mobility: 0, resilience: 0 },
+  // qi/body stay in combat as the street-facing approximation;
+  // galaxy is the exact Galaxy body, so tournament/galaxy weight
+  // it instead of double-counting realm through qi+body+galaxy.
+  combat: { physical: 1, qi: 1, body: 1, galaxy: 1, retinue: 1, equipment: 1, influence: 0, system: 0.5, knowledge: 0, mobility: 0.25, resilience: 0.5 },
+  tournament: { physical: 1, qi: 0, body: 0, galaxy: 1, retinue: 1, equipment: 0.25, influence: 0, resilience: 0.25 },
+  standing: { physical: 0.25, qi: 0.5, body: 0.25, galaxy: 0.25, retinue: 0, equipment: 0.25, influence: 1, system: 0.25, knowledge: 0.5, mobility: 0, resilience: 0 },
+  // The Galaxy card's own weighting: exactly the old jPower sum.
+  galaxy: { physical: 0, qi: 0, body: 0, galaxy: 1, retinue: 1, equipment: 1, influence: 0, resilience: 0 },
 };
-// Named modifiers with provenance — no untracked multiplier enters
-// a power figure. Base vector vs situational bonus stays separable.
-export function powerModifiers(u = {}) {
-  const j = plain(u.jianghu) ? u.jianghu : {};
-  const c = plain(j.constitution) ? j.constitution : {};
-  const out = [];
-  if (c.blessed) out.push({ name: 'heaven-blessed',
-    source: c.blessedSource || 'innate', effect: 'no stuck gate, breakthrough favour' });
-  if (c.favor) out.push({ name: `favor:${c.favor}`,
-    source: 'admin grant (Favor Ledger)', effect: 'recorded exception, revocable' });
-  if (j.weapon) out.push({ name: `weapon:${j.weapon.name || 'blade'}`,
-    source: 'equipment', effect: `+${num(j.weapon.power)} equipment` });
-  if (j.armor) out.push({ name: `armour:${j.armor.name || 'armour'}`,
-    source: 'equipment', effect: `+${num(j.armor.power)} equipment` });
-  if (j.sect) out.push({ name: `sect:${j.sect}`,
-    source: 'faction standing', effect: 'sect bonuses per sect rules' });
-  if (num(u.heat) > 0) out.push({ name: 'heat',
-    source: 'forces attention', effect: 'situational risk, not base power' });
-  return out.slice(0, 12);
-}
 export const scalarPower = (vector, profile = 'combat') => {
   const w = POWER_PROFILES[profile] || POWER_PROFILES.combat;
   return Math.round(Object.entries(w)
@@ -151,23 +183,58 @@ export const resourceLines = () => RESOURCES
 // deltas, world consequences, next doors. Numbers come from the
 // committed event, never invented by the reply.
 export function outcomeText({ title, summary = '', changes = [],
-    costs = [], consequences = [], next = [] } = {}) {
+    costs = [], consequences = [], next = [], ok = true, why = '',
+    mode = 'full' } = {}) {
   // Bounded + junk-safe for real command adoption (audit residue:
   // renderer existed test-only and unbounded). Only strings/numbers
   // render, each line capped, each section capped — a committed
   // receipt can never become an unbounded/internal wall.
+  // Structured audit Outcome shape also rides here (one renderer,
+  // no parallel module): changes {label,before,after} render the
+  // delta from committed numbers, costs {resource,amount},
+  // consequences {system,description}; junk/non-finite dropped,
+  // never invented. Failure outcomes name why + recovery door.
+  // Modes compact/full/technical share the same facts.
   const line = (v, n = 220) => (typeof v === 'string' ||
       (typeof v === 'number' && Number.isFinite(v)))
     ? String(v).replace(/[\r\n]+/g, ' ').slice(0, n).trim() : '';
-  const section = (arr, n) => (Array.isArray(arr) ? arr : [])
-    .map(v => line(v)).filter(Boolean).slice(0, n);
+  const fin = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+  const num = n => Math.round(n).toLocaleString('en-NG');
+  const changeLine = c => {
+    if (c && typeof c === 'object') {
+      const label = line(c.label, 60), before = fin(c.before), after = fin(c.after);
+      if (!label || after === null) return '';
+      if (mode === 'technical')
+        return `${label}: ${before ?? '—'} -> ${after}` +
+          (before === null ? '' : ` (delta ${after - before})`);
+      if (before === null) return `${label} ${num(after)}`;
+      const d = after - before;
+      return `${label} ${num(before)} → ${num(after)} (${d > 0 ? '+' : d < 0 ? '−' : ''}${num(Math.abs(d))})`;
+    }
+    return line(c);
+  };
+  const costLine = c => {
+    if (c && typeof c === 'object') {
+      const resource = line(c.resource, 40), amount = fin(c.amount);
+      return resource && amount !== null ? `${resource} ${num(amount)}` : '';
+    }
+    return line(c);
+  };
+  const consLine = c => c && typeof c === 'object'
+    ? line(c.description) : line(c);
+  const section = (arr, n, f = line) => (Array.isArray(arr) ? arr : [])
+    .map(v => f(v)).filter(Boolean).slice(0, n);
   const lines = [`*${line(title, 160) || 'Outcome'}*`];
   const sum = line(summary, 320);
-  if (sum) lines.push(sum);
-  for (const c of section(changes, 6)) lines.push(`• ${c}`);
-  for (const c of section(costs, 3)) lines.push(`• Cost: ${c}`);
-  for (const c of section(consequences, 3)) lines.push(`🌍 ${c}`);
-  const doors = section(next, 4).map(v => line(v, 40)).filter(Boolean);
+  if (sum && mode !== 'compact') lines.push(sum);
+  if (ok === false && line(why)) lines.push(line(why, 320));
+  for (const c of section(changes, 6, changeLine)) lines.push(`• ${c}`);
+  if (mode !== 'compact')
+    for (const c of section(costs, 3, costLine)) lines.push(`• Cost: ${c}`);
+  if (mode === 'full')
+    for (const c of section(consequences, 3, consLine)) lines.push(`🌍 ${c}`);
+  const doors = [...new Set(section(next, 8).map(v => line(v, 40))
+    .filter(Boolean))].slice(0, 4);
   if (doors.length) lines.push(`Next: ${doors.join(' · ')}`);
   return lines.join('\n');
 }

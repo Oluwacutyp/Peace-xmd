@@ -8,7 +8,8 @@ import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 import { doorReply } from './corepack.js';
-import { modePreview } from './worldcontract.js';
+import { modePreview, registerPowerParts, powerVector, scalarPower,
+  powerModifiers } from './worldcontract.js';
 import { existingOperative } from './geography.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
@@ -565,15 +566,35 @@ export function bodyPower(u) {
   const c = ensureCultivation(j); if (c.cultType === 'body' || c.cultType === 'dual') p += c.bodyRealm * 100 + c.bodyStage * 14;
   return Math.round(p * (1 + tempering(j)));
 }
-export function jPower(u) { // combat power: body + gear + servants
+// Canonical power parts (audit): jianghu owns the Galaxy tables, so
+// it registers its exact dimensions into worldcontract's one vector
+// instead of every surface inventing power arithmetic. No jianghu
+// record = no Galaxy dimensions (never creates one on a read);
+// a present record heals through ensureJ exactly as jPower did.
+registerPowerParts(u => {
+  if (!_plain(u?.jianghu)) return {};
   const j = ensureJ(u);
-  let p = bodyPower(u) + j.servants.reduce((sum, x) => sum + x.power, 0) + (j.soulbound?.power || 0);
-  if (j.weapon) p += j.weapon.power;
-  if (j.armor) p += j.armor.power * 0.6;
-  if (liveUntil(j.transformUntil)) p *= 1.5;
+  const modifiers = [];
+  if (liveUntil(j.transformUntil))
+    modifiers.push({ name: 'transform', mult: 1.5 });
   const sect = SECTS[j.sect];
-  if (sect && (sect.stat === 'atk' || sect.stat === 'def')) p *= sect.mult;
-  return Math.round(p);
+  if (sect && (sect.stat === 'atk' || sect.stat === 'def'))
+    modifiers.push({ name: `sect:${j.sect}`, mult: sect.mult });
+  return {
+    galaxy: bodyPower(u),
+    retinue: j.servants.reduce((sum, x) => sum + x.power, 0),
+    gear: (j.weapon?.power || 0) + (j.armor?.power || 0) * 0.6 +
+      (j.soulbound?.power || 0),
+    modifiers,
+  };
+});
+export function jPower(u) { // combat power: the galaxy scalar of the
+  // one vector, situational modifiers named and applied once.
+  // Numbers identical to the old hand sum (seed-pinned).
+  ensureJ(u);
+  const base = scalarPower(powerVector(u), 'galaxy');
+  const mult = powerModifiers(u).reduce((a, m) => a * m.mult, 1);
+  return Math.round(base * mult);
 }
 // Stat caps by evolution (novel law): the vessel limits the stat, not points.
 // Each evolution widens the vessel; realm adds a little. Gear never raises it.
