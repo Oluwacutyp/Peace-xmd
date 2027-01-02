@@ -615,6 +615,34 @@ export const leftText = (until, nowMs = Date.now()) => {
   return d >= 2 ? `${d}d ${h}h` : mins >= 60
     ? (m ? `${Math.floor(mins / 60)}h ${m}m` : `${Math.floor(mins / 60)}h`) : `${m}m`;
 };
+// Exact remaining (scenedelta9/10): seconds-true under the hour —
+// 3m30s reads "3m 30s", never ceil-rounded to "4m", and a 19h30m
+// clock never reads "tomorrow". Lives here (low-level) so every
+// refusal family can name its second without an import cycle;
+// regroup re-exports it. leftText above stays minute-true for
+// shield clocks by design.
+export const waitText = ms => {
+  const total = Math.max(1, Math.ceil(ms / 1000));
+  const d = Math.floor(total / 86400), h = Math.floor(total % 86400 / 3600),
+    m = Math.floor(total % 3600 / 60), s = total % 60;
+  if (d >= 2) return `${d}d${h ? ` ${h}h` : ''}${m ? ` ${m}m` : ''}`;
+  const hTotal = Math.floor(total / 3600); // hours stay hours under 48h
+  if (hTotal) return `${hTotal}h ${m}m${s ? ` ${s}s` : ''}`;
+  if (m) return s ? `${m}m ${s}s` : `${m}m`;
+  return `${s}s`;
+};
+// Commit doors + select-and-apply quick-menu mirroring (scenedelta9
+// engine doorReply shape, shared): doors are {label,id,why}, dead
+// doors filtered by the caller, cap 3, exactButtons so the reply
+// decorator never truncates the card or adds filler doors.
+export const doorReply = (text, doors, title) => {
+  const clean = doors.filter(Boolean)
+    .filter((d, i, all) => all.findIndex(x => x.id === d.id) === i).slice(0, 3);
+  return { text, buttons: clean, exactButtons: true,
+    list: { title, sections: [{ title: 'Select — applied at once',
+      rows: clean.map(d => ({ id: d.id, title: d.label,
+        description: d.why || '' })) }] } };
+};
 export function stealCap(attackerPower, victimPower, loot) {
   const gap = attackerPower / Math.max(1, victimPower);
   if (gap <= 2) return loot;
@@ -846,12 +874,24 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   if ((srcUser.debt || 0) > 0)
     return R('🔒 Debt lock: settle debt in the source realm before importing.');
   if (srcUser.last?.clash && Date.now() - srcUser.last.clash < 3600e3 && pol.transfer === 'move')
-    return R('🔒 Combat lock: recent clash — move imports wait 1h (bouncing-whale defense).');
+    return doorReply(`🔒 *Combat lock* — your last clash was recent, and a move import ` +
+      `carries the whole account across, so it waits ${waitText(srcUser.last.clash + 3600e3 - Date.now())} ` +
+      `more (1h bouncing-whale defense: no fighting, then vanishing with the loot). ` +
+      `Your realms and balances meanwhile:`,
+      [{ label: '🪪 My accounts', id: '.myaccounts', why: 'Every realm you hold' },
+       { label: '💰 Wallet', id: '.wallet', why: 'What stands here now' }],
+      '🔒 Combat lock doors');
   // Cooldown: one import per group per cooldown window, survives rejoin.
   db.imports ??= {}; db.imports[ctx.chat] ??= {};
   const last = db.imports[ctx.chat][id];
   if (last && Date.now() - last < (pol.cooldownDays || 30) * 864e5)
-    return R(`⏳ Import cooldown in this group (${pol.cooldownDays || 30}d). One import per group per window.`);
+    return doorReply(`⏳ *Import cooldown* — this group already took your import, and the ` +
+      `law is one import per group per ${pol.cooldownDays || 30}d window, so the next ` +
+      `door opens in ${waitText(last + (pol.cooldownDays || 30) * 864e5 - Date.now())}. ` +
+      `The account you brought keeps playing meanwhile:`,
+      [{ label: '🪪 My accounts', id: '.myaccounts', why: 'Every realm you hold' },
+       { label: '💰 Wallet', id: '.wallet', why: 'What stands here now' }],
+      '⏳ Import doors');
   if (pol.mode === 'approval') {
     db.importApprovals ??= {}; db.importApprovals[ctx.chat] ??= {};
     const pend = db.importApprovals[ctx.chat][id];

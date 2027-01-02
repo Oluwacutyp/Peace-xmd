@@ -6,6 +6,7 @@
 // ambient chat scanning, never AI tokens by default.
 import { lowMem, rssMbSafe } from './lowmem.js';
 import { recordEvent } from './smdpack.js';
+import { waitText, doorReply } from './corepack.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
@@ -576,7 +577,12 @@ cmd('find', 'tools', 'Find a command in plain words — local, zero AI tokens (.
     return R('🔎 Finder is admins-only in this group (zero-token local index). Admin can open it: .find mode everyone',
       { buttons: [{ label: '🥷 Menu', id: '.menu' }] });
   const now = Date.now(), last = findCooldown.get(ctx.from) || 0;
-  if (now - last < 3000) return R('🔎 Finder cooldown — try again in a few seconds.');
+  if (now - last < 3000) return doorReply(`🔎 *Finder catching its breath* — ` +
+    `${waitText(3000 - (now - last))} left on the 3s anti-spam clock, so the local ` +
+    `index is never hammered. The menu answers meanwhile:`,
+    [{ label: '🥷 Menu', id: '.menu', why: 'Every door, listed' },
+     { label: '💰 Wallet', id: '.wallet', why: 'Your money now' }],
+    '🔎 Finder doors');
   findCooldown.set(ctx.from, now);
   if (findCooldown.size > 500) findCooldown.clear();
   if (!ctx.arg) return R('🔎 *Find a command in plain words* — local index, zero AI tokens.\nExamples: .find show my money · .find remove spammer · .find thunder god',

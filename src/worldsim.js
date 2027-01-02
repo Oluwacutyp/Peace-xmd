@@ -8,7 +8,7 @@ import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
   from './groupfocus.js';
 import { locationOf, existingOperative } from './geography.js';
 import { syncTreasury } from './coherence.js';
-import { sameIdentity } from './corepack.js';
+import { sameIdentity, waitText, doorReply } from './corepack.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0
@@ -170,9 +170,20 @@ cmd('property', 'economy',
     }
     if (sub === 'rent') {
       const left = 20 * 3600e3 - (Date.now() - (p.lastRentAt || 0));
-      if (p.lastRentAt && left > 0)
-        return R(`🏠 Tenant rent for ${plot.name} already collected — next due in ${Math.ceil(left / 3600e3)}h. Nothing duplicated. (.rent is the separate land door.)`,
-          { buttons: ['.property', '.wallet'] });
+      if (p.lastRentAt && left > 0) {
+        const occ = Math.min(1, p.tenants / (2 * qty));
+        const gross = Math.round(plot.rent * qty * ZONES[p.zone] * occ *
+          (0.6 + p.condition / 250) * (0.8 + p.hood / 250) *
+          econSeasonOf(db).rent);
+        return doorReply(`🏠 *Tenant rent already collected* — ${plot.name}'s ` +
+          `${p.tenants} tenants paid this cycle and the 20h till clock has ` +
+          `${waitText(left)} left. About ${fmt(gross)} gross is already counted ` +
+          `behind it (${p.zone} ×${ZONES[p.zone]}); nothing duplicates. ` +
+          `(.rent is the separate land door.) Meanwhile:`,
+          [{ label: '💼 Work', id: '.work', why: 'Wages while rent accrues' },
+           { label: '🏠 Property', id: '.property', why: 'Your plots at a glance' },
+           { label: '💰 Wallet', id: '.wallet', why: 'What you already hold' }],
+          '🏠 Rent doors'); }
       if (!p.tenants)
         return R(`🏠 No tenants in ${plot.name} — no rent to collect. Recruit: .property tenants ${id} ${2 * qty}`,
           { buttons: [`.property tenants ${id} ${2 * qty}`, '.property'] });
@@ -203,9 +214,20 @@ cmd('property', 'economy',
       // neighbourhood + reputation consequence. Never instant, never free.
       if (!p.tenants) return R(`🏠 No tenants to evict from ${plot.name}.`,
         { buttons: ['.property'] });
-      if (Date.now() - (p.evictAt || 0) < 7 * 864e5 && p.evictAt)
-        return R(`⚖️ Eviction cooldown on ${plot.name} — courts remember the last one (${Math.ceil((7 * 864e5 - (Date.now() - p.evictAt)) / 864e5)}d left). Tenants stay.`,
-          { buttons: ['.property', '.court'] });
+      if (Date.now() - (p.evictAt || 0) < 7 * 864e5 && p.evictAt) {
+        const rentCooling = p.lastRentAt &&
+          20 * 3600e3 - (Date.now() - p.lastRentAt) > 0;
+        return doorReply(`⚖️ *Eviction cooldown* — the courts remember your last ` +
+          `eviction at ${plot.name} and the 7d clock has ` +
+          `${waitText(p.evictAt + 7 * 864e5 - Date.now())} left. Your ${p.tenants} ` +
+          `tenants stay, and the next court fee will be ${fmt(Math.round(plot.rent * 2))} ` +
+          `when the door reopens. Meanwhile:`,
+          [rentCooling ? null
+            : { label: '🏠 Collect rent', id: `.property rent ${id}`,
+                why: 'Tenants pay while they stay' },
+           { label: '🏠 Property', id: '.property', why: 'Your plots at a glance' },
+           { label: '💼 Work', id: '.work', why: 'Wages while courts cool' }],
+          '⚖️ Eviction doors'); }
       if (!p.noticeAt || Date.now() - p.noticeAt > 48 * 3600e3) {
         p.noticeAt = Date.now();
         return R(`📜 *Eviction notice served* on ${plot.name} tenants (${p.tenants}). Confirm within 48h with .property evict ${id} again — court fee ${fmt(Math.round(plot.rent * 2))}, neighbourhood and rep will feel it. Tenants may pay arrears and stay if you collect rent instead.`,
@@ -310,8 +332,12 @@ cmd('vehicle', 'economy',
     }
     if (sub === 'insurance') {
       if (liveUntil(v.insuredUntil))
-        return R(`🛡️ Vehicle insurance ACTIVE — ${Math.ceil((v.insuredUntil - Date.now()) / 864e5)}d left. Covers 80% of chase/race damage fines.`,
-          { buttons: ['.vehicle'] });
+        return doorReply(`🛡️ Vehicle insurance ACTIVE — ${waitText(v.insuredUntil - Date.now())} left ` +
+          `on the ${car}. Chase/race damage fines are cut 80% while it ` +
+          `stands; when it falls, the road bills full price. Meanwhile:`,
+          [{ label: '🚚 Business run', id: '.vehicle business', why: 'Make the car earn' },
+           { label: '🚗 Vehicle', id: '.vehicle', why: 'Fuel, condition, cover' }],
+          '🛡️ Insurance doors');
       const cost = Math.round(CAR_PRICE[car] * 0.02);
       if (!payWallet(u, cost)) return R(`🛡️ Insurance ${fmt(cost)} (7d) — short.`,
         { buttons: ['.wallet', '.vehicle'] });
@@ -323,9 +349,18 @@ cmd('vehicle', 'economy',
     }
     if (sub === 'business' || sub === 'convoy') {
       const left = 20 * 3600e3 - (Date.now() - (v.lastBusinessAt || 0));
-      if (v.lastBusinessAt && left > 0)
-        return R(`🚚 Business run already done — next in ${Math.ceil(left / 3600e3)}h. The car rests, fuel saved.`,
-          { buttons: ['.vehicle', '.wallet'] });
+      if (v.lastBusinessAt && left > 0) {
+        const troops = Object.values(u.units || {})
+          .reduce((a, n) => a + intOf(n), 0);
+        const gross = Math.round((CAR_PRICE[car] * 0.01 + CAR_CLOUT[car] * 800) *
+          (troops >= 5 ? 1.6 : 1) * econSeasonOf(db).marketSell);
+        return doorReply(`🚚 *Business run already done* — the ${car} rests and the ` +
+          `20h run clock has ${waitText(left)} left, fuel saved at ${v.fuel}/100. ` +
+          `About ${fmt(gross)} gross waits behind the next run. Meanwhile:`,
+          [{ label: '💼 Work', id: '.work', why: 'Wages while the car rests' },
+           { label: '🚗 Vehicle', id: '.vehicle', why: 'Fuel, condition, cover' },
+           { label: '💰 Wallet', id: '.wallet', why: 'What you already hold' }],
+          '🚚 Business doors'); }
       if (v.fuel < 20) return R(`⛽ Fuel ${v.fuel}/100 — business run needs 20+. .vehicle fuel`,
         { buttons: ['.vehicle fuel', '.vehicle'] });
       const troops = Object.values(u.units || {})

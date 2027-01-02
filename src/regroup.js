@@ -8,6 +8,8 @@
 // escalating calm window so one player cannot be farmed.
 // Streak decays after 45m idle past ready — calm resets to 4m.
 import { locationOf, nodeOf } from './geography.js';
+import { waitText } from './corepack.js';
+export { waitText }; // scenedelta10: one exact clock, low-level home
 export const REGROUP_LADDER_MIN = [4, 5, 16];
 export const CALM_DECAY_MS = 45 * 60e3;
 const COMBAT = new Set(['clash', 'joint', 'shoot']);
@@ -118,19 +120,8 @@ export function recordCalm(t, nowMs = Date.now()) {
     text: `🕊️ ${t.name || 'Target'} calm window ${min}m (hit ${c.streak}× rapid — ladder 4→5→16, cannot be farmed)` };
 }
 
-// Exact remaining (scenedelta9): seconds-true under the hour —
-// 3m30s reads "3m 30s", never ceil-rounded to "4m". A database
-// could print a rounded minute; a clock names the second.
-export const waitText = ms => {
-  const total = Math.max(1, Math.ceil(ms / 1000));
-  const d = Math.floor(total / 86400), h = Math.floor(total % 86400 / 3600),
-    m = Math.floor(total % 3600 / 60), s = total % 60;
-  if (d >= 2) return `${d}d ${h}h${m ? ` ${m}m` : ''}`;
-  const hTotal = Math.floor(total / 3600); // hours stay hours under 48h
-  if (hTotal) return `${hTotal}h ${m}m${s ? ` ${s}s` : ''}`;
-  if (m) return s ? `${m}m ${s}s` : `${m}m`;
-  return `${s}s`;
-};
+// waitText (exact remaining, scenedelta9) lives in corepack.js
+// since scenedelta10 and is re-exported above.
 const nextRung = streak =>
   REGROUP_LADDER_MIN[Math.min(Math.max(streak, 0), 2)];
 

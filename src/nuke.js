@@ -13,6 +13,7 @@
 // resolution on .nuke status covers restarts.
 import { recordEvent } from './smdpack.js';
 import { recordLedger } from './groupfocus.js';
+import { waitText, doorReply } from './corepack.js';
 
 const R = (text, extra = {}) => Array.isArray(extra)
   ? { text, buttons: extra }
@@ -299,8 +300,14 @@ cmd('nuke', 'economy',
         return R('🏥 You are in ICU — discharge first (`.icu`), then salvage.', 
           [{ label: '🏥 ICU', id: '.icu' }]);
       const left = (ctx.u.last?.salvage || 0) + 3600e3 - Date.now();
-      if (left > 0) return R(`⏳ Salvage crew rest — next run in ${Math.ceil(left / 60000)}m. Pool: ${fmt(last.falloutPool)}.`,
-        [{ label: '💰 Wallet', id: '.wallet' }]);
+      if (left > 0) { const pool = poolOf(last.falloutPool);
+        return doorReply(`⏳ *Salvage crew resting* — ${waitText(left)} left on the 1h ` +
+          `crew clock. The fallout pool still holds ${fmt(pool)} and your next run ` +
+          `takes ${fmt(Math.min(pool, Math.max(1000, Math.floor(pool * 0.10))))} of it ` +
+          `when the clock clears. Earn meanwhile:`,
+          [{ label: '💼 Work', id: '.work', why: 'Wages while the crew rests' },
+           { label: '💰 Wallet', id: '.wallet', why: 'What you already hold' }],
+          '☢️ Salvage doors'); }
       const pool = poolOf(last.falloutPool);
       const take = Math.max(1000, Math.floor(pool * 0.10));
       const paid = Math.min(take, pool);
@@ -323,12 +330,26 @@ cmd('nuke', 'economy',
       return R('🏥 You are in ICU — no launching from a hospital bed. `.icu` to discharge.',
         [{ label: '🏥 ICU', id: '.icu' }]);
     const last = nukesOf(db)[ctx.chat];
-    if (!ctx.isOwner && last?.detonatedAt && Date.now() - last.detonatedAt < GROUP_COOLDOWN_MS)
-      return R(`☢️ Fallout still hot — this group can be struck again in ${Math.ceil((last.detonatedAt + GROUP_COOLDOWN_MS - Date.now()) / 3600e3)}h. Salvage meanwhile: \`.nuke salvage\`.`,
-        [{ label: '☢️ Salvage fallout', id: '.nuke salvage' }]);
+    if (!ctx.isOwner && last?.detonatedAt && Date.now() - last.detonatedAt < GROUP_COOLDOWN_MS) {
+      const salvageCooling = (ctx.u.last?.salvage || 0) + 3600e3 > Date.now();
+      return doorReply(`☢️ *Fallout still hot* — this group was struck recently and the ` +
+        `6h group clock has ${waitText(last.detonatedAt + GROUP_COOLDOWN_MS - Date.now())} ` +
+        `left, so no second warhead lands on the same ashes. ` +
+        (poolOf(last.falloutPool) ? `The pool still holds ${fmt(last.falloutPool)}. ` : '') +
+        `Meanwhile:`,
+        [salvageCooling ? null
+          : { label: '☢️ Salvage fallout', id: '.nuke salvage', why: 'Take from the pool now' },
+         { label: '💼 Work', id: '.work', why: 'Wages while fallout cools' },
+         { label: '🛡️ Anti-nuke dome', id: '.nukeshield', why: 'Be ready next time' }],
+        '☢️ Fallout doors'); }
     if (!ctx.isOwner && (ctx.u.last?.nuke || 0) + LAUNCHER_COOLDOWN_MS > Date.now())
-      return R(`⏳ Your launch authority cools down for ${Math.ceil(((ctx.u.last.nuke + LAUNCHER_COOLDOWN_MS) - Date.now()) / 3600e3)}h.`,
-        [{ label: '☢️ Strike status', id: '.nuke status' }]);
+      return doorReply(`⏳ *Launch authority cooling* — ` +
+        `${waitText((ctx.u.last.nuke + LAUNCHER_COOLDOWN_MS) - Date.now())} left on your ` +
+        `24h launcher clock; one hand does not end the world twice a day. Meanwhile:`,
+        [{ label: '☢️ Strike status', id: '.nuke status', why: 'What hangs over this group' },
+         { label: '💼 Work', id: '.work', why: 'Wages while authority cools' },
+         { label: '🛡️ Anti-nuke dome', id: '.nukeshield', why: 'Defence before offence' }],
+        '☢️ Launcher doors');
     let warhead = null;
     if ((ctx.u.items?.sarmat || 0) > 0) warhead = 'sarmat';
     else if ((ctx.u.items?.tsar || 0) > 0) warhead = 'tsar';

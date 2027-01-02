@@ -7,7 +7,7 @@ import { friendlyError } from './replyquality.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
 import { boundedQueuePush, QUEUE_PER_USER, filterMap, setFilter, FILTER_MAX, FILTER_KW_MAX } from './defence.js';
 import { existingOperative } from './geography.js';
-import { sameIdentity } from './corepack.js';
+import { sameIdentity, waitText, doorReply } from './corepack.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
 const cmd = (name, category, desc, run, opts = {}) =>
@@ -340,7 +340,12 @@ cmd('respect', 'fun', 'Give respect to a user (daily)', ctx => {
   const tu = existingOperative(ctx.peace, t);
   if (!tu) return R(`🫡 ${tag(t)} has no account here yet — never played, nothing stored.`);
   const left = ctx.peace.cool(ctx.u, 'respect', 20 * 3600e3);
-  if (left) return R('⏳ Respect again tomorrow.');
+  if (left) return doorReply(`⏳ *Respect already given today* — one salute per 20h, ` +
+    `so respect cannot be farmed into a number. Yours refills in ${waitText(left)}; ` +
+    `${tag(t)} keeps the one you gave. Meanwhile:`,
+    [{ label: '🤝 Friends', id: '.friends', why: 'Your people, one tap' },
+     { label: '🏆 Leaderboard', id: '.leaderboard', why: 'Who is actually ahead' }],
+    '🫡 Respect doors');
   ctx.u.last.respect = Date.now();
   const cur = typeof tu.respect === 'number' && Number.isFinite(tu.respect) && tu.respect > 0
     ? Math.min(Math.floor(tu.respect), 1e9) : 0;

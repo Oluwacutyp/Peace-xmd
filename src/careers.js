@@ -11,6 +11,7 @@
 import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
   from './groupfocus.js';
 import { locationOf } from './geography.js';
+import { waitText, doorReply } from './corepack.js';
 const R = (text, buttons = []) => ({ text, buttons });
 const B = (label, id) => ({ label, id });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0).toLocaleString('en-NG');
@@ -252,9 +253,15 @@ cmd('clockin', 'Work a career shift — graded pay accrues to paycheck', ctx => 
   if (!job) return refusal('💼 No career to clock into.', 'Apply first — Tier 1 is free.');
   const COOL = 3 * 3600e3, left = c.lastShiftAt + COOL - Date.now();
   if (c.lastShiftAt && left > 0)
-    return R(`⏳ Rest, ${job.name}. Next shift in ${Math.ceil(left / 60000)}m. ` +
-      `Pending paycheck ${fmt(c.pendingPay)} — collect it.`,
-      [B('💸 Paycheck', '.paycheck'), B('💼 My career', '.career')]);
+    return doorReply(`⏳ *Rest, ${job.name}* — next shift in ${waitText(left)} on the ` +
+      `3h shift clock; tired shifts pay less, so the rest is part of the wage. ` +
+      (c.pendingPay > 0
+        ? `${fmt(c.pendingPay)} of paycheck already waits behind it — collect it now.`
+        : `No paycheck is waiting; the next shift starts the till.`),
+      [{ label: '💸 Paycheck', id: '.paycheck', why: 'Collect what you earned' },
+       { label: '💼 My career', id: '.career', why: 'Level, streak, merit' },
+       { label: '🏦 Deposit all', id: '.depositall', why: 'Pocket safe from robbers' }],
+      '⏳ Shift doors');
   // streak: consecutive WAT days
   const today = dayKey(), yesterday = dayKey(Date.now() - 86400e3);
   c.streak = c.lastDay === today ? Math.max(1, c.streak)
@@ -412,7 +419,7 @@ cmd('activeworks', 'Active works: pending paycheck, shift timer, exam readiness'
   return R(`🛠️ *ACTIVE WORKS*\n` +
     `Career: ${job ? job.icon + ' ' + job.name : 'none — .careers 1'}\n` +
     `Pending paycheck: ${fmt(c.pendingPay)} (${c.pendingShifts} shifts)\n` +
-    `Next shift: ${!job ? '—' : left > 0 ? Math.ceil(left / 60000) + 'm' : 'NOW'}\n` +
+    `Next shift: ${!job ? '—' : left > 0 ? waitText(left) : 'NOW'}\n` +
     `Exam: ${c.level >= FREE_LEVEL_CAP && !c.capUnlocked ? 'cap exam ready .careerexam' : `merit ${c.merit}`}`,
     [B('▶ Clock in', '.clockin'), B('💸 Paycheck', '.paycheck'), B('🏦 Deposit all', '.depositall')]);
 });
@@ -420,8 +427,13 @@ cmd('activeworks', 'Active works: pending paycheck, shift timer, exam readiness'
 cmd('depositall', 'Deposit whole wallet to bank', ctx => {
   const u = ctx.u, amt = intOf(u.wallet); u.bank = intOf(u.bank);
   if (liveUntil(u.depositSanctionUntil))
-    return R(`⛔ *DEPOSIT SANCTION* — bank door shut ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h, deposit-all included. Clan vault seals but heats your syndicate; transfers get graph-priced.`,
-      [B('🔐 Clan vault', '.clan vault'), B('👁️ Sanction file', '.sanction')]);
+    return doorReply(`⛔ *DEPOSIT SANCTION* — bank door shut for ` +
+      `${waitText(u.depositSanctionUntil - Date.now())}, deposit-all included, so pocket ` +
+      `${fmt(u.wallet)} stays exposed. Clan vault seals but heats your syndicate; ` +
+      `transfers get graph-priced. Doors still open:`,
+      [{ label: '🔐 Clan vault', id: '.clan vault', why: 'Seal it, heat the syndicate' },
+       { label: '👁️ Sanction file', id: '.sanction', why: 'Why the door is shut' }],
+      '⛔ Sanction doors');
   if (amt <= 0) return R('🏦 Wallet empty — nothing to deposit.', [B('▶ Clock in', '.clockin')]);
   u.wallet = 0; u.bank += amt;
   recordLedger(ctx.peace.db, { kind: 'transfer', from: ctx.from + ':wallet',
