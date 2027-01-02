@@ -67,9 +67,9 @@ for (const [name, label] of [
   cmd(name, 'group', `${label} on/off`, ctx => {
     const on = (ctx.args[0] || '').toLowerCase();
     if (ctx.args.length > 1)
-      return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing changed. Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
+      return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing changed. Usage: .${name} on|off (now: ${gset(ctx)[name] === true ? 'on' : 'off'})`);
     if (!['on', 'off'].includes(on))
-      return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] ? 'on' : 'off'})`);
+      return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] === true ? 'on' : 'off'})`);
     gset(ctx)[name] = on === 'on';
     return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
   }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off`,

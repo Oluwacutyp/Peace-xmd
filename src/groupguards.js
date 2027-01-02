@@ -16,8 +16,11 @@ export const ANTILINK_MODE_DESC = {
 export function antilinkMode(g) {
   if (!g) return 'off';
   if (ANTILINK_MODES.includes(g.antilinkMode)) return g.antilinkMode;
-  g.antilinkMode = g.antilinkkick ? 'kick'
-    : g.deletelinks ? 'delete' : g.antilink ? 'warn' : 'off';
+  // Strict: legacy junk ('off' string) is truthy and derived
+  // KICK in a group that never enabled anti-link.
+  g.antilinkMode = g.antilinkkick === true ? 'kick'
+    : g.deletelinks === true ? 'delete'
+    : g.antilink === true ? 'warn' : 'off';
   return g.antilinkMode;
 }
 

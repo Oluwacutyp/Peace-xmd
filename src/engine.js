@@ -829,7 +829,7 @@ export class Peace {
     // .ping x20 used to bypass), flood warns kick at the limit,
     // coordinated raids alert. Name-not-JID, zero-token.
     if (isGroup && chat && !isAdmin && !isOwnerEarly &&
-        this.db.groups[chat]?.antispam) {
+        this.db.groups[chat]?.antispam === true) {
       const g = this.db.groups[chat];
       const hit = trackDefence(g, from);
       if (hit.kind === 'raid') { this.save();
@@ -870,10 +870,10 @@ export class Peace {
       if (linkMode === 'warn')
         return { text: `🚫 @${from.split('@')[0]} links are not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antibadword && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw))
+      if (isGroup && g?.antibadword === true && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw))
         return { text: `🤬 @${from.split('@')[0]} mind your language.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antitag && !isAdmin && mentions.length >= 5) {
+      if (isGroup && g?.antitag === true && !isAdmin && mentions.length >= 5) {
         const n = bumpWarn(g, from);
         const limit = warnLimitOf(g); this.save();
         if (n >= limit) { clearWarn(g, from); this.save();
@@ -883,23 +883,23 @@ export class Peace {
         return { text: `🏷️ @${from.split('@')[0]} mass-tagging is not allowed. Warning ${n}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
-      if (isGroup && g?.antigm && !isAdmin && (mentions.length >= 10 || /@(everyone|all|group)\b/i.test(raw)))
+      if (isGroup && g?.antigm === true && !isAdmin && (mentions.length >= 10 || /@(everyone|all|group)\b/i.test(raw)))
         return { text: `🚫 @${from.split('@')[0]} group-mention spam is not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antigst && !isAdmin && msgKind === 'groupstatus')
+      if (isGroup && g?.antigst === true && !isAdmin && msgKind === 'groupstatus')
         return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antistatusmention && !isAdmin && statusMention)
+      if (isGroup && g?.antistatusmention === true && !isAdmin && statusMention)
         return { text: `🚫 @${from.split('@')[0]} status mentions are not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antiviewonce && !isAdmin && msgKind === 'viewonce')
+      if (isGroup && g?.antiviewonce === true && !isAdmin && msgKind === 'viewonce')
         return { text: `👁️ @${from.split('@')[0]} view-once media is not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antisticker && !isAdmin && msgKind === 'sticker')
+      if (isGroup && g?.antisticker === true && !isAdmin && msgKind === 'sticker')
         return { text: `🚫 @${from.split('@')[0]} stickers are not allowed here.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antibot && msgKind === 'bot')
+      if (isGroup && g?.antibot === true && msgKind === 'bot')
         return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antitagadmin && !isAdmin && mentions.length &&
+      if (isGroup && g?.antitagadmin === true && !isAdmin && mentions.length &&
           (g.admins || []).some(id => mentions.includes(id)))
         return { text: `🚫 @${from.split('@')[0]} do not tag admins.`, buttons: [],
           mentions: [from], action: { type: 'deleteCurrent' } };
@@ -980,8 +980,8 @@ export class Peace {
         [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
     if (this.db.settings.mode === 'self' && !isOwner) return null;
-    if (isGroup && this.db.groups[chat]?.bangroup && !isOwner && cmd !== 'bangroup') return null;
-    if (isGroup && this.db.groups[chat]?.onlyadmin && !isAdmin && !isOwner) return null;
+    if (isGroup && this.db.groups[chat]?.bangroup === true && !isOwner && cmd !== 'bangroup') return null;
+    if (isGroup && this.db.groups[chat]?.onlyadmin === true && !isAdmin && !isOwner) return null;
     // UX23 exact doors: .help/.menu extra tokens were ignored
     // (.help wallet banana, .menu economy 2 banana showed pages).
     // Valid: bare, .help <cmd>, .menu me, .menu/.help <cat|all|galaxy> [page].

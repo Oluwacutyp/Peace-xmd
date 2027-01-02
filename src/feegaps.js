@@ -209,14 +209,14 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
   const slice = GC_KEYS.slice((page - 1) * PER, page * PER);
   const rows = GC_KEYS.map(k => k === 'antilink'
     ? `${antilinkMode(g) === 'off' ? '⚪' : '🟢'} antilink — ${antilinkMode(g).toUpperCase()}`
-    : `${g[k] ? '🟢' : '⚪'} ${k} — ${g[k] ? 'ON' : 'OFF'}`);
+    : `${g[k] === true ? '🟢' : '⚪'} ${k} — ${g[k] === true ? 'ON' : 'OFF'}`);
   const buttons = slice.map(k => k === 'antilink'
     // Action label like every other toggle; payload opens the mode
     // picker (off|warn|delete|kick) — never label prose as command.
     ? { label: antilinkMode(g) === 'off' ? '✅ antilink ON'
         : `🛡️ antilink ${antilinkMode(g).toUpperCase()} ▸`, id: '.antilink' }
-    : { label: `${g[k] ? '🔇' : '✅'} ${k} ${g[k] ? 'OFF' : 'ON'}`,
-        id: `.${k} ${g[k] ? 'off' : 'on'}` });
+    : { label: `${g[k] === true ? '🔇' : '✅'} ${k} ${g[k] === true ? 'OFF' : 'ON'}`,
+        id: `.${k} ${g[k] === true ? 'off' : 'on'}` });
   if (page < pages) buttons.push({ label: `➡ Toggles ${page + 1}/${pages}`, id: `.gcsettings ${page + 1}` });
   else if (pages > 1) buttons.push({ label: '⬅ Toggles 1/' + pages, id: '.gcsettings 1' });
   const inherited = resolveSetting(ctx.peace.db, 'autosticker',

@@ -122,7 +122,45 @@ export function migrateSettings(db) {
       migrated.push(`${def.key}:junk->default`);
     }
   }
+  // Same junk in a GROUP store is worse: bangroup:'off' and
+  // onlyadmin:'banana' are truthy, so the engine silently
+  // dropped every member command in a group never banned, the
+  // board showed them ON, and antilinkkick:'off' derived KICK.
+  // Drop invalid group values (bool/mode/number + the legacy
+  // antilink booleans) so doors, board and readers agree.
+  const groupDefs = SETTINGS_SCHEMA.filter(s => s.scope === 'group'
+    && s.key !== 'antilink');
+  for (const g of Object.values(db.groups || {})) {
+    if (!g || typeof g !== 'object') continue;
+    for (const def of groupDefs) {
+      if (g[def.key] !== undefined && !validValue(def, g[def.key])) {
+        delete g[def.key];
+        migrated.push(`group.${def.key}:junk->default`);
+      }
+    }
+    for (const k of ['antilink', 'deletelinks', 'antilinkkick']) {
+      if (g[k] !== undefined && typeof g[k] !== 'boolean') {
+        delete g[k];
+        migrated.push(`group.${k}:junk->default`);
+      }
+    }
+    if (g.antilinkMode !== undefined
+        && !['off', 'warn', 'delete', 'kick'].includes(g.antilinkMode)) {
+      delete g.antilinkMode;
+      migrated.push('group.antilinkMode:junk->default');
+    }
+  }
   return migrated;
+}
+
+// A stored value is only truth if it matches the schema type:
+// junk strings are truthy and used to read ON in every door.
+function validValue(def, v) {
+  if (def.type === 'bool') return typeof v === 'boolean';
+  if (def.type === 'mode') return def.modes.includes(v);
+  if (def.type === 'number')
+    return Number.isInteger(v) && v >= 1 && v <= 10;
+  return v !== undefined;
 }
 
 // Resolve with inheritance. Owner keys read ONLY db.settings;
@@ -166,14 +204,18 @@ export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
     // antilink mode lives behind groupguards' legacy shape; the
     // schema view derives it without importing the guard module.
     const mode = def.modes.includes(g.antilinkMode) ? g.antilinkMode
-      : g.antilinkkick ? 'kick' : g.deletelinks ? 'delete'
-      : g.antilink ? 'warn' : 'off';
+      : g.antilinkkick === true ? 'kick'
+      : g.deletelinks === true ? 'delete'
+      : g.antilink === true ? 'warn' : 'off';
     return { value: def.modes.includes(mode) ? mode : 'off',
       source: 'group', def };
   }
-  if (g && g[def.key] !== undefined)
+  // Junk in the group store (bangroup:'off') reads as unset,
+  // never as the raw truthy string.
+  if (g && g[def.key] !== undefined && validValue(def, g[def.key]))
     return { value: g[def.key], source: 'group', def };
-  if (def.inheritOwner && db.settings?.[def.key] !== undefined)
+  if (def.inheritOwner && db.settings?.[def.key] !== undefined
+      && validValue(def, db.settings[def.key]))
     return { value: db.settings[def.key], source: 'owner', def };
   return { value: def.default, source: 'default', def };
 }
