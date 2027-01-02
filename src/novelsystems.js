@@ -189,6 +189,73 @@ const priceGate = (j, need, action, retry, why) => {
     `${why} Stones do not tick back; earn now:`);
   return g;
 };
+// Pet/offspring XP gate (scenedelta22): flat "needs N XP (have X).
+// Feed:" named no missing count, no feed yield, and hid that the
+// evolution itself burns 2 more crystals. Exact missing, feeds to
+// close (+40 XP a crystal), crystal total, only doors that work
+// now — feed only with a crystal in hand, never a dead door.
+const petXpGate = (j, n, name, need, have, feedCmd, retry, why, unit = 'XP') => {
+  const missing = need - have, feeds = Math.ceil(missing / 40);
+  const held = Math.max(0, Math.floor(n.beastCrystals) || 0);
+  const total = feeds + 2, short = Math.max(0, total - held), doors = [];
+  if (held >= 1) doors.push({ label: `💎 Feed ${name} a crystal (+40 ${unit})`,
+    id: feedCmd,
+    why: `lands ${have + 40} ${unit} · ${feeds} feed${feeds === 1 ? '' : 's'} close the XP, evolution burns 2 more crystals (${total} total, ${held} held)` });
+  if (short > 0 && j.energy >= 15) doors.push({
+    label: '💎 Hunt beast crystals (+1–3)', id: '.beastcrystal hunt',
+    why: `crystal beasts · 15 energy · ${short} more crystal${short === 1 ? '' : 's'} close feed + evolution` });
+  if (short > 0 && j.cores >= 5) { const qty = Math.min(short, Math.floor(j.cores / 5));
+    doors.push({ label: `💎 Convert cores (${qty * 5} → ${qty} crystal${qty === 1 ? '' : 's'})`,
+      id: `.beastcrystal convert ${qty}`,
+      why: `${j.cores} cores held · lands ${held + qty} crystals` }); }
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)}/15 to hunt crystals, ${j.cores}/5 cores to convert` });
+  return doorReply(
+    `🐾 *${name} wants ${need} ${unit}* — you hold ${have}, ${missing} more ${unit}. ` +
+    `${why} XP does not tick back; each crystal feed is +40, ` +
+    `${feeds} feed${feeds === 1 ? '' : 's'} close it and the evolution burns 2 more crystals (${total} total, ${held} held). Grow now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Feed — applied at once');
+};
+// Legacy-point gate (scenedelta22): flat "costs 5 legacy points
+// (have X). Earn them by dying well" named no missing count and
+// one road even when a claim/memory/rival/skirmish door stood open
+// now. Exact missing, only earn doors that work for this player.
+const legacyGate = (j, n, need, action, retry) => {
+  const have = Math.max(0, Math.floor(n.legacyPts) || 0), doors = [];
+  if (n.heir && j.deaths > n.deathsAccounted) {
+    const rival = n.rivalHeir && !n.rivalHeir.defeated;
+    const gain = Math.floor(legacyPointsFor(j, n) * (rival ? 0.5 : 1))
+      + (n.rivalHeir?.defeated ? 5 : 0)
+      + (n.heirFaction === 'true' || (n.heirFaction === 'rival' && n.rivalHeir?.defeated) ? 3 : 0);
+    doors.push({ label: `👑 Claim the line (+${gain} legacy)`,
+      id: '.reincarnate claim',
+      why: `${n.heir.name} takes up the line${rival ? ' — rival halves the legacy, defeat them in the next life' : ''} · lands ${have + gain} legacy points` }); }
+  const stage = n.pastLife?.stage || 0;
+  if (n.reincarnations >= 1 && stage < 5 && j.energy >= 20)
+    doors.push({ label: `🕊️ Remember a past life (+${3 + stage * 2} legacy)`,
+      id: '.pastlife remember',
+      why: `memory ${stage + 1}/5 · 20 energy · the body must pass its stat gate · lands ${have + 3 + stage * 2} legacy points` });
+  if (n.rivalHeir && !n.rivalHeir.defeated)
+    doors.push({ label: '⚔️ Defeat the rival heir (+8 legacy)',
+      id: '.rivalheir challenge',
+      why: `rival power ${rivalHeirPower(n)} · a loss docks 3 legacy · lands ${have + 8} legacy points` });
+  if (n.heirFaction)
+    doors.push({ label: '🌑 Win a succession skirmish (+3 legacy)',
+      id: '.heirfaction skirmish',
+      why: `camp contribution and body decide · lands ${have + 3} legacy points` });
+  if (!doors.length && !n.heir && j.realm >= 2)
+    doors.push({ label: '👑 Name a legacy heir', id: '.reincarnate heir Ashen',
+      why: `death then pays ${legacyPointsFor(j, n)} legacy points to the line` });
+  if (!doors.length)
+    doors.push({ label: '👑 Reincarnation road', id: '.reincarnate',
+      why: `a death claimed by a named heir pays ${legacyPointsFor(j, n)} legacy points${j.realm < 2 ? ' · heir naming unlocks at Foundation Establishment' : ''}` });
+  return doorReply(
+    `👑 *${action}* — wants ${need} legacy points; you hold ${have}, ${need - have} more legacy points. ` +
+    `Legacy is a dead ancestor's weight in a young body — it does not tick back. Earn now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Earn legacy — applied at once');
+};
 const DAY = 86400e3;
 
 // ── ensureNovel corrupt-state coherence ─────────────────────────────
@@ -29680,7 +29747,7 @@ cmd('beastcrystal', 'Beast crystals: hunt/convert, four sinks (pet/gear/pill/tre
     const sink = (ctx.args[1] || '').toLowerCase();
     if (!['pet', 'gear', 'pill', 'tree'].includes(sink))
       return R('Four sinks: .beastcrystal sink pet|gear|pill|tree (1 crystal each)');
-    if (n.beastCrystals < 1) return R('No beast crystals. .beastcrystal hunt · convert (5 cores)');
+    if (n.beastCrystals < 1) return crystalGate(j, n, 1, `Crystal sink ${sink}`, `.beastcrystal sink ${sink}`);
     if (sink === 'pet') {
       if (!n.pet) return R('No pet to feed. Adopt first: .pet adopt <name> — crystal kept.');
       n.beastCrystals--; n.pet.xp += 40;
@@ -29732,19 +29799,32 @@ cmd('pet', 'Pet: adopt, feed crystals, branching evolution (swift/armored/arcane
   }
   if (!n.pet) return R('🐾 No pet. Adopt a spirit-beast egg: .pet adopt <name> (10 cores)', ['.pet adopt Shadow']);
   if (sub === 'feed') {
-    if (n.beastCrystals < 1) return R('No beast crystals to feed. .beastcrystal hunt');
+    if (n.beastCrystals < 1) return crystalGate(j, n, 1,
+      `Feeding ${n.pet.name} (+40 pet XP)`, '.pet feed');
     n.beastCrystals--; n.pet.xp += 40;
     return R(`🐾💎 ${n.pet.name} devours a crystal: XP ${n.pet.xp}. ${n.pet.xp >= 100 * (n.pet.evolutions + 1) ? 'Ready to branch-evolve: .pet evolve swift|armored|arcane' : ''}`, ['.pet evolve']);
   }
   if (sub === 'evolve') {
     const branch = (ctx.args[1] || '').toLowerCase();
     const need = 100 * (n.pet.evolutions + 1);
-    if (!PET_BRANCHES[branch])
-      return R(`🐾 Branching evolution — choose the shape of ${n.pet.name}:\n` +
+    if (!PET_BRANCHES[branch]) {
+      const choice = `🐾 Branching evolution — choose the shape of ${n.pet.name}:\n` +
         Object.entries(PET_BRANCHES).map(([id, [label, stat, desc]]) =>
           `.pet evolve ${id} — ${label} (+${stat.toUpperCase()} to you, ${desc})`).join('\n') +
-        `\nNeeds ${need} pet XP (have ${n.pet.xp}) + 2 beast crystals (have ${n.beastCrystals}). Branches lock per evolution.`);
-    if (n.pet.xp < need) return R(`${n.pet.name} needs ${need} pet XP to evolve (have ${n.pet.xp}). Feed: .pet feed`);
+        `\nBranches lock per evolution.`;
+      if (n.pet.xp < need) { const g = petXpGate(j, n, n.pet.name, need,
+        n.pet.xp, '.pet feed', '.pet evolve swift|armored|arcane',
+        'The branch shape locks for this evolution and the bond raises your stat.', 'pet XP');
+        g.text = choice + '\n' + g.text; return g; }
+      if (n.beastCrystals < 2) { const g = crystalGate(j, n, 2,
+        'Branch evolution', '.pet evolve swift|armored|arcane');
+        g.text = choice + '\n' + g.text; return g; }
+      return R(choice + `\n${n.pet.name} stands ready: ${n.pet.xp} pet XP, ${n.beastCrystals} beast crystals.`,
+        ['.pet evolve swift', '.pet evolve armored', '.pet evolve arcane']);
+    }
+    if (n.pet.xp < need) return petXpGate(j, n, n.pet.name, need,
+      n.pet.xp, '.pet feed', `.pet evolve ${branch}`,
+      `${PET_BRANCHES[branch][0]} — +${PET_BRANCHES[branch][1].toUpperCase()} to you, ${PET_BRANCHES[branch][2]}.`, 'pet XP');
     if (n.beastCrystals < 2) return crystalGate(j, n, 2, `Branch evolution`, '.pet');
     n.beastCrystals -= 2; n.pet.xp -= need; n.pet.evolutions++; n.pet.level += 5;
     n.pet.branch = branch; n.pet.form = PET_BRANCHES[branch][0];
@@ -30368,20 +30448,35 @@ cmd('petbreed', 'Pet breeding: evolved pets birth second-generation branch offsp
   if (sub === 'feed') {
     const o = n.offspring[parseInt(ctx.args[1]) - 1] || n.offspring.at(-1);
     if (!o) return R('🐾 No offspring yet. Breed: .petbreed breed <name> [@user]');
-    if (n.beastCrystals < 1) return R('No beast crystals to feed. .beastcrystal hunt');
+    if (n.beastCrystals < 1) return crystalGate(j, n, 1,
+      `Feeding ${o.name} (+40 XP)`, '.petbreed feed');
     n.beastCrystals--; o.xp += 40;
     return R(`🐾💎 ${o.name} (${o.form}) devours a crystal: XP ${o.xp}. ${o.xp >= 100 && !o.branch2 ? 'Second-generation branch ready: .petbreed evolve apex|guardian|mystic' : ''}`, ['.petbreed evolve apex']);
   }
   if (sub === 'evolve') {
     const branch = (ctx.args[1] || '').toLowerCase(), o = n.offspring.at(-1);
     if (!o) return R('🐾 No offspring yet. Breed: .petbreed breed <name> [@user]');
-    if (!GEN2_BRANCHES[branch])
-      return R(`🐾 Second-generation branches for ${o.name} (${o.form}, XP ${o.xp}):\n` +
+    if (!GEN2_BRANCHES[branch]) {
+      const choice = `🐾 Second-generation branches for ${o.name} (${o.form}, XP ${o.xp}):\n` +
         Object.entries(GEN2_BRANCHES).map(([id, [label, stat]]) =>
           `.petbreed evolve ${id} — ${label} (+${stat.toUpperCase()} to you)`).join('\n') +
-        `\nNeeds 100 XP + 2 beast crystals. The child chooses a shape neither parent had.`);
+        `\nThe child chooses a shape neither parent had.`;
+      if (o.branch2) return R(choice +
+        `\n${o.name} already chose the ${GEN2_BRANCHES[o.branch2][0]} branch. Branches lock — breed the next generation.`);
+      if (o.xp < 100) { const g = petXpGate(j, n, o.name, 100, o.xp,
+        '.petbreed feed', '.petbreed evolve apex|guardian|mystic',
+        'Two bloodlines, one new shape — the bond raises your stat.');
+        g.text = choice + '\n' + g.text; return g; }
+      if (n.beastCrystals < 2) { const g = crystalGate(j, n, 2,
+        'Second-generation evolution', '.petbreed evolve apex|guardian|mystic');
+        g.text = choice + '\n' + g.text; return g; }
+      return R(choice + `\n${o.name} stands ready: ${o.xp} XP, ${n.beastCrystals} beast crystals.`,
+        ['.petbreed evolve apex', '.petbreed evolve guardian', '.petbreed evolve mystic']);
+    }
     if (o.branch2) return R(`${o.name} already chose the ${GEN2_BRANCHES[o.branch2][0]} branch. Branches lock — breed the next generation.`);
-    if (o.xp < 100) return R(`${o.name} needs 100 XP to branch (have ${o.xp}). Feed: .petbreed feed`);
+    if (o.xp < 100) return petXpGate(j, n, o.name, 100, o.xp,
+      '.petbreed feed', `.petbreed evolve ${branch}`,
+      `${GEN2_BRANCHES[branch][0]} — +${GEN2_BRANCHES[branch][1].toUpperCase()} to you, a shape neither parent had.`);
     if (n.beastCrystals < 2) return crystalGate(j, n, 2, `Second-generation evolution`, '.petbreed');
     n.beastCrystals -= 2; o.xp -= 100; o.evolutions++; o.branch2 = branch;
     o.form = `${GEN2_BRANCHES[branch][0]} ${o.form}`; o.power += 120;
@@ -30547,7 +30642,10 @@ cmd('reincarnate', 'Legacy heir + reincarnation: death passes the line to your h
   }
   if (sub === 'spend') {
     const what = (ctx.args[1] || '').toLowerCase();
-    if (n.legacyPts < 5) return R(`Legacy spending costs 5 legacy points (have ${n.legacyPts}). Earn them by dying well: .reincarnate claim after a death.`);
+    if (j.stats[what] === undefined && !['enlighten', 'citizen'].includes(what))
+      return R('Usage: .reincarnate spend <str|agi|vit|int|luck|per|cha|wil|enlighten|citizen> (5 legacy pts)');
+    if (n.legacyPts < 5) return legacyGate(j, n, 5,
+      `Legacy spending (${what})`, `.reincarnate spend ${what}`);
     if (j.stats[what] !== undefined) {
       n.legacyPts -= 5;
       const got = capStat(j, what, 2);
@@ -32900,8 +32998,10 @@ cmd('heirfaction', 'Rival-heir factions + past-life memory markets', ctx => {
   if (sub === 'contribute') {
     if (!n.heirFaction) return R('👑 Join a succession camp first: .heirfaction join true|rival');
     const pts = parseInt(ctx.args[1]) || 0;
-    if (pts < 1 || n.legacyPts < pts)
-      return R(`Usage: .heirfaction contribute <legacyPts> (you hold ${n.legacyPts})`);
+    if (pts < 1)
+      return R('Usage: .heirfaction contribute <legacyPts> — legacy banked behind your succession camp');
+    if (n.legacyPts < pts) return legacyGate(j, n, pts,
+      `Succession-camp contribution`, `.heirfaction contribute ${pts}`);
     n.legacyPts -= pts; n.heirFactionPts += pts;
     w.heirFactions[n.heirFaction].pts += pts;
     n.fame += Math.floor(pts / 5);
