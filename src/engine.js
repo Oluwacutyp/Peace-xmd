@@ -15,7 +15,7 @@ import { resolveSetting, migrateSettings, settingDef,
   from './settings.js';
 import { displayNameFor } from './identity.js';
 import { resolveGroupTargets } from './grouptargets.js';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { fedBanHit } from './useful.js';
 import { ensureOwnerSyndicate, consumeBunkerBlast } from './syndicate.js';
 import { militaryHeader, galaxyHeader } from './brand.js';
@@ -1236,8 +1236,10 @@ export class Peace {
       if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
       // Mirror off the save path + skipped when unchanged (audit:
       // synchronous full-DB mirror taxed every save).
-      const hash = payload.length + ':' + payload.slice(0, 64) +
-        payload.slice(-64);
+      // Full-payload digest: length+edge slices collided on a
+      // same-length middle edit (wallet change) and skipped the
+      // mirror, leaving recovery a stale world.
+      const hash = createHash('sha256').update(payload).digest('hex');
       if (hash !== this._mirrorHash) { this._mirrorHash = hash;
         const file = this.file;
         setImmediate(() => { try {

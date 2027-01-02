@@ -4,6 +4,7 @@
 // canonical fallback — 256MB host never carries a native module.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { onEvent, scheduleConsequence, worldFx } from './auditnext.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 let DatabaseSync=null;
@@ -11,29 +12,59 @@ try{ ({DatabaseSync}=createRequire(import.meta.url)('node:sqlite')); }catch{}
 export const sqliteAvailable=()=>!!DatabaseSync;
 export const sqlitePath=file=>file?file.replace(/\.json$/i,'')+'.sqlite':null;
 // Mirror: one kv row per top-level store + meta, single transaction.
-// Bounded: payload is the already-compacted JSON string.
+// Bounded: payload is the already-compacted JSON string. The mirror
+// is an exact image, never an accumulation: stores deleted from the
+// world are deleted here too (a stale row resurrecting novelWorld
+// after migration would undo it), and a sha256 manifest in meta
+// lets load refuse a corrupt/tampered/extra row whole instead of
+// silently merging a partial world over defaults.
+const sha256=v=>createHash('sha256').update(v).digest('hex');
+const JUNK_KEY=k=>!k||k.length>128||k==='__proto__'||k==='constructor'||k==='prototype';
 export function sqliteMirror(file,payload){
   if(!DatabaseSync||!file)return {ok:false,why:'sqlite unavailable'};
   let db; try{
+    const parsed=JSON.parse(payload);
+    if(!plain(parsed))return {ok:false,why:'payload not a plain object'};
     db=new DatabaseSync(sqlitePath(file));
     db.exec('PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT,at INTEGER);CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT)');
-    const parsed=JSON.parse(payload); const at=Date.now();
+    const at=Date.now(); const manifest={};
     const put=db.prepare('INSERT INTO kv(k,v,at) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,at=excluded.at');
     db.exec('BEGIN');
-    for(const [k,v] of Object.entries(parsed)) put.run(k,JSON.stringify(v),at);
-    db.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run('savedAt',String(at));
-    db.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run('bytes',String(payload.length));
+    const keep=new Set();
+    for(const [k,v] of Object.entries(parsed)){ if(JUNK_KEY(k))continue;
+      const text=JSON.stringify(v); if(text===undefined)continue;
+      keep.add(k); manifest[k]=sha256(text); put.run(k,text,at); }
+    for(const r of db.prepare('SELECT k FROM kv').all())
+      if(!keep.has(r.k))db.prepare('DELETE FROM kv WHERE k=?').run(r.k);
+    const meta=db.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
+    meta.run('savedAt',String(at)); meta.run('bytes',String(payload.length));
+    meta.run('manifest',JSON.stringify(manifest));
+    meta.run('payloadSha256',sha256(payload));
     db.exec('COMMIT'); db.close();
-    return {ok:true,at,bytes:payload.length};
+    return {ok:true,at,bytes:payload.length,keys:keep.size};
   }catch(e){ try{db?.exec('ROLLBACK');db?.close();}catch{} return {ok:false,why:e.message}; }
 }
 export function sqliteLoad(file){
   if(!DatabaseSync||!file||!fs.existsSync(sqlitePath(file)))return null;
   let db; try{
     db=new DatabaseSync(sqlitePath(file),{readOnly:true});
-    const rows=db.prepare('SELECT k,v FROM kv').all(); db.close();
-    if(!rows.length)return null;
-    const out={}; for(const r of rows){ try{out[r.k]=JSON.parse(r.v);}catch{} }
+    const rows=db.prepare('SELECT k,v FROM kv').all();
+    let manifest=null;
+    try{ const m=db.prepare("SELECT v FROM meta WHERE k='manifest'").get();
+      if(m)manifest=JSON.parse(m.v); }catch{}
+    db.close();
+    if(!rows.length||rows.length>1024)return null;
+    // Manifest mirrors (current): exact key set + per-row checksum,
+    // or refuse whole. Legacy mirrors (pre-manifest): every row must
+    // still parse with a safe key — partial worlds never merge.
+    if(manifest!==null&&!plain(manifest))return null;
+    if(manifest&&Object.keys(manifest).length!==rows.length)return null;
+    const out={};
+    for(const r of rows){
+      if(JUNK_KEY(r.k)||typeof r.v!=='string')return null;
+      if(manifest&&manifest[r.k]!==sha256(r.v))return null;
+      out[r.k]=JSON.parse(r.v);
+    }
     return plain(out)&&Object.keys(out).length?out:null;
   }catch{ try{db?.close();}catch{} return null; }
 }
