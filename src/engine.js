@@ -28,6 +28,7 @@ import { cardArt, attachComposed } from './cardart.js';
 import { createTicket, ticketLabel, recordEvent, menuStyleOf } from './smdpack.js';
 import { emphasisOf, applyEmphasis, findCommands, finderModeOf, recordLedger, transferRisk, recordSanctionFlag, treasuryPay, treasuryIn, econSeasonOf, PROFILES } from './groupfocus.js';
 import { settleDefaults, worksOf } from './economy.js';
+import { NODES } from './geography.js';
 import { recordRecent, personalMenu, onboardingReply, contextualHelp,
   accessPrefsOf, applyAccess, invalidateHome, recordUndo,
   CONFIRM_THRESHOLD, favsOf, bestNext } from './discovery.js';
@@ -515,21 +516,43 @@ export function sanitizeDoorStores(db) {
     Math.max(m, Number.isFinite(f.id) ? f.id : 0), 0);
   if (!moneyOk(db.sanctionSeq) || db.sanctionSeq < maxFlag)
     db.sanctionSeq = maxFlag;
-  for (const k of ['cityCorruption', 'citySkim', 'cityFunds']) {
+  // City stores exact shapes (next79): junk fund 1e16 +
+  // corruption 1e12 made .tax revolt seize/split ₦2.5e15 to
+  // citizens present; string/bool works levels granted free
+  // Lv5/Lv1 works never bought; junk-node keys and a 5000-char
+  // skimmer persisted forever. Real node keys only, fund/skim
+  // capped at the 1e15 wallet bound, corruption a clamped
+  // count, works exact integer levels, skimmer a real JID.
+  const nodeIds = new Set(NODES.map(n => n.id));
+  for (const k of ['citySkim', 'cityFunds']) {
     if (!plainObj(db[k])) db[k] = {};
     for (const [id, v] of Object.entries(db[k]))
-      if (!moneyOk(v)) delete db[k][id];
-      else db[k][id] = Math.floor(v);
+      if (!nodeIds.has(id) || !moneyOk(v)) delete db[k][id];
+      else db[k][id] = Math.min(1e15, Math.floor(v));
   }
+  if (!plainObj(db.cityCorruption)) db.cityCorruption = {};
+  for (const [id, v] of Object.entries(db.cityCorruption))
+    if (!nodeIds.has(id) || !moneyOk(v)) delete db.cityCorruption[id];
+    else db.cityCorruption[id] = Math.min(100000, Math.floor(v));
   if (!plainObj(db.citySkimmer)) db.citySkimmer = {};
   for (const [id, v] of Object.entries(db.citySkimmer))
-    if (typeof v !== 'string') delete db.citySkimmer[id];
+    if (!nodeIds.has(id) || typeof v !== 'string'
+        || !/^\d{3,20}(@s\.whatsapp\.net|@lid)$/.test(v))
+      delete db.citySkimmer[id];
   if (!plainObj(db.cityWorks)) db.cityWorks = {};
-  for (const [id, v] of Object.entries(db.cityWorks))
-    if (!plainObj(v)) delete db.cityWorks[id];
+  for (const [id, v] of Object.entries(db.cityWorks)) {
+    if (!nodeIds.has(id) || !plainObj(v)) {
+      delete db.cityWorks[id]; continue;
+    }
+    const w = {};
+    for (const kind of ['hospital', 'road', 'police', 'events'])
+      w[kind] = moneyOk(v[kind])
+        ? Math.min(5, Math.floor(v[kind])) : 0;
+    db.cityWorks[id] = w;
+  }
   if (!plainObj(db.cityTax)) db.cityTax = {};
   for (const [id, v] of Object.entries(db.cityTax))
-    if (!Number.isFinite(v) || v < 0 || v > 0.3)
+    if (!nodeIds.has(id) || !Number.isFinite(v) || v < 0 || v > 0.3)
       delete db.cityTax[id];
   if (db.seasonLocker !== undefined && !moneyOk(db.seasonLocker))
     db.seasonLocker = 0;

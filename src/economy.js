@@ -636,13 +636,17 @@ export function worksOf(db, nodeId) {
   db.cityWorks ??= {};
   const w = db.cityWorks[nodeId] ??= { hospital: 0, road: 0, police: 0, events: 0 };
   for (const k of ['hospital', 'road', 'police', 'events'])
-    w[k] = Math.max(0, Math.min(5, Math.floor(Number(w[k]) || 0)));
+    w[k] = typeof w[k] === 'number' && Number.isFinite(w[k])
+      ? Math.max(0, Math.min(5, Math.floor(w[k]))) : 0;
   return w;
 }
 export function revoltPressure(db, nodeId) {
   const w = worksOf(db, nodeId);
   const works = w.hospital + w.road + w.police + w.events;
-  return Math.max(0, Math.round((db.cityCorruption?.[nodeId] || 0) +
+  const corr = db.cityCorruption?.[nodeId];
+  return Math.max(0, Math.round(
+    (typeof corr === 'number' && Number.isFinite(corr)
+      ? Math.min(100000, Math.max(0, corr)) : 0) +
     taxRateOf(db, nodeId) * 200 - works * 3));
 }
 const authority = ctx => ctx.isOwner || ctx.isAdmin ||
