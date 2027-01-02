@@ -721,16 +721,28 @@ export function sanitizeUserState(u) {
   if (typeof u.name !== 'string' || !u.name) u.name = 'Player';
   else if (u.name.length > 64) u.name = u.name.slice(0, 64);
   const repaired = [];
-  for (const k of ['wallet', 'bank', 'safe', 'xp']) {
+  // Core scalar envelopes (next86): junk wallet/bank/safe
+  // 1e18 rendered/spent past the 1e15 wallet bound every
+  // other money reader enforces; junk level 1e12 made
+  // .daily want 100000+level*10000 absurd; junk xp 1e18
+  // ran gain()'s level-up loop ~45k times to Lv44721.
+  // Same reader: money inside 1e15, level inside the
+  // 10000 envelope other readers use, xp inside one
+  // level band at that cap; real records kept at face.
+  for (const k of ['wallet', 'bank', 'safe']) {
     if (u[k] === undefined) { u[k] = 0; continue; }
     if (typeof u[k] !== 'number' || !Number.isFinite(u[k]) || u[k] < 0) {
       repaired.push(k); u[k] = 0;
-    }
+    } else u[k] = Math.min(1e15, Math.floor(u[k]));
   }
+  if (u.xp === undefined) u.xp = 0;
+  else if (typeof u.xp !== 'number' || !Number.isFinite(u.xp) || u.xp < 0) {
+    repaired.push('xp'); u.xp = 0;
+  } else u.xp = Math.min(10000000, Math.floor(u.xp));
   if (u.level === undefined) u.level = 1;
   else if (typeof u.level !== 'number' || !Number.isFinite(u.level) || u.level < 1) {
     repaired.push('level'); u.level = 1;
-  } else u.level = Math.floor(u.level);
+  } else u.level = Math.min(10000, Math.floor(u.level));
   // Map fields as bare strings crashed their doors (u.last
   // 'banana' internal'd .daily/.work) or rendered NaN (cars
   // 'banana' -> Clout NaN). Reset to empty maps, named repaired.
@@ -1191,7 +1203,14 @@ export class Peace {
     atk = Math.ceil(atk * mult) + cult.flat; def = Math.ceil(def * mult) + cult.flat;
     return { atk, def, total: atk + def, mult, cult };
   }
-  gain(u, xp) { u.xp += xp; while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++;
+  gain(u, xp) { // next86: junk xp/level set mid-handle
+    // (charsave import) must never run the loop unbounded.
+    u.level = Number.isFinite(u.level) && u.level >= 1
+      ? Math.min(10000, Math.floor(u.level)) : 1;
+    u.xp = (Number.isFinite(u.xp) && u.xp > 0
+      ? Math.min(10000000, Math.floor(u.xp)) : 0)
+      + (Number.isFinite(xp) && xp > 0 ? xp : 0);
+    while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++;
     if ([10,25,50,75,100,150,200].includes(u.level)) u._milestone = u.level; } }
   cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
   static wait(ms) { return waitText(ms); } // scenedelta9: seconds-true, never ceil-minute
