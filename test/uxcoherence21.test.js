@@ -25,10 +25,10 @@ test('awaken/refine/trial: garbage never awakens, rerolls, refines or starts/cla
   assert.ok(u.jianghu.cores < 100);
   assert.match((await say(p, '.trial banana')).text, badRe);
   assert.ok(!u.jianghu.trial, 'banana must not start trial');
-  assert.match((await say(p, '.trial')).text, /PROMOTION QUEST/);
+  assert.match((await say(p, '.trial')).text, /No promotion quest needed/);
   assert.match((await say(p, '.trial start banana')).text, badRe);
   assert.match((await say(p, '.trial claim banana')).text, badRe);
-  assert.ok(u.jianghu.trial, 'trailing claim must not claim');
+  assert.ok(!u.jianghu.trial, 'minor: no trial to claim');
 });
 
 test('consolidate/bodytrain/hq/home: extra token never trains or shows', async () => {

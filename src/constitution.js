@@ -297,6 +297,25 @@ export function ensureCultivation(j) {
   c.stuck ??= null; c.insight ??= 0; c.blessed ??= false; c.favor ??= null;
   return c;
 }
+// Dual law: both tracks advance together. Lagging track backfills to
+// the leading track's minor stage (same realm tier only — crossing a
+// named realm still needs its major quest/tribulation).
+export function dualSync(j) {
+  const c = ensureCultivation(j);
+  if (c.cultType !== 'dual') return null;
+  const qiLv = (j.realm||0)*9 + (j.stage||1), bodyLv = (c.bodyRealm||0)*9 + (c.bodyStage||1);
+  if (qiLv === bodyLv) return null;
+  if (bodyLv > qiLv) { const target = Math.min(9, (j.stage||1) + (bodyLv-qiLv)); const from=j.stage; j.stage=target; j.qi=0; return `☯️ Dual sync: qi track backfilled Stage ${from} → ${target} to match your body — both roads move together now.`; }
+  const target = Math.min(9, (c.bodyStage||1) + (qiLv-bodyLv)); const from=c.bodyStage; c.bodyStage=target; c.bodyExp=0; return `☯️ Dual sync: body track backfilled Stage ${from} → ${target} to match your qi — both roads move together now.`;
+}
+export function trackLines(j, qiNeed, realmName) {
+  const c = ensureCultivation(j);
+  const qiMajor = (j.stage||1) >= 9, bodyMajor = (c.bodyStage||1) >= 9;
+  return `🧘 Qi track: ${realmName(j)} · qi ${j.qi}/${qiNeed(j)}${j.bankedQi?` (+${j.bankedQi} banked)`:''} — next: ${qiMajor?'MAJOR realm crossing (promotion quest .trial start, then .breakthrough)':`Stage ${(j.stage||1)+1} (minor — no quest, just .breakthrough when qi is full)`}\n`+
+    `🥋 Body track: ${BODY_REALMS[c.bodyRealm||0]} Stage ${c.bodyStage||1} · body exp ${c.bodyExp||0}/${bodyNeed(c)} — next: ${bodyMajor?'MAJOR body realm (promotion quest .trial start, then .bodybreakthrough)':`Stage ${(c.bodyStage||1)+1} (minor — no quest, just .bodybreakthrough when exp is full)`}\n`+
+    `☯️ Type: ${CULT_TYPES[c.cultType].name}${c.cultType==='dual'?' — .cultivate and .bodytrain each feed BOTH tracks, and the lagging track syncs up.':''}`;
+}
+export const trialDoneBody = j => !!j.trial && (j.quests?.[j.trial.kind]||0) - (j.trial.at||0) >= (j.trial.need||1);
 export const isFavored = j => { const c = ensureCultivation(j); return c.blessed || !!c.favor; };
 export function stuckPenalty(j) {
   const c = ensureCultivation(j);
@@ -319,7 +338,7 @@ export function rollBlessing(j, rng = Math.random) {
   if (rng() < odds) { c.blessed = true; c.stuck = null; temper(j, { daoHeart: 10, soul: 20, foundation: 10 }); return true; }
   return false;
 }
-export function registerCultivation(cmd, R, ensureJ, fmt) {
+export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
   cmd('culttype', 'jianghu', 'Cultivation type: qi | body | dual (have-it-all)', ctx => {
     const j = ensureJ(ctx.u), c = ensureCultivation(j);
     const sub = (ctx.args[0] || '').toLowerCase();
@@ -327,12 +346,13 @@ export function registerCultivation(cmd, R, ensureJ, fmt) {
       if (sub === 'dual' && !(c.bodyStage >= 3 || c.bodyRealm >= 1 || c.blessed || c.favor === 'dual'))
         return R('☯️ Dual cultivation needs a forged body first: Body Stage 3+ (.bodytrain), heaven blessing, or admin favor (.favor). Qi and body both — earn the second road.');
       c.cultType = sub;
-      return R(`☯️ *${CULT_TYPES[sub].name}* — ${CULT_TYPES[sub].desc}\nQi: ${j.realm >= 0 ? 'realm track' : ''} · Body: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}`,
+      const sync = dualSync(j);
+      return R(`☯️ *${CULT_TYPES[sub].name}* — ${CULT_TYPES[sub].desc}${sync?'\n'+sync:''}\n${qiNeed&&realmName?trackLines(j,qiNeed,realmName):`Body: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}`}`,
         ['.cultivate', '.bodytrain', '.constitution']);
     }
     return R(`☯️ *CULTIVATION TYPE* — yours: *${CULT_TYPES[c.cultType].name}*\n` +
       Object.entries(CULT_TYPES).map(([id, t]) => `.culttype ${id} — ${t.desc}`).join('\n') +
-      `\nBody track: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage} (${c.bodyExp}/${bodyNeed(c)}) · train: .bodytrain`,
+      `\n${qiNeed&&realmName?trackLines(j,qiNeed,realmName):`Body track: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage} (${c.bodyExp}/${bodyNeed(c)})`}`,
       ['.culttype qi', '.culttype body', '.bodytrain']);
   }, ['cultivationtype']);
   cmd('bodytrain', 'jianghu', 'Train the body track (12 energy): flesh/bone/blood progression', ctx => {
@@ -341,11 +361,15 @@ export function registerCultivation(cmd, R, ensureJ, fmt) {
     j.energy -= 12;
     const gain = Math.round((16 + c.bodyRealm * 12 + j.stats.vit) * (c.cultType === 'body' ? 1.4 : c.cultType === 'dual' ? 1.15 : 0.8) * (0.8 + ctx.peace.rng() * 0.6));
     c.bodyExp += gain;
+    let qiShare = 0;
+    if (c.cultType === 'dual' && qiNeed) { qiShare = Math.round(gain*0.6); const room=Math.max(0,qiNeed(j)-j.qi); j.qi+=Math.min(room,qiShare); j.bankedQi=(j.bankedQi||0)+Math.max(0,qiShare-room); }
+    const sync = dualSync(j);
     const lines = stress(j, 4, 'body training');
     temper(j, { foundation: 1 });
     const ready = c.bodyExp >= bodyNeed(c);
     return R(`🥋 *Body training* +${gain} body exp (${c.bodyExp}/${bodyNeed(c)}) · ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}` +
-      (ready ? '\n⚡ *Body bottleneck!* .bodybreakthrough — flesh against heaven.' : '') +
+      (qiShare ? `\n☯️ Dual: +${qiShare} qi too (${j.qi}/${qiNeed(j)}) — both tracks advance together.` : '') + (sync?'\n'+sync:'') +
+      (ready ? `\n⚡ *Body bottleneck!* .bodybreakthrough${c.bodyStage>=9?' — MAJOR realm: promotion quest first (.trial start)':' — minor stage, no quest needed'}.` : '') +
       (lines.length ? '\n' + lines.join('\n') : ''), ready ? ['.bodybreakthrough'] : ['.bodytrain', '.cultivate']);
   }, ['bodycultivate', 'temperbody']);
   cmd('bodybreakthrough', 'jianghu', 'Body-track breakthrough (stuck gates apply)', ctx => {
@@ -353,6 +377,9 @@ export function registerCultivation(cmd, R, ensureJ, fmt) {
     if (c.bodyExp < bodyNeed(c)) return R(`Not yet: body exp ${c.bodyExp}/${bodyNeed(c)}. .bodytrain`);
     if (c.bodyRealm >= BODY_REALMS.length - 1 && c.bodyStage >= 9) return R('👑 Immortal Body peak. Weapons file complaints about you.');
     const major = c.bodyStage >= 9;
+    if (major && !(j.promotion?.gate==='body' && j.promotion.realm===c.bodyRealm) && !(j.trial?.gate==='body' && trialDoneBody(j)))
+      return R(`⚖️ *Major body realm first needs its promotion quest.* Minor stages never do. .trial start, claim it, then .bodybreakthrough.`, ['.trial start','.bodytrain']);
+    if (major) { if (j.promotion?.gate==='body') j.promotion=null; if (j.trial?.gate==='body') { j.trial=null; j.trialsDone=(j.trialsDone||0)+1; } }
     let chance = (major ? 0.5 : 0.78) + (c.foundation - 50) / 300 - c.strain / 400
       + (c.blessed ? 0.2 : 0) + (c.cultType === 'body' ? 0.08 : 0) - stuckPenalty(j);
     chance = Math.max(0.05, Math.min(0.95, chance));
@@ -362,7 +389,8 @@ export function registerCultivation(cmd, R, ensureJ, fmt) {
       j.stats.str += 2; j.stats.vit += 2;
       temper(j, { foundation: 4, strain: -15 });
       if (c.stuck && c.insight >= c.stuck.need) c.stuck = null;
-      return R(`🥋⚡ *BODY BREAKTHROUGH!* ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage} · STR/VIT +2 · foundation ${c.foundation}/100`,
+      const sync = dualSync(j);
+      return R(`🥋⚡ *BODY BREAKTHROUGH!* ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage} · STR/VIT +2 · foundation ${c.foundation}/100${major?' (major realm crossed)':' (minor stage — no quest was needed)'}${sync?'\n'+sync:''}${qiNeed&&realmName?'\n'+trackLines(j,qiNeed,realmName):''}`,
         ['.bodytrain', '.culttype', '.constitution']);
     }
     stress(j, major ? 20 : 12, 'failed body breakthrough');

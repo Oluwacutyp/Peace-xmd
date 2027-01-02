@@ -19,14 +19,10 @@ test('XP overflow banks at bottleneck, tempers body, fights above level', async 
   assert.ok(jPower(u) > bodyBefore);
 });
 
-test('promotion quest gates every stage; banked qi releases on breakthrough', async () => {
+test('minor stage: no quest; banked qi releases on breakthrough', async () => {
   const p = mk(() => 0.1); const u = p.user('u@s.whatsapp.net'); const j = ensureJ(u);
   j.qi = qiNeed(j); j.bankedQi = 100000;
-  assert.match((await say(p, '.breakthrough')).text, /promotion quest|level trial/i);
-  assert.equal(j.stage, 1);
-  await say(p, '.trial start');
-  j.quests[j.trial.kind] = (j.quests[j.trial.kind] || 0) + j.trial.need;
-  assert.match((await say(p, '.trial claim')).text, /Trial complete/);
+  assert.match((await say(p, '.trial start')).text, /No promotion quest needed/);
   assert.match((await say(p, '.breakthrough')).text, /BREAKTHROUGH/);
   assert.equal(j.stage, 2);
   assert.equal(j.qi, qiNeed(j)); // banked released up to next bottleneck
@@ -46,17 +42,17 @@ test('equipment does not move body breakthrough; celestial soulbound does', () =
 
 test('system XP banks at level cap until promotion quest, then releases one level', async () => {
   const p = mk(() => 0.1); const u = p.user('u@s.whatsapp.net'); const j = ensureJ(u);
-  j.system = 'vampire'; j.sysLevel = 10; j.sysXp = 990; j.stones = 999;
+  j.system = 'vampire'; j.sysLevel = 9; j.sysXp = 890; j.stones = 999;
   await say(p, '.systemshop xppotion'); // +150 XP: 10 fills cap, 140 banks
-  assert.equal(j.sysLevel, 10);
-  assert.equal(j.sysXp, 1000);
+  assert.equal(j.sysLevel, 9);
+  assert.equal(j.sysXp, 900);
   assert.equal(j.bankedSysXp, 140);
   assert.match((await say(p, '.system promote')).text, /promotion quest|trial/i);
   await say(p, '.trial start');
   j.quests[j.trial.kind] = (j.quests[j.trial.kind] || 0) + j.trial.need;
   await say(p, '.trial claim');
-  assert.match((await say(p, '.system promote')).text, /Lv11/);
-  assert.equal(j.sysLevel, 11);
+  assert.match((await say(p, '.system promote')).text, /Lv10/);
+  assert.equal(j.sysLevel, 10);
   assert.equal(j.bankedSysXp, 0);
   assert.equal(j.sysXp, 140); // released into new level
 });

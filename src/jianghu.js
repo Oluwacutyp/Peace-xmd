@@ -10,7 +10,7 @@ import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 import { existingOperative } from './geography.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
-import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
+import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, dualSync, trackLines, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
@@ -528,7 +528,8 @@ export const qiNeed = j => Math.round(100 * Math.pow(2.2, j.realm) * Math.pow(1.
 // lost and never auto-promotes: overflow banks quietly, and banked overflow
 // tempers the body (partial strength, diminishing, cap +35%) so a hero stuck
 // at Lv10 awaiting the promotion quest still grows and can fight above level.
-// Promotion itself is gated by the promotion quest (.trial) at EVERY stage.
+// Promotion quest (.trial) gates ONLY major crossings: Stage 9 -> next
+// named realm (and system Lv9->10,19->20...). Minor stages: no quest.
 // Bought/dropped gear adds combat power only; it never moves breakthrough
 // chance. Exceptions: celestial-grade crafting and soulbound/evolution gear
 // that grows with the body.
@@ -687,9 +688,9 @@ cmd('galaxy', 'jianghu', 'Galaxy hub: story, sects, contracts, forge', ctx => {
     `🏯 .sectexam · .missionhall · .enlighten · .meritvault · .soulhunt · .hunger/.moon · .ladders\n⚒️ .crafts — jobs/workplaces/mastery/orders · 🎟️ .pass — free season rewards (VIP dormant) · 🎰 .arcade · 🌍 .worldmode · 🧬 .awaken · ⚖️ .trial · ☯️ .decision · 🫀 .constitution`, ['.story', '.cultivate', '.contracts', '.arcade']);
 }, ['jianghu', 'wuxia']);
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
-  const j = ensureJ(ctx.u);
+  const j = ensureJ(ctx.u); const sync = dualSync(j);
   const ach = ACH.filter(([, , f]) => f(j)).map(([, d]) => d);
-  return R(`🧘 *${ctx.u.name}* — ${realmName(j)}\nPower ${jPower(ctx.u)} · Qi ${j.qi}/${qiNeed(j)} · Stones ${j.stones}\n` +
+  return R(`🧘 *${ctx.u.name}* — ${realmName(j)}\nPower ${jPower(ctx.u)} · Stones ${j.stones}${sync?'\n'+sync:''}\n${trackLines(j,qiNeed,realmName)}\n` +
     `Sect ${j.sect ? SECTS[j.sect].name : 'none'} (contribution ${j.contribution})\n` +
     `Weapon ${j.weapon ? `${j.weapon.name} (+${j.weapon.power})` : 'bare hands'} · Armour ${j.armor ? `${j.armor.name} (+${j.armor.power})` : 'cloth'}\n` +
     `Skills ${Object.entries(j.skills).map(([id, lv]) => `${SKILLS[id]?.name} Lv${lv}`).join(', ')}\n` +
@@ -705,11 +706,14 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   const qiMod = worldMods(ensureWorld(ctx.peace)).qi;
   const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * qiMod * (0.8 + ctx.peace.rng() * 0.7));
   const banked = gainQi(ctx.u, gain); quest(ctx.u, 'cultivate'); temper(j,{strain:-2,daoHeart:1}); const echo = tickConsequences(j, ctx.u);
-  const ready = j.qi >= qiNeed(j);
-  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''} +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${ready ? '\n⚡ *Bottleneck reached!* Promotion quest gates the next stage: .trial start, then .breakthrough. Overflow keeps banking — you keep growing.' : ''}${echo.length ? '\n' + echo.join('\n') : ''}`,
-    ready ? ['.breakthrough'] : ['.cultivate', '.explore', '.contracts']);
+  const c = ensureCultivation(j); let bodyShare = 0;
+  if (c.cultType === 'dual') { bodyShare = Math.round(gain*0.6); c.bodyExp += bodyShare; }
+  const sync = dualSync(j);
+  const ready = j.qi >= qiNeed(j); const major = j.stage >= 9;
+  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''} +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${bodyShare ? `\n☯️ Dual: +${bodyShare} body exp too (${c.bodyExp}) — both tracks advance together.` : ''}${sync?'\n'+sync:''}${ready ? (major ? '\n⚡ *Major bottleneck!* Crossing to the next named realm needs the promotion quest: .trial start, claim, then .breakthrough. Overflow keeps banking.' : '\n⚡ *Bottleneck reached!* Minor stage — NO quest needed. Just .breakthrough.') : `\nNext: ${major?'major realm (quest at Stage 9)':`Stage ${j.stage+1}, minor, no quest`} · ${Math.max(0,qiNeed(j)-j.qi)} qi to go.`}${echo.length ? '\n' + echo.join('\n') : ''}`,
+    ready ? (major?['.trial start','.breakthrough']:['.breakthrough']) : ['.cultivate', '.explore', '.contracts']);
 }, ['meditate', 'qi']);
-cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion quest first)', ctx => {
+cmd('breakthrough', 'jianghu', 'Face the bottleneck (quest only at major realm, Stage 9)', ctx => {
   const j = ensureJ(ctx.u);
   if (j.qi < qiNeed(j)) return R(`Not yet: qi ${j.qi}/${qiNeed(j)}${j.bankedQi ? ` · banked ${j.bankedQi}` : ''}. .cultivate, .explore, .story for qi.`);
   if (j.realm >= REALMS.length - 1 && j.stage >= 9) return R('👑 Mahayana peak. The heavens themselves take notes.');
@@ -717,8 +721,8 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
   const promo = j.promotion?.gate === 'realm' && j.promotion.realm === j.realm && j.promotion.stage === j.stage;
   const trialReady = j.trial && (!j.trial.gate || j.trial.gate === 'realm') && j.trial.forRealm === j.realm
     && (j.trial.forStage === undefined || j.trial.forStage === j.stage) && trialDone(j);
-  if (!promo && !trialReady)
-    return R(`⚖️ *Promotion quest first.* The body does not cross Stage ${j.stage} → ${j.stage >= 9 ? 'next realm' : 'Stage ' + (j.stage + 1)} on qi alone. .trial start — difficulty scales with your level.\nMeanwhile overflow qi banks and tempers your body (+${Math.round(tempering(j)*100)}% body power): keep playing, keep growing, fight above your level.`,
+  if (major && !promo && !trialReady)
+    return R(`⚖️ *Major realm — promotion quest first.* Stage 9 → ${REALMS[j.realm+1]||'next realm'} is a named-realm crossing, the only kind a quest gates. Minor stages never need one. .trial start — difficulty scales with your level.\nMeanwhile overflow qi banks and tempers your body (+${Math.round(tempering(j)*100)}% body power).`,
       ['.trial start', '.cultivate', '.contracts']);
   if (major && j.realm >= 1 && (j.novel?.enlightenment || 0) < 40)
     return R(`🪷 *Enlightenment gate.* A full qi bar does not cross a realm — comprehension is ${(j.novel?.enlightenment || 0)}%/40%. Sit with the tablet: .enlighten`, ['.enlighten', '.cultivate']);
@@ -735,19 +739,19 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck / tribulation (promotion que
     const released = Math.min(j.bankedQi || 0, qiNeed(j));
     j.qi = released; j.bankedQi -= released;
     temper(j,{foundation:5,daoHeart:2,strain:-20}); ensureConstitution(j).heartDemon = Math.max(0, ensureConstitution(j).heartDemon - 5);
-    const stones = 10 + j.realm * 15; j.stones += stones;
+    const stones = 10 + j.realm * 15; j.stones += stones; const sync = dualSync(j);
     ctx.peace.gain(ctx.u, 200 + j.realm * 100); quest(ctx.u, 'breakthrough', 3);
     return breakthroughReply({ name: ctx.u.name, sect: j.sect, from: fromRealm, to: realmName(j),
       qi: j.qi, stones, level: ctx.u.level, major,
       caption: `⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
         `${fromRealm} → *${realmName(j)}* · Body ${bodyPower(ctx.u)} · Combat ${jPower(ctx.u)} · +${stones} spirit stones${pillUsed ? ' (pill consumed)' : ''}` +
-        `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}`,
+        `${released ? `\n🏦 Banked qi released: +${released} (${j.qi}/${qiNeed(j)})${j.bankedQi ? ` · ${j.bankedQi} still banked for the next gate` : ''}` : ''}${major?'':'\nMinor stage — no quest was needed.'}${sync?'\n'+sync:''}\n${trackLines(j,qiNeed,realmName)}`,
       buttons: ['.cultivate', '.story', '.contracts'] });
   }
   temper(j,{foundation:-3,daoHeart:-2}); stress(j, major?18:10, 'failed tribulation'); const stuckNow = maybeStick(j, ctx.peace.rng);
   const lost = Math.round(j.stones * 0.1); j.stones -= lost;
   j.qi = Math.floor(qiNeed(j) / 2); // scattered, not erased; banked tempering is body, it stays
-  return R(`🌩️ Tribulation wins this round.${stuckNow ? ` 🧱 *STUCK BOTTLENECK* at this gate — earn insight (${ensureCultivation(j).insight}/${stuckNow.need}) via .decision/.consolidate, or receive favor.` : ''} Qi scattered to ${j.qi}/${qiNeed(j)}, -${lost} stones — but banked qi (${j.bankedQi}) and body tempering (+${Math.round(tempering(j)*100)}%) remain. The promotion quest must be earned again: .trial start. Train the body (.skills/.sysstats), brew a pill (.alchemy). Gear will not carry you through this gate.`,
+  return R(`🌩️ Tribulation wins this round.${stuckNow ? ` 🧱 *STUCK BOTTLENECK* at this gate — earn insight (${ensureCultivation(j).insight}/${stuckNow.need}) via .decision/.consolidate, or receive favor.` : ''} Qi scattered to ${j.qi}/${qiNeed(j)}, -${lost} stones — but banked qi (${j.bankedQi}) and body tempering (+${Math.round(tempering(j)*100)}%) remain. ${major?'The major promotion quest must be earned again: .trial start.':'Minor stage: no quest to re-earn — refill qi and retry .breakthrough.'} Train the body (.skills/.sysstats), brew a pill (.alchemy). Gear will not carry you through this gate.`,
     ['.trial start', '.cultivate', '.alchemy']);
 });
 
@@ -1416,8 +1420,9 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
     if (j.sysXp < j.sysLevel * 100) return R(`Not at the cap: XP ${j.sysXp}/${j.sysLevel * 100}. Overflow banks once full.`);
     const promo = j.promotion?.gate === 'system' && j.promotion.level === j.sysLevel;
     const trialReady = j.trial?.gate === 'system' && j.trial.level === j.sysLevel && trialDone(j);
-    if (!promo && !trialReady)
-      return R(`⚖️ *Promotion quest first.* Lv${j.sysLevel} → Lv${j.sysLevel + 1} is gated. .trial start. Banked XP (${j.bankedSysXp}) keeps tempering your body (+${Math.round(tempering(j)*100)}%) meanwhile.`, ['.trial start']);
+    const sysMajor = j.sysLevel % 10 === 9; // Lv9->10, 19->20: major only
+    if (sysMajor && !promo && !trialReady)
+      return R(`⚖️ *Major level — promotion quest first.* Lv${j.sysLevel} → Lv${j.sysLevel + 1} crosses a decade, the only kind a quest gates. .trial start. Banked XP (${j.bankedSysXp}) keeps tempering meanwhile.`, ['.trial start']);
   j.promotion = null; if (trialReady) { j.trial = null; j.trialsDone++; }
     j.sysLevel++; j.statPoints += 3; j.sysXp = 0;
     const released = Math.min(j.bankedSysXp || 0, j.sysLevel * 100);
@@ -1439,7 +1444,7 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   const s = SYSTEMS[j.system];
   const unlocked = s.skills.filter((_, i) => j.sysLevel >= i * 3 + 1);
   return R(`${s.icon} *[${s.name}]* Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}\n` +
-    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100${j.bankedSysXp ? ` · 🏦 banked XP ${j.bankedSysXp} (tempering +${Math.round(tempering(j)*100)}%)` : ''}${j.sysXp >= j.sysLevel * 100 ? '\n⚖️ At cap — promotion quest: .trial start, then .system promote' : ''}\n` +
+    `Evolution: ${s.evolutions[j.evolution]} · ${s.resource} ${j.blood}/100${j.bankedSysXp ? ` · 🏦 banked XP ${j.bankedSysXp} (tempering +${Math.round(tempering(j)*100)}%)` : ''}${j.sysXp >= j.sysLevel * 100 ? '\n⚖️ At cap — ' + (j.sysLevel%10===9?'major promotion quest: .trial start, then .system promote':'minor level — no quest, just .system promote') : ''}\n` +
     `STR ${j.stats.str} AGI ${j.stats.agi} VIT ${j.stats.vit} INT ${j.stats.int} · stat points ${j.statPoints} (.sysstats add str)\n` +
     `Skills unlocked: ${unlocked.join(', ')}${liveUntil(j.transformUntil) ? '\n🔥 TRANSFORMED (power ×1.5)' : ''}`,
     ['.dailyquest', '.transform', '.systemshop']);
@@ -1632,7 +1637,7 @@ export function trialDone(j) { if (!j.trial) return false;
   return (j.quests[j.trial.kind]||0) - j.trial.at >= j.trial.need; }
 export function trialText(j) { const t=j.trial; if(!t) return 'no trial';
   return `${t.rank}-rank trial Lv${t.level}: ${t.label} ×${t.need} (${Math.min(t.need,(j.quests[t.kind]||0)-t.at)}/${t.need})`; }
-cmd('trial', 'jianghu', 'Promotion quest: gates every stage/level, difficulty scales', ctx => {
+cmd('trial', 'jianghu', 'Major promotion quest only: Stage 9 realm / Lv9-10 crossings', ctx => {
   const sub = (ctx.args[0]||'').toLowerCase();
   if (ctx.args.length > 1 || (sub && !['start', 'claim'].includes(sub)))
     return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — no trial started or claimed. Usage: .trial · .trial start · .trial claim`);
@@ -1641,26 +1646,30 @@ cmd('trial', 'jianghu', 'Promotion quest: gates every stage/level, difficulty sc
     if (j.promotion) return R(`⚖️ Promotion already earned (${j.promotion.gate}). Spend it: ${j.promotion.gate === 'system' ? '.system promote' : '.breakthrough'}`);
     const level = totalLevel(j);
     const sysCapped = j.system && j.sysXp >= j.sysLevel * 100;
-    const gate = sysCapped && j.qi < qiNeed(j) ? 'system' : 'realm';
+    const cBody = ensureCultivation(j);
+    const bodyMajorReady = cBody.bodyStage >= 9;
+    const gate = sysCapped && j.sysLevel % 10 === 9 && j.qi < qiNeed(j) ? 'system'
+      : (j.stage >= 9 ? 'realm' : (bodyMajorReady ? 'body' : null));
+    if (!gate) return R(`⚖️ *No promotion quest needed right now.* Quests gate ONLY major crossings — qi Stage 9 → next named realm, body Stage 9 → next body realm, system Lv9→10/19→20.\n${trackLines(j,qiNeed,realmName)}\nMinor stages: fill qi/exp, then .breakthrough / .bodybreakthrough directly.`, ['.cultivate','.bodytrain','.cultivator']);
     const [kind,label] = TRIAL_KINDS[Math.floor(ctx.peace.rng()*TRIAL_KINDS.length)];
     const at = attributes(ctx.u);
-    const major = gate === 'realm' && j.stage >= 9;
+    const major = true; // trials now only start for major gates
     const need = major
       ? Math.max(1, Math.min(30, 2 + Math.floor(level/3) - Math.floor(at.luck/25) - Math.floor(at.wil/30)))
       : Math.max(1, Math.min(8, 1 + Math.floor(level/6) - Math.floor(at.luck/40) - Math.floor(at.wil/50)));
     const rank = level>=60?'SSS':level>=45?'SS':level>=32?'S':level>=22?'A':level>=14?'B':level>=7?'C':'D';
-    j.trial = { kind, label, need, at: j.quests[kind]||0, level: gate === 'system' ? j.sysLevel : level, rank, forRealm: j.realm, forStage: j.stage, gate };
-    return R(`⚖️ *${rank}-RANK PROMOTION QUEST* (${gate === 'system' ? `System Lv${j.sysLevel} → Lv${j.sysLevel + 1}` : `${realmName(j)} → next stage`})\n${label} ×${need}. The quest gates promotion; XP/qi earned meanwhile banks and tempers the body.\nProgress: .trial · then ${gate === 'system' ? '.system promote' : '.breakthrough'}.`,
+    j.trial = { kind, label, need, at: j.quests[kind]||0, level: gate === 'system' ? j.sysLevel : level, rank, forRealm: gate==='body'?cBody.bodyRealm:j.realm, forStage: j.stage, gate };
+    return R(`⚖️ *${rank}-RANK MAJOR PROMOTION QUEST* (${gate === 'system' ? `System Lv${j.sysLevel} → Lv${j.sysLevel + 1}` : gate==='body' ? 'Body Stage 9 → next body realm' : `${realmName(j)} → ${REALMS[j.realm+1]||'next realm'}`})\n${label} ×${need}. Only major crossings are quest-gated; qi/exp earned meanwhile banks and tempers the body.\nProgress: .trial · then ${gate === 'system' ? '.system promote' : gate==='body' ? '.bodybreakthrough' : '.breakthrough'}.`,
       ['.cultivate','.explore','.contracts']);
   }
   if (sub === 'claim') {
     if (!trialDone(j)) return R(`⚖️ ${trialText(j)} — not done.`);
     const t=j.trial; j.trial=null; j.trialsDone++;
-    j.promotion = t.gate === 'system' ? { gate:'system', level:t.level } : { gate:'realm', realm:t.forRealm, stage:t.forStage ?? j.stage };
+    j.promotion = t.gate === 'system' ? { gate:'system', level:t.level } : { gate:t.gate||'realm', realm:t.forRealm, stage:t.forStage ?? j.stage };
     let stones=10+t.level, crystals=Math.floor(t.level/10); const pts=1+Math.floor(t.level/15);
     const critTrial = ctx.peace.rng() < attributes(ctx.u).crit; if (critTrial) { stones*=2; crystals+=1; } j.stones+=stones; j.crystals+=crystals; j.shadowPts+=pts; j.cells+= t.level>=20?1:0;
-    return R(`⚖️🏆 *Trial complete (${t.rank})!* +${stones} stones · +${crystals} crystals · +${pts} shadow points${t.level>=20?' · +1 mutant cell':''}. Promotion unlocked: ${t.gate === 'system' ? '.system promote' : '.breakthrough'}.`,
-      [t.gate === 'system' ? '.system promote' : '.breakthrough','.shadow','.trial start']);
+    return R(`⚖️🏆 *Trial complete (${t.rank})!* +${stones} stones · +${crystals} crystals · +${pts} shadow points${t.level>=20?' · +1 mutant cell':''}. Promotion unlocked: ${t.gate === 'system' ? '.system promote' : t.gate==='body' ? '.bodybreakthrough' : '.breakthrough'}.`,
+      [t.gate === 'system' ? '.system promote' : t.gate==='body' ? '.bodybreakthrough' : '.breakthrough','.shadow']);
   }
   return R(`⚖️ ${trialText(j)}${trialDone(j)?'\n✅ Done — .trial claim':''}`, ['.trial claim','.trial start']);
 }, ['leveltask','levelup','promotion']);
@@ -2112,6 +2121,6 @@ cmd('worktable', 'jianghu', 'Forbes-style mastery table: your jobs + group worke
 
 
 registerConstitution(cmd, R, ensureJ, fmt, qiNeed);
-registerCultivation(cmd, R, ensureJ, fmt);
+registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName);
 
 export const JIANGHU_COMMANDS = C;

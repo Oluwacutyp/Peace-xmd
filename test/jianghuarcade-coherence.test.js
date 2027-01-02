@@ -106,7 +106,8 @@ test('trial bogus/extra named nothing started or claimed, clean kept', async () 
   assert.equal(j.trial, null);
   assert.match((await say(p, '.trial claim')).text, /not done/);
   assert.equal(j.trial, null);
-  assert.match((await say(p, '.trial start')).text, /PROMOTION QUEST/);
+  j.stage = 9; // major gate: quest applies
+  assert.match((await say(p, '.trial start')).text, /MAJOR PROMOTION QUEST/);
   assert.ok(j.trial);
   j.quests[j.trial.kind] = (j.quests[j.trial.kind] || 0) + j.trial.need;
   assert.match((await say(p, '.trial claim extra')).text, /(Unknown|Extra) “(claim )?extra”/);
@@ -114,8 +115,8 @@ test('trial bogus/extra named nothing started or claimed, clean kept', async () 
   assert.match((await say(p, '.trial claim')).text, /Trial complete/);
   assert.equal(j.trial, null);
   assert.match((await say(p, '.trial')).text, /Promotion already earned/);
-  j.promotion = null;
-  assert.match((await say(p, '.trial')).text, /PROMOTION QUEST/);
+  j.promotion = null; j.stage = 1;
+  assert.match((await say(p, '.trial')).text, /No promotion quest needed/);
 });
 
 test('cells/scene bogus, inherited and extra named, clean and bare kept', async () => {

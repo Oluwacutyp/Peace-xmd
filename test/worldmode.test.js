@@ -19,11 +19,12 @@ test('awaken random talent, path choice, trial scales and gates',async()=>{const
  assert.match((await say(p,'.awaken')).text,/AWAKENING/);
  assert.match((await say(p,'.path choose vampire')).text,/Vampire/);
  const j=ensureJ(p.user('u@s.whatsapp.net')); assert.equal(j.system,'vampire');
- assert.match((await say(p,'.trial start')).text,/PROMOTION QUEST/);
+ j.stage=9;
+ assert.match((await say(p,'.trial start')).text,/MAJOR PROMOTION QUEST/);
  const need=j.trial.need; j.quests[j.trial.kind]=(j.quests[j.trial.kind]||0)+need;
  assert.match((await say(p,'.trial claim')).text,/Trial complete/);
- j.stage=9;j.qi=1001599;j.trial=null;
- assert.match((await say(p,'.breakthrough')).text,/Promotion quest/);});
+ j.stage=9;j.qi=1001599;j.trial=null;j.promotion=null;
+ assert.match((await say(p,'.breakthrough')).text,/promotion quest/);});
 test('novel systems: ability sublevels, cells, crystal shop, shadow, family, form, soulforge',async()=>{
  const p=mk(()=>0.5);const u=p.user('u@s.whatsapp.net');u.wallet=1001510015;const j=ensureJ(u);j.stones=999;j.crystals=99;j.cores=99;
  assert.match((await say(p,'.ability original shadow')).text,/ORIGINAL/);

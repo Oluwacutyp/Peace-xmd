@@ -57,12 +57,12 @@ test('doorjunk9: junk trial never undefined or free promotion', async () => {
         level: 'banana', rank: {}, gate: 'banana' },
       { kind: 'cultivate', label: 'Cultivate', need: 99999, at: -99999,
         level: 1, rank: 'D', forRealm: 1, forStage: 1, gate: 'realm' }]) {
-    const p = boot(seedU({ jianghu: { ...J, qi: 99999, trial } }));
+    const p = boot(seedU({ jianghu: { ...J, stage: 9, qi: 99999, trial } })); // major gate: junk trial must not free-promote
     clean(await H(p, '.trial'));
     clean(await H(p, '.trial claim'));
     const r = await H(p, '.breakthrough'); clean(r);
-    assert.match(r.text, /Promotion quest first/);
-    assert.equal(p.db.scopes.arena.users[OWN].jianghu.stage, 1);
+    assert.match(r.text, /promotion quest first/);
+    assert.equal(p.db.scopes.arena.users[OWN].jianghu.stage, 9);
   }
   // Real done trial kept and claimable.
   const p = boot(seedU({ jianghu: { ...J, quests: { cultivate: 3 },
@@ -81,7 +81,7 @@ test('doorjunk9: junk promotion never traps trial start', async () => {
       { gate: 'system', level: 'banana' }, 'banana', 42]) {
     const p = boot(seedU({ jianghu: { ...J, qi: 99999, promotion } }));
     const r = await H(p, '.trial start'); clean(r);
-    assert.match(r.text, /PROMOTION QUEST/);
+    assert.match(r.text, /No promotion quest needed/);
   }
   // Real promotion kept and spendable.
   const p = boot(seedU({ jianghu: { ...J, qi: 99999,
