@@ -41,5 +41,5 @@ test('portfolio add/list/sell PnL exact', async () => {
 });
 test('crypto symbol btc works, buttons are doors', async () => {
   const r=await cmd('crypto').run(ctx(['btc']));
-  assert.match(r.text,/bitcoin/); assert.ok(r.buttons.some(b=>b.id==='.desk'));
+  assert.match(r.text,/\*BTC\* \$100,000\.00/); assert.ok(r.buttons.some(b=>b.id==='.desk'));
 });

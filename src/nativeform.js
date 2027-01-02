@@ -190,9 +190,12 @@ export async function sendNativeForm({ chat, spec, creator, headerImage,
   }
   const content = { interactiveMessage: {
     header,
-    body: { text: `📋 *${spec.title}*\n${spec.fields.length} step` +
-      `${spec.fields.length > 1 ? 's' : ''} — tap below, answers ` +
-      'post back here openly.' },
+    // Title lives once, in the header subtitle (tapfix3: Web
+    // rendered header+body titles stacked, CTA missing).
+    body: { text: `${spec.fields.length} step` +
+      `${spec.fields.length > 1 ? 's' : ''} — tap Open form below, ` +
+      'answers post back here openly. No button on your client? ' +
+      'Use the text steps in the message above this card.' },
     footer: { text: 'Peace-xmd · peacethefirst' },
     nativeFlowMessage: { messageVersion: 1,
       messageParamsJson: JSON.stringify(payload),
@@ -250,18 +253,78 @@ const FORM_USAGE = '📋 *Native forms* — multi-step WhatsApp form card ' +
   '• `.nativeform custom <title> | <field> | <field:opt1/opt2> | <optional?>` ' +
   `(max ${MAX_FIELDS} fields)`;
 
+
+// Text fallback (tapfix3): WhatsApp Web renders the form card
+// with NO call-to-action, so the Sending bubble itself must carry
+// the whole form — numbered steps + tappable first-step options,
+// then a stateless fill chain (answers ride the button payload,
+// no session to lose on restart). Custom forms list their fields
+// and take one pipe-separated text answer.
+export function formFallbackText(spec) {
+  const steps = spec.fields.map((f, i) =>
+    `${i + 1}. ${f.label}${f.options ? ' — ' + f.options.join(' / ') : ''}` +
+    `${f.required === false ? ' (optional)' : ''}`);
+  return `📋 *${spec.title}* form\n` + steps.join('\n') +
+    '\nTap Open form on the card, or answer here step by step:';
+}
+export function fillReply(key, answers) {
+  const spec = FORM_TEMPLATES[key];
+  if (!spec) return null;
+  const done = answers.filter(a => a !== '');
+  if (done.length >= spec.fields.length) {
+    const rows = spec.fields.map((f, i) =>
+      `• ${f.label}: ${done[i] || '—'}`);
+    return R(`📋 *${spec.title}* received ✅\n${rows.join('\n')}`,
+      { exactButtons: true, buttons: [
+        { id: `.nativeform ${key}`, text: '📋 Send another' },
+        { id: '.menu', text: '🌌 Menu' }] });
+  }
+  const f = spec.fields[done.length];
+  const base = `.nativeform fill ${key}` +
+    (done.length ? '|' + done.join('|') : '');
+  if (f.options) return R(
+    `📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}`,
+    { exactButtons: true, buttons: f.options.slice(0, 4).map(o =>
+      ({ id: `${base}|${o}`, text: o })) });
+  return R(`📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}` +
+    `${f.required === false ? ' (optional — send - to skip)' : ''}\n` +
+    `Reply: \`${base}|<your answer>\``,
+    { exactButtons: true, buttons: [
+      { id: `.nativeform ${key}`, text: '📋 Restart form' },
+      { id: '.menu', text: '🌌 Menu' }] });
+}
+
 export const NATIVEFORM_COMMANDS = [
   { name: 'nativeform', category: 'makers', aliases: ['waform', 'survey'],
     desc: 'Native multi-step WhatsApp form card (choices + fields), answers in-chat',
     usage: '.nativeform feedback|order|apply · .nativeform custom <title> | <field> | <field:a/b>',
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: ctx => {
+      const fill = String(ctx.arg || '').match(/^fill\s+(\w+)((?:\|[^|]*)*)$/);
+      if (fill) {
+        const answers = fill[2] ? fill[2].slice(1).split('|')
+          .map(a => clean(a === '-' ? '' : a, 120)) : [];
+        // A skipped optional keeps its slot so later answers align.
+        const raw = fill[2] ? fill[2].slice(1).split('|') : [];
+        const aligned = raw.map(a => a === '-' ? '—' : clean(a, 120));
+        return fillReply(fill[1].toLowerCase(), aligned) ||
+          R('📋 That form expired — .nativeform feedback starts again.',
+            { exactButtons: true, buttons: [
+              { id: '.nativeform feedback', text: '📋 Feedback form' }] });
+      }
       const spec = parseFormSpec(ctx.arg);
       if (spec.error) return R(`${FORM_USAGE}\n⚠️ ${spec.error}`,
         { buttons: [{ id: '.nativeform feedback', text: '📋 Feedback form' },
           { id: '.nativeform apply', text: '🥷🏼 Clan application' }] });
-      return R(`📋 Sending *${spec.title}* form…`,
-        { action: { type: 'nativeForm', spec } });
+      const key = Object.keys(FORM_TEMPLATES)
+        .find(k => FORM_TEMPLATES[k].title === spec.title);
+      const first = spec.fields[0];
+      return R(formFallbackText(spec),
+        { action: { type: 'nativeForm', spec }, exactButtons: true,
+          buttons: key && first?.options
+            ? first.options.slice(0, 4).map(o =>
+              ({ id: `.nativeform fill ${key}|${o}`, text: o }))
+            : [{ id: '.menu', text: '🌌 Menu' }] });
     } },
   { name: 'webview', category: 'makers', aliases: ['inapp'],
     desc: 'Open an https link inside WhatsApp (webview CTA button)',
@@ -272,13 +335,18 @@ export const NATIVEFORM_COMMANDS = [
       if (p.error) return R(`🌐 *Webview* — https link opens inside ` +
         `WhatsApp.\n⚠️ ${p.error}`,
         { buttons: [{ id: '.nativeform feedback', text: '📋 Try a form' }] });
-      return R('🌐 Sending in-app link…',
-        { action: { type: 'webviewCta', ...p } });
+      return R(`🌐 *${p.label}* — tap the card button, or open:\n${p.url}`,
+        { action: { type: 'webviewCta', ...p }, exactButtons: true,
+          buttons: [{ id: '.menu', text: '🌌 Menu' }] });
     } },
   { name: 'btnicon', category: 'makers', aliases: ['buttonicon'],
     desc: 'Buttons with native icons (review/default/promotion/document)',
     usage: '.btnicon',
     ownerOnly: false, groupOnly: false, adminOnly: false,
-    run: () => R('🎛️ Sending icon buttons…',
-      { action: { type: 'iconButtons' } }) },
+    run: () => R('🎛️ Icon buttons below — Rate Peace · Galaxy menu · House. ' +
+      'No icons on your client? .nativeform feedback · .menu · .house',
+      { action: { type: 'iconButtons' }, exactButtons: true,
+        buttons: [{ id: '.nativeform feedback', text: '📋 Rate Peace' },
+          { id: '.menu', text: '🌌 Galaxy menu' },
+          { id: '.house', text: '🏠 House' }] }) },
 ];

@@ -68,6 +68,13 @@ export function applyEmphasis(reply, emphasis) {
   // choices) are final — emphasis neither truncates nor inflates
   // them with profile doors.
   if (reply.exactButtons) return reply;
+  // Placeholder/Sending bubbles (tapfix3): noButtons + action
+  // replies carry only their explicit fallback — profile doors
+  // here were the unrelated buttons on Sending bubbles.
+  if (reply.noButtons || reply.action || (reply.actions || []).length) {
+    if (reply.noButtons) { reply.buttons = []; reply.choices = []; }
+    return reply;
+  }
   // Listings keep pagination+doors (decorator cap 6).
   const cap = /page \d+\/\d+/i.test(reply.text) &&
     reply.text.includes('│') ? 6 : 3;

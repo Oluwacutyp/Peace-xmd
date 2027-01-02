@@ -217,13 +217,44 @@ function mentioned(text,known){
 // to the gate branch. Only 🔒 refusal shapes gate.
 const GATE=/^(group only|admins only|owner only|true owner only|make peace-xmd an admin|🔒 (?!Group locked\b)[^\n]*\b(locked|lock|needs|only|closed)\b|🐢 heavy-command limit)/i;
 const GRID=new Set(['ttt','connect4']);
+
+// Box law (tapfix3): stray ム glyph, header with no right border,
+// long headers wrapping mid-box. Every reply egresses here, so
+// normalise once: ╭─ TITLE ─╮ closed header, overflow detail
+// drops to its own │ line instead of wrapping the border.
+export function normalizeBox(text){
+  return String(text).split('\n').map(line=>{
+    let l=line.replace(/^┌─ム\s*/,'╭─ ').replace(/^├─ム\s*/,'├─ ');
+    if(l.startsWith('╭─ ')&&!l.endsWith('╮')){
+      if(l.length<=40)return l+' ─╮';
+      let cut=-1; for(let i=l.indexOf(' · ');i>8&&i<=40;i=l.indexOf(' · ',i+1))cut=i;
+      if(cut>8&&cut<=40)return l.slice(0,cut)+' ─╮\n│ '+l.slice(cut+3);
+      return l.slice(0,38).trimEnd()+' ─╮';
+    }
+    return l;
+  }).join('\n');
+}
+
 export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   isGroup=false,isAdmin=false,isOwner=false,isTrueOwner=false,meta=new Map()}={}){
  if(!reply||typeof reply!=='object'||!reply.text)return reply;
  const acts=[reply.action,...(reply.actions||[])].filter(Boolean);
  if(acts.some(a=>['deleteCurrent','participants'].includes(a.type)))return reply;
- if(reply.noButtons)return reply;
- const text=String(reply.text);
+ if(reply.noButtons){reply.buttons=[];reply.choices=[];
+   reply.text=normalizeBox(String(reply.text));return reply;}
+ // Action/Sending bubbles (tapfix3): the card IS the next step;
+ // decorator filler buttons were unrelated doors on a Sending
+ // bubble, and when the card rendered without CTA (Web) they
+ // were all the user saw. Explicit fallback buttons only.
+ if(acts.length){reply.text=normalizeBox(String(reply.text));
+   reply.buttons=(reply.buttons||[]).map(b=>typeof b==='string'
+     ?{label:lab(b),id:b}
+     :{label:(b.label||b.text)&&!String(b.label||b.text).startsWith('.')
+       ?(b.label||b.text):lab(b.id),id:b.id});
+   reply.choices=reply.buttons.slice(0,4)
+     .map(b=>({label:b.label,cmd:b.id}));return reply;}
+ const text=normalizeBox(String(reply.text));
+ reply.text=text;
  const name=String(cmd).toLowerCase();
  // Button discipline (Batch 1 item 8): next-actions cap 3 by
  // default, consistent order (choices/explicit → moves →
@@ -237,7 +268,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  // list+quick-reply and break WhatsApp Web rendering.
  if(reply.list&&reply.exactButtons&&!(reply.buttons||[]).length)return reply;
  const isError=/^(⚠️|⏳)/.test(text.trim())&&!/usage:/i.test(text)
-   &&!text.includes('┌─ム')&&text.length<300;
+   &&!text.includes('╭─')&&text.length<300;
  const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');
  // Choice sets (story branches, poll options) are the action
  // itself, not next-action filler — cap accommodates them.

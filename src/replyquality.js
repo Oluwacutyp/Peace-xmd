@@ -296,7 +296,7 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
     return reply;
   }
   if (/^(🤖|🛟)/.test(text) && !/usage:/i.test(text)) return reply; // AI/support answers pass, usage enriches
-  if (text.includes('┌─ム') && text.length > 200) return reply; // already framed
+  if ((text.includes('┌─')||text.includes('╭─')) && text.length > 200) return reply; // already framed
   // Handler already shipped a designed reply (own exact buttons +
   // multi-line guidance, e.g. .weather usage/errors): enriching it
   // again double-frames and duplicates the Try line.

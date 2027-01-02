@@ -4,7 +4,7 @@
 // canonical fallback — 256MB host never carries a native module.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { onEvent, scheduleConsequence, worldFx } from './auditnext.js';
+import { onEvent } from './auditnext.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 let DatabaseSync=null;
 try{ ({DatabaseSync}=createRequire(import.meta.url)('node:sqlite')); }catch{}
@@ -70,20 +70,6 @@ export function wireEventConsequences(){
     return `${ev.type} counted in ${w}`; };
   for(const t of ['economy.earn','economy.spend','cultivation.breakthrough','combat.result','clan.war','market.trade','quest.complete','favor.grant','favor.revoke','migration.import','automation.status','support.ticket'])
     onEvent(t,bump);
-  // Domain consequence, not just counters: a trade heats THIS
-  // world's market (shop prices read it, +10% cap) and schedules
-  // its own decay as a delayed consequence in the same world.
-  onEvent('market.trade', (ev, db) => {
-    const heat = Math.min(5000, Math.abs(ev.amount || 0) / 100);
-    if (!heat) return null;
-    const fx = worldFx(db, ev.worldId || 'arena');
-    if (fx) fx.marketHeat = Math.min(1e6, (fx.marketHeat || 0) + heat);
-    scheduleConsequence(db, { worldId: ev.worldId || 'arena',
-      kind: 'marketHeat', amount: -heat, detail: 'market cools',
-      dueAt: Date.now() + 3600000, causeEventId: ev.correlationId || '',
-      idempotencyKey: `heat-decay:${ev.correlationId || ev.at}` });
-    return `market heat +${Math.round(heat)} in ${ev.worldId || 'arena'}`;
-  });
 }
 // Layered assets: base identity → condition → equipment/title →
 // realm aura. Composition is data, renderer decides surface.

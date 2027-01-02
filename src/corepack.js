@@ -726,15 +726,29 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
       .slice(-12).reverse();
     return R(`📜 *World journal* (${scope === ARENA ? 'Arena' : 'this group realm'}) — committed events only\n` +
       (rows.length ? rows.map(e => `• ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n')
-        : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.'));
+        : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.') +
+      '\nNext: .realm events · .realm resources · .home',
+      { buttons: [{ label: '📡 Typed events', id: '.realm events' },
+        { label: '🧭 Resources', id: '.realm resources' },
+        { label: '🏠 Home', id: '.home' }] });
   }
-  if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes}));
-  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup))); }
+  const realmDoors=[{label:'📜 Journal',id:'.realm journal'},
+    {label:'📡 Events',id:'.realm events'},
+    {label:'🌌 Menu',id:'.menu'}];
+  if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes},!!(ctx.isOwner||ctx.isTrueOwner)),{buttons:realmDoors});
+  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup)),{buttons:[{label:'🚗 Cars',id:'.cars'},{label:'🏝️ Land',id:'.land'},{label:'🌌 Menu',id:'.menu'}]}); }
   if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
-    if (sub === 'automation') return R(automationReport(db));
-    if (sub === 'facts') { const f = resolveFact(db, ctx.args.slice(1).join(' ')); return R(`🧠 *Fact* (tier ${f.tier})\n${f.text}`); }
+    if (sub === 'automation') return R(automationReport(db),{buttons:realmDoors});
+    if (sub === 'facts') { const f = resolveFact(db, ctx.args.slice(1).join(' ')); return R(`🧠 *Fact*\n${f.text}`,{buttons:realmDoors}); }
     if (sub === 'events') { const scope = scopeFor(db, ctx.chat, ctx.isGroup);
-      const rows = eventsFor(db, scope); return R(`📡 *Typed events* (${scope})\n` + (rows.length ? rows.map(e=>`• ${e.type}${e.detail?' — '+e.detail:''}`).join('\n') : 'None committed in this world yet.')); }
+      const rows = eventsFor(db, scope);
+      return R(`📡 *Realm events* (${scope === ARENA ? 'Arena' : 'this group realm'})\n` +
+        (rows.length ? rows.map(e=>`• ${e.type}${e.detail?' — '+e.detail:''}`).join('\n')
+          : 'None committed in this world yet — earn, trade, clash or cultivate and it lands here.') +
+        '\nNext: .realm journal · .realm resources · .home',
+        { buttons: [{ label: '📜 Journal', id: '.realm journal' },
+          { label: '🧭 Resources', id: '.realm resources' },
+          { label: '🏠 Home', id: '.home' }] }); }
     const act = (ctx.args[1] || 'list').toLowerCase();
     if (act === 'list') { const ws = Object.values(ensureCommunityWorlds(db));
       const here = communityForChat(db, ctx.chat);

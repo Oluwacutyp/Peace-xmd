@@ -1724,11 +1724,12 @@ async function runAction(action, msg, chat, replyText = '') {
         await sendReply({text:caption,exactButtons:true,
           buttons:[{label:'👕 Another outfit',id:'.outfit'},{label:'🔁 Same again',id:('.outfit '+action.prompt+' | '+action.aspect).slice(0,200)},{label:'🥷 Menu',id:'.menu'}],
           media:{type:'image',buffer:out.buffer,mimetype:out.mimetype,caption}},msg,chat);
-        if(statusKey)await sock.sendMessage(chat,{delete:statusKey}).catch(()=>{});
+        if(statusKey)await sock.sendMessage(chat,
+          {text:'👕 Outfit done ✅ — result above.',edit:statusKey}).catch(()=>{});
       }catch(e){ outfitSessions.set(key,buf);
         await sendActionText(chat,'⚠️ Outfit failed: '+String(e.message||e).slice(0,180)+'\nYour photo is kept 5 minutes — tap Retry.',
           {buttons:[{label:'🔁 Retry',id:('.outfit '+action.prompt+' | '+action.aspect).slice(0,200)},{label:'🥷 Menu',id:'.menu'}]});
-        if(statusKey)await sock.sendMessage(chat,{delete:statusKey}).catch(()=>{}); }
+        if(statusKey)await sock.sendMessage(chat,{text:'👕 Outfit hit a snag — retry door above.',edit:statusKey}).catch(()=>{}); }
       break; }
     case 'restart': setTimeout(() => process.exit(0), 500); break;
   }
