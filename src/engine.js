@@ -745,6 +745,27 @@ export function sanitizeUserState(u) {
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0
         || v > now() + 31 * 864e5) delete u.last[k];
   }
+  // Holding quantities (next84): junk owned quantity NaN'd
+  // the wallet on .buy (capLeft/qty NaN), negative/junk cars
+  // sold back forever, junk units hired past cap, absurd
+  // quantities rendered/sold at face. Exact generated shapes
+  // only: known catalog ids in their own map, counted
+  // quantities, item/unit caps honoured, uncapped holdings
+  // inside the 100k count envelope; junk drops, real kept.
+  const holdings = (map, known) => {
+    for (const [id, q] of Object.entries(map)) {
+      const cap = known(id);
+      const n = cap && qtyOf(q) <= cap ? qtyOf(q) : 0;
+      if (!n) delete map[id]; else map[id] = n;
+    }
+  };
+  holdings(u.items, id => { const i = findItem(id);
+    return i && i.cat !== 'land' && !i.consumable
+      ? (i.cap || 100000) : 0; });
+  holdings(u.land, id => { const i = findItem(id);
+    return i && i.cat === 'land' ? 100000 : 0; });
+  holdings(u.units, id => UNITS[id]?.cap || 0);
+  holdings(u.cars, id => findCar(id) ? 100000 : 0);
   for (const k of ['wins', 'losses']) {
     if (u[k] === undefined) { u[k] = 0; continue; }
     if (typeof u[k] !== 'number' || !Number.isFinite(u[k]) || u[k] < 0) {

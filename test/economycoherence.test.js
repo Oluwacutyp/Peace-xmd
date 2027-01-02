@@ -105,13 +105,15 @@ test('corrupt quantities never render, throw, or NaN a wallet', async () => {
   u.cars = { boguscar: 2 };
   let r = await dm(p, '.inventory');
   assert.ok(!/×junk|×x|bogusitem/.test(r.text), r.text);
-  assert.match(r.text, /corrupt entries hidden/);
+  // next84: sanitizeUserState drops corrupt holdings at the
+  // reader, so inventory is simply clean — no corrupt note.
+  assert.doesNotMatch(r.text, /corrupt entries hidden/);
   r = await dm(p, '.rent');
   assert.match(r.text, /No land paying rent/);
   const w0 = u.wallet;
   r = await dm(p, '.sellall');
   assert.match(r.text, /Nothing to sell/);
-  assert.match(r.text, /corrupt entries skipped/);
+  assert.doesNotMatch(r.text, /corrupt entries skipped/);
   assert.equal(u.wallet, w0);
   r = await dm(p, '.land');
   assert.match(r.text, /plots owned 0/);
