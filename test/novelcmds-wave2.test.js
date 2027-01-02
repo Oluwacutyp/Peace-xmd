@@ -20,3 +20,8 @@ test('hoisted tables + exports keep shapes', () => {
   assert.equal(guildGrade(0), 'F');
   assert.ok(pillBonusFor({ tier: 'saint', purity: 100 }) > 0);
 });
+
+test('MAJOR_REWARDS.qi closure is bound (gainQi imported)', () => {
+  const j = { _u: {}, realm: 0 };
+  assert.doesNotThrow(() => MAJOR_REWARDS.qi[1](j));
+});

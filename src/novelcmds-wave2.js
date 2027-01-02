@@ -56,7 +56,7 @@ export const pillBonusFor = pill => {
   const tier = PILL_TIERS.find(t => t[0] === pill.tier);
   return tier ? Math.min(0.25, tier[3] * (pill.purity / 100) * 1.25) : 0;
 };
-import { statCapFor } from './jianghu.js';
+import { statCapFor, gainQi } from './jianghu.js'; // gainQi: MAJOR_REWARDS.qi closure (was unbound -> ReferenceError on choose qi)
 export const capStat = (j, stat, delta) => { // every wave-2 stat gain obeys the vessel cap
   const before = j.stats[stat];
   j.stats[stat] = Math.min(statCapFor(j), before + delta);
