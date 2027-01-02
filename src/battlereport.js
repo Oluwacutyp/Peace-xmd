@@ -46,16 +46,29 @@ export function powerBreakdown(uIn, UNITS, findItem) {
     weapons, vests };
 }
 
-export function arsenalLine(users, findItem) {
+// Top-3 contributors by the side's stat, not a 30-item dump: the
+// pieces that decided the exchange lead, the rest is a count.
+export function arsenalLine(users, findItem, side = 'atk') {
   const counts = new Map();
   const find = typeof findItem === 'function' ? findItem : () => null;
   for (const u of (Array.isArray(users) ? users.slice(0, 20) : []))
     for (const [id, qRaw] of entries(obj(u).items)) {
       const q = qty(qRaw); if (q) counts.set(id, (counts.get(id) || 0) + q);
     }
-  const parts = [...counts.entries()].slice(0, 30)
-    .map(([id, q]) => `${clean(find(id)?.name || id, 40)} x${q}`);
-  return parts.length ? parts.join(', ') : 'bare hands — .quicktrade';
+  const stat = side === 'def' ? 'def' : 'atk';
+  const rows = [...counts.entries()].map(([id, q]) => {
+    const i = find(id);
+    return { name: clean(i?.name || id, 40), q,
+      weight: fin(i?.[stat]) * q + fin(i?.[stat === 'atk' ? 'def' : 'atk']) * q * 0.01 };
+  }).sort((a, b) => b.weight - a.weight || b.q - a.q
+    || a.name.localeCompare(b.name));
+  if (!rows.length) return 'bare hands — .quicktrade';
+  const parts = rows.slice(0, 3).map(r => `${r.name} x${r.q}`);
+  if (rows.length > 3) {
+    const pieces = rows.reduce((s, r) => s + r.q, 0);
+    parts.push(`+${rows.length - 3} more kinds · ${pieces} pieces total`);
+  }
+  return parts.join(', ');
 }
 
 // Bodyguards block a share of loot; attacker's Safe Crackers cut the
@@ -112,8 +125,21 @@ export function battleReport(args) {
   const atk = obj(args?.atk), def = obj(args?.def);
   const money = typeof fmt === 'function'
     ? v => clean(fmt(fin(v)), 40) : v => num(v);
+  // Scene headline: scale asymmetry in one line — who broke whom,
+  // by what margin — before the stat rows explain why.
+  const rA = fin(rollA), rD = fin(rollD);
+  const aName = clean(attackerName, 40) || 'Attacker';
+  const dName = clean(defenderName, 40) || 'Defender';
+  const ratio = Math.max(rA, rD) / Math.max(1, Math.min(rA, rD));
+  const scale = ratio >= 2 ? `a ${ratio.toFixed(1)}× overmatch`
+    : ratio >= 1.5 ? `decisive, ${ratio.toFixed(1)}× the roll`
+    : ratio >= 1.15 ? `clear by ${num(Math.abs(rA - rD))}`
+    : `by a hair — ${num(Math.abs(rA - rD))} in it`;
+  const scene = rA > rD
+    ? `🎙️ ${aName} broke ${dName}'s line, ${num(rA)} to ${num(rD)} — ${scale}.`
+    : `🎙️ ${dName} held the line against ${aName}, ${num(rD)} to ${num(rA)} — ${scale}.`;
   const lines = [
-    clean(title, 120), '',
+    clean(title, 120), scene, '',
     `🪖 *Attacker:* ${clean(attackerName, 40)} (ATK Power: *${num(atk.atk)}* _(incl. +${num(atk.gearAtk)} from ${qty(atk.weapons)}W/${qty(atk.vests)}V)_ | Roll: *${num(rollA)}*)`,
     `🛡️ *Defender:* ${clean(defenderName, 40)} (DEF Power: *${num(def.def)}* _(incl. +${num(def.gearDef)} from ${qty(def.weapons)}W/${qty(def.vests)}V)_ | Roll: *${num(rollD)}*)`,
     '',
@@ -124,7 +150,19 @@ export function battleReport(args) {
   if (loot && typeof loot === 'object') {
     const b = obj(loot.block);
     const pct = v => Math.max(0, Math.min(100, Math.round(fin(v))));
-    lines.push(`🏝️ *${clean(loot.label, 60)}:* *+${money(loot.net)}* _(gross ${money(loot.gross)} · Bodyguards ${pct(b.blockPct)}% blocked${pct(b.cutPct) ? `, Safe Crackers -${pct(b.cutPct)}%` : ''} → ${pct(b.netPct)}% blocked${loot.insured ? ' · insurance cut 80%' : ''})_`);
+    // Closed math in one line: gross -> every exact cut -> taken
+    // -> tithe -> kept. Legs carry applied amounts from the caller;
+    // without legs the old block summary stands alone.
+    const legs = (Array.isArray(loot.legs) ? loot.legs : []).slice(0, 8)
+      .map(l => ({ label: clean(obj(l).label, 40), amount: fin(obj(l).amount) }))
+      .filter(l => l.label && l.amount > 0);
+    const chain = legs.length
+      ? ` · ${legs.map(l => `${l.label} -${money(l.amount)}`).join(' · ')}`
+        + ` → taken ${money(loot.net)}`
+        + (fin(loot.tithe) > 0 ? ` · tithe -${money(loot.tithe)}` : '')
+        + ` → kept ${money(loot.kept ?? loot.net)}`
+      : '';
+    lines.push(`🏝️ *${clean(loot.label, 60)}:* *+${money(loot.net)}* _(gross ${money(loot.gross)} · Bodyguards ${pct(b.blockPct)}% blocked${pct(b.cutPct) ? `, Safe Crackers -${pct(b.cutPct)}%` : ''} → ${pct(b.netPct)}% blocked${loot.insured && !legs.length ? ' · insurance cut 80%' : ''}${chain})_`);
   }
   lines.push(`💀 *Attacker Losses:* ${lossesLine(lossesA, UNITS)}`);
   lines.push(`💀 *Defender Losses:* ${lossesLine(lossesD, UNITS)}`);

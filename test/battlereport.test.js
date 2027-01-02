@@ -36,8 +36,8 @@ test('rob vault: full battle report, block math, losses deducted', async () => {
   assert.match(r.text, /VAULT RAID — VICTORY/);
   assert.match(r.text, /Attacker:.*Ada.*ATK Power: \*[\d,]+\*.*incl\. \+[\d,]+ from \d+W\/\d+V.*Roll: \*[\d,]+\*/s);
   assert.match(r.text, /Defender:.*Bola.*DEF Power: \*[\d,]+\*.*incl\. \+[\d,]+ from \d+W\/\d+V.*Roll: \*[\d,]+\*/s);
-  assert.match(r.text, /Attacker Arsenal:.*Pistol x2.*Rifle x1/);
-  assert.match(r.text, /Defender Arsenal:.*Pistol x1.*Kevlar Vest x2/);
+  assert.match(r.text, /Attacker Arsenal:.*Rifle x1.*Pistol x2/); // top-3 contributor order (scenedelta3)
+  assert.match(r.text, /Defender Arsenal:.*Kevlar Vest x2.*Pistol x1/); // defence-contributor order
   // Loot math shown: gross, bodyguard block %, safecracker cut, net.
   assert.match(r.text, /Vault Breached:\* \*\+₦[\d,]+\*/);
   assert.match(r.text, /gross ₦[\d,]+/i);
