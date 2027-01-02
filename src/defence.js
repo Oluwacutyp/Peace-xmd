@@ -264,16 +264,45 @@ export function sanitizeQueue(list) {
 // incl. legacy string scramble — are untouched. Other chats
 // clean on their own first message, so per-message cost stays
 // flat however many groups hold state.
-const cleanScramble = v => (typeof v === 'string' && v.length > 0
-    && v.length <= 64)
-  || (isObj(v) && typeof v.word === 'string' && v.word.length > 0
-    && v.word.length <= 64);
+// Scramble/hotpotato sub-shapes are the same class (next52
+// residual): only the word/players were checked, so a junk
+// scramble prize minted ₦999,999,999, junk at/duration/prizes
+// paid ₦NaN into the wallet, an uppercase word never matched
+// the lowercased answer, and a junk hotpotato holder crashed
+// status internal while a string/far-future fuse trapped join
+// behind a game that never booms. Real rounds — config
+// prizes/durations, a 30-90s fuse, distinct players — pass.
+const cleanScramble = v => (typeof v === 'string'
+    && /^[a-z]{3,20}$/.test(v))
+  || (isObj(v) && typeof v.word === 'string'
+    && /^[a-z]{3,20}$/.test(v.word)
+    && typeof v.mixed === 'string'
+    && /^[a-z]{3,20}$/.test(v.mixed)
+    && v.mixed.length === v.word.length
+    && [...v.mixed].sort().join('') === [...v.word].sort().join('')
+    && (v.tier === undefined
+      || ['easy', 'medium', 'hard'].includes(v.tier))
+    && Number.isFinite(v.at) && v.at <= Date.now() + 60000
+    && Number.isInteger(v.durationMs)
+    && v.durationMs >= 1000 && v.durationMs <= 90000
+    && Number.isInteger(v.minPrize) && v.minPrize >= 0
+    && Number.isInteger(v.maxPrize)
+    && v.maxPrize >= v.minPrize && v.maxPrize <= 45000);
 const cleanTrivia = v => isObj(v) && typeof v.q === 'string' && v.q
   && Array.isArray(v.o) && v.o.length >= 2 && v.o.length <= 8
   && v.o.every(o => typeof o === 'string')
   && Number.isInteger(v.a) && v.a >= 0 && v.a < v.o.length;
 const cleanHotpotato = v => isObj(v) && Array.isArray(v.players)
-  && v.players.every(p => typeof p === 'string');
+  && v.players.length <= 200
+  && v.players.every(p => typeof p === 'string' && p.length > 0
+    && p.length <= 128)
+  && new Set(v.players).size === v.players.length
+  && ((v.state === 'lobby'
+      && v.holder === undefined && v.expiresAt === undefined)
+    || (v.state === 'live' && v.players.length >= 2
+      && v.players.includes(v.holder)
+      && Number.isFinite(v.expiresAt)
+      && v.expiresAt <= Date.now() + 120000));
 const cleanWcg = v => isObj(v) && typeof v.last === 'string' && v.last
   && Array.isArray(v.used) && isObj(v.players);
 // Arcade subgames are the same class (next50 residual): a junk
