@@ -1426,7 +1426,10 @@ cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
   if (j.mats.herbs < 2) {
     const price = 8000 * (2 - j.mats.herbs);
     if (ctx.u.wallet >= price) { ctx.u.wallet -= price; j.mats.herbs = 2; }
-    else return R(`🍲 Stew wants 2 herbs (have ${j.mats.herbs}) or ${fmt(price)} to buy them (wallet ${fmt(ctx.u.wallet)}). Gather: .explore · earn: .work · rest free: .rest`, [{label:'🛌 Rest & recover',id:'.rest'},{label:'🌿 Explore for herbs',id:'.explore'}]);
+    else return herbGate(j, 2, 'Spirit beast stew', '.cook',
+      `Stew gives +25 energy, +20 qi and mends 1 injury; buying the ` +
+      `missing herbs instead wants ${fmt(price)} ` +
+      `(${fmt(price - ctx.u.wallet)} more cash).`);
   }
   j.mats.herbs -= 2; j.food++; j.energy = Math.min(maxEnergy(j), j.energy + 25); gainQi(ctx.u, 20); j.injury = Math.max(0,(j.injury||0)-1);
   return R(`🍲 Spirit beast stew (meal #${j.food}): +25 energy, +20 qi. Cultivators who cook, live longer.`, ['.explore', '.cultivate']);
@@ -1482,13 +1485,45 @@ cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
     return R(`🧎 *${sv.name}* signs the servant contract (power ${sv.power}). Servants add to your power and gather while you cultivate. Train: .servant train`, ['.servant train', '.galaxy']);
   }
   if (sub === 'train') {
-    if (!j.servants.length) return R('No servants. .servant hire');
+    if (!j.servants.length) {
+      const cost = 300000;
+      if (ctx.u.wallet < cost) return cashGate(ctx.u, j, cost,
+        'First servant contract', '.servant hire',
+        'No servants to train yet — a servant adds power and gathers while you cultivate.');
+      return doorReply(
+        `🧎 *No servants to train yet* — the first contract wants ` +
+        `${fmt(cost)}, wallet ${fmt(ctx.u.wallet)} covers it. A servant ` +
+        `adds power and gathers while you cultivate; hire first:\n` +
+        `• Hire servant (${fmt(cost)}) — then .servant train (10 stones)`,
+        [{ label: `🧎 Hire servant (${fmt(cost)})`, id: '.servant hire',
+           why: 'power +40–99 · gathers while you cultivate' }],
+        'Hire — applied at once');
+    }
     if (j.stones < 10) return stoneGate(j, 10, 'Servant training', '.servant train');
     j.stones -= 10;
     for (const sv of j.servants) { sv.level++; sv.power += 15; }
     return R(`🧎 Servants trained: ${j.servants.map(s=>`${s.name} Lv${s.level} pow${s.power}`).join(', ')}. Your power ${jPower(ctx.u)}.`, ['.servant']);
   }
-  return R(`🧎 *SERVANTS* (${j.servants.length})\n${j.servants.map(s=>`${s.name} · Lv${s.level} · power ${s.power}`).join('\n') || 'None yet.'}\n.servant hire · .servant train`, ['.servant hire']);
+  const hireCost = 300000 + j.servants.length * 200000, doors = [];
+  if (ctx.u.wallet >= hireCost) doors.push(
+    { label: `🧎 Hire servant (${fmt(hireCost)})`, id: '.servant hire',
+      why: 'power +40–99 · gathers while you cultivate' });
+  else doors.push({ label: '📋 Mercenary contracts', id: '.contracts',
+    why: `hire wants ${fmt(hireCost - ctx.u.wallet)} more · danger work pays ${fmt(120000)}–${fmt(1200000)}` });
+  if (j.servants.length && j.stones >= 10) doors.push(
+    { label: '🧎 Train servants (10 stones)', id: '.servant train',
+      why: 'every servant +1 level, +15 power' });
+  else if (j.servants.length && j.sect && j.energy >= 15) doors.push(
+    { label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
+      why: `training wants 10 stones, ${10 - Math.floor(j.stones)} more · 15 energy` });
+  return doorReply(
+    `🧎 *SERVANTS* (${j.servants.length})\n` +
+    `${j.servants.map(sv=>`${sv.name} · Lv${sv.level} · power ${sv.power}`).join('\n') || 'None yet — no servant power rides with you.'}\n` +
+    `Next contract ${fmt(hireCost)} (wallet ${fmt(ctx.u.wallet)}` +
+    `${ctx.u.wallet >= hireCost ? ', ready' : `, ${fmt(hireCost - ctx.u.wallet)} more`})` +
+    `${j.servants.length ? ` · training wants 10 stones (have ${Math.floor(j.stones)}${j.stones >= 10 ? ', ready' : `, ${10 - Math.floor(j.stones)} more`})` : ''}:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Servants — applied at once');
 }, ['servants']);
 cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
   const sub = (ctx.args[0] || 'weapon').toLowerCase();
@@ -1547,7 +1582,7 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
   if (sub && ctx.args.length > (sub === 'choose' ? 2 : 1))
     return R(`⚠️ Extra “${ctx.args.slice(sub === 'choose' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .system ${sub}${sub === 'choose' ? ' <id>' : ''}`);
   if (sub === 'promote') {
-    if (!j.system) return R('Choose a system first: .system');
+    if (!j.system) return systemGate('Promotion');
     if (j.sysXp < j.sysLevel * 100) return R(`Not at the cap: XP ${j.sysXp}/${j.sysLevel * 100}. Overflow banks once full.`);
     const promo = j.promotion?.gate === 'system' && j.promotion.level === j.sysLevel;
     const trialReady = j.trial?.gate === 'system' && j.trial.level === j.sysLevel && trialDone(j);
@@ -1781,7 +1816,7 @@ export function cashGate(u, j, cost, action, retry, why) {
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Earn cash — applied at once');
 }
-export function herbGate(j, need, action, retry) {
+export function herbGate(j, need, action, retry, why) {
   const herbs = Math.max(0, Math.floor(j.mats?.herbs) || 0), missing = need - herbs, doors = [];
   const r = REGIONS[j.region] || REGIONS.qinghe;
   if (j.job === 'herbpicker' && j.energy >= 12) doors.push({ label: '🌿 Herb Gatherer shift (+4 herbs)', id: '.shift',
@@ -1796,14 +1831,28 @@ export function herbGate(j, need, action, retry) {
     why: `energy ${Math.floor(j.energy)} — gathering needs 5–15` });
   return doorReply(
     `🌿 *Herbs ${herbs}* — ${action} wants ${need} herbs, ${missing} more herbs. ` +
-    `A breakthrough pill lifts the next .breakthrough by 15% and is auto-used; ` +
+    `${why || 'A breakthrough pill lifts the next .breakthrough by 15% and is auto-used.'} ` +
     `herbs do not tick back, gather now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Gather herbs — applied at once');
 }
+// No-system gate (scenedelta25): transform/evolve/promote printed a
+// flat choose-first line with no cost, no why, no commit door.
+export function systemGate(action) {
+  const doors = Object.entries(SYSTEMS).map(([id, sys]) => ({
+    label: `${sys.icon} Bind ${sys.name}`, id: `.system choose ${id}`,
+    why: `${sys.desc} Resource: ${sys.resource}.` }));
+  return doorReply(
+    `🖥️ *No system bound* — ${action} rides a bound system, and none ` +
+    `rides you yet. Binding is one choice, no switch after; ` +
+    `transformation then wants 30 of its resource for power ×1.5 ` +
+    `(30 minutes), evolution rewrites the bloodline in tiers. Choose:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Bind a system — applied at once');
+}
 cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
   const j = ensureJ(ctx.u);
-  if (!j.system) return R('Choose a system first: .system');
+  if (!j.system) return systemGate('Transformation');
   if (j.blood < 30) return bloodGate(j, 30, 'Transformation', SYSTEMS[j.system].resource, '.transform');
   if (j.novel && j.novel.hunger < 20) {
     const hunger = Math.floor(j.novel.hunger), doors = [];
@@ -1825,7 +1874,7 @@ cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', c
 }, ['transform2']);
 cmd('evolve', 'jianghu', 'Evolve your system bloodline', ctx => {
   const j = ensureJ(ctx.u);
-  if (!j.system) return R('Choose a system first: .system');
+  if (!j.system) return systemGate('Evolution');
   const s = SYSTEMS[j.system];
   if (j.evolution >= s.evolutions.length - 1) return R(`👑 Final evolution: ${s.evolutions[j.evolution]}.`);
   const needLevel = (j.evolution + 1) * 5, needCores = (j.evolution + 1) * 25;
