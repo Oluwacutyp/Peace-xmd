@@ -24,3 +24,8 @@ test('realm persistence/assets doors live',async()=>{
   assert.match(JSON.stringify(r),/Persistence/);
   const a=await p.handle({from:'2348000000001@s.whatsapp.net',chat:'2348000000001@s.whatsapp.net',text:'.realm assets',name:'T'});
   assert.match(JSON.stringify(a),/Layered assets/); });
+test('central recordEvent consequence mapping, no double count',async()=>{
+  const p=new Peace({}); const {recordEvent}=await import('../src/smdpack.js');
+  recordEvent(p.db,{type:'rob.loot',from:'a',amount:100});
+  recordEvent(p.db,{type:'economy.earn',from:'a',amount:5});
+  assert.equal(p.db.eventStats.arena['economy.earn'],1); });

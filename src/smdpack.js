@@ -173,6 +173,21 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
     correlationId: eventText(correlationId || cleanMsgId, 128) };
   db.eventLog.push(entry);
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
+  // Central consequence wiring (audit): every subsystem's
+  // recordEvent feeds per-world typed counters + highlights.
+  // Typed emitEvent types are counted by subscribers instead —
+  // never double-counted here.
+  const TYPED=new Set(['economy.earn','economy.spend','cultivation.breakthrough','combat.result','clan.war','market.trade','quest.complete','favor.grant','favor.revoke','migration.import','automation.status','support.ticket']);
+  if(!TYPED.has(cleanType)){
+    const cat=/clash|shoot|joint|raid|nuke|duel/.test(cleanType)?'combat.result'
+      :/shop|market|car\.|land\./.test(cleanType)?'market.trade'
+      :entry.amount>0?'economy.earn':entry.amount<0?'economy.spend':null;
+    if(cat){ if(!db.eventStats||typeof db.eventStats!=='object')db.eventStats={};
+      const w=scope||'arena'; if(!db.eventStats[w])db.eventStats[w]={};
+      db.eventStats[w][cat]=(db.eventStats[w][cat]||0)+1;
+      if(!Array.isArray(db.highlights))db.highlights=[];
+      db.highlights.push({type:cat,worldId:w,detail:cleanType,at:entry.at});
+      if(db.highlights.length>50)db.highlights.splice(0,db.highlights.length-50); } }
   return { recorded: true, entry };
 }
 export function ledgerSummary(db, from, worldId = currentScopeId() || db?._worldId || 'arena') {
