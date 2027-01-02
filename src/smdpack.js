@@ -107,25 +107,49 @@ export function closeTicket(db, id, note = '') {
 }
 
 // ---- Event log + ledger (idempotent by message id) ------------------------
+// next81: exact generated event shape on every touch —
+// type/from/detail/msgId capped strings, amount inside the
+// 1e15 wallet bound, sane stamp, newest 1000 rows. Junk
+// 1e18 amounts rendered quadrillion In/Out in .moneyledger.
+const eventText = (v, n) => typeof v === 'string'
+  ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '';
+export function cleanEvents(db) {
+  const now = Date.now();
+  const rows = [];
+  for (const e of cleanRows(db.eventLog, 10000)) {
+    const amount = (typeof e.amount === 'number' &&
+      Number.isFinite(e.amount))
+      ? Math.max(-1e15, Math.min(1e15, Math.round(e.amount))) : 0;
+    rows.push(Object.assign(e, {
+      at: (typeof e.at === 'number' && Number.isFinite(e.at) &&
+        e.at > 0 && e.at <= now + 31 * 864e5) ? Math.floor(e.at) : 0,
+      type: eventText(e.type, 40) || 'movement',
+      from: eventText(e.from, 80), amount,
+      detail: eventText(e.detail, 200),
+      msgId: eventText(e.msgId, 128) }));
+  }
+  db.eventLog = rows.slice(-1000);
+  return db.eventLog;
+}
 export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '' }) {
-  db.eventLog = cleanRows(db.eventLog, 10000);
-  if (msgId && db.eventLog.some(e => e.msgId === msgId && e.type === type))
+  cleanEvents(db);
+  const cleanType = eventText(type, 40) || 'movement';
+  const cleanMsgId = eventText(msgId, 128);
+  if (cleanMsgId && db.eventLog.some(e => e.msgId === cleanMsgId &&
+      e.type === cleanType))
     return { recorded: false, duplicate: true };
-  const entry = { at: Date.now(), type, from, amount: Math.round(amount) || 0,
-    detail: String(detail).slice(0, 200), msgId };
+  const entry = { at: Date.now(), type: cleanType,
+    from: eventText(from, 80),
+    amount: (typeof amount === 'number' && Number.isFinite(amount))
+      ? Math.max(-1e15, Math.min(1e15, Math.round(amount))) : 0,
+    detail: eventText(detail, 200), msgId: cleanMsgId };
   db.eventLog.push(entry);
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
   return { recorded: true, entry };
 }
 export function ledgerSummary(db, from) {
-  // Corrupt event rows (junk/NaN amount, non-object) must not NaN
-  // the totals or render raw.
-  const rows = (Array.isArray(db.eventLog) ? db.eventLog : [])
-    .filter(e => e && typeof e === 'object' && e.from === from
-      && typeof e.amount === 'number' && Number.isFinite(e.amount)
-      && e.amount !== 0)
-    .map(e => ({ ...e, amount: Math.round(e.amount),
-      type: String(e.type || 'movement').slice(0, 40) }));
+  const rows = cleanEvents(db)
+    .filter(e => e.from === from && e.amount !== 0);
   return { entries: rows.length,
     in: rows.filter(e => e.amount > 0).reduce((a, e) => a + e.amount, 0),
     out: rows.filter(e => e.amount < 0).reduce((a, e) => a - e.amount, 0),

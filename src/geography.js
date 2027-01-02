@@ -155,8 +155,9 @@ export function roadClosure(db, nodeId, now = Date.now()) {
   const live = db?.roadClosures?.[nodeId];
   if (live && typeof live === 'object' && liveUntil(live.until, now))
     return { node: nodeId,
-      reason: typeof live.reason === 'string' && live.reason
-        ? live.reason.slice(0, 60) : 'road closure',
+      reason: typeof live.reason === 'string' && live.reason.trim()
+        ? live.reason.replace(/\s+/g, ' ').trim().slice(0, 60)
+        : 'road closure',
       delayMin: clamp(Math.floor(fin(live.delayMin)), 0, 60),
       until: live.until };
   const day = Math.floor((now + 3600e3) / 864e5);
@@ -349,19 +350,34 @@ export function pursuitOdds({ u, heat: heatIn = 0, stakes: stakesIn = 0, node = 
 }
 
 // --- Turf: presence decays, must be fed by showing up. ------------
+// next81: exact generated turf shape — gang is a clan name
+// (syndicate caps it at 40, whitespace-collapsed), presence
+// 0..100 decaying 4/day from a sane stamp. A 5000-char gang
+// walled .whereami/map with a forged line; a future/junk
+// stamp never decayed, taxing rivals forever.
+const gangName = v => typeof v === 'string'
+  ? v.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
 export function turfOf(db, nodeId, now = Date.now()) {
   const t = db?.turf?.[nodeId];
-  if (!t || typeof t !== 'object') return null;
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null;
+  const gang = gangName(t.gang);
   const at = fin(t.at, NaN);
-  const days = Number.isFinite(at) ? clamp((now - at) / 864e5, 0, 3650) : 0;
-  return { gang: typeof t.gang === 'string' ? t.gang : '',
+  // Sane stamp only: junk/ancient/absurd-future presence is
+  // long decayed, never immortal. Small clock skew is now.
+  if (!gang || !(at > 0) || at > now + 864e5)
+    return { gang: '', presence: 0 };
+  const days = clamp((now - at) / 864e5, 0, 3650);
+  return { gang,
     presence: clamp(Math.round(fin(t.presence) - days * 4), 0, 100) };
 }
 export function claimTurf(db, nodeId, gang, now = Date.now()) {
   if (!db.turf || typeof db.turf !== 'object' || Array.isArray(db.turf)) db.turf = {};
+  const name = gangName(gang);
+  if (!name || !BY_ID.has(String(nodeId || '').toLowerCase()))
+    return { gang: '', presence: 0 };
   const cur = turfOf(db, nodeId, now);
-  const presence = cur?.gang === gang ? clamp(cur.presence + 25, 0, 100) : 40;
-  db.turf[nodeId] = { gang, presence, at: now };
+  const presence = cur?.gang === name ? clamp(cur.presence + 25, 0, 100) : 40;
+  db.turf[nodeId] = { gang: name, presence, at: now };
   return turfOf(db, nodeId, now);
 }
 
