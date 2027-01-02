@@ -612,13 +612,105 @@ cmd('8ball', 'games', 'Magic 8-ball', ctx => ctx.arg
       partyDoors('.wyr'), '🎱 8-ball doors')
   : doorReply('🎱 Usage: .8ball <question> — ask it yes-or-no and the ball answers. No question yet? Start here:',
       partyDoors('.truth'), '🎱 8-ball doors'));
+// Scenedelta43: ship/rate/iq verdicts are scenes, not flat
+// one-liners — and stable: the same pair/subject/person gets
+// the same verdict every time (hash of the names, zero-token),
+// so nobody rerolls until the number flatters them. Each
+// verdict names its band, why (component scores), distance
+// to the next band, and commit doors + quick-menu.
+const verdictHash = s => createHash('sha256')
+  .update(String(s).toLowerCase().replace(/\s+/g, ' ').trim()).digest();
+const verdictPart = (h, i, lo, hi) => lo + (h[i % h.length] % (hi - lo + 1));
+const cleanName = s => String(s || '').replace(/[@*_~`]/g, '').trim().slice(0, 40);
+const shipDoors = [
+  { label: '🤫 Truth', id: '.truth', why: 'Put the pair on the spot' },
+  { label: '🔥 Dare', id: '.dare', why: 'Proof or it did not happen' },
+  { label: '🧠 IQ check', id: '.iq', why: 'Brains behind the chemistry' }];
 cmd('ship', 'games', 'Ship two people', ctx => {
-  const pct = Math.floor(ctx.peace.rng() * 101);
-  return R(`💘 ${ctx.arg || ctx.name} — *${pct}%* compatible ${pct > 70 ? '🔥' : pct > 40 ? '💛' : '🧊'}`,
-    { mentions: ctx.mentions });
-});
-cmd('rate', 'games', 'Rate something /10', ctx => R(`⭐ ${ctx.arg || ctx.name}: *${(ctx.peace.rng() * 10).toFixed(1)}/10*`, { mentions: ctx.mentions }));
-cmd('iq', 'games', 'Check IQ', ctx => R(`🧠 ${who(ctx)} IQ: *${60 + Math.floor(ctx.peace.rng() * 100)}*`, { mentions: ctx.mentions }));
+  const tagged = (ctx.mentions || []).map(j => '@' + String(j).split('@')[0]);
+  const parts = cleanName(ctx.arg).split(/\s*(?:\+|&|\band\b|,)\s*/i)
+    .map(cleanName).filter(Boolean);
+  const names = tagged.length >= 2 ? tagged.slice(0, 2)
+    : parts.length >= 2 ? parts.slice(0, 2)
+    : parts.length === 1 ? [cleanName(ctx.name) || 'you', parts[0]]
+    : tagged.length === 1 ? [cleanName(ctx.name) || 'you', tagged[0]] : [];
+  if (names.length < 2)
+    return doorReply('💘 *Ship needs two people* — tag two, or name them: `.ship Ada + Ben`. One name ships them with you. The verdict is stable: the same pair always gets the same number, no rerolling until it flatters. Start here:',
+      shipDoors, '💘 Ship doors');
+  if (names[0].toLowerCase() === names[1].toLowerCase())
+    return doorReply(`💘 *${names[0]} + ${names[1]}* is the same person twice — chemistry with yourself is guaranteed and proves nothing. Name two different people: \`.ship Ada + Ben\`, or put the room on the spot:`,
+      shipDoors, '💘 Ship doors');
+  const key = [...names].map(n => n.toLowerCase()).sort().join('|');
+  const h = verdictHash('ship:' + key);
+  const spark = verdictPart(h, 0, 5, 100), pull = verdictPart(h, 1, 5, 100);
+  const friction = verdictPart(h, 2, 0, 60);
+  const pct = Math.max(0, Math.min(100,
+    Math.round((spark + pull) / 2 - friction / 3)));
+  const band = pct >= 85 ? ['🔥', 'dangerous chemistry — the room feels it']
+    : pct >= 70 ? ['💛', 'real pull, worth a scene']
+    : pct >= 45 ? ['🌤️', 'warm, not yet weather']
+    : pct >= 25 ? ['🧊', 'polite frost — sparks need work']
+    : ['🥶', 'two strangers sharing a postcode'];
+  const next = [25, 45, 70, 85, 101].find(t => pct < t);
+  const out = doorReply(
+    `💘 *${names[0]} + ${names[1]}* — *${pct}%* compatible ${band[0]}\n` +
+    `${band[1]}. Why: spark ${spark}, pull ${pull}, friction ${friction} dragging it down.\n` +
+    (next <= 100 ? `${next - pct} points short of the next band. ` : 'Top band — nowhere above this. ') +
+    `Same pair, same verdict every time — it won't change on a reroll. Test them instead:`,
+    shipDoors, '💘 Ship doors');
+  out.mentions = ctx.mentions; return out;
+}, { usage: '.ship <name> + <name>' });
+cmd('rate', 'games', 'Rate something /10', ctx => {
+  const subject = cleanName(ctx.arg);
+  if (!subject)
+    return doorReply('⭐ *Rate what?* Name the subject — `.rate jollof rice` — and the score is stable: the same subject always lands the same number, no rerolling for a kinder judge. Or start with a verdict already loaded:',
+      [{ label: '⭐ Rate Peace', id: '.rate Peace', why: 'The house verdict' },
+       { label: '💘 Ship a pair', id: '.ship', why: 'Chemistry, measured' },
+       { label: '🧠 IQ check', id: '.iq', why: 'Brains, measured' }],
+      '⭐ Rate doors');
+  const h = verdictHash('rate:' + subject.toLowerCase());
+  const craft = verdictPart(h, 0, 1, 10), presence = verdictPart(h, 1, 1, 10);
+  const chaos = verdictPart(h, 2, 0, 10);
+  const score = Math.max(0, Math.min(10,
+    (craft + presence) / 2 - chaos / 10)).toFixed(1);
+  const band = score >= 8.5 ? '🏆 elite — argue with the wall'
+    : score >= 7 ? '🔥 strong, minor deductions'
+    : score >= 5 ? '🌤️ serviceable, room to climb'
+    : score >= 3 ? '🧊 rough edges everywhere'
+    : '🥶 a cautionary tale';
+  const out = doorReply(
+    `⭐ *${subject}* — *${score}/10* ${band}\n` +
+    `Why: craft ${craft}/10, presence ${presence}/10, chaos ${chaos}/10 taxing the total.\n` +
+    `Same subject, same score every time. Rate a rival, or measure a person:`,
+    [{ label: '💘 Ship a pair', id: '.ship', why: 'Chemistry, measured' },
+     { label: '🧠 IQ check', id: '.iq', why: 'Brains, measured' },
+     { label: '🤫 Truth', id: '.truth', why: 'Defend that score out loud' }],
+    '⭐ Rate doors');
+  out.mentions = ctx.mentions; return out;
+}, { usage: '.rate <subject>' });
+cmd('iq', 'games', 'Check IQ', ctx => {
+  const person = (ctx.mentions || [])[0]
+    ? '@' + String(ctx.mentions[0]).split('@')[0]
+    : cleanName(ctx.arg) || cleanName(ctx.name) || 'you';
+  const h = verdictHash('iq:' + person.toLowerCase());
+  const iq = 60 + (h.readUInt16BE(0) % 100);
+  const band = iq >= 140 ? ['🦉', 'scary sharp']
+    : iq >= 120 ? ['🔥', 'quick — rooms notice']
+    : iq >= 105 ? ['🌤️', 'above the waterline']
+    : iq >= 90 ? ['🧭', 'steady, no alarms']
+    : iq >= 75 ? ['🧊', 'running on vibes']
+    : ['🥶', 'the lights are decorative'];
+  const next = [75, 90, 105, 120, 140, 160].find(t => iq < t);
+  const out = doorReply(
+    `🧠 *${person}* IQ: *${iq}* ${band[0]} — ${band[1]}.\n` +
+    (next <= 159 ? `${next - iq} points short of the next band. ` : 'Top band. ') +
+    `Same person, same number every time — no reroll farm. Prove the brain instead, maths pays:`,
+    [{ label: '🧮 Maths', id: '.maths', why: 'Prize round, streak riding' },
+     { label: '🧠 Trivia', id: '.trivia', why: 'Win ₦20,000, no stake' },
+     { label: '💘 Ship a pair', id: '.ship', why: 'Chemistry over brains' }],
+    '🧠 IQ doors');
+  out.mentions = ctx.mentions; return out;
+}, { usage: '.iq [@person]' });
 
 // ── Fun ──────────────────────────────────────────────────────────────────
 cmd('joke', 'fun', 'Random joke', async ctx => {
