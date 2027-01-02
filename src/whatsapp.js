@@ -18,6 +18,7 @@ import { buildReactionAnnotation, parseStatusReaction, statusCardSvg,
   recordStatusReaction }
   from './statusreact.js';
 import { handleStatusAuto } from './statusauto.js';
+import { isEmojiToken } from './statusreact.js';
 import qrcode from 'qrcode-terminal';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -2485,7 +2486,7 @@ async function start() {
         if (st.logger) console.log('📝', chat, from,
           Object.keys(msg.message || {})[0] || '', body.length);
         if (st.autoread && !selfCmd) await sock.readMessages([msg.key]).catch(() => {});
-        if (st.autoreact && !selfCmd)
+        if (isEmojiToken(st.autoreact || '') && !selfCmd)
           await sock.sendMessage(chat, { react: { text: st.autoreact, key: msg.key } }).catch(() => {});
         const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
         let isAdmin = false, botAdmin = false, groupMetaForCmd = null;
@@ -2502,7 +2503,7 @@ async function start() {
             [from, msg.key.participant, msg.key.participantAlt]);
           botAdmin = participantAdmin(meta?.participants,
             [me, ...ownJids(sock.user)]);
-          if (st.gcpresence && body)
+          if (['composing', 'recording'].includes(st.gcpresence) && body)
             await sock.sendPresenceUpdate(st.gcpresence, chat).catch(() => {});
         }
         let effBody=body;
@@ -2540,7 +2541,7 @@ async function start() {
             { quoted: msg }, 'heavy fallback', 10000)
             .catch(e => console.error('heavy fallback', e.message));
         } else if (finalReply) await sendReply(finalReply, msg, chat);
-        if (isGroup && st.gcpresence)
+        if (isGroup && ['composing', 'recording'].includes(st.gcpresence))
           await sock.sendPresenceUpdate('paused', chat).catch(() => {});
       } catch (e) {
         console.error('message error', e.message);

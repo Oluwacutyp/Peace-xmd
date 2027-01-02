@@ -100,6 +100,12 @@ export function resolveSetting(db, key, { chat = '', from = '' } = {}) {
   if (!def) return { value: undefined, source: 'unknown', def: null };
   if (def.scope === 'owner') {
     const v = db.settings?.[def.key];
+    // gcpresence stores the WhatsApp presence state
+    // (composing/recording/null); the schema speaks typing/off.
+    if (def.key === 'gcpresence')
+      return { value: v === 'composing' ? 'typing'
+        : v === 'recording' ? 'recording' : 'off',
+        source: v ? 'owner' : 'default', def };
     return v !== undefined
       ? { value: v, source: 'owner', def }
       : { value: def.default, source: 'default', def };
@@ -156,8 +162,14 @@ function coerce(def, value) {
       ? { ok: true, value: Math.floor(n) }
       : { ok: false, reason: `${def.key} is a number 1-10` };
   }
-  const s = String(value ?? '').slice(0, 8);
-  return s ? { ok: true, value: s }
+  const s = String(value ?? '').trim();
+  // prefix is the only text key: every other door caps it at
+  // 1-2 chars; an 8-char prefix silently breaks every command.
+  if (def.key === 'prefix')
+    return s && s.length <= 2 && !/\s/.test(s)
+      ? { ok: true, value: s }
+      : { ok: false, reason: 'prefix is 1-2 characters' };
+  return s ? { ok: true, value: s.slice(0, 8) }
     : { ok: false, reason: `${def.key} needs a value` };
 }
 
@@ -177,7 +189,12 @@ export function setSetting(db, key, value,
     return { ok: false, reason: `${def.key} needs a group admin here` };
   const c = coerce(def, value);
   if (!c.ok) return c;
-  if (def.scope === 'owner') (db.settings ??= {})[def.key] = c.value;
+  if (def.scope === 'owner') {
+    (db.settings ??= {})[def.key] = def.key === 'gcpresence'
+      ? (c.value === 'typing' ? 'composing'
+        : c.value === 'recording' ? 'recording' : null)
+      : c.value;
+  }
   else if (def.scope === 'personal') {
     if (!from) return { ok: false, reason: 'personal setting needs a person' };
     if (def.accessKey)
@@ -210,13 +227,13 @@ export function setSetting(db, key, value,
 // settings only.
 import { isEmojiToken } from './statusreact.js';
 const EXTRA_VARIABLES = [
-  { key: 'autostatus', type: 'bool', default: false },
-  { key: 'autobio', type: 'text', default: 'off' },
-  { key: 'autoreact', type: 'emojiOrOff', default: 'off' },
-  { key: 'autosticker', type: 'bool', default: false },
+  { key: 'autostatus', type: 'bool', default: false, label: 'Auto-view + auto-react statuses' },
+  { key: 'autobio', type: 'text', default: 'off', label: 'Auto bio text' },
+  { key: 'autoreact', type: 'emojiOrOff', default: 'off', label: 'Auto-react to messages' },
+  { key: 'autosticker', type: 'bool', default: false, label: 'Auto-sticker images (DM default)' },
   { key: 'statusReactMode', type: 'mode',
-    modes: ['content', 'random', 'fixed'], default: 'content' },
-  { key: 'statusReactEmoji', type: 'emoji', default: '❤️' },
+    modes: ['content', 'random', 'fixed'], default: 'content', label: 'Status react mode' },
+  { key: 'statusReactEmoji', type: 'emoji', default: '❤️', label: 'Status react emoji' },
 ];
 const VARIABLE_ORDER = ['mode', 'prefix', 'anticall', 'autoread',
   'autoview', 'autolike', 'autostatus', 'chatbotpm', 'autoai',
@@ -232,9 +249,17 @@ export const ownerVariable = name => OWNER_VARIABLES.find(
 export function variableValue(db, def) {
   const stored = db.settings?.[def.key];
   if (stored === undefined || stored === null) return def.default;
+  // gcpresence stores composing/recording; doors speak typing/off.
+  // Legacy "typing"/"off"/junk stored by old doors reads off —
+  // the presence reader only ever sends composing/recording.
+  if (def.key === 'gcpresence')
+    return stored === 'composing' ? 'typing'
+      : stored === 'recording' ? 'recording' : 'off';
   if (def.type === 'mode' && !def.modes.includes(stored))
     return def.default; // readers fall back the same way
   if (def.type === 'emoji' && !isEmojiToken(stored)) return def.default;
+  if (def.type === 'emojiOrOff' && !isEmojiToken(stored))
+    return def.default; // legacy junk is not a live reaction
   return stored;
 }
 export function setVariable(db, name, raw) {
@@ -252,7 +277,9 @@ export function setVariable(db, name, raw) {
   } else if (def.type === 'mode') {
     const s = value.toLowerCase();
     if (!def.modes.includes(s)) return bad(def.modes.join('|'));
-    stored = s;
+    stored = def.key === 'gcpresence'
+      ? (s === 'typing' ? 'composing' : s === 'recording' ? 'recording' : null)
+      : s;
   } else if (def.key === 'prefix') {
     if (!value || value.length > 2 || /\s/.test(value))
       return bad('1-2 characters');

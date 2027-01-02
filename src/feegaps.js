@@ -329,7 +329,7 @@ cmd('selfreply', 'owner', 'Bot replies to its own commands in groups/DMs on/off/
     : '⚪ Self-reply *off* — own commands back to self-chat only.');
 }, { ownerOnly: true, usage: '.selfreply on|off|status' });
 cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
-  if ((ctx.args[0] || '').toLowerCase() === 'off') { settings(ctx).autobio = null; return R('⚪ Auto-bio off.'); }
+  if (String(ctx.arg || '').trim().toLowerCase() === 'off') { settings(ctx).autobio = null; return R('⚪ Auto-bio off.'); }
   if (!ctx.arg) return R(`Usage: .autobio <text>|off (now: ${settings(ctx).autobio || 'off'})`);
   settings(ctx).autobio = ctx.arg.slice(0, 120);
   return R('📝 Auto-bio set — updates hourly with uptime.', { action: act('autobio') });
@@ -337,7 +337,9 @@ cmd('autobio', 'owner', 'Auto bio text (rotates with uptime)', ctx => {
 cmd('autoreact', 'owner', 'Auto-react to messages with emoji', ctx => {
   const a = ctx.args[0];
   if (ctx.args.length > 1) return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — auto-react unchanged. Usage: .autoreact <emoji>|off`);
-  if (!a) return R(`Usage: .autoreact <emoji>|off (now: ${settings(ctx).autoreact || 'off'})`);
+  if (!a) return R(`Usage: .autoreact <emoji>|off (now: ${variableValue(ctx.peace.db, ownerVariable('autoreact'))})`);
+  if (a.toLowerCase() !== 'off' && !isEmojiToken(a))
+    return R(`⚠️ "${a.slice(0, 40)}" is not one emoji — auto-react unchanged. Usage: .autoreact <emoji>|off`);
   settings(ctx).autoreact = a.toLowerCase() === 'off' ? null : a;
   return R(settings(ctx).autoreact ? `💟 Auto-react ${a} on.` : '⚪ Auto-react off.');
 }, { ownerOnly: true, usage: '.autoreact <emoji>|off', aliases: ['reaction'] });
@@ -367,6 +369,18 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
     return R('⚠️ Extra word — nothing changed. Usage: .settings <key> <value>',
       { buttons: ['.settings', '.menu'] });
   if (ctx.args.length === 2) {
+    // Variables .allvar lists but the schema does not carry as
+    // owner keys (autostatus/autobio/autoreact/autosticker DM
+    // default/statusReact*) write through the same registry.
+    const extra = ownerVariable(ctx.args[0]);
+    if (extra && !SETTINGS_SCHEMA.some(d => d.key === extra.key
+        && d.scope === 'owner')) {
+      const r = setVariable(ctx.peace.db, extra.key, ctx.args[1]);
+      return R(r.ok
+        ? `⚙️ ${extra.label} (${extra.key}) → *${r.value}* (bot-wide).`
+        : `⚠️ ${r.reason} — nothing changed. Bare .settings lists keys.`,
+        { buttons: ['.settings', '.menu'] });
+    }
     const r = setSetting(ctx.peace.db, ctx.args[0].toLowerCase(),
       ctx.args[1], { chat: ctx.chat, from: ctx.from,
         isGroup: ctx.isGroup, isAdmin: ctx.isAdmin,
@@ -378,12 +392,19 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   }
   if (ctx.args.length === 1) {
     const key = ctx.args[0].toLowerCase();
+    const extra = ownerVariable(ctx.args[0]);
+    if (extra && !SETTINGS_SCHEMA.some(d => d.key === extra.key
+        && d.scope === 'owner'))
+      return R(`⚙️ *${extra.label}* (${extra.key}, owner) = ` +
+        `*${variableValue(ctx.peace.db, extra)}*` +
+        (extra.modes ? `\nModes: ${extra.modes.join('|')}` : '') +
+        `\nSet: .settings ${extra.key} <value>`,
+        { buttons: ['.settings', '.menu'] });
     const cur = resolveSetting(ctx.peace.db, key,
       { chat: ctx.chat, from: ctx.from });
     if (!cur.def)
       return R(`⚠️ Unknown setting *${key}*. Owner keys: ` +
-        SETTINGS_SCHEMA.filter(d => d.scope === 'owner')
-          .map(d => d.key).join(' · '),
+        OWNER_VARIABLES.map(d => d.key).join(' · '),
         { buttons: ['.settings', '.menu'] });
     return R(`⚙️ *${cur.def.label}* (${key}, ${cur.def.scope}) = ` +
       `*${cur.value}* (from ${cur.source})` +
@@ -394,7 +415,7 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
   const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver', 'selfreply']
     .map(k => `${(k === 'autoreply' ? s[k] !== false : s[k]) ? '🟢' : '⚪'} ${k}`);
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
-    `\n💟 autoreact: ${s.autoreact || 'off'} · gcpresence: ${s.gcpresence || 'off'}` +
+    `\n💟 autoreact: ${variableValue(ctx.peace.db, ownerVariable('autoreact'))} · gcpresence: ${variableValue(ctx.peace.db, ownerVariable('gcpresence'))}` +
     `\n👁️ status react mode: ${s.statusReactMode || 'content'}${s.statusReactMode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''} (.autolike content|random|<emoji>)` +
     `\nMode: ${s.mode} · Prefix: ${s.prefix} · Sudo: ${(ctx.peace.db.sudo || []).length}`);
 }, { ownerOnly: true });
