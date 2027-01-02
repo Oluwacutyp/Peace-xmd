@@ -162,6 +162,33 @@ export function syncInstances(u, kind, counts) {
   u[key] = u[key].filter(x => num(want[x.catalogId]) > 0);
   return u[key];
 }
+// Display/inspection lines for owned instances (audit residue:
+// instances were minted but never shown). Reading heals legacy
+// owners — counts without instances mint here, idempotently via
+// syncInstances. Junk fields render bounded: condition clamps to
+// 0–100 (non-numeric heals to the minted 100), ids are charset-
+// stripped, absurd/future acquisition dates are omitted. Bounded
+// rows so a huge garage stays 256MB/WhatsApp-safe.
+export function instanceLines(u, kind, counts, nameOf, capN = 12) {
+  const list = syncInstances(u, kind, counts);
+  const rows = list.slice(0, capN).map(x => {
+    const name = (typeof nameOf === 'function' && nameOf(x.catalogId)) ||
+      x.catalogId;
+    const id = typeof x.instanceId === 'string'
+      ? x.instanceId.replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) : '';
+    const cond = Number.isFinite(x.condition)
+      ? Math.round(cap(x.condition, 0, 100)) : 100;
+    const when = Number.isFinite(x.acquiredAt) &&
+        x.acquiredAt >= 946684800000 &&
+        x.acquiredAt <= Date.now() + 86400000
+      ? new Date(x.acquiredAt).toISOString().slice(0, 10) : null;
+    return `│   🔑 ${name}${id ? ` · ${id}` : ''} · condition ${cond}%` +
+      (when ? ` · since ${when}` : '');
+  });
+  if (list.length > capN)
+    rows.push(`│   … +${list.length - capN} more instance(s)`);
+  return rows;
+}
 
 // ── Ticket state machine ────────────────────────────────────────────
 export const TICKET_STATES = ['open', 'triaged', 'reproducing',

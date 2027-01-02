@@ -38,7 +38,7 @@ import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLim
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
-import { modeDenies, profileOf, powerVector, scalarPower, syncInstances } from './worldcontract.js';
+import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanceLines } from './worldcontract.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
 import { emitEvent } from './auditnext.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
@@ -2490,6 +2490,7 @@ export class Peace {
           `│ ⚠️ Status-flex only: cars earn nothing, upkeep drains daily on .daily. Flex responsibly.`,
           ...rows,
           `│ 🏎️ Garage: ${owned.join(', ')||'empty — your first flex awaits'}`,
+          ...instanceLines(u, 'car', u.cars, id => findCar(id)?.name),
           `│ Sell back 60%: \`\`\`.sellcar <id>\`\`\` · 🏦 bank fallback on buy, shown in receipt`,
           `╰──────────────────╯`].join('\n');
         const cheapest=CARS.find(c=>priceOf(c)<=u.wallet+u.bank)||CARS[0];
@@ -2566,6 +2567,8 @@ export class Peace {
           `│ 💸 All plots buy & earn daily rent in ₦ Naira!${ev?` Market: ${ev.name} ${ev.pct>0?'+':''}${ev.pct}%`:''}`,
           ...rows,
           `│ 🏦 Auto Bank Vault Fallback: low pocket cash? Balance pulls from bank automatically on buy — shown in receipt, never silent.`,
+          ...(ownedPlots ? [`│ 🏠 Your parcels:`,
+            ...instanceLines(u, 'land', u.land || {}, id => findItem(id)?.name)] : []),
           `│ Collect rent: \`\`\`.rent\`\`\` (10% tax, every 20h)`,
           `╰──────────────────╯`].join('\n');
         const cheapest = SHOP.land.find(i=>priceOf(i)<=u.wallet+u.bank) || SHOP.land[0];
