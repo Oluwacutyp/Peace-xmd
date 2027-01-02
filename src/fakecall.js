@@ -189,8 +189,10 @@ export const FC_MAX_VIDEOS = 5;
 export const FC_MAX_BYTES = 20 * 1024 * 1024;
 export function fcUser(db, jid) {
   if (!db || typeof db !== 'object') return null;
-  db.fakecall ??= {};
-  if (!db.fakecall.users || typeof db.fakecall.users !== 'object')
+  if (!db.fakecall || typeof db.fakecall !== 'object'
+      || Array.isArray(db.fakecall)) db.fakecall = {};
+  if (!db.fakecall.users || typeof db.fakecall.users !== 'object'
+      || Array.isArray(db.fakecall.users))
     db.fakecall.users = {};
   const key = norm(jid) || String(jid || 'unknown');
   const users = db.fakecall.users;

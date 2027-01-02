@@ -180,7 +180,8 @@ export function isViewOnceMessage(message) {
 export function vaultRecord(db, msg) {
   if (!db || !msg?.key?.id || !msg.key.remoteJid) return false;
   if (!isViewOnceMessage(msg.message) || !revealKindOf(msg.message)) return false;
-  db.vvVault ??= {};
+  if (!db.vvVault || typeof db.vvVault !== 'object'
+      || Array.isArray(db.vvVault)) db.vvVault = {};
   const k = `${msg.key.remoteJid}:${msg.key.id}`;
   delete db.vvVault[k];
   db.vvVault[k] = { at: Date.now(), key: encodeBufs({ ...msg.key }),
@@ -190,8 +191,13 @@ export function vaultRecord(db, msg) {
   return true;
 }
 export function vaultEnvelope(db, chat, id) {
-  const hit = db?.vvVault?.[`${chat}:${id}`]
-    || Object.values(db?.vvVault || {}).find(v => v.key?.id === id);
-  if (!hit) return null;
+  const vault = db?.vvVault && typeof db.vvVault === 'object'
+    && !Array.isArray(db.vvVault) ? db.vvVault : {};
+  const hit = vault[`${chat}:${id}`]
+    || Object.values(vault).find(v => v && typeof v === 'object'
+      && v.key?.id === id);
+  if (!hit || typeof hit !== 'object' || !hit.key
+      || typeof hit.key !== 'object' || !hit.message
+      || typeof hit.message !== 'object') return null;
   return { key: decodeBufs(hit.key), message: decodeBufs(hit.message) };
 }

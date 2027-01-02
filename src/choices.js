@@ -46,11 +46,15 @@ export function registerChoices(db, msgId, { chat, options, owner = null,
     opts = options.map(cleanOpt).filter(Boolean).slice(0, 4);
     if (!opts.length) return null;
   }
-  db.choiceSets ??= {};
-  // Prune expired + cap size (free-deploy memory stays bounded).
+  if (!db.choiceSets || typeof db.choiceSets !== 'object'
+      || Array.isArray(db.choiceSets)) db.choiceSets = {};
+  // Prune expired/junk + cap size (free-deploy memory bounded).
   const now = Date.now();
   for (const [id, s] of Object.entries(db.choiceSets))
-    if (s.expires < now) delete db.choiceSets[id];
+    if (!s || typeof s !== 'object' || !Number.isFinite(s.expires)
+        || s.expires < now || s.expires > now + 3600e3
+        || !Array.isArray(s.options) || !Array.isArray(s.votedBy))
+      delete db.choiceSets[id];
   // Re-registering a live set must not reset who already voted.
   if (db.choiceSets[msgId]) return null;
   while (Object.keys(db.choiceSets).length >= MAX_SETS)
@@ -63,7 +67,10 @@ export function registerChoices(db, msgId, { chat, options, owner = null,
 const phoneForm = j => /@s\.whatsapp\.net$/.test(String(j || '')) ? String(j) : null;
 function claim(db, msgId, idx, from, altFrom = null) {
   const s = db.choiceSets?.[msgId];
-  if (!s || s.expires < Date.now()) return null;
+  if (!s || typeof s !== 'object' || !Number.isFinite(s.expires)
+      || s.expires < Date.now() || s.expires > Date.now() + 3600e3
+      || !Array.isArray(s.options) || !Array.isArray(s.votedBy))
+    return null;
   // Phone/LID forms of one person are one voter (and one owner).
   const ids = [from, altFrom].filter(Boolean).map(String);
   if (s.owner && !ids.includes(s.owner)) return null;
@@ -83,7 +90,8 @@ export function resolveReaction(db, msgId, emoji, from, altFrom = null) {
 
 export function resolvePollVote(db, msgId, selectedNames, from, altFrom = null) {
   const s = db.choiceSets?.[msgId];
-  if (!s?.poll || !selectedNames?.length) return null;
+  if (!s?.poll || !Array.isArray(s.options)
+      || !selectedNames?.length) return null;
   const idx = s.options.findIndex(o => selectedNames.includes(o.label));
   return idx < 0 ? null : claim(db, msgId, idx, from, altFrom);
 }

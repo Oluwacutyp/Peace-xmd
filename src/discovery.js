@@ -432,7 +432,9 @@ const UNDO_MAX = 200;
 // Record a reversible economy move. Undo re-checks the receiver's
 // live balance — spent funds refuse honestly, never mint.
 export function recordUndo(db, entry) {
-  db.undoEscrow ??= [];
+  if (!entry || !Number.isFinite(entry.amount)
+      || entry.amount <= 0) return;
+  if (!Array.isArray(db.undoEscrow)) db.undoEscrow = [];
   db.undoEscrow.push({ ...entry, at: Date.now() });
   if (db.undoEscrow.length > UNDO_MAX)
     db.undoEscrow = db.undoEscrow.slice(-UNDO_MAX);
@@ -440,7 +442,11 @@ export function recordUndo(db, entry) {
 export function undoLast(db, from, userOf) {
   const list = Array.isArray(db?.undoEscrow) ? db.undoEscrow : [];
   const idx = [...list].reverse()
-    .findIndex(e => e.from === from && !e.undone);
+    .findIndex(e => e && typeof e === 'object'
+      && e.from === from && !e.undone
+      && typeof e.to === 'string'
+      && Number.isFinite(e.amount) && e.amount > 0
+      && Number.isFinite(e.at) && e.at <= Date.now() + 60000);
   if (idx < 0) return { ok: false, reason: 'nothing' };
   const e = list[list.length - 1 - idx];
   if (Date.now() - e.at > UNDO_WINDOW_MS)

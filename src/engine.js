@@ -419,6 +419,122 @@ export function sanitizeDoorStores(db) {
       if (typeof target !== 'string'
           || !plainObj(db.scopes?.[target])) delete links[id];
   }
+  // Remaining ??= stores (next61): choiceSets/vvVault/fakecall/
+  // undoEscrow as a bare string threw at their adapter doors
+  // forever; junk choice records threw on tap and a set stamped
+  // years out never expired; a negative undo amount minted to
+  // the receiver; sanctionFlags junk internal'd .sanction; city
+  // skim stores as strings internal'd .tax skim, junk corruption
+  // rendered NaN on audit; seasonLocker junk poisoned the pool;
+  // an import-revert stamped years out restored a ghost account
+  // past the 24h window. Same reader: junk resets/drops, real
+  // records kept, caps honoured.
+  const t = now();
+  const stampOk = (v, ahead) => Number.isFinite(v) && v > 0
+    && v <= t + ahead;
+  const moneyOk = v => Number.isFinite(v) && v >= 0;
+  if (!plainObj(db.choiceSets)) db.choiceSets = {};
+  for (const [id, set] of Object.entries(db.choiceSets)) {
+    const opts = plainObj(set) && Array.isArray(set.options)
+      ? set.options : null;
+    if (!opts || !opts.length || opts.length > 12
+        || !stampOk(set.expires, 3600e3) || set.expires < t
+        || !Array.isArray(set.votedBy)
+        || set.votedBy.some(v => typeof v !== 'string')
+        || opts.some(o => !plainObj(o)
+          || typeof o.cmd !== 'string'
+          || !/^\.[\w-]+( [\w@.:\/-]+)*$/.test(o.cmd)
+          || typeof o.label !== 'string'))
+      delete db.choiceSets[id];
+  }
+  const setIds = Object.keys(db.choiceSets);
+  if (setIds.length > 200)
+    for (const id of setIds.slice(0, setIds.length - 200))
+      delete db.choiceSets[id];
+  if (!plainObj(db.vvVault)) db.vvVault = {};
+  for (const [id, rec] of Object.entries(db.vvVault))
+    if (!plainObj(rec) || !plainObj(rec.key)
+        || !plainObj(rec.message)) delete db.vvVault[id];
+  const vvIds = Object.keys(db.vvVault);
+  if (vvIds.length > 60)
+    for (const id of vvIds.slice(0, vvIds.length - 60))
+      delete db.vvVault[id];
+  if (!plainObj(db.fakecall)) db.fakecall = {};
+  if (!plainObj(db.fakecall.users)) db.fakecall.users = {};
+  for (const [id, u] of Object.entries(db.fakecall.users)) {
+    if (!plainObj(u)) { delete db.fakecall.users[id]; continue; }
+    if (!Array.isArray(u.videos)) u.videos = [];
+    u.videos = u.videos.filter(v => plainObj(v)).slice(0, 5);
+  }
+  if (!Array.isArray(db.undoEscrow)) db.undoEscrow = [];
+  db.undoEscrow = db.undoEscrow.filter(e => plainObj(e)
+    && typeof e.from === 'string' && typeof e.to === 'string'
+    && Number.isFinite(e.amount) && e.amount > 0
+    && stampOk(e.at, 60000)).slice(-200);
+  if (!Array.isArray(db.sanctionFlags)) db.sanctionFlags = [];
+  db.sanctionFlags = db.sanctionFlags.filter(f => plainObj(f)
+    && typeof f.from === 'string'
+    && Array.isArray(f.reasons)
+    && f.reasons.every(r => typeof r === 'string')
+    && moneyOk(f.amount ?? 0) && moneyOk(f.fee ?? 0)
+    && moneyOk(f.heat ?? 0)
+    && typeof f.status === 'string').slice(-100);
+  const maxFlag = db.sanctionFlags.reduce((m, f) =>
+    Math.max(m, Number.isFinite(f.id) ? f.id : 0), 0);
+  if (!moneyOk(db.sanctionSeq) || db.sanctionSeq < maxFlag)
+    db.sanctionSeq = maxFlag;
+  for (const k of ['cityCorruption', 'citySkim', 'cityFunds']) {
+    if (!plainObj(db[k])) db[k] = {};
+    for (const [id, v] of Object.entries(db[k]))
+      if (!moneyOk(v)) delete db[k][id];
+      else db[k][id] = Math.floor(v);
+  }
+  if (!plainObj(db.citySkimmer)) db.citySkimmer = {};
+  for (const [id, v] of Object.entries(db.citySkimmer))
+    if (typeof v !== 'string') delete db.citySkimmer[id];
+  if (!plainObj(db.cityWorks)) db.cityWorks = {};
+  for (const [id, v] of Object.entries(db.cityWorks))
+    if (!plainObj(v)) delete db.cityWorks[id];
+  if (!plainObj(db.cityTax)) db.cityTax = {};
+  for (const [id, v] of Object.entries(db.cityTax))
+    if (!Number.isFinite(v) || v < 0 || v > 0.3)
+      delete db.cityTax[id];
+  if (db.seasonLocker !== undefined && !moneyOk(db.seasonLocker))
+    db.seasonLocker = 0;
+  else if (moneyOk(db.seasonLocker))
+    db.seasonLocker = Math.floor(db.seasonLocker);
+  if (!plainObj(db.imports)) db.imports = {};
+  for (const [chat, rows] of Object.entries(db.imports)) {
+    if (!plainObj(rows)) { delete db.imports[chat]; continue; }
+    for (const [id, at] of Object.entries(rows))
+      if (!stampOk(at, 3600e3)) delete rows[id];
+  }
+  if (!plainObj(db.importApprovals)) db.importApprovals = {};
+  for (const [chat, rows] of Object.entries(db.importApprovals)) {
+    if (!plainObj(rows)) { delete db.importApprovals[chat]; continue; }
+    for (const [id, rec] of Object.entries(rows)) {
+      if (!plainObj(rec) || typeof rec.source !== 'string'
+          || !stampOk(rec.at, 3600e3)) delete rows[id];
+      else rec.approved = rec.approved === true;
+    }
+  }
+  if (!plainObj(db.importRevert)) db.importRevert = {};
+  for (const [chat, rows] of Object.entries(db.importRevert)) {
+    if (!plainObj(rows)) { delete db.importRevert[chat]; continue; }
+    for (const [id, rec] of Object.entries(rows))
+      if (!plainObj(rec) || !plainObj(rec.prev)
+          || !stampOk(rec.at, 60000)
+          || (rec.prev.wallet !== undefined
+            && !moneyOk(rec.prev.wallet))
+          || (rec.prev.bank !== undefined
+            && !moneyOk(rec.prev.bank)))
+        delete rows[id];
+  }
+  if (!plainObj(db.pulse)) db.pulse = { last: 0, ticks: 0 };
+  for (const k of ['ticks', 'reconnects'])
+    db.pulse[k] = moneyOk(db.pulse[k])
+      ? Math.floor(db.pulse[k]) : 0;
+  if (!Array.isArray(db.pulse.rssTrend)) db.pulse.rssTrend = [];
   return db;
 }
 export function sanitizeUserState(u) {
