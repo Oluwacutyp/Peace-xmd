@@ -1412,7 +1412,7 @@ cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
 cmd('aura', 'jianghu', 'Sword aura training', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.skills.flowing && !j.skills.nameless) return R('Learn a sword/spear form first: .skills');
-  if (j.stones < 20) return R(`Sword aura training costs 20 spirit stones (have ${j.stones}).`);
+  if (j.stones < 20) return stoneGate(j, 20, 'Sword aura training', '.aura');
   j.stones -= 20; j.aura++; quest(ctx.u, 'aura');
   return R(`⚔️✨ Sword aura Lv${j.aura} — blades hum when you pass. Power ${jPower(ctx.u)}.`, ['.aura', '.duel']);
 }, ['swordaura']);
@@ -1424,7 +1424,18 @@ cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .servant ${sub}`);
   if (sub === 'hire') {
     const cost = 300000 + j.servants.length * 200000;
-    if (ctx.u.wallet < cost) return R(`Servant contract ${fmt(cost)}. Wallet ${fmt(ctx.u.wallet)}.`);
+    if (ctx.u.wallet < cost) {
+      const doors = [{ label: '📋 Mercenary contracts', id: '.contracts',
+        why: `danger work pays ${fmt(120000)}–${fmt(1200000)}` }];
+      const r = REGIONS[j.region] || REGIONS.qinghe;
+      if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${fmt(r.danger * 25000)})`, id: '.explore',
+        why: 'victory pays cash · 12 energy' });
+      return doorReply(
+        `🧎 *Servant contract ${fmt(cost)}* — wallet ${fmt(ctx.u.wallet)}, ${fmt(cost - ctx.u.wallet)} short. ` +
+        `The ${j.servants.length ? `${j.servants.length + 1}th` : 'first'} contract prices loyalty, not labour; earn now:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+        `\nThen .servant hire.`, doors, 'Earn cash — applied at once');
+    }
     ctx.u.wallet -= cost;
     const names = ['Little Xue','Old Bao','A-Lan','Stone','Mei','Kofi','Zara'];
     const sv = { name: names[Math.floor(ctx.peace.rng() * names.length)], power: 40 + Math.floor(ctx.peace.rng() * 60), level: 1 };
@@ -1433,7 +1444,7 @@ cmd('servant', 'jianghu', 'Servants: hire, train, list', ctx => {
   }
   if (sub === 'train') {
     if (!j.servants.length) return R('No servants. .servant hire');
-    if (j.stones < 10) return R('Training costs 10 spirit stones.');
+    if (j.stones < 10) return stoneGate(j, 10, 'Servant training', '.servant train');
     j.stones -= 10;
     for (const sv of j.servants) { sv.level++; sv.power += 15; }
     return R(`🧎 Servants trained: ${j.servants.map(s=>`${s.name} Lv${s.level} pow${s.power}`).join(', ')}. Your power ${jPower(ctx.u)}.`, ['.servant']);
@@ -1448,7 +1459,7 @@ cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
   const item = j[kind];
   if (!item) return R(`No ${kind} to refine. .forge ${kind}`);
   const cost = 15 + (item.refine || 0) * 10;
-  if (j.cores < cost) return R(`Refining needs ${cost} monster cores (have ${j.cores}). Hunt: .explore`);
+  if (j.cores < cost) return coreGate(j, cost, `Refining ${item.name}`, `.refine ${kind}`);
   j.cores -= cost;
   const ok = ctx.peace.rng() < Math.max(0.05, 0.9 * Math.pow(0.5, item.refine || 0)); // refining gamble: success roughly halves each level
   if (!ok) return R(`💥 Refining failed — ${item.name} cracks but holds. Cores lost. Refine +${item.refine || 0}.`, ['.refine ' + kind]);
@@ -1603,11 +1614,68 @@ function bloodGate(j, need, action, resource, retry) {
     `\nThen ${retry} — the form holds its shape for no one half-fed.`,
     doors, 'Refill blood — applied at once');
 }
+
+// Core/stone/wallet gates (scenedelta16): flat "needs N (have X)."
+// walls named no missing count and no door that works for this
+// player now. Name the exact shortfall and only earn/refill doors
+// whose price/energy/sect the player already meets, priced, with
+// the landing total; progress doors when none is in hand yet.
+function coreGate(j, need, action, retry) {
+  const have = Math.max(0, Math.floor(j.cores) || 0), missing = need - have, doors = [];
+  if (j.stones >= 20) { const packs = Math.ceil(missing / 10);
+    doors.push({ label: '🧬 Evolution stone (+10 cores)', id: '.systemshop evolutionstone',
+      why: `20 stones · lands ${have + 10} cores${packs > 1 ? ` · ${packs} stones (${packs * 20} stones) close it` : ''}` }); }
+  const r = REGIONS[j.region] || REGIONS.qinghe;
+  if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger} cores)`, id: '.explore',
+    why: `victory pays +${r.danger} cores · 12 energy` });
+  if (j.profession === 'beastmaster' && j.energy >= 15) { const lv = 1 + Math.floor((j.profXp || 0) / 100);
+    doors.push({ label: `🐗 Beast hunt (+${3 * lv} cores)`, id: '.profession work',
+      why: `beastmaster Lv${lv} · 15 energy` }); }
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)}/12 to hunt cores` });
+  return doorReply(
+    `🔮 *Monster cores ${have}* — ${action} wants ${need}, ${missing} more. ` +
+    `Cores do not tick back; hunt or trade now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Earn cores — applied at once');
+}
+function stoneGate(j, need, action, retry) {
+  const have = Math.max(0, Math.floor(j.stones) || 0), missing = need - have, doors = [];
+  if (j.sect && j.energy >= 15) doors.push({ label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
+    why: `${SECTS[j.sect]?.name || 'your sect'} · 15 energy` });
+  const r = REGIONS[j.region] || REGIONS.qinghe;
+  if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger * 6} stones)`, id: '.explore',
+    why: `victory pays +${r.danger * 6} stones${r.loot === 'stones' ? ' · roaming finds more' : ''} · 12 energy` });
+  if (j.profession === 'arraymaster' && j.energy >= 15) { const lv = 1 + Math.floor((j.profXp || 0) / 100);
+    doors.push({ label: `🧭 Gathering array (+${8 * lv} stones)`, id: '.profession work',
+      why: `arraymaster Lv${lv} · 15 energy` }); }
+  if (!j.sect) doors.push({ label: '🏯 Join a sect (errands pay stones)', id: '.sect',
+    why: 'errands pay +5–19 stones a run' });
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)} — errands/hunts need 12–15` });
+  return doorReply(
+    `💎 *Spirit stones ${have}* — ${action} wants ${need}, ${missing} more. ` +
+    `Stones do not tick back; earn now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Earn stones — applied at once');
+}
 cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.system) return R('Choose a system first: .system');
   if (j.blood < 30) return bloodGate(j, 30, 'Transformation', SYSTEMS[j.system].resource, '.transform');
-  if (j.novel && j.novel.hunger < 20) return R(`🐺 Too hungry to transform (hunger ${j.novel.hunger}/100). Eat first: .hunger eat`);
+  if (j.novel && j.novel.hunger < 20) {
+    const hunger = Math.floor(j.novel.hunger), doors = [];
+    if ((j.novel.meat || 0) > 0) doors.push({ label: '🥩 Eat meat (+35 hunger)', id: '.hunger eat',
+      why: `${j.novel.meat} meat held · lands ${Math.min(100, hunger + 35)}/100` });
+    else doors.push({ label: '🥩 Buy meat (1 portion)', id: '.hunger buy 1',
+      why: `${fmt(30000)} · then .hunger eat lands ${Math.min(100, hunger + 35)}/100` });
+    doors.push({ label: '🐺 Hunger ledger', id: '.hunger', why: 'meat, moon, decay' });
+    return doorReply(
+      `🐺 *Hunger ${hunger}/100* — transformation wants 20, ${20 - hunger} more. ` +
+      `The form burns 20 hunger; starving, it will not hold. Feed first:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+      `\nThen .transform.`, doors, 'Feed — applied at once');
+  }
   if (j.novel) j.novel.hunger = Math.max(0, j.novel.hunger - 20);
   j.blood -= 30; j.transformUntil = Date.now() + 30 * 60000;
   const form = SYSTEMS[j.system].skills[3];
@@ -1619,8 +1687,24 @@ cmd('evolve', 'jianghu', 'Evolve your system bloodline', ctx => {
   const s = SYSTEMS[j.system];
   if (j.evolution >= s.evolutions.length - 1) return R(`👑 Final evolution: ${s.evolutions[j.evolution]}.`);
   const needLevel = (j.evolution + 1) * 5, needCores = (j.evolution + 1) * 25;
-  if (j.sysLevel < needLevel || j.cores < needCores)
-    return R(`Evolution to *${s.evolutions[j.evolution + 1]}* needs system Lv${needLevel} (you ${j.sysLevel}) + ${needCores} monster cores (you ${j.cores}).`);
+  if (j.sysLevel < needLevel || j.cores < needCores) {
+    if (j.sysLevel >= needLevel) return coreGate(j, needCores, `Evolution to ${s.evolutions[j.evolution + 1]}`, '.evolve');
+    // XP still owed to Lv<needLevel>: cap room per level + banked XP.
+    let xpOwed = Math.max(0, j.sysLevel * 100 - j.sysXp);
+    for (let lv = j.sysLevel + 1; lv < needLevel; lv++) xpOwed += lv * 100;
+    xpOwed = Math.max(0, xpOwed - (j.bankedSysXp || 0));
+    const doors = [];
+    if (j.sysXp >= j.sysLevel * 100) doors.push({ label: `⬆️ Promote to Lv${j.sysLevel + 1}`, id: '.system promote',
+      why: 'XP cap full · banked XP releases' });
+    if (j.stones >= 15) doors.push({ label: '🧪 XP potion (+150 system XP)', id: '.systemshop xppotion',
+      why: `15 stones · ${xpOwed} XP still owed to Lv${needLevel}` });
+    doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'finished quests claim system XP' });
+    const coreLine = j.cores < needCores ? ` Cores ${j.cores}/${needCores} — ${needCores - j.cores} more after that.` : ` Cores ${j.cores}/${needCores} ready.`;
+    return doorReply(
+      `🧬 *Evolution to ${s.evolutions[j.evolution + 1]}* — system Lv${j.sysLevel} wants Lv${needLevel}, ${xpOwed} XP more.${coreLine}\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+      `\nThen .evolve — the bloodline rewrites only fed.`, doors, 'Climb — applied at once');
+  }
   j.cores -= needCores; j.evolution++;
   return R(`${s.icon}🧬 *EVOLUTION — ${s.evolutions[j.evolution]}!* Bloodline rewritten. Power ${jPower(ctx.u)}.`, ['.system', '.transform']);
 }, ['evolution']);
@@ -1639,7 +1723,7 @@ cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .systemshop <${Object.keys(items).join('|')}>`);
   if (Object.hasOwn(items, sub)) {
     const [label, cost, fx] = items[sub];
-    if (j.stones < cost) return R(`Need ${cost} spirit stones (have ${j.stones}).`);
+    if (j.stones < cost) return stoneGate(j, cost, label, `.systemshop ${sub}`);
     j.stones -= cost; fx(ctx);
     return R(`🛒 *[System Shop]* ${label} bought for ${cost} stones.`, ['.system', '.systemshop']);
   }
@@ -1928,7 +2012,27 @@ cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash',
   if (sub && !Object.hasOwn(forms, sub))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .form <${Object.keys(forms).join('|')}>`);
   if (Object.hasOwn(forms, sub)) { const [label,ok,mult]=forms[sub];
-    if(!ok()) return R(`${label} locked. True Alpha: werewolf path · Golden: Golden Core/evolution 2 · Shadow Ash: .shadow ash`);
+    if(!ok()) {
+      const clean = label.replace(/^[^\w]+/, '');
+      if (sub === 'alpha') return doorReply(
+        `🐺 *${clean} locked* — the form answers only werewolf blood. Yours: system ${j.system || 'none'}, path ${j.path || 'none'}. ` +
+        `Bind the werewolf system (one binding, no switching) or walk the werewolf path, then .form alpha.`,
+        [{ label: '🐺 Werewolf system', id: '.system choose werewolf', why: 'binds once · rage, moon, alpha evolution' },
+         { label: '🌕 Moon & hunger', id: '.moon', why: 'full-moon form while you climb' }],
+        'Unlock — applied at once');
+      if (sub === 'golden') return doorReply(
+        `✨ *${clean} locked* — wants Golden Core realm (realm 3) or evolution 2. ` +
+        `Yours: ${REALMS[j.realm]} (realm ${j.realm}), evolution ${j.evolution}/2. Climb either road:\n` +
+        `• Cultivate — qi toward the next gate\n• Evolve — bloodline tier toward 2`,
+        [{ label: '🧘 Cultivate', id: '.cultivate', why: `qi ${j.qi}/${qiNeed(j)} toward ${REALMS[j.realm + 1] || 'the peak'}` },
+         { label: '🧬 Evolve', id: '.evolve', why: `evolution ${j.evolution}/2` }],
+        'Climb — applied at once');
+      return doorReply(
+        `🌑 *${clean} locked* — wants shadow ash held. Yours: ${j.shadow.ash || 0}. ` +
+        `Earn ash down the shadow tree, then .form shadowash.`,
+        [{ label: '🌑 Shadow tree', id: '.shadow', why: 'cloak, step, drain, domain, ash' }],
+        'Unlock — applied at once');
+    }
     if(j.blood<40) return bloodGate(j, 40, label.replace(/^[^\w]+/, ''), 'blood/energy', `.form ${sub}`);
     j.blood-=40; j.form=label; j.transformUntil=Date.now()+30*60000;
     return R(`${label} *AWAKENED* — power surges (form ×${mult} in duels/contracts while transformed). Power ${jPower(ctx.u)}`,['.contracts','.duel']); }
@@ -1941,7 +2045,7 @@ cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx =
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .soulforge ${sub}`);
   if (sub==='bind') { if(!j.weapon) return R('Forge/buy a weapon first: .forge weapon · .crystalshop beastweapon');
-    if(j.cores<20) return R(`Soul-binding needs 20 monster cores (have ${j.cores}).`);
+    if(j.cores<20) return coreGate(j, 20, 'Soul-binding', '.soulforge bind');
     j.cores-=20; j.soulbound={name:j.weapon.name,power:Math.round(j.weapon.power*0.5),grade:j.weapon.grade||'mortal',skill:'Soul Strike'};
     return R(`🔥⚔️ *${j.weapon.name}* soul-bound. Active skill unlocked: Soul Strike. Power ${jPower(ctx.u)}. .soulforge strike`,['.soulforge strike']); }
   if (sub==='strike') { if(!j.soulbound) return R('No soul-bound weapon. .soulforge bind');
