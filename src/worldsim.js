@@ -352,6 +352,11 @@ cmd('vehicle', 'economy',
       if (isPeace(ctx, target))
         return R('🏁 Peace cannot race you — nothing escrowed, no challenge opened. Challenge a person: .vehicle race @user <wager>',
           { buttons: ['.vehicle', '.cars'] });
+      // UX40: a rival with no account can never accept — escrowing
+      // against them only locks the wager and blocks the open slot.
+      if (!existingOperative(ctx.peace, target))
+        return R('🏁 That rival has no account yet — they have not played, so nothing escrowed. Their own first command creates their account. Challenge a player: .vehicle race @user <wager>',
+          { buttons: ['.vehicle', '.cars'] });
       if (Object.values(races).some(r => r.state === 'open' &&
         (r.from === ctx.from || r.to === ctx.from)))
         return R('🏁 You already have an open race escrow — settle or let it expire first. Nothing escrowed twice.',
@@ -444,6 +449,9 @@ cmd('arena', 'jianghu',
           { buttons: ['.arena rank', '.duel'] });
       if (isPeace(ctx, target))
         return R('⚔️ Peace cannot answer an arena challenge — nothing escrowed, no challenge opened. Challenge a person: .arena challenge @user <wager>',
+          { buttons: ['.arena rank', '.duel'] });
+      if (!existingOperative(ctx.peace, target))
+        return R('⚔️ That rival has no account yet — they have not played, so nothing escrowed. Their own first command creates their account. Challenge a player: .arena challenge @user <wager>',
           { buttons: ['.arena rank', '.duel'] });
       if (Object.values(store).some(ch => ch.state === 'open' &&
         ch.from === ctx.from))
