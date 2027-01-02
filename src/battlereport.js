@@ -162,7 +162,11 @@ export function battleReport(args) {
         + (fin(loot.tithe) > 0 ? ` · tithe -${money(loot.tithe)}` : '')
         + ` → kept ${money(loot.kept ?? loot.net)}`
       : '';
-    lines.push(`🏝️ *${clean(loot.label, 60)}:* *+${money(loot.net)}* _(gross ${money(loot.gross)} · Bodyguards ${pct(b.blockPct)}% blocked${pct(b.cutPct) ? `, Safe Crackers -${pct(b.cutPct)}%` : ''} → ${pct(b.netPct)}% blocked${loot.insured && !legs.length ? ' · insurance cut 80%' : ''}${chain})_`);
+    // No block object = no bodyguard block in this fight (shoot):
+    // omit the summary rather than print a fake 0% blocked.
+    const blockNote = loot.block && typeof loot.block === 'object'
+      ? ` · Bodyguards ${pct(b.blockPct)}% blocked${pct(b.cutPct) ? `, Safe Crackers -${pct(b.cutPct)}%` : ''} → ${pct(b.netPct)}% blocked` : '';
+    lines.push(`🏝️ *${clean(loot.label, 60)}:* *+${money(loot.net)}* _(gross ${money(loot.gross)}${blockNote}${loot.insured && !legs.length ? ' · insurance cut 80%' : ''}${chain})_`);
   }
   lines.push(`💀 *Attacker Losses:* ${lossesLine(lossesA, UNITS)}`);
   lines.push(`💀 *Defender Losses:* ${lossesLine(lossesD, UNITS)}`);

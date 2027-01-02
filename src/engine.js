@@ -2469,11 +2469,14 @@ export class Peace {
       }
       case 'shoot': {
         { const bad = args.filter(a => !/^@/.test(a)); if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — nothing shot. Usage: .shoot @user`); }
-        if (!mentions[0]) return R('🔫 *Shoot who?* .shoot @user — armed attack, consumes 1 ammo charge.', ['.shop weapons', '.hq']);
+        if (!mentions[0]) return R('🔫 *Shoot who?* Aim three ways — tag them: .shoot @user · reply to their message with .shoot · or name them: .shoot Ada. One ammo charge per shot; a hit takes 5% of their pocket + ₦5,000 before insurance, blast doors and forces take their cuts, and both sides can lose troops. No target named, no ammo spent — pick a pocket worth the charge:',
+          !hasWeapon(u) ? [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }]
+            : ammoOf(u) <= 0 ? [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }]
+            : [{ label: '🏆 Rival your size', id: '.topmembers' }, { label: '🏋️ Train all', id: '.trainall' }]);
         if (mentions[0] === from)
-          return R('🔫 Shooting yourself loots nothing and burns ammo — nothing shot. Name someone else: .shoot @user', ['.hq']);
+          return R('🔫 Shooting yourself loots nothing and burns ammo — nothing shot. Name someone else: .shoot @user', SHIELD_DOORS);
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
-          return R('🔫 Peace itself is not a target — nothing shot, no ammo spent. Name someone else: .shoot @user', ['.hq']);
+          return R('🔫 Peace itself is not a target — nothing shot, no ammo spent. Name someone else: .shoot @user', SHIELD_DOORS);
         const t = target();
         if (!t) return noAccount('.shoot @user');
         if (!hasWeapon(u))
@@ -2493,13 +2496,47 @@ export class Peace {
         const atk = powerBreakdown(u, UNITS, findItem), def = powerBreakdown(t, UNITS, findItem);
         const rollA = Math.round(atk.atk * (0.7 + this.rng() * 0.6) * (1 - fatiguePenalty(u)));
         const rollD = Math.round(def.def * (0.7 + this.rng() * 0.6));
+        // Scenedelta8: shoot is a scene, not a receipt — same
+        // battleReport causality as clash (scale, power/bonus why,
+        // top-3 arsenal, closed loot, losses both sides), doors
+        // that commit. Losses are real unit deductions, lighter
+        // than clash: a shot is one charge, not a full assault.
+        const base = { attackerName: u.name, defenderName: t.name, atk, def, rollA, rollD,
+          arsenalA: arsenalLine([u], findItem, 'atk'), arsenalD: arsenalLine([t], findItem, 'def'), UNITS, fmt };
+        const shootDoors = (hit, lossesA) => {
+          const again = ammoOf(u) > 0
+            ? nameDoor(hit ? '🔫 Shoot again:' : '🔫 Rematch: shoot', '.shoot', t.name) : null;
+          const restock = { label: `🧨 Buy ammo (${ammoOf(u)} left)`, id: '.buy ammo' };
+          const shieldDoor = { label: '🛡️ Buy insurance ₦500,000', id: '.buy insurance' };
+          const rebuild = lossesA?.length
+            ? { label: '⚔️ Hire all — replace losses', id: '.hire all' }
+            : { label: '🛡️ Armoury upgrade', id: '.armoury upgrade' };
+          const doors = [again || restock,
+            hit ? shieldDoor : rebuild,
+            hit ? rebuild : shieldDoor].filter(Boolean);
+          const rowDoors = [...doors, restock,
+            nameDoor('⚔️ Revenge: clash', '.clash', t.name),
+            { label: '🏦 Deposit all — pocket safe', id: '.deposit all' }]
+            .filter(Boolean)
+            .filter((d, i, all) => all.findIndex(x => x.id === d.id) === i);
+          return { buttons: doors, exactButtons: true,
+            list: { title: '🔫 Shoot doors', sections: [{ title: 'Select — applied at once',
+              rows: rowDoors.map(d => ({ id: d.id, title: d.label })) }] } };
+        };
         if (rollA > rollD) {
-          let loot = Math.min(t.wallet, Math.round(t.wallet * 0.05) + 5000);
-          const shield = lootShield(this.db, mentions[0], t, loot); loot = shield.net;
+          const gross = Math.min(t.wallet, Math.round(t.wallet * 0.05) + 5000);
+          const legs = [];
+          const shield = lootShield(this.db, mentions[0], t, gross);
+          legs.push({ label: shield.insured && shield.blast
+              ? 'insurance + blast absorbed'
+              : shield.insured ? 'insurance absorbed' : 'blast doors absorbed',
+            amount: gross - shield.net });
+          let loot = shield.net;
           const sf2 = resolveForces({ u, heat: heatOf(u), stakes: loot, rng: this.rng, fmt, success: true });
           if (sf2.fine + sf2.seized > 0) treasuryIn(this.db, sf2.fine + sf2.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
           if (sf2.heatAfter != null) u.heat = sf2.heatAfter;
-          loot = Math.round(loot * sf2.lootKeptPct / 100);
+          { const before = loot; loot = Math.round(loot * sf2.lootKeptPct / 100);
+            legs.push({ label: 'forces seized', amount: before - loot }); }
           const tithe = gangTithe(this.db, from, loot);
           t.wallet -= loot; u.wallet += tithe.keep; u.wins++; t.losses++; this.gain(u, 40);
           recordEvent(this.db,{type:'shoot.loot',from,amount:tithe.keep,detail:t.name});
@@ -2509,15 +2546,30 @@ export class Peace {
             legs: [{ account: mentions[0], delta: -loot },
               { account: from, delta: tithe.keep },
               ...(tithe.tithe ? [{ account: 'treasury:clan', delta: tithe.tithe }] : [])] });
-          return R(`🔫💥 *Shot fired — HIT!* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. Looted ${fmt(loot)}${tithe.tithe ? ` (tithe ${fmt(tithe.tithe)} to ${tithe.gang.name})` : ''}. 🧨 Ammo left: ${u.ammo}. Wallet: ${fmt(u.wallet)} · 🔥 heat ${heatOf(u)}/100\n${sf2.text}${shield.notes.length ? '\n' + shield.notes.join('\n') : ''}\n${shootTravel.text}\n${shootRegroup.text}\n${shootCalm.text}`,
-            [{ label: '🔫 Shoot Again', id: '.shoot' }, { label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '💰 Wallet', id: '.wallet' }]);
+          const lossesA = applyLosses(u, 0.02, this.rng, UNITS);
+          const text = battleReport({ ...base, title: '🔫💥 *Shot fired — HIT!*',
+            loot: { label: 'Loot', gross, net: loot, legs,
+              kept: tithe.keep, tithe: tithe.tithe },
+            lossesA,
+            lossesD: applyLosses(t, 0.06, this.rng, UNITS, { minOne: true }),
+            extra: [`🧨 Ammo left: ${u.ammo} · Wallet: ${fmt(u.wallet)} · 🔥 heat ${heatOf(u)}/100 · Record ${u.wins}W/${u.losses}L`,
+              sf2.text, ...shield.notes, shootTravel.text, shootRegroup.text, shootCalm.text,
+              ...(titheNote(tithe, fmt) ? [titheNote(tithe, fmt)] : [])] });
+          this.save();
+          return { text, ...shootDoors(true, lossesA), mentions };
         }
         u.losses++; t.wins++; addHeat(u, 2);
         const sf3 = resolveForces({ u, heat: heatOf(u), stakes: t.wallet, rng: this.rng, fmt, success: false });
           if (sf3.fine + sf3.seized > 0) treasuryIn(this.db, sf3.fine + sf3.seized, { kind: 'seizure', from, detail: 'forces fine/seizure' });
         if (sf3.heatAfter != null) u.heat = sf3.heatAfter;
-        return R(`🔫 *Shot fired — MISSED.* ${u.name} rolls ${rollA.toLocaleString()} vs ${t.name} DEF ${rollD.toLocaleString()}. 🧨 Ammo left: ${u.ammo}.\n${sf3.text}\n${shootTravel.text}\n${shootRegroup.text}\n${shootCalm.text}\nTrain: .trainall · gear: .quicktrade`,
-          ['.trainall', '.quicktrade', '.buy ammo']);
+        const lossesA = applyLosses(u, 0.06, this.rng, UNITS, { minOne: true });
+        const text = battleReport({ ...base, title: '🔫 *Shot fired — MISSED.*',
+          lossesA,
+          lossesD: applyLosses(t, 0.02, this.rng, UNITS),
+          extra: [`🧨 Ammo left: ${u.ammo} · 🔥 heat ${heatOf(u)}/100 · Record ${u.wins}W/${u.losses}L — the charge is gone, ${t.name} keeps every naira.`,
+            sf3.text, shootTravel.text, shootRegroup.text, shootCalm.text] });
+        this.save();
+        return { text, ...shootDoors(false, lossesA), mentions };
       }
       case 'hq': case 'military': {
         const p = this.power(u);
