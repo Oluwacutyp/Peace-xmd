@@ -5,9 +5,12 @@ import { learnIdentityLink } from './identity.js';
 // by default; owner-linked community/Arena groups share the arena realm;
 // DMs read/write arena only. Rich players cannot bully newbie groups.
 export const ARENA = 'arena';
+// Door junk (next63): a numeric realmLink minted a phantom
+// realm; only the door-written 'arena' link is honoured.
 export const scopeFor = (db, chat, isGroup) =>
-  !isGroup ? ARENA : (db.realmLinks?.[chat] || `group:${chat}`);
-export const isLinked = (db, chat) => !!db.realmLinks?.[chat];
+  !isGroup ? ARENA
+    : (db.realmLinks?.[chat] === ARENA ? ARENA : `group:${chat}`);
+export const isLinked = (db, chat) => db.realmLinks?.[chat] === ARENA;
 
 // Store junk (next58): persisted scopes/realmLinks/identity as a
 // bare string crashed BOOT ("Cannot create property 'arena' on
@@ -58,7 +61,12 @@ export function learnIdentity(db, a, b) {
   learnIdentityLink(db, a, b);
 }
 export const canonicalJid = (db, id) =>
-  id?.endsWith('@lid') && db.identity?.[id] ? db.identity[id] : id;
+  // Door junk (next63): a numeric identity value internal'd
+  // every command from that LID (id.endsWith on a number).
+  typeof id === 'string' && id.endsWith('@lid')
+    && typeof db.identity?.[id] === 'string'
+    && /^\d{3,15}@s\.whatsapp\.net$/.test(db.identity[id])
+    ? db.identity[id] : id;
 // Every known form of one person (phone JID + any LID mapped to it).
 export function identityForms(db, id) {
   if (!id) return [];
@@ -684,8 +692,15 @@ cmd('pulse', 'owner', 'Bot pulse: realms, saves, RSS, support queue', ctx => {
 // ── Account import: isolation AND carry coexist ──────────────────────────
 // Admin per-group policy: fresh (default) | allowed | cap | approval.
 // Transfer modes: copy (snapshot) | move | link (live shared for that user).
-export const importPolicy = (db, chat) =>
-  db.importPolicy?.[chat] || { mode: 'fresh', transfer: 'copy', cap: 0, cooldownDays: 30 };
+export const importPolicy = (db, chat) => {
+  // Door junk (next63): junk mode/transfer rendered banana/
+  // undefined; only door-shaped policies are honoured.
+  const pol = plainObj(db.importPolicy) ? db.importPolicy[chat] : null;
+  return plainObj(pol)
+    && ['fresh', 'allowed', 'cap', 'approval'].includes(pol.mode)
+    && ['copy', 'move', 'link'].includes(pol.transfer)
+    ? pol : { mode: 'fresh', transfer: 'copy', cap: 0, cooldownDays: 30 };
+};
 // Human realm name for replies — raw scope/JID never reaches users.
 export function realmName(db, scope, chat = '') {
   if (scope === ARENA) return 'Arena (DM + linked groups)';
@@ -726,7 +741,8 @@ const audit = (db, entry) => {
 cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <amt>|approval [copy|move|link]', ctx => {
   if (!ctx.isGroup) return R('Group only. DM picker: .importaccount list');
   if (!ctx.isAdmin && !ctx.isOwner) return R('Admins only.');
-  const db = ctx.peace.db; db.importPolicy ??= {};
+  const db = ctx.peace.db;
+  if (!plainObj(db.importPolicy)) db.importPolicy = {};
   if (db.realmLinks?.[ctx.chat] && !ctx.isTrueOwner)
     return R('🔒 Linked Arena realm: import policy is owner-locked.');
   const mode = (ctx.args[0] || '').toLowerCase();

@@ -16,6 +16,7 @@
 // (autoSeen/readMessage → autoread; group autosticker inherits the
 // bot default instead of being a second independent switch).
 
+const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 // scope: owner = bot-wide, owner writes only.
 //        group = per-group, group admins write; inherits owner
 //                default when the same key exists in db.settings.
@@ -125,7 +126,6 @@ export function migrateSettings(db) {
   // Record junk containers (bare string settings/groups) crashed
   // load and every command; reset to empty maps, group records
   // that are not plain objects to empty group stores.
-  const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
   if (!plain(db.settings)) { db.settings = {}; migrated.push('settings:junk->default'); }
   if (!plain(db.groups)) { db.groups = {}; migrated.push('groups:junk->default'); }
   for (const [chat, g] of Object.entries(db.groups))
@@ -365,7 +365,9 @@ export function setSetting(db, key, value,
   else if (def.scope === 'personal') {
     if (!from) return { ok: false, reason: 'personal setting needs a person' };
     if (def.accessKey)
-      ((db.accessPrefs ??= {})[from] ??= {})[def.accessKey] = c.value;
+      { if (!plain(db.accessPrefs)) db.accessPrefs = {};
+        if (!plain(db.accessPrefs[from])) db.accessPrefs[from] = {};
+        db.accessPrefs[from][def.accessKey] = c.value; }
     else (db.personalFocus ??= {})[from] = c.value;
   } else {
     if (!chat) return { ok: false, reason: 'group setting needs a group' };

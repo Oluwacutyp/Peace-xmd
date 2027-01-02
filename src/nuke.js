@@ -41,10 +41,24 @@ const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
 const tag = jid => '@' + String(jid).split('@')[0];
 const secsLeft = n => Math.max(0, Math.ceil((n.detonateAt - Date.now()) / 1000));
 
-export const nukesOf = db => (db.nukes ??= {});
-export const liveNuke = (db, chat) => {
+// Door junk (next63): a bare-string nukes store threw on
+// launch; a strike stamped years out stayed inbound forever.
+// Only a plain store and an inbound strike inside its window
+// (120s countdown + grace) are live.
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+export const nukesOf = db => {
+  if (!plainObj(db.nukes)) db.nukes = {};
+  return db.nukes;
+};
+export const liveNuke = (db, chat, now = Date.now()) => {
   const n = nukesOf(db)[chat];
-  return n && n.state === 'inbound' ? n : null;
+  if (!plainObj(n) || n.state !== 'inbound'
+      || typeof n.launcher !== 'string'
+      || !Number.isFinite(n.detonateAt) || n.detonateAt <= 0
+      || n.detonateAt > now + NUKE_COUNTDOWN_MS + 60000)
+    return null;
+  if (!plainObj(n.sheltered)) n.sheltered = {};
+  return n;
 };
 
 // Protection census for one player at detonation time. Reads every

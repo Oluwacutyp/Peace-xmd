@@ -53,7 +53,20 @@ export function mediaKindOf(message) {
   for (const [key, kind] of KINDS) if (m[key]) return { kind: kind(m[key]), node: m[key] };
   return null;
 }
-const store = db => (db.mediaVault ??= {});
+// Door junk (next63): a bare-string mediaVault or junk list/
+// records threw at every group media index/tombstone forever.
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const store = db => {
+  if (!plainObj(db.mediaVault)) db.mediaVault = {};
+  return db.mediaVault;
+};
+const listOf = (db, chat) => {
+  const s = store(db);
+  if (!Array.isArray(s[chat])) s[chat] = [];
+  s[chat] = s[chat].filter(e => plainObj(e)
+    && typeof e.id === 'string' && e.id);
+  return s[chat];
+};
 export const vaultOn = (db, chat) => db?.groups?.[chat]?.mediavault !== 'off';
 // Batch 5 item 46: per-person consent, same-group default. A sender
 // who opts out is neither indexed nor searchable — consent is
@@ -70,7 +83,7 @@ export function indexMedia(db, msg) {
       !vaultConsentOf(db, chat, msg.key.participantAlt || '')) return false;
   const hit = mediaKindOf(msg.message);
   if (!hit) return false;
-  const list = (store(db)[chat] ??= []);
+  const list = listOf(db, chat);
   if (list.some(e => e.id === msg.key.id)) return false;
   const ts = Number(msg.messageTimestamp?.low ?? msg.messageTimestamp) || Math.floor(Date.now() / 1000);
   list.push({
@@ -91,13 +104,13 @@ export function indexMedia(db, msg) {
   return true;
 }
 export function tombstoneMedia(db, chat, id) {
-  const list = store(db)[chat] || [];
+  const list = listOf(db, chat);
   const e = list.find(x => x.id === id);
   if (e) { e.deleted = true; delete e.message; }
   return !!e;
 }
 export function vaultEnvelope(db, chat, id) {
-  const e = (store(db)[chat] || []).find(x => x.id === id && !x.deleted);
+  const e = listOf(db, chat).find(x => x.id === id && !x.deleted);
   return e ? { key: dec(e.key), message: dec(e.message), entry: e } : null;
 }
 
@@ -145,7 +158,7 @@ const KIND_ALIAS = { voice: 'voice', voices: 'voice', vn: 'voice', audio: 'audio
   sticker: 'sticker', stickers: 'sticker' };
 
 export function searchVault(db, chat, { from = 0, to = Infinity, kind, sender, q } = {}) {
-  return (store(db)[chat] || [])
+  return listOf(db, chat)
     .filter(e => !e.deleted && e.at >= from && e.at <= to)
     .filter(e => vaultConsentOf(db, chat, e.from) &&
       vaultConsentOf(db, chat, e.alt || ''))
@@ -203,7 +216,7 @@ export function vaultCommand(ctx) {
   if (sub === 'purge') {
     if (args.length > 2) return R('Usage: .mediavault purge mine|all|<id> — nothing changed.');
     const what = (args[1] || '').toLowerCase();
-    const list = store(db)[chat] || [];
+    const list = listOf(db, chat);
     if (what === 'mine') {
       const before = list.length;
       store(db)[chat] = list.filter(e => e.from !== ctx.from && e.alt !== ctx.from);
@@ -236,7 +249,7 @@ export function vaultCommand(ctx) {
   if (sub === 'transcript') {
     const id = args[1] || '';
     const text = args.slice(2).join(' ').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 500);
-    const e = findEntry(store(db)[chat] || [], id);
+    const e = findEntry(listOf(db, chat), id);
     if (!e || e.deleted)
       return R('🗄️ That item is not in the vault (deleted items are tombstoned — transcripts never resurrect them). `.mediavault` lists live ids.',
         { buttons: [{ id: '.mediavault', label: '🗄️ Today in the vault' }] });
@@ -270,7 +283,7 @@ export function vaultCommand(ctx) {
   if (sub === 'resend') {
     if (args.length > 2) return R('Usage: .mediavault resend <id> — nothing changed.');
     const id = args[1] || '';
-    const found = findEntry(store(db)[chat] || [], id);
+    const found = findEntry(listOf(db, chat), id);
     const e = found && !found.deleted &&
       vaultConsentOf(db, chat, found.from) ? found : null;
     if (!e) return R('🗄️ That item is not in the vault (purged, deleted, or older than my time here). `.mediavault` shows what I hold.',
@@ -296,7 +309,7 @@ export function vaultCommand(ctx) {
     .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '').trim();
   const hits = searchVault(db, chat, { from: tl.from, to: tl.to, kind,
     sender: ctx.mentions?.[0], q: qWords || undefined });
-  const total = (store(db)[chat] || []).filter(e => !e.deleted).length;
+  const total = listOf(db, chat).filter(e => !e.deleted).length;
   if (!hits.length)
     return R(`🗄️ *Media vault — ${tl.label}*\nNothing ${kind || 'media'} archived in that window. ` +
       `I hold ${total} item(s) for this group (only from while I was present; view-once is never archived).\n` +

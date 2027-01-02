@@ -471,7 +471,9 @@ export const ACCESS_DEFAULTS = { compact: false, largeText: false,
   audioReply: false, reducedButtons: false, language: 'en' };
 export const LANGUAGES = ['en', 'yo', 'pcm', 'ha', 'ig'];
 export function accessPrefsOf(db, from) {
-  const raw = db?.accessPrefs?.[from] || {};
+  const rec = db?.accessPrefs?.[from];
+  const raw = rec && typeof rec === 'object' && !Array.isArray(rec)
+    ? rec : {};
   // Junk strings are truthy: compact:'off' must not compact.
   return { compact: raw.compact === true,
     largeText: raw.largeText === true,
@@ -746,7 +748,14 @@ cmd('access', 'tools',
       largetext: 'largeText', audio: 'audioReply',
       audioreply: 'audioReply', reduced: 'reducedButtons',
       buttons: 'reducedButtons' };
-    const store = () => ((db.accessPrefs ??= {})[ctx.from] ??= {});
+    const store = () => { // junk record internal'd .access (next63)
+      if (!db.accessPrefs || typeof db.accessPrefs !== 'object'
+          || Array.isArray(db.accessPrefs)) db.accessPrefs = {};
+      const rec = db.accessPrefs[ctx.from];
+      if (!rec || typeof rec !== 'object' || Array.isArray(rec))
+        db.accessPrefs[ctx.from] = {};
+      return db.accessPrefs[ctx.from];
+    };
     if (key === 'language' || key === 'lang') {
       if (!LANGUAGES.includes(val)) return R('🌍 Languages: ' +
         LANGUAGES.join(' · ') + ' — e.g. .access language yo\n' +

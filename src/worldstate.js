@@ -168,8 +168,32 @@ export function ensureWorld(peace, now = Date.now()) {
   w.season = intOf(w.season); w.tick = intOf(w.tick);
   if (!EVENTS.some(e => e.id === w.event)) w.event = 'festival';
   if (!plainObj(w.gmQuests)) w.gmQuests = {};
-  w.seasonAt = Number.isFinite(w.seasonAt) && w.seasonAt > 0 ? w.seasonAt : now;
-  w.eventAt = Number.isFinite(w.eventAt) && w.eventAt > 0 ? w.eventAt : now;
+  for (const [id, q] of Object.entries(w.gmQuests))
+    if (!plainObj(q) || !Number.isFinite(q.pay) || q.pay < 0)
+      delete w.gmQuests[id];
+  // Door junk (next63): a junk raid internal'd .raid, junk
+  // raid hits internal'd .raid attack; season/event stamps
+  // years out never rotated. Only a door-shaped raid lives.
+  if (w.raid !== null && w.raid !== undefined) {
+    const r = w.raid;
+    if (!plainObj(r) || typeof r.name !== 'string' || !r.name
+        || !Number.isFinite(r.hp) || r.hp <= 0
+        || !Number.isFinite(r.maxHp) || r.maxHp <= 0) w.raid = null;
+    else {
+      r.hp = Math.min(Math.floor(r.hp), Math.floor(r.maxHp));
+      r.maxHp = Math.floor(r.maxHp);
+      if (!plainObj(r.hits)) r.hits = {};
+      for (const [id, dmg] of Object.entries(r.hits))
+        if (!Number.isFinite(dmg) || dmg < 0) delete r.hits[id];
+      if (typeof r.tier !== 'string') r.tier = 'Common';
+      if (typeof r.icon !== 'string') r.icon = '🐲';
+      r.level = intOf(r.level, 1, 100000);
+    }
+  } else w.raid = null;
+  w.seasonAt = Number.isFinite(w.seasonAt) && w.seasonAt > 0
+    && w.seasonAt <= now ? w.seasonAt : now;
+  w.eventAt = Number.isFinite(w.eventAt) && w.eventAt > 0
+    && w.eventAt <= now ? w.eventAt : now;
   const rng = peace.rng || Math.random;
   // Lazy auto-rotation: catch up whole intervals, log every turn.
   let guard = 0;

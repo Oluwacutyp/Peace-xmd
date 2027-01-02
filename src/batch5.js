@@ -457,8 +457,17 @@ cmd('assistant', 'ai',
 // Fake proof (bare check) is refused; landed != live is printed
 // on every card until pull+restart+group test actually happened.
 const shipOf = db => {
-  const s = (db.shipProof ??= { current: null, log: [] });
-  s.log = Array.isArray(s.log) ? s.log.slice(-30) : [];
+  // Door junk (next63): a bare-string shipProof/current/checks
+  // internal'd .shipproof forever; reset junk, keep real.
+  if (!plainObj(db.shipProof))
+    db.shipProof = { current: null, log: [] };
+  const s = db.shipProof;
+  if (!plainObj(s.current) || typeof s.current.name !== 'string'
+      || !s.current.name) s.current = null;
+  else if (!plainObj(s.current.checks)) s.current.checks = {};
+  s.log = (Array.isArray(s.log) ? s.log : [])
+    .filter(r => plainObj(r) && typeof r.name === 'string')
+    .slice(-30);
   return s;
 };
 cmd('shipproof', 'owner',

@@ -593,6 +593,71 @@ export function sanitizeDoorStores(db) {
     st.count = st.strikers.length;
     if (!st.count) delete db.strikes[key];
   }
+  // Remaining ??=/scope-link stores (next63): shipProof/
+  // mediaVault/importPolicy as a bare string threw at their
+  // doors forever (shipproof checklist, every group media
+  // index, import policy set); junk ship current/checks and
+  // junk vault lists/records threw too; a nuke stamped years
+  // out stayed inbound forever; junk import mode rendered
+  // banana/undefined; a junk access record internal'd .access;
+  // a numeric realmLink minted a phantom realm with a fresh
+  // ₦100,000 account; a numeric identity value internal'd
+  // every command from that LID. Same reader: junk
+  // resets/drops, real records kept, caps honoured.
+  if (!plainObj(db.shipProof))
+    db.shipProof = { current: null, log: [] };
+  const shipCur = db.shipProof.current;
+  if (shipCur !== null && shipCur !== undefined) {
+    if (!plainObj(shipCur) || typeof shipCur.name !== 'string'
+        || !shipCur.name) db.shipProof.current = null;
+    else {
+      if (!plainObj(shipCur.checks)) shipCur.checks = {};
+      for (const [k, v] of Object.entries(shipCur.checks))
+        if (typeof v !== 'string') delete shipCur.checks[k];
+      if (typeof shipCur.draft !== 'string') shipCur.draft = '';
+      shipCur.approved = shipCur.approved === true;
+    }
+  } else db.shipProof.current = null;
+  db.shipProof.log = (Array.isArray(db.shipProof.log)
+    ? db.shipProof.log : [])
+    .filter(r => plainObj(r) && typeof r.name === 'string')
+    .slice(-30);
+  if (!plainObj(db.mediaVault)) db.mediaVault = {};
+  for (const [chat, list] of Object.entries(db.mediaVault)) {
+    if (!Array.isArray(list)) { delete db.mediaVault[chat]; continue; }
+    db.mediaVault[chat] = list.filter(e => plainObj(e)
+      && typeof e.id === 'string' && e.id).slice(-400);
+  }
+  if (!plainObj(db.importPolicy)) db.importPolicy = {};
+  for (const [chat, pol] of Object.entries(db.importPolicy))
+    if (!plainObj(pol)
+        || !['fresh', 'allowed', 'cap', 'approval'].includes(pol.mode)
+        || !['copy', 'move', 'link'].includes(pol.transfer)
+        || !moneyOk(pol.cap ?? 0)) delete db.importPolicy[chat];
+    else pol.cap = Math.floor(pol.cap ?? 0);
+  if (!plainObj(db.accessPrefs)) db.accessPrefs = {};
+  for (const [id, prefs] of Object.entries(db.accessPrefs))
+    if (!plainObj(prefs)) delete db.accessPrefs[id];
+  if (!plainObj(db.nukes)) db.nukes = {};
+  for (const [chat, n] of Object.entries(db.nukes)) {
+    const live = plainObj(n) && n.state === 'inbound'
+      && typeof n.launcher === 'string'
+      && Number.isFinite(n.detonateAt) && n.detonateAt > 0
+      && n.detonateAt <= t + 180e3;
+    const done = plainObj(n) && n.state === 'detonated'
+      && stampOk(n.detonatedAt, 60000);
+    if (!live && !done) { delete db.nukes[chat]; continue; }
+    if (!plainObj(n.sheltered)) n.sheltered = {};
+  }
+  if (!plainObj(db.realmLinks)) db.realmLinks = {};
+  for (const [chat, target] of Object.entries(db.realmLinks))
+    if (target !== 'arena') delete db.realmLinks[chat];
+  if (!plainObj(db.identity)) db.identity = {};
+  for (const [lid, phone] of Object.entries(db.identity))
+    if (!/^\d{3,20}@lid$/.test(lid)
+        || typeof phone !== 'string'
+        || !/^\d{3,15}@s\.whatsapp\.net$/.test(phone))
+      delete db.identity[lid];
   return db;
 }
 export function sanitizeUserState(u) {
