@@ -1071,31 +1071,78 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
 }, ['chapter']);
 
 // ── Open world ───────────────────────────────────────────────────────────
+// Scene-delta35: region/travel walls exact — travel cost and
+// energy in hand, roaming loot/ambush why per danger, rows
+// select-and-apply, no dead travel-to-here (it burned 5 energy)
+// or dead explore door. Zero-token, no reference wording.
+const regionWhy = r => `roaming (12 energy) finds ${r.danger}–${r.danger * 4} ${r.loot === 'stones' ? 'spirit stones' : r.loot}; ambush foe ~${Math.round((30 + r.danger * 45) * 0.7)}–${Math.round((30 + r.danger * 45) * 1.5)}, victory +${r.danger * 6} stones, +${r.danger} cores, +${fmt(r.danger * 25000)}`;
+const regionRows = j => Object.entries(REGIONS).map(([rid, r]) => j.region === rid
+  ? { id: '.explore', title: `🗺️ Explore ${r.name} · you are here`, description: `12 energy · ${regionWhy(r)}` }
+  : { id: `.travel ${rid}`, title: `🐎 Travel to ${r.name}`, description: `5 energy · danger ${r.danger} · loot ${r.loot} · ${regionLoreOf(rid)[0]}` });
 cmd('travel', 'jianghu', 'Travel the open world', ctx => {
   const j = ensureJ(ctx.u), id = (ctx.args[0] || '').toLowerCase();
-  if (id && !Object.hasOwn(REGIONS, id))
-    return R(`⚠️ Unknown region “${id.slice(0, 40)}” — you stayed put. Bare .travel lists regions.`);
+  if (id && !Object.hasOwn(REGIONS, id)) {
+    const ud = [{ label: '🗺️ All regions', id: '.travel', why: `you are in ${REGIONS[j.region].name} · travel 5 energy` },
+      ...(j.energy >= 12 ? [{ label: `🗺️ Explore ${REGIONS[j.region].name}`, id: '.explore', why: '12 energy · loot where you stand' }] : []),
+      { label: '📋 Contract board', id: '.contracts', why: 'work without moving' }];
+    const uo = doorReply(`⚠️ Unknown region “${id.slice(0, 40)}” — you stayed put in ${REGIONS[j.region].name}, no energy spent. Travel costs 5 energy (you have ${Math.floor(j.energy)}); pick a real road:\n` +
+      ud.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ud, 'Regions — travel applied at once');
+    uo.list.sections[0].rows = regionRows(j);
+    return uo;
+  }
   if (Object.hasOwn(REGIONS, id) && (ctx.args[1] || '').toLowerCase() === 'info') {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel ${id} info`);
-    const r = REGIONS[id];
-    return attachLore(R(`🗺️ *${r.name}*${j.region === id ? ' · you are here' : ''} (danger ${'💀'.repeat(r.danger)} · loot ${r.loot})\n🎙️ ${regionLoreOf(id)[0]}\n${r.desc}`,
-      [{ label: `🐎 Travel to ${r.name}`, id: `.travel ${id}` },
-       { label: '🎨 Photoreal art', id: regionArtDoorOf(id) },
-       { label: '🗺️ All regions', id: '.travel' }]), 'region', id, `🗺️ ${r.name}`);
+    const r = REGIONS[id], here = j.region === id, canGo = !here && j.energy >= 5;
+    const doors = [
+      ...(here && j.energy >= 12 ? [{ label: `🗺️ Explore ${r.name}`, id: '.explore', why: `12 energy · ${regionWhy(r)}` }] : []),
+      ...(canGo ? [{ label: `🐎 Travel to ${r.name}`, id: `.travel ${id}`, why: `5 energy · you have ${Math.floor(j.energy)} · danger ${r.danger}, loot ${r.loot}` }] : []),
+      ...(!here && j.energy < 5 ? [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${5 - Math.floor(j.energy)} more energy to travel` }] : []),
+      { label: '🎨 Photoreal art', id: regionArtDoorOf(id) },
+      { label: '🗺️ All regions', id: '.travel', why: 'every road, 5 energy each' }];
+    const infoOut = doorReply(`🗺️ *${r.name}*${here ? ' · you are here' : ` · you are in ${REGIONS[j.region].name}`} (danger ${'💀'.repeat(r.danger)} · loot ${r.loot})\n🎙️ ${regionLoreOf(id)[0]}\n${r.desc}\n${here ? 'No travel needed — the road under your feet is this one.' : `Travel costs 5 energy; you have ${Math.floor(j.energy)}${j.energy < 5 ? ` — ${5 - Math.floor(j.energy)} more before the road opens` : ''}.`} Here, ${regionWhy(r)}:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why || ''}`).join('\n'), doors, 'Region — applied at once');
+    return attachLore(infoOut, 'region', id, `🗺️ ${r.name}`);
   }
   if (ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — you stayed put. Usage: .travel <id> · .travel <id> info`);
   if (!Object.hasOwn(REGIONS, id)) {
-    const out = R('🗺️ *REGIONS*\n' + Object.entries(REGIONS).map(([rid, r]) =>
-      `${rid} — ${r.name} (danger ${'💀'.repeat(r.danger)}) (.travel ${rid} info)\n   🎙️ ${regionLoreOf(rid)[0]}\n   ${r.desc}`).join('\n') + `\nYou are in ${REGIONS[j.region].name}. Travel: .travel <id>`,
-      Object.keys(REGIONS).slice(0, 4).map(r => `.travel ${r}`));
-    out.list = { title: '🗺️ Regions of the Galaxy', sections: [{ title: 'Regions', rows: Object.entries(REGIONS).map(([rid, r]) => ({ id: `.travel ${rid} info`, title: `${r.name}${j.region === rid ? ' · you are here' : ''}`, description: `Danger ${r.danger} · loot ${r.loot} · ${regionLoreOf(rid)[0]}` })) }] };
+    const here = REGIONS[j.region];
+    const doors = [
+      ...(j.energy >= 12 ? [{ label: `🗺️ Explore ${here.name}`, id: '.explore', why: `12 energy · ${regionWhy(here)}` }] : []),
+      { label: '📋 Contract board', id: '.contracts', why: 'paid work, danger priced per contract' },
+      { label: '🌌 Galaxy', id: '.galaxy', why: 'cultivator, sect, roads' }];
+    const out = doorReply('🗺️ *REGIONS* — travel costs 5 energy a road (you have ' + Math.floor(j.energy) + '), roaming a region costs 12 and pays its loot; danger raises both loot and ambush foe. ' +
+      `You are in ${here.name} (danger ${here.danger} · loot ${here.loot}).\n` +
+      Object.entries(REGIONS).map(([rid, r]) =>
+        `${rid} — ${r.name}${j.region === rid ? ' · you are here' : ''} (danger ${'💀'.repeat(r.danger)} · loot ${r.loot}) (.travel ${rid} info${j.region === rid ? '' : ` · .travel ${rid}`})\n   🎙️ ${regionLoreOf(rid)[0]}\n   ${r.desc} Roaming: ${regionWhy(r)}.`).join('\n') +
+      '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'),
+      doors, '🗺️ Regions — travel applied at once');
+    out.list.sections[0].rows = regionRows(j);
     return out;
+  }
+  if (j.region === id) {
+    const r = REGIONS[id];
+    const doors = [
+      ...(j.energy >= 12 ? [{ label: `🗺️ Explore ${r.name}`, id: '.explore', why: `12 energy · ${regionWhy(r)}` }] : []),
+      { label: '📋 Contract board', id: '.contracts', why: 'paid work where you stand' },
+      { label: '🗺️ All regions', id: '.travel', why: 'a different road, 5 energy' }];
+    const ao = doorReply(`🐎 *Already in ${r.name}* — you are here, so no road was walked and no energy spent (you have ${Math.floor(j.energy)}). Danger ${'💀'.repeat(r.danger)} · loot ${r.loot}; ${regionWhy(r)}:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), doors, 'Region — applied at once');
+    ao.list.sections[0].rows = regionRows(j);
+    return ao;
   }
   if (!spendEnergy(j, 5)) return energyGate(ctx.u, j, 5, 'Travel');
   j.region = id;
-  return attachLore(R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n🎙️ ${regionLoreOf(id)[0]}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']), 'region', id, `🗺️ ${REGIONS[id].name}`);
+  const r = REGIONS[id];
+  const doors = [
+    ...(j.energy >= 12 ? [{ label: `🗺️ Explore ${r.name}`, id: '.explore', why: `12 energy · ${regionWhy(r)}` }] : []),
+    { label: '📋 Contract board', id: '.contracts', why: 'paid work in the new ground' },
+    ...(j.energy >= 10 ? [{ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' }]
+      : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${Math.floor(j.energy)} energy left` }])];
+  const moved = doorReply(`🐎 Windstride to *${r.name}*. ${r.desc}\n🎙️ ${regionLoreOf(id)[0]}\nDanger ${'💀'.repeat(r.danger)} · loot ${r.loot} — ${regionWhy(r)}. Energy ${Math.floor(j.energy)} left:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), doors, 'Region — applied at once');
+  return attachLore(moved, 'region', id, `🗺️ ${r.name}`);
 }, ['map', 'regions']);
 cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const j = ensureJ(ctx.u), r = REGIONS[j.region];
@@ -1252,27 +1299,92 @@ export const profLoreOf = id => { const k = String(id || '').toLowerCase();
   return Object.hasOwn(PROF_LORE, k) ? PROF_LORE[k] : null; };
 export const profArtDoorOf = id => { const l = profLoreOf(id);
   return l ? `.imagine ${l[1]}`.slice(0, 200) : null; };
+// Scene-delta35: profession walls exact — work yield at your
+// level, prof xp distance to next level, rows select-and-apply,
+// no dead work/re-choose doors, work landing totals named.
+const profLv = j => 1 + Math.floor((j.profXp || 0) / 100);
+const profNext = j => `${profLv(j) * 100 - (j.profXp || 0)} prof xp to Lv${profLv(j) + 1} (each work +20 xp)`;
+const profYield = (id, lv) => ({
+  merchant: `work (15 energy) pays ${fmt(60000 * lv)} caravan profit`,
+  scholar: `work (15 energy) pays +${40 * lv} qi lecturing juniors`,
+  healer: `work (15 energy) pays ${fmt(45000 * lv)} and rep +1`,
+  assassin: `work (15 energy) pays ${fmt(90000 * lv)}, chaos +1, bounty +${fmt(40000)} on your head`,
+  blacksmith: 'work (15 energy) keeps +2 ore as fee; forging tier +1 rides every forge',
+  alchemist: 'work (15 energy) gathers +2 herbs; brews succeed 90% instead of 70%',
+  arraymaster: `work (15 energy) pays +${8 * lv} stones from a gathering array`,
+  beastmaster: `work (15 energy) pays +${3 * lv} monster cores from a beast hunt`,
+  talisman: `work (15 energy) pays ${fmt(55000 * lv)} selling talismans`,
+  chef: 'work (15 energy) cooks a spirit feast: +20 energy back (net +5, capped at 100) and +1 food',
+  miner: 'work (15 energy) mines +3 ore, 40% chance +1 crystal',
+  herbalist: 'work (15 energy) gathers +3 herbs, 30% chance +1 mutant cell',
+}[id] || 'work (15 energy) gathers +2 herbs');
+const profRows = j => ['miner','herbalist','merchant','assassin','arraymaster','beastmaster','healer','scholar','blacksmith','alchemist']
+  .map(id => j.profession === id
+    ? (j.energy >= 15
+      ? { id: '.profession work', title: `🧭 Work as ${id} · yours`, description: `${profYield(id, profLv(j))} · ${profNext(j)}` }
+      : { id: `.profession ${id} info`, title: `🧭 ${id} · yours`, description: `${profYield(id, profLv(j))} · ${15 - Math.floor(j.energy)} more energy to work` })
+    : { id: `.profession ${id}`, title: `🧭 Become ${id}`, description: `${PROFS[id]} · ${profYield(id, profLv(j))}` });
 cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blacksmith/alchemist', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   // Profession-door coherence: bogus ids fell through to the list
   // unnamed, inherited keys (constructor/__proto__) passed
   // PROFS[sub] and bound an undefined profession, and extra words
   // were ignored while choosing/working.
-  if (sub && sub !== 'work' && !Object.hasOwn(PROFS, sub))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .profession [<id>|<id> info|work]`);
+  if (sub && sub !== 'work' && !Object.hasOwn(PROFS, sub)) {
+    const ud = [{ label: '🧭 All professions', id: '.profession', why: j.profession ? `yours: ${j.profession} Lv${profLv(j)}` : 'no trade yet — choosing is free' },
+      ...(j.profession && j.energy >= 15 ? [{ label: `🧭 Work as ${j.profession}`, id: '.profession work', why: profYield(j.profession, profLv(j)) }] : [])];
+    const uo = doorReply(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done, ${j.profession ? `you remain a ${j.profession}` : 'no trade bound'}. Choosing a trade is free; work costs 15 energy and pays by level (you are Lv${profLv(j)}, ${profNext(j)}):\n` +
+      ud.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ud, 'Professions — applied at once');
+    uo.list.sections[0].rows = profRows(j);
+    return uo;
+  }
   if (Object.hasOwn(PROFS, sub) && (ctx.args[1] || '').toLowerCase() === 'info') {
     if (ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(2).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub} info`);
-    return attachLore(R(`🧭 *${sub}*${j.profession === sub ? ' · yours' : ''} — ${PROFS[sub]}\n🎙️ ${profLoreOf(sub)[0]}`,
-      [{ label: `🧭 Become ${sub}`, id: `.profession ${sub}` },
-       { label: '🎨 Photoreal art', id: profArtDoorOf(sub) },
-       { label: '🧭 All professions', id: '.profession' }]), 'prof', sub, `🧭 ${sub}`);
+    const mine = j.profession === sub;
+    const doors = [
+      ...(mine && j.energy >= 15 ? [{ label: `🧭 Work as ${sub}`, id: '.profession work', why: `${profYield(sub, profLv(j))} · ${profNext(j)}` }] : []),
+      ...(mine && j.energy < 15 ? [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${15 - Math.floor(j.energy)} more energy to work` }] : []),
+      ...(!mine ? [{ label: `🧭 Become ${sub}`, id: `.profession ${sub}`, why: j.profession ? `free switch from ${j.profession}; prof xp ${j.profXp || 0} kept` : 'free · work pays at once' }] : []),
+      { label: '🎨 Photoreal art', id: profArtDoorOf(sub) },
+      { label: '🧭 All professions', id: '.profession', why: 'every trade, work 15 energy' }];
+    const infoOut = doorReply(`🧭 *${sub}*${mine ? ` · yours, Lv${profLv(j)}` : j.profession ? ` · yours is ${j.profession} Lv${profLv(j)}` : ' · no trade yet'} — ${PROFS[sub]}\n🎙️ ${profLoreOf(sub)[0]}\nAt Lv${profLv(j)}, ${profYield(sub, profLv(j))}. ${profNext(j)}${mine ? '' : '; switching is free and prof xp is kept'}:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why || ''}`).join('\n'), doors, 'Profession — applied at once');
+    return attachLore(infoOut, 'prof', sub, `🧭 ${sub}`);
   }
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .profession ${sub}`);
-  if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return attachLore(R(`🧭 Profession: *${sub}* — ${PROFS[sub]}.\n🎙️ ${profLoreOf(sub)[0]}\nWork it: .profession work`, ['.profession work']), 'prof', sub, `🧭 ${sub}`); }
+  if (Object.hasOwn(PROFS, sub)) {
+    if (j.profession === sub) {
+      const doors = [
+        ...(j.energy >= 15 ? [{ label: `🧭 Work as ${sub}`, id: '.profession work', why: `${profYield(sub, profLv(j))} · ${profNext(j)}` }]
+          : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${15 - Math.floor(j.energy)} more energy to work` }]),
+        { label: '🧭 All professions', id: '.profession', why: 'switching is free, prof xp kept' }];
+      const ao = doorReply(`🧭 *${sub}* is already yours — nothing changed, Lv${profLv(j)} kept (${profNext(j)}). At your level, ${profYield(sub, profLv(j))}:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), doors, 'Profession — applied at once');
+      ao.list.sections[0].rows = profRows(j);
+      return ao;
+    }
+    const prev = j.profession;
+    j.profession = sub;
+    const doors = [
+      ...(j.energy >= 15 ? [{ label: `🧭 Work as ${sub}`, id: '.profession work', why: profYield(sub, profLv(j)) }]
+        : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${15 - Math.floor(j.energy)} more energy to work` }]),
+      { label: '🧭 All professions', id: '.profession', why: 'switching is free, prof xp kept' }];
+    const chosen = doorReply(`🧭 Profession: *${sub}* — ${PROFS[sub]}.${prev ? ` Left ${prev} behind; prof xp ${j.profXp || 0} kept, so you start at Lv${profLv(j)}.` : ` You start at Lv${profLv(j)}.`}\n🎙️ ${profLoreOf(sub)[0]}\n${profNext(j)}. At your level, ${profYield(sub, profLv(j))}:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), doors, 'Profession — applied at once');
+    return attachLore(chosen, 'prof', sub, `🧭 ${sub}`);
+  }
   if (sub === 'work') {
-    if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
+    if (!j.profession) {
+      const nd = [{ label: '🧭 Become merchant', id: '.profession merchant', why: profYield('merchant', profLv(j)) },
+        { label: '🧭 Become miner', id: '.profession miner', why: profYield('miner', profLv(j)) },
+        { label: '🧭 All professions', id: '.profession', why: 'twelve trades, choosing free' }];
+      const no = doorReply(`🧭 *Work wants a trade* — you have no profession, so no work was done and no energy spent. Choosing is free; work costs 15 energy, pays by level, +20 prof xp a shift (${profNext(j)}):\n` +
+        nd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), nd, 'Professions — applied at once');
+      no.list.sections[0].rows = profRows(j);
+      return no;
+    }
     if (!spendEnergy(j, 15)) return energyGate(ctx.u, j, 15, 'Profession work');
     j.profXp += 20; quest(ctx.u, 'profession');
     // Junk work/mastery internal'd here too (next69):
@@ -1290,22 +1402,37 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
     if (j.profession === 'merchant') { const c = 60000 * lv; ctx.u.wallet += c; out = `Caravan profits +${fmt(c)}`; }
     else if (j.profession === 'scholar') { gainQi(ctx.u, 40 * lv); out = `Lectured sect juniors. +${40 * lv} qi`; }
     else if (j.profession === 'healer') { const c = 45000 * lv; ctx.u.wallet += c; j.rep += 1; out = `Healed a caravan guard. +${fmt(c)}, rep +1`; }
-    else if (j.profession === 'assassin') { const c = 90000 * lv; ctx.u.wallet += c; j.chaos += 1; j.bounty += 40000; out = `A name erased. +${fmt(c)}, chaos +1, bounty grows`; }
+    else if (j.profession === 'assassin') { const c = 90000 * lv; ctx.u.wallet += c; j.chaos += 1; j.bounty += 40000; out = `A name erased. +${fmt(c)}, chaos +1, bounty +${fmt(40000)} (now ${fmt(j.bounty)} on your head)`; }
     else if (j.profession === 'blacksmith') { j.mats.ore += 2; out = 'Forged for clients. +2 ore kept as fee'; }
     else if (j.profession === 'arraymaster') { j.stones += 8*lv; out = `Set a gathering array. +${8*lv} stones`; }
     else if (j.profession === 'beastmaster') { j.cores += 3*lv; out = `Beast hunt. +${3*lv} monster cores`; }
     else if (j.profession === 'talisman') { const c=55000*lv; ctx.u.wallet+=c; out=`Sold talismans +${fmt(c)}`; }
-    else if (j.profession === 'chef') { j.energy=Math.min(100,j.energy+20); j.food++; out='Spirit feast. +20 energy'; }
+    else if (j.profession === 'chef') { const before = j.energy; j.energy=Math.min(100,j.energy+20); j.food++; out=`Spirit feast. +${Math.floor(j.energy - before)} energy landed of +20 (cap 100), +1 food`; }
     else if (j.profession === 'miner') { j.mats.ore+=3; if(ctx.peace.rng()<0.4){j.crystals++; out='Mined +3 ore, +1 crystal';} else out='Mined +3 ore'; }
     else if (j.profession === 'herbalist') { j.mats.herbs+=3; if(ctx.peace.rng()<0.3){j.cells++; out='Gathered +3 herbs, +1 mutant cell';} else out='Gathered +3 herbs'; }
     else { j.mats.herbs += 2; out = 'Gathered for the furnace. +2 herbs'; }
-    return R(`🧭 *${j.profession}* Lv${lv}: ${out}.\n⚒️ Real loop: .jobs shifts with choices/events, .learn exams, .mastery ledger.`, ['.jobs', '.mastery', '.profession work']);
+    const doors = [
+      ...(j.energy >= 15 ? [{ label: `🧭 Work again (${j.profession})`, id: '.profession work', why: `${profYield(j.profession, lv)} · ${profNext(j)}` }]
+        : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${15 - Math.floor(j.energy)} more energy to work again` }]),
+      { label: '⚒️ Jobs board', id: '.jobs', why: 'shifts with choices and events' },
+      { label: '🏆 Mastery ledger', id: '.mastery', why: `${j.profession} shifts ${wm.shifts}` }];
+    const wo = doorReply(`🧭 *${j.profession}* Lv${lv}: ${out}.\nWallet ${fmt(ctx.u.wallet)} · stones ${j.stones} · cores ${j.cores} · ore ${j.mats.ore} · herbs ${j.mats.herbs} · crystals ${j.crystals} · cells ${j.cells} · rep ${j.rep} · chaos ${j.chaos} · energy ${Math.floor(j.energy)} left. ${profNext(j)}:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), doors, 'Profession work — applied at once');
+    wo.list.sections[0].rows = profRows(j);
+    return wo;
   }
-  const out = R('🧭 *PROFESSIONS* — .profession <id>, then .profession work\n' +
-    Object.entries(PROFS).map(([id, d]) => `${id} — ${d} (.profession ${id} info)\n   🎙️ ${profLoreOf(id)[0]}`).join('\n') + `\nYours: ${j.profession || 'none'} · list-menu shows first 10; miner/herbalist info doors above`, ['.profession merchant', '.profession work']);
-  out.list = { title: '🧭 Professions', sections: [
-    { title: 'Professions', rows: Object.entries(PROFS).slice(0, 10).map(([id, d]) => ({ id: `.profession ${id} info`, title: `${id}${j.profession === id ? ' · yours' : ''}`, description: `${d} · ${profLoreOf(id)[0]}` })) },
-  ] };
+  const doors = [
+    ...(j.profession && j.energy >= 15 ? [{ label: `🧭 Work as ${j.profession}`, id: '.profession work', why: `${profYield(j.profession, profLv(j))} · ${profNext(j)}` }] : []),
+    ...(!j.profession ? [{ label: '🧭 Become merchant', id: '.profession merchant', why: profYield('merchant', profLv(j)) },
+      { label: '🧭 Become miner', id: '.profession miner', why: profYield('miner', profLv(j)) }] : []),
+    { label: '🌌 Galaxy', id: '.galaxy', why: 'cultivator, sect, roads' }];
+  const out = doorReply('🧭 *PROFESSIONS* — choosing a trade is free, switching keeps prof xp; work costs 15 energy, pays by level, +20 prof xp a shift. ' +
+    (j.profession ? `Yours: ${j.profession} Lv${profLv(j)} (${profNext(j)}).` : `Yours: none — no trade, no work pay until you choose (Lv${profLv(j)}, ${profNext(j)}).`) + '\n' +
+    Object.entries(PROFS).map(([id, d]) => `${id}${j.profession === id ? ' · yours' : ''} — ${d} (.profession ${id} info · .profession ${id})\n   🎙️ ${profLoreOf(id)[0]}\n   At Lv${profLv(j)}, ${profYield(id, profLv(j))}.`).join('\n') +
+    '\nlist-menu shows first 10 rows (WhatsApp cap); talisman (.profession talisman) and chef (.profession chef) choose by command above.\n' +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'),
+    doors, '🧭 Professions — applied at once');
+  out.list.sections[0].rows = profRows(j);
   return out;
 }, ['job2', 'prof']);
 

@@ -65,8 +65,9 @@ test('scenedelta13: jianghu energy refusals ride the gate, exact ETA', async () 
   assert.doesNotMatch(e.text, /^⚡ Need 12 energy \(have 7\)\.$/m);
   assert.ok(ids(e).includes('.rest'), 'explore rest door');
   // Travel wants 5, have 3: 2 ticks less 90s = 2m30s, have named.
+  // scenedelta35: a real road (bamboo) — travel-to-here burns nothing.
   j.energy = 3; j.energyAt = Date.now() - 90000;
-  const t = await dm(p, '.travel qinghe');
+  const t = await dm(p, '.travel bamboo');
   assert.match(t.text, /2m (29|30)s/);
   assert.match(t.text, /Energy 3\//);
   assert.ok(ids(t).includes('.rest'), 'travel rest door');

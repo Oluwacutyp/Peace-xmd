@@ -33,7 +33,7 @@ test('.profession list narrates + list-menu; info door; bogus named, nothing bou
   const rows = list.list.sections.flatMap(s => s.rows);
   assert.equal(rows.length, 10, 'list-menu cap named in text');
   assert.match(list.text, /list-menu shows first 10/);
-  assert.ok(rows.every(x => x.id.endsWith(' info') && x.description.length > 30));
+  assert.ok(rows.every(x => !x.id.endsWith(' info') && x.description.length > 30), 'scenedelta35: rows choose/work, not info');
   const info = await H(p, '.profession herbalist info');
   assert.match(info.text, /🎙️ She knows which leaf heals/);
   assert.ok(info.buttons.some(b => b.id === '.profession herbalist'));
@@ -54,7 +54,7 @@ test('.travel list narrates + list-menu; info door stays put; receipt narrates',
   assert.match(list.text, /🎙️ A drowned dynasty sleeps below/);
   const rows = list.list.sections.flatMap(s => s.rows);
   assert.equal(rows.length, 6);
-  assert.ok(rows.every(x => x.id.endsWith(' info') && x.description.length > 30));
+  assert.ok(rows.every(x => !x.id.endsWith(' info') && x.description.length > 30), 'scenedelta35: rows travel/explore, not info');
   const info = await H(p, '.travel bamboo info');
   assert.match(info.text, /🎙️ Ten thousand green spears/);
   assert.ok(info.buttons.some(b => b.id === '.travel bamboo'));
