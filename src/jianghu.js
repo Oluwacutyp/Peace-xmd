@@ -781,7 +781,7 @@ cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
 // ── Cultivation ──────────────────────────────────────────────────────────
 cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   const j = ensureJ(ctx.u);
-  if (!spendEnergy(j, 10)) return R(`⚡ Out of energy (${j.energy}). It regens 1/9min.`);
+  if (!spendEnergy(j, 10)) return energyGate(ctx.u, j, 10, 'Cultivate');
   const sectBonus = (j.sect === 'lotus' ? 1.1 : 1) * (j.talent?.mult || 1);
   const qiMod = worldMods(ensureWorld(ctx.peace)).qi;
   const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * qiMod * (0.8 + ctx.peace.rng() * 0.7));
@@ -871,7 +871,7 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
     return R(old ? `🍃 You leave ${SECTS[old].name}. The gate closes softly. Contribution reset.` : 'You belong to no sect.'); }
   if (sub === 'errand') {
     if (!j.sect) return R('Join a sect first: .sect');
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyGate(ctx.u, j, 15, 'Sect errand');
     const jobs = ['Deliver sealed letters across rooftops','Guard the herb garden from spirit rabbits','Copy manuals until your wrist files a complaint','Escort a junior disciple who talks. Constantly.'];
     const job = jobs[Math.floor(ctx.peace.rng() * jobs.length)];
     const contrib = 20 + Math.floor(ctx.peace.rng() * 40), stones = 5 + Math.floor(ctx.peace.rng() * 15);
@@ -978,13 +978,13 @@ cmd('travel', 'jianghu', 'Travel the open world', ctx => {
     out.list = { title: '🗺️ Regions of the Galaxy', sections: [{ title: 'Regions', rows: Object.entries(REGIONS).map(([rid, r]) => ({ id: `.travel ${rid} info`, title: `${r.name}${j.region === rid ? ' · you are here' : ''}`, description: `Danger ${r.danger} · loot ${r.loot} · ${regionLoreOf(rid)[0]}` })) }] };
     return out;
   }
-  if (!spendEnergy(j, 5)) return R('⚡ Need 5 energy to travel.');
+  if (!spendEnergy(j, 5)) return energyGate(ctx.u, j, 5, 'Travel');
   j.region = id;
   return attachLore(R(`🐎 Windstride to *${REGIONS[id].name}*. ${REGIONS[id].desc}\n🎙️ ${regionLoreOf(id)[0]}\n.explore to roam, .contracts for work.`, ['.explore', '.contracts']), 'region', id, `🗺️ ${REGIONS[id].name}`);
 }, ['map', 'regions']);
 cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const j = ensureJ(ctx.u), r = REGIONS[j.region];
-  if (!spendEnergy(j, 12)) return R(`⚡ Need 12 energy (have ${j.energy}).`);
+  if (!spendEnergy(j, 12)) return energyGate(ctx.u, j, 12, 'Explore');
   quest(ctx.u, 'explore');
   const roll = ctx.peace.rng();
   if (roll < 0.35) { // combat encounter
@@ -1025,7 +1025,7 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .mercenary <id>`);
   if (!c && ctx.args[0]) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .mercenary <${CONTRACTS.map(x => x.id).join('|')}> · board: .contracts`);
   if (!c) return R('Usage: .mercenary <' + CONTRACTS.map(x => x.id).join('|') + '> · board: .contracts');
-  if (!spendEnergy(j, 20)) return R(`⚡ Need 20 energy (have ${j.energy}).`);
+  if (!spendEnergy(j, 20)) return energyGate(ctx.u, j, 20, 'Mercenary contract');
   const foe = Math.round(c.danger * 70 * (0.7 + ctx.peace.rng() * 0.9));
   const mine = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7);
   quest(ctx.u, 'contract');
@@ -1147,7 +1147,7 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
   if (Object.hasOwn(PROFS, sub)) { j.profession = sub; return attachLore(R(`🧭 Profession: *${sub}* — ${PROFS[sub]}.\n🎙️ ${profLoreOf(sub)[0]}\nWork it: .profession work`, ['.profession work']), 'prof', sub, `🧭 ${sub}`); }
   if (sub === 'work') {
     if (!j.profession) return R('Pick one: .profession <' + Object.keys(PROFS).join('|') + '>');
-    if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+    if (!spendEnergy(j, 15)) return energyGate(ctx.u, j, 15, 'Profession work');
     j.profXp += 20; quest(ctx.u, 'profession');
     // Junk work/mastery internal'd here too (next69):
     // workloops ensureWork owns the full shape; this door
@@ -1201,7 +1201,7 @@ cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
   if (ctx.mentions[0] && !t) return R('⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account. Name another cultivator: .duel @user');
   if (!t) return R('Usage: .duel @user — stakes honour, winner takes 5% of loser wallet (max ₦200k).');
   const tj = ensureJ(t);
-  if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
+  if (!spendEnergy(j, 15)) return energyGate(ctx.u, j, 15, 'Duel');
   const a = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7), b = jPower(t) * (0.7 + ctx.peace.rng() * 0.7);
   j.duels++; tj.duels++; quest(ctx.u, 'duel');
   const [winner, loser] = a > b ? [ctx.u, t] : [t, ctx.u];
@@ -1912,7 +1912,7 @@ cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx =
     j.cores-=20; j.soulbound={name:j.weapon.name,power:Math.round(j.weapon.power*0.5),grade:j.weapon.grade||'mortal',skill:'Soul Strike'};
     return R(`🔥⚔️ *${j.weapon.name}* soul-bound. Active skill unlocked: Soul Strike. Power ${jPower(ctx.u)}. .soulforge strike`,['.soulforge strike']); }
   if (sub==='strike') { if(!j.soulbound) return R('No soul-bound weapon. .soulforge bind');
-    if(!spendEnergy(j,15)) return R('Need 15 energy.');
+    if(!spendEnergy(j,15)) return energyGate(ctx.u, j, 15, 'Soul Strike');
     const dmg=Math.round(jPower(ctx.u)*(0.8+ctx.peace.rng()*0.8)); gainQi(ctx.u, 30);
     return R(`⚔️💥 *SOUL STRIKE* — ${j.soulbound.name} screams through the air for ${dmg} damage. +30 qi.`,['.contracts','.duel']); }
   return R(`🔥 *SOUL FORGE* — bound: ${j.soulbound?j.soulbound.name+' (Soul Strike)':'none'}\n.soulforge bind (20 cores) · .soulforge strike`,['.soulforge bind']);
@@ -2074,7 +2074,7 @@ cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
   }
   if (sub === 'attempt' || sub === 'go') {
     const q = j.activeQuest; if (!q) return R('No active quest. Board: .quests');
-    if (!spendEnergy(j, q.energy)) return R(`⚡ Need ${q.energy} energy (have ${j.energy}).`);
+    if (!spendEnergy(j, q.energy)) return energyGate(ctx.u, j, q.energy, 'Quest attempt');
     j.activeQuest = null;
     const res = resolveQuest(ctx.u, q, ctx.peace.rng());
     sysGain(ctx, res.outcome==='failure' ? 5 : q.reward.xp);
@@ -2141,7 +2141,7 @@ cmd('shift', 'jianghu', 'Work a shift at your cultivation job', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.job || !Object.hasOwn(JOBS, j.job)) return R('No job yet. Board: .jobs — blacksmith, minehand, herb gatherer and nine more.');
   const job = JOBS[j.job];
-  if (!spendEnergy(j, job.energy)) return R(`⚡ Need ${job.energy} energy for a shift (have ${j.energy}). Rest, .cook, or .vrmmo login.`);
+  if (!spendEnergy(j, job.energy)) return energyGate(ctx.u, j, job.energy, 'Work shift');
   const a = attributes(ctx.u);
   const rankBefore = jobRank(j.jobs[j.job] || 0);
   const attrEdge = job.attrs.reduce((s, k) => s + a[k], 0) / job.attrs.length;

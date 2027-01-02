@@ -217,14 +217,19 @@ function stateLine(category, state) {
   return s;
 }
 
-// Cooldown "in 5h 3m" -> exact ready clock (WAT) + meanwhile doors.
+// Cooldown "in 2d 4h 30m 30s" -> exact ready clock (WAT) +
+// meanwhile doors. The old parse read only h/m: day clocks matched
+// nothing, seconds were dropped, and the ready time hid behind "~".
 function readyClock(text) {
-  const m = text.match(/in\s+(?:(\d+)h\s*)?(\d+)m/i);
-  if (!m) return '';
-  const at = new Date(Date.now() + ((+m[1] || 0) * 60 + (+m[2] || 0)) * 60000);
+  const m = text.match(/in\s+(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s\b)?/i);
+  if (!m || !(m[1] || m[2] || m[3] || m[4])) return '';
+  const left = (((+m[1] || 0) * 24 + (+m[2] || 0)) * 60 +
+    (+m[3] || 0)) * 60000 + (+m[4] || 0) * 1000;
+  const at = new Date(Date.now() + left);
   const t = at.toLocaleTimeString('en-US',
-    { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' });
-  return `⏰ Ready ~${t} WAT. Meanwhile:`;
+    { hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: true, timeZone: 'Africa/Lagos' });
+  return `⏰ Ready ${t} WAT. Meanwhile:`;
 }
 
 // Error text law: raw e.message never reaches chat (census: 40 bare

@@ -9,6 +9,7 @@
 // State in db.invent (persisted by engine save); the adapter's 15s tick
 // fires dueInvent() so schedules survive restarts.
 import { randomBytes } from 'node:crypto';
+import { doorReply } from './corepack.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const C = [];
@@ -135,12 +136,16 @@ export function parseDuration(s = '') {
   const m = String(s).trim().match(/^(\d+)([smhd])$/i);
   return m ? +m[1] * DUR[m[2].toLowerCase()] : null;
 }
+// Exact clock (scenedelta13): the old fmtDur rounded to the second,
+// dropped seconds entirely past the hour (2d4h30m30s read "2d 4h
+// 30m") and padded zero units ("2h 0m"). Remaining time never
+// understates: ceil to the second, every nonzero unit named.
 const fmtDur = ms => {
-  const s = Math.max(0, Math.round(ms / 1000));
+  const s = Math.max(0, Math.ceil(ms / 1000));
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
     m = Math.floor(s % 3600 / 60), sec = s % 60;
-  return [d && `${d}d`, (d || h) && `${h}h`, `${m}m`, !d && !h && `${sec}s`]
-    .filter(Boolean).join(' ');
+  return [d && `${d}d`, h && `${h}h`, m && `${m}m`, sec && `${sec}s`]
+    .filter(Boolean).join(' ') || '0s';
 };
 
 // ── .ghostpoll ───────────────────────────────────────────────────────────
@@ -199,7 +204,7 @@ cmd('ghostpoll', 'group', 'Disappearing poll: deletes itself at close + closing 
     const rec = { id: id6(), chat: ctx.chat, question: p.question,
       options: p.options, at: Date.now() + p.forMs, done: false, msgId: null };
     st.ghosts.push(rec);
-    return R(`👻 *Ghost poll* closes in ${fmtDur(p.forMs)} — then it deletes itself. Vote now 👇`,
+    return R(`👻 *Ghost poll* closes in ${fmtDur(p.forMs)} — then the poll deletes itself and a closing card lands with the final tally. Vote now 👇`,
       { action: { type: 'ghostpoll', recId: rec.id, poll:
         { question: p.question, options: p.options, selectable: 1,
           endsMs: p.forMs } } });
@@ -229,10 +234,14 @@ cmd('announceat', 'group', 'Schedule a group announcement with buttons (.announc
     const sub = (ctx.args[0] || '').toLowerCase();
     if (sub === 'list') {
       const mine = st.announces.filter(a => a.chat === ctx.chat && !a.done);
-      return R(mine.length ? '📣 *Scheduled here*\n' + mine.map(a =>
-        `• ${a.id} in ${fmtDur(a.at - Date.now())} — ${a.text.slice(0, 60)}`).join('\n') +
-        '\nCancel: .announceat cancel <id>'
-        : '📣 Nothing scheduled here. ▶ .announceat 10m Game night! | Join:.season');
+      if (!mine.length)
+        return R('📣 Nothing scheduled here. ▶ .announceat 10m Game night! | Join:.season');
+      return doorReply('📣 *Scheduled here* — each fires by itself at its clock:\n' +
+        mine.map(a => `• ${a.id} in ${fmtDur(a.at - Date.now())} — ${a.text.slice(0, 60)}`).join('\n'),
+        mine.slice(0, 3).map(a => ({ label: `🗑️ Cancel ${a.id}`,
+          id: `.announceat cancel ${a.id}`,
+          why: `stops “${a.text.slice(0, 40)}” before it fires` })),
+        'Scheduled announcements — applied at once');
     }
     if (sub === 'cancel') {
       const a = st.announces.find(x => x.id === ctx.args[1] && x.chat === ctx.chat);
@@ -252,10 +261,14 @@ cmd('announceat', 'group', 'Schedule a group announcement with buttons (.announc
     const rec = { id: id6(), chat: ctx.chat, text: p.text, buttons: p.buttons,
       at: Date.now() + p.forMs, done: false, by: ctx.from };
     st.announces.push(rec);
-    return R(`📣 Scheduled in ${fmtDur(p.forMs)}: “${p.text.slice(0, 80)}”` +
+    return doorReply(`📣 Scheduled in ${fmtDur(p.forMs)}: “${p.text.slice(0, 80)}”` +
       (p.buttons.length ? `\nButtons: ${p.buttons.map(b => b.label).join(' · ')}` : '') +
-      `\nId ${rec.id} — .announceat list · cancel ${rec.id}`,
-      { buttons: [{ id: '.announceat list', label: '📣 Scheduled' }] });
+      `\nIt fires by itself at that clock, restart or not. Id ${rec.id}.`,
+      [{ label: '📣 Scheduled', id: '.announceat list',
+         why: 'every pending announcement here' },
+       { label: `🗑️ Cancel ${rec.id}`, id: `.announceat cancel ${rec.id}`,
+         why: 'stops it before it fires' }],
+      'Announcement scheduled — applied at once');
   }, { usage: '.announceat <10m|2h> <text> [| Label:.command] · list · cancel <id>' });
 
 // ── .rsvp ────────────────────────────────────────────────────────────────
