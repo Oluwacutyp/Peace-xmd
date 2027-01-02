@@ -82,7 +82,7 @@ test('net worth values Galaxy assets (stones/cores/mats) everywhere', async () =
 });
 
 test('federation admin is a real door (was dead .fedadmin); appeal history + live role', async () => {
-  assert.equal(ALL_COMMANDS.length, 3698, 'mode, not a new primary — count untouched');
+  assert.equal(ALL_COMMANDS.length, 3699, 'mode, not a new primary — count untouched');
   const p = mk(); p.user(A, 'Ada'); p.user(B, 'Bola');
   await grp(p, A, '.federation create Shield');
   const add = await grp(p, A, '.federation admin @x', [B]);

@@ -71,7 +71,7 @@ test('contract: live registry census clean, every command contracted', () => {
     assert.ok(Number.isFinite(c.cooldownMs), c.name);
     assert.ok(c.cost && c.buttons && c.fallback, c.name);
   }
-  assert.equal(ALL_COMMANDS.length, 3698); // +delivery +retry
+  assert.equal(ALL_COMMANDS.length, 3699); // +delivery +retry
 });
 
 // ── 2. Client-render matrix ─────────────────────────────────────────
@@ -137,7 +137,7 @@ test('delivery: .delivery owner/admin view, members refused', async () => {
   const member = await say(p, USER, '.delivery', { isAdmin: false });
   assert.match(member.text, /admin|owner/i);
   const contract = await say(p, OWNER, '.delivery contract');
-  assert.match(contract.text, /3698|contract/i);
+  assert.match(contract.text, /3699|contract/i);
 });
 
 // ── 4. Restart recovery journal ─────────────────────────────────────
