@@ -59,16 +59,41 @@ const aiCmd = (system, label) => guarded(async ctx => {
 });
 
 // ── Group protection toggles ─────────────────────────────────────────────
+// Scene-delta-door narration (zero-token prewritten): a status query is
+// a scene, not a receipt — what the guard does, what turning it off
+// exposes, and a committing door. Quick-menu list flips any protection
+// in one select-and-apply, same pattern as shop quick-buy.
 const PROTECTION = [
-  ['antitag', 'Anti-tag (mass mentions deleted + warn)'],
-  ['antistatusmention', 'Anti status-mention in group'],
-  ['antidelete', 'Anti-delete (deleted msgs reposted to group)'],
-  ['antiedit', 'Anti-edit (edits announced)'],
-  ['antipromote', 'Anti-promote (unauthorised promotes reverted)'],
-  ['antidemote', 'Anti-demote (unauthorised demotes reverted)'],
-  ['antiviewonce', 'Anti view-once (view-once media deleted in group)'],
+  ['antitag', 'Anti-tag (mass mentions deleted + warn)',
+    'a mass-mention blast is deleted and its sender warned before the group drowns in pings',
+    'one tag-all flood pings every member and stands until an admin cleans it by hand'],
+  ['antistatusmention', 'Anti status-mention in group',
+    'status-mention spam is stopped at the door instead of riding this group\u2019s name',
+    'status mentions land freely and borrow this group\u2019s audience'],
+  ['antidelete', 'Anti-delete (deleted msgs reposted to group)',
+    'a deleted message is reposted to the group — nobody quietly rewrites what they said',
+    'a deleted message is gone unseen, no trace left for anyone to answer'],
+  ['antiedit', 'Anti-edit (edits announced)',
+    'every edit is announced, so a message cannot change its story after people reply',
+    'edits pass silently and replies can be made to look foolish after the fact'],
+  ['antipromote', 'Anti-promote (unauthorised promotes reverted)',
+    'an unauthorised promote is reverted before a stranger holds admin keys',
+    'any promote stands until an admin notices and undoes it by hand'],
+  ['antidemote', 'Anti-demote (unauthorised demotes reverted)',
+    'an unauthorised demote is reverted, so admins cannot be stripped in a coup',
+    'a demote stands and the group can lose its own guards in one move'],
+  ['antiviewonce', 'Anti view-once (view-once media deleted in group)',
+    'view-once media is deleted in this group instead of vanishing after one look',
+    'view-once media comes and goes with nothing kept and nothing answerable'],
 ];
-for (const [name, label] of PROTECTION) {
+const protectionMenu = g => ({ title: '🛡️ Group protections', sections: [
+  { title: 'Select to flip — applied at once', rows: PROTECTION.map(([n, l]) => ({
+    id: `.${n} ${g[n] === true ? 'off' : 'on'}`,
+    title: `${g[n] === true ? '🛡️' : '⚪'} ${l.split(' (')[0]}: ${g[n] === true ? 'on' : 'off'}`,
+    description: `Tap to turn ${g[n] === true ? 'off' : 'on'}` })) },
+  { title: 'All settings', rows: [{ id: '.gcsettings', title: '⚙️ Group settings',
+    description: 'Every group switch in one board' }] } ] });
+for (const [name, label, guard, exposed] of PROTECTION) {
   cmd(name, 'group', `${label} on/off`, ctx => {
     const g = gset(ctx), cur = g[name] === true;
     const on = (ctx.args[0] || '').toLowerCase();
@@ -77,12 +102,17 @@ for (const [name, label] of PROTECTION) {
       return R(`${label} is ${cur ? 'on' : 'off'} — nothing changed. Use .${name} on, .${name} off or .${name} status.`,
         { buttons: doors, exactButtons: true });
     if (!on || on === 'status')
-      return R(`${label}: ${cur ? 'on' : 'off'} — nothing changed.`,
-        { buttons: [doors[0], '.gcsettings'], exactButtons: true });
+      return R(cur
+        ? `🛡️ *${label}* — on, guarding this group.\nWhile it stands: ${guard}.\nTurn it off and ${exposed}.`
+        : `⚪ *${label}* — off, this group is exposed.\nRight now ${exposed}.\nTurn it on and ${guard}.`,
+        { buttons: [doors[0], '.gcsettings'], exactButtons: true,
+          list: protectionMenu(g) });
     g[name] = on === 'on';
-    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`,
+    return R(on === 'on'
+      ? `🛡️ *${label}* on — from now ${guard}.`
+      : `⚪ *${label}* off — the guard steps down: ${exposed}.`,
       { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
-        exactButtons: true });
+        exactButtons: true, list: protectionMenu(g) });
   }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off|status`,
     aliases: name === 'antistatusmention' ? ['antistatus'] : [] });
 }

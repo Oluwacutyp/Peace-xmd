@@ -690,12 +690,37 @@ cmd('galaxy', 'jianghu', 'Galaxy hub: story, sects, contracts, forge', ctx => {
 cmd('cultivator', 'jianghu', 'Your cultivation profile', ctx => {
   const j = ensureJ(ctx.u); const sync = dualSync(j);
   const ach = ACH.filter(([, , f]) => f(j)).map(([, d]) => d);
-  return R(`🧘 *${ctx.u.name}* — ${realmName(j)}\nPower ${jPower(ctx.u)} · Stones ${j.stones}${sync?'\n'+sync:''}\n${trackLines(j,qiNeed,realmName)}\n` +
-    `Sect ${j.sect ? SECTS[j.sect].name : 'none'} (contribution ${j.contribution})\n` +
-    `Weapon ${j.weapon ? `${j.weapon.name} (+${j.weapon.power})` : 'bare hands'} · Armour ${j.armor ? `${j.armor.name} (+${j.armor.power})` : 'cloth'}\n` +
+  // Scene-delta-door: the hub is a moment in a journey, not a field
+  // dump — gate distance first, negatives as invitation/vulnerability,
+  // and the committing door follows state (breakthrough at full qi).
+  const need = qiNeed(j), full = j.qi >= need, major = j.stage >= 9;
+  const gate = full
+    ? (major
+      ? `⚡ *Bottleneck full and waiting.* Qi ${j.qi}/${need} — the next named realm is one promotion quest away: .trial start, claim it, then .breakthrough. Overflow keeps banking meanwhile.`
+      : `⚡ *Bottleneck full and ready.* Qi ${j.qi}/${need} — no quest stands here; .breakthrough crosses to Stage ${j.stage + 1} now.`)
+    : `🌊 Qi ${j.qi}/${need} — ${need - j.qi} qi to the ${major ? 'major realm gate (promotion quest at full qi)' : `Stage ${j.stage + 1} gate`}. Cultivate, explore, or take a contract to close it.`;
+  const sectLine = j.sect
+    ? `Sect ${SECTS[j.sect].name} (contribution ${j.contribution}) — your banner, your backing.`
+    : `🍃 No sect — a lone wanderer, owing nobody and backed by nobody. A sect brings bonuses and brothers; .sect shows who is recruiting.`;
+  const gearLine = `Weapon ${j.weapon ? `${j.weapon.name} (+${j.weapon.power})` : 'bare hands — empty hands in a duel are a vulnerability, .forge can fix that'} · Armour ${j.armor ? `${j.armor.name} (+${j.armor.power})` : 'cloth — one good hit lands unsoftened'}`;
+  const door = full ? (major ? '.trial start' : '.breakthrough') : '.cultivate';
+  const second = !j.sect ? '.sect' : !j.weapon ? '.forge' : '.skills';
+  return R(`🧘 *${ctx.u.name}* — ${realmName(j)}\n${gate}\nPower ${jPower(ctx.u)} · Stones ${j.stones}${sync?'\n'+sync:''}\n${trackLines(j,qiNeed,realmName)}\n` +
+    `${sectLine}\n${gearLine}\n` +
     `Skills ${Object.entries(j.skills).map(([id, lv]) => `${SKILLS[id]?.name} Lv${lv}`).join(', ')}\n` +
-    `Profession ${j.profession || 'none'} · Rep ${j.rep} · Chaos ${j.chaos}\n🏆 ${ach.join(' · ') || 'No achievements yet — .story'}`,
-    ['.cultivate', '.skills', '.story']);
+    `Profession ${j.profession || 'none — .profession to take a trade'} · Rep ${j.rep} · Chaos ${j.chaos}\n🏆 ${ach.join(' · ') || 'No achievements yet — .story begins the legend'}`,
+    [door, second, '.story'],
+    { list: { title: '🧘 Cultivator doors', sections: [
+      { title: 'Select — applied at once', rows: [
+        { id: door, title: full ? (major ? '⚖️ Promotion quest' : '⚡ Breakthrough') : '🧘 Cultivate',
+          description: full ? 'Cross the gate your qi has earned' : `${need - j.qi} qi to the gate` },
+        { id: '.sect', title: '🏯 Sects',
+          description: j.sect ? 'Your sect and its errands' : 'Join a banner — bonuses and backing' },
+        { id: '.forge', title: '⚒️ Forge',
+          description: j.weapon ? 'Improve your weapon' : 'Bare hands need a blade' },
+        { id: '.skills', title: '📜 Skills', description: 'Train what makes you dangerous' },
+        { id: '.story', title: '📖 Story', description: 'Chapters, choices, legend' },
+        { id: '.galaxy', title: '🌌 Galaxy hub', description: 'The whole living world' } ] } ] } });
 }, ['dao']);
 
 // ── Cultivation ──────────────────────────────────────────────────────────

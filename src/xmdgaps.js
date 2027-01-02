@@ -48,10 +48,33 @@ cmd('listinactive', 'group', 'Least active tracked members', ctx => {
 cmd('rankxp', 'group', 'Your group activity rank/XP', ctx => {
   const rows = ranked(ctx);
   const i = rows.findIndex(([jid]) => jid === ctx.from);
-  if (i < 0) return R('📊 No activity yet — send some messages first.');
+  if (i < 0) return R('📊 No activity yet — send some messages first. ' +
+    'Your first messages put you on the board; .topmembers shows who you are chasing.',
+    { buttons: ['.topmembers'], exactButtons: true });
   const a = rows[i][1];
+  const lv = 1 + Math.floor(Math.sqrt(a.count / 10));
+  const toNext = 10 * lv * lv - a.count; // msgs until Lv+1
+  const above = i > 0 ? rows[i - 1] : null;
+  const below = i + 1 < rows.length ? rows[i + 1] : null;
+  const chase = above
+    ? `👑 ${tag(above[0])} holds #${i} with ${above[1].count} msgs — ` +
+      `${above[1].count - a.count} msgs behind them; every message closes the gap.`
+    : `👑 You hold the crown here — nobody in this group out-talks you. ` +
+      (below ? `${tag(below[0])} chases at ${below[1].count} msgs, ` +
+        `${a.count - below[1].count} behind you.` : 'The board is yours alone.');
+  const mentions = [ctx.from, ...(above ? [above[0]] : below ? [below[0]] : [])];
   return R(`📊 ${tag(ctx.from)} rank #${i + 1}/${rows.length} · ${a.count} msgs · ` +
-    `Lv${1 + Math.floor(Math.sqrt(a.count / 10))} (${a.count * 5} XP)`, { mentions: [ctx.from] });
+    `Lv${lv} (${a.count * 5} XP)\n${chase}\n` +
+    `⬆️ ${toNext} msgs to Lv${lv + 1} — keep talking and the level is yours.`,
+    { mentions, buttons: ['.topmembers', '.totalmembers'], exactButtons: true,
+      list: { title: '📊 Activity board', sections: [
+        { title: 'Select a door', rows: [
+          { id: '.topmembers', title: '🏆 Top members',
+            description: 'The full board and who to chase' },
+          { id: '.listinactive', title: '💤 Least active',
+            description: 'Who has gone quiet in this group' },
+          { id: '.totalmembers', title: '👥 Tracked members',
+            description: 'How many voices this group holds' } ] } ] } });
 }, { groupOnly: true, aliases: ['myrank', 'xprank'] });
 cmd('totalmembers', 'group', 'Tracked member count', ctx =>
   R(`👥 ${Object.keys(activity(ctx)).length} members tracked in this group.`),
