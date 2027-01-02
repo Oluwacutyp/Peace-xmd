@@ -484,16 +484,53 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
  return dossier(ctx,g);
 },{aliases:['syndicate'],usage:'.clan [vault|deposit|withdraw|share|promote|demote|ranks|roster|upgrade|raid|shield|safehouse|lowkey|heat|close|open|invite|log]'});
 
+// Scene-delta-door: sealed/open is a place with consequences, not a
+// panel line — headline scene, durability, lockdown/unlocked
+// consequences enumerated, exact clock, exact exit/retreat door.
 const bunkerStatus=(ctx,g,extra='')=>{
  const slots=bunkerSlots(g), max=blastMax(g);
- const guests=g.bunker.guests;
- return R([`🛡️🚪 *ALLIED BUNKER — ${g.name.toUpperCase()}* 🔒`,
-  `🏰 Host Bunker: ${nameOf(ctx,g.leader)} (${g.bunker.blast}/${max} Blast Defenses) · Tier-${g.fortressTier} Fortress`,
+ const guests=g.bunker.guests, sealed=guests.length>0;
+ const blast=g.bunker.blast, missing=max-blast, cost=missing*500000;
+ const names=guests.map(x=>nameOf(ctx,x.jid)).join(', ');
+ const scene=sealed
+  ? `🔒 The titanium doors are shut on ${names} inside the ${g.name} fortress — a raider outside meets the doors before the guest.`
+  : `🔓 The hatch stands open and nobody is sheltered inside — the ${g.name} fortress is unlocked, and an ally caught in the open takes a raid or rob at full price.`;
+ const durability=blast>0
+  ? `🧱 Durability — Blast Defenses: ${blast}/${max} charges: each hit on a guest burns one charge and cuts the loot 75%; once charges are spent, doors alone cut only 25%.`
+  : `🧱 Durability — Blast Defenses: 0/${max}: charges spent, so the doors alone cut loot only 25% until repaired.`;
+ const repairLine=missing
+  ? `🛠️ Repair ${missing} charge(s) for ${fmt(cost)} from treasury (have ${fmt(g.treasury)}${g.treasury<cost?`, short ${fmt(cost-g.treasury)} — \`.clan deposit ${Math.ceil((cost-g.treasury)/1000)}k\``:''}): \`.bunker repair\`.`
+  : `🛠️ Blast doors at full strength — nothing to repair.`;
+ const consequences=sealed
+  ? [`🔒 Lockdown, while sealed:`,
+     `│ ⚔️ Guest raid/rob/clash loot cut ${blast>0?'75% per hit while a charge burns':'25% doors-only — charges spent'} · slot held until the clock ends or the host ejects`,
+     `│ 🚪 Leaving costs nothing and needs nobody's permission — the exit door is always live`]
+  : [`🔓 Unlocked, while open:`,
+     `│ 🚪 Pull-in door open to ${slots-guests.length} allied guest(s) · repair/eject answer to host officers (Lieutenant+)`,
+     `│ ⚠️ Exposure: no guest cover exists until someone is inside — cover starts the moment the doors shut`];
+ const doorLine=sealed
+  ? `▶ Exact exit door: \`.exit bunker\` (free, any time) · extend the clock \`.bunker extend\` (+${BUNKER_HOURS}h) · eject \`.bunker eject @guest\``
+  : `▶ Retreat door: \`.bunker @ally\` pulls an ally behind the doors for ${BUNKER_HOURS}h (Lieutenant+) — then the hatch seals.`;
+ const rows=[...new Map([
+  ...(missing?[['.bunker repair',{id:'.bunker repair',title:'🛠️ Repair blast doors',description:`${missing} charge(s) · ${fmt(cost)} treasury`}]]:[]),
+  ...(sealed?[['.bunker extend',{id:'.bunker extend',title:'⏳ Extend shelter',description:`+${BUNKER_HOURS}h on the guest clock`}],
+              ['.exit bunker',{id:'.exit bunker',title:'🚪 Exit bunker',description:'Leave free — cover ends outside'}]]:[]),
+  ['.clan',{id:'.clan',title:'🏰 Syndicate',description:'Fortress, vault, roster'}],
+  ['.clan upgrade fortress',{id:'.clan upgrade fortress',title:'⬆️ Upgrade fortress',description:'More slots and blast charges'}],
+  ['.protection',{id:'.protection',title:'🛡️ Protection',description:'Every layer, priced per threat'}],
+ ].map(r=>[r[0],r[1]])).values()];
+ const buttons=sealed
+  ? (missing?['.bunker repair','.bunker extend','.exit bunker']:['.bunker extend','.exit bunker','.clan'])
+  : (missing?['.bunker repair','.clan','.clan upgrade fortress']:['.clan','.clan upgrade fortress','.protection']);
+ return R([sealed?`🛡️🚪 *ALLIED BUNKER — SEALED* 🔒`:`🛡️🚪 *ALLIED BUNKER — HATCH OPEN* 🔓`,
+  scene,
+  `🏰 Host Bunker: ${nameOf(ctx,g.leader)} (${blast}/${max} Blast Defenses) · Tier-${g.fortressTier} Fortress · ${g.name}`,
   `👤 Guest Slot: ${guests.length}/${slots} Occupied (${guests.length+1}/${slots+1} total occupants incl. host)`,
-  ...(guests.length?guests.map(x=>`│ 🕶️ ${nameOf(ctx,x.jid)} — sheltered, ${Math.max(1,Math.ceil((x.until-Date.now())/3600e3))}h left · leaves free: \`.exit bunker\``):['│ 🚪 Blast doors open — no allied guests sheltered yet.']),
-  `⚔️ Protection: raid/rob loot on guests cut 75% per blast charge (25% doors-only when spent). Repair: \`.bunker repair\` (₦500k/charge, treasury).`,
-  `▶ Pull an ally inside: \`.bunker @ally\` (Lieutenant+) · extend stay \`.bunker extend\` · eject \`.bunker eject @guest\`${extra}`].join('\n'),
-  {buttons:['.bunker repair','.bunker extend','.clan','.clan upgrade fortress'],mentions:guests.map(x=>x.jid)}); };
+  ...(sealed?guests.map(x=>`│ 🕶️ ${nameOf(ctx,x.jid)} — sheltered, ${leftText(x.until)} left on the clock · leaves free: \`.exit bunker\``)
+            :['│ 🚪 No allied guests sheltered yet — the slots wait empty.']),
+  durability, repairLine, ...consequences, doorLine+extra].join('\n'),
+  {buttons,exactButtons:true,mentions:guests.map(x=>x.jid),
+   list:{title:'🚪 Bunker doors',sections:[{title:'Select — applied at once',rows}]}}); };
 cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally · .exit bunker · .bunker repair|extend|eject @guest)',ctx=>{
  const db=ctx.peace.db; const args=ctx.args.map(a=>String(a).toLowerCase());
  // .exit bunker (screenshot shape) arrives via the exit alias.
@@ -506,7 +543,14 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    if(!sh) return R('🚪 You are not inside any allied bunker — nothing to exit. Hosts pull allies in with `.bunker @ally`.',{buttons:['.bunker','.clan']});
    sh.host.bunker.guests=sh.host.bunker.guests.filter(x=>x.jid!==ctx.from);
    log(sh.host,'bunker-exit',ctx.from,ctx.u.name);
-   return R(`🚪 *${ctx.u.name} left the ${sh.host.name} bunker* — blast doors sealed behind you. Guest Slot: ${sh.host.bunker.guests.length}/${bunkerSlots(sh.host)} free. Raid/rob protection ended.`,{buttons:['.bunker','.clan','.wallet']}); }
+   const left=sh.host.bunker.guests.length;
+   return R(`🚪 *${ctx.u.name} left the ${sh.host.name} bunker and stepped outside* — the hatch swung shut behind you${left?` on ${left} guest(s) still sealed inside`:' and the bunker stands open, nobody sheltered'}. Guest Slot: ${left}/${bunkerSlots(sh.host)} occupied.\n⚠️ Outside again: raid/rob protection ended — your pocket is exposed at full price. Bank what you cannot afford to lose (\`.deposit all\`), or get pulled back behind the doors.`,
+    {buttons:['.deposit all','.bunker','.wallet'],exactButtons:true,
+     list:{title:'🚪 Outside doors',sections:[{title:'Select — applied at once',rows:[
+      {id:'.deposit all',title:'🏦 Deposit all',description:'Bank pocket cash — safe from robbers'},
+      {id:'.bunker',title:'🚪 Bunker',description:'Sealed or open, and who is inside'},
+      {id:'.wallet',title:'💰 Wallet',description:'What the street can reach'},
+      {id:'.protection',title:'🛡️ Protection',description:'Every layer, priced per threat'}]}]}}); }
  let g=mineOf(ctx);
  if(!g){ const sh=shelterOf(db,ctx.from);
    if(sh) return bunkerStatus(ctx,sh.host,`\n🕶️ You are sheltered here — leave any time: \`.exit bunker\``);
@@ -528,13 +572,13 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    if(!targets.length) return R('🚪 No guests sheltered to extend. Pull an ally: `.bunker @ally`',{buttons:['.bunker','.clan']});
    for(const t of targets) t.until=Math.max(liveUntil(t.until)||0,Date.now())+BUNKER_HOURS*3600e3;
    log(g,'bunker-extend',ctx.from,targets.length+' guest(s)');
-   return R(`🚪 *Bunker stay extended +${BUNKER_HOURS} hours* for ${targets.map(t=>nameOf(ctx,t.jid)).join(', ')} — blast doors stay sealed.`,{buttons:['.bunker','.exit bunker'],mentions:targets.map(t=>t.jid)}); }
+   return R(`🚪 *Bunker stay extended +${BUNKER_HOURS} hours* for ${targets.map(t=>`${nameOf(ctx,t.jid)} (${leftText(t.until)} left)`).join(', ')} — blast doors stay sealed, lockdown consequences unchanged. Exit stays free: \`.exit bunker\`.`,{buttons:['.bunker','.exit bunker'],mentions:targets.map(t=>t.jid)}); }
  if(rankIdx(myRank.id)>2) return R('🚪 Bunker host actions need Lieutenant rank or above. Your rank: '+myRank.label+'. Guests always leave free: `.exit bunker`',{buttons:['.bunker','.clan ranks']});
  if(sub==='repair'){
    const max=blastMax(g), missing=max-g.bunker.blast;
    if(!missing) return R(`🛡️ Blast Defenses already full (${max}/${max}) — titanium doors at maximum.`,{buttons:['.bunker','.clan']});
    const cost=missing*500000;
-   if(g.treasury<cost) return R(`🛡️ Repairing ${missing} blast charge(s) costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). Deposit: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k`,{buttons:['.clan deposit 500k','.bunker']});
+   if(g.treasury<cost) return R(`🛡️ Repairing ${missing} blast charge(s) costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}, short ${fmt(cost-g.treasury)}) — until then the doors ${g.bunker.blast>0?`hold ${g.bunker.blast} charge(s)`:'are spent and cut loot only 25% doors-only'}. Deposit the shortfall: .clan deposit ${Math.ceil((cost-g.treasury)/1000)}k`,{buttons:[`.clan deposit ${Math.ceil((cost-g.treasury)/1000)}k`,'.bunker'],exactButtons:true});
    g.treasury-=cost; syncTreasury(g);
    treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:'bunker repair'});
    g.bunker.blast=max; log(g,'bunker-repair',ctx.from,missing+' charge(s)');
@@ -543,7 +587,7 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    const target=ctx.mentions[0];
    if(!target||!g.bunker.guests.some(x=>x.jid===target)) return R('🚪 Usage: `.bunker eject @guest` — opens the blast doors and puts that guest outside.',{buttons:['.bunker']});
    g.bunker.guests=g.bunker.guests.filter(x=>x.jid!==target); log(g,'bunker-eject',ctx.from,nameOf(ctx,target));
-   return R(`🚪 *${nameOf(ctx,target)} ejected* — blast doors opened, guest put outside ${g.name} bunker. Guest Slot: ${g.bunker.guests.length}/${bunkerSlots(g)}.`,{buttons:['.bunker','.clan'],mentions:[target]}); }
+   return R(`🚪 *${nameOf(ctx,target)} ejected* — the hatch opened and put them outside the ${g.name} bunker${g.bunker.guests.length?`, sealing again on ${g.bunker.guests.length} guest(s) inside`:'; nobody is sheltered now, the bunker stands open'}. Guest Slot: ${g.bunker.guests.length}/${bunkerSlots(g)}. Their raid/rob cover ended at the door — pocket exposed at full price.`,{buttons:['.bunker','.clan'],mentions:[target]}); }
  // .bunker @ally — host pulls ally inside (screenshot shape)
  if(words(ctx.args).length||ctx.mentions.length>1)
    return R('🚪 Usage: `.bunker @ally` — one ally, nothing else. Nobody pulled inside.',{buttons:['.bunker','.clan']});
@@ -560,12 +604,18 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
  g.bunker.guests.push({jid:target,by:ctx.from,at:Date.now(),until:Date.now()+BUNKER_HOURS*3600e3});
  log(g,'bunker-guest',ctx.from,nameOf(ctx,target));
  return R([`🛡️🚪 *ALLIED BUNKER SHIELD ACTIVATED!* 🔒`,'',
-  `@${nameOf(ctx,ctx.from)} opened their titanium blast doors and pulled @${nameOf(ctx,target)} inside their ${g.name} Fallout Bunker!`,'',
+  `@${nameOf(ctx,ctx.from)} opened their titanium blast doors, pulled @${nameOf(ctx,target)} inside their ${g.name} Fallout Bunker, and the hatch SEALED behind them — a raider now meets the doors first.`,'',
   `• 🏰 Host Bunker: @${nameOf(ctx,g.leader)} (${g.bunker.blast}/${blastMax(g)} Blast Defenses)`,
   `• 👤 Guest Slot: ${g.bunker.guests.length}/${slots} Occupied (${g.bunker.guests.length+1}/${slots+1} total occupants incl. host)`,
-  `• ⏳ Shelter: ${BUNKER_HOURS}h (extend: \`.bunker extend\`) · raid/rob loot cut 75% per blast charge`,
-  `• 🚪 To Leave: @${nameOf(ctx,target)} can exit anytime with \`.exit bunker\``].join('\n'),
-  {buttons:['.exit bunker','.bunker','.bunker extend','.clan'],mentions:[target,ctx.from]});
+  `• 🔒 Lockdown: raid/rob/clash loot on the guest cut ${g.bunker.blast>0?'75% per hit while a blast charge burns':'25% doors-only — charges spent, repair restores 75%'} · slot held for the clock or until ejected`,
+  `• ⏳ Shelter: ${BUNKER_HOURS}h on the clock (extend: \`.bunker extend\`)`,
+  `• 🚪 Exact exit door: @${nameOf(ctx,target)} can leave free anytime with \`.exit bunker\` — cover ends outside`].join('\n'),
+  {buttons:['.exit bunker','.bunker','.bunker extend'],exactButtons:true,mentions:[target,ctx.from],
+   list:{title:'🚪 Bunker doors',sections:[{title:'Select — applied at once',rows:[
+    {id:'.exit bunker',title:'🚪 Exit bunker',description:'Leave free — cover ends outside'},
+    {id:'.bunker',title:'🚪 Bunker',description:'Sealed scene, clock, durability'},
+    {id:'.bunker extend',title:'⏳ Extend shelter',description:`+${BUNKER_HOURS}h on the guest clock`},
+    {id:'.protection',title:'🛡️ Protection',description:'Every layer, priced per threat'}]}]}});
 },{aliases:['exit'],usage:'.bunker [@ally|repair|extend|eject @guest] · .exit bunker'});
 
 
