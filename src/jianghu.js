@@ -1367,23 +1367,75 @@ cmd('stand', 'arcade', 'Blackjack: stand', ctx => {
 // ── Cultivation Online pack: dual world, auction, cores, servants ───────
 cmd('vrmmo', 'jianghu', 'Dual world: login/logout VR cultivation world', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  // Arcade-door coherence: bogus words fell through to status
-  // unnamed and extra words were ignored while logging in/out.
   if (sub && !['login', 'logout'].includes(sub))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .vrmmo [login|logout]`);
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .vrmmo ${sub}`);
-  if (sub === 'login') { j.world = 'vr'; j.energy = Math.min(100, j.energy + 30);
-    return R('🕶️ *LOGIN — Galaxy.* Body sleeps, soul cultivates. +30 energy. Real-world wealth and VR power feed each other: .auction .contracts .story', ['.galaxy', '.auction']); }
-  if (sub === 'logout') { j.world = 'real';
-    return R(`🕶️ Logout. Back in the real world — realm ${realmName(j)}, power ${jPower(ctx.u)} carried over. The line blurs every day.`, ['.vrmmo login']); }
-  return R(`🕶️ *DUAL WORLD* — you are in the *${j.world === 'vr' ? 'VR cultivation world' : 'real world'}*.\n.vrmmo login · .vrmmo logout\nVR: sects, auctions, monster cores, hidden quests. Real: wealth leaderboard .forbes, VIP rooms .auction.`, ['.vrmmo login', '.auction']);
+  const gain = Math.max(0, Math.min(30, 100 - Math.floor(j.energy)));
+  if (sub === 'login') {
+    if (j.world === 'vr') {
+      const doors = [{ label: '🏛️ Auction house', id: '.auction', why: 'lots open at ₦800,000' },
+        { label: '🕶️ Logout to real world', id: '.vrmmo logout', why: 'power carried over' }];
+      return doorReply(
+        `🕶️ *Already in the VR cultivation world* — login energy was ` +
+        `already claimed, no second +30. Energy ${Math.floor(j.energy)}/100; ` +
+        `VR doors now:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+        doors, 'VR world — applied at once');
+    }
+    const before = Math.floor(j.energy);
+    j.world = 'vr'; j.energy = Math.min(100, j.energy + 30);
+    const doors = [{ label: '🌌 Galaxy hub', id: '.galaxy', why: 'sects, realms, next gate' },
+      { label: '🏛️ Auction house', id: '.auction', why: 'lots open at ₦800,000' },
+      { label: '🕶️ Logout', id: '.vrmmo logout', why: 'back to real world' }];
+    return doorReply(
+      `🕶️ *LOGIN — Galaxy.* Body sleeps, soul cultivates. Energy ` +
+      `${before} → ${Math.floor(j.energy)}/100 (+${gain} energy of the +30 login grant). ` +
+      `Real-world wealth and VR power feed each other:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, 'VR world — applied at once');
+  }
+  if (sub === 'logout') {
+    if (j.world !== 'vr') {
+      const doors = [{ label: `🕶️ Login (+${gain} energy)`, id: '.vrmmo login',
+        why: `energy ${Math.floor(j.energy)} → ${Math.floor(j.energy) + gain}/100` }];
+      return doorReply(
+        `🕶️ *Already in the real world* — no VR session to leave. ` +
+        `Realm ${realmName(j)}, power ${jPower(ctx.u)} rides with you; login grants +${gain} energy now:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+        doors, 'Dual world — applied at once');
+    }
+    j.world = 'real';
+    const doors = [{ label: `🕶️ Login again (+${gain} energy)`, id: '.vrmmo login',
+        why: `energy ${Math.floor(j.energy)} → ${Math.floor(j.energy) + gain}/100` },
+      { label: '🏆 Wealth leaderboard', id: '.forbes', why: 'real-world rank' }];
+    return doorReply(
+      `🕶️ *Logout — real world.* Realm ${realmName(j)}, power ${jPower(ctx.u)} ` +
+      `carried over, energy ${Math.floor(j.energy)}/100. The line blurs every day:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, 'Dual world — applied at once');
+  }
+  const inVr = j.world === 'vr';
+  const doors = inVr
+    ? [{ label: '🏛️ Auction house', id: '.auction', why: 'lots open at ₦800,000' },
+       { label: '🌌 Galaxy hub', id: '.galaxy', why: 'sects, realms, next gate' },
+       { label: '🕶️ Logout to real world', id: '.vrmmo logout', why: 'power carried over' }]
+    : [{ label: `🕶️ Login (+${gain} energy)`, id: '.vrmmo login',
+         why: `energy ${Math.floor(j.energy)} → ${Math.floor(j.energy) + gain}/100` },
+       { label: '🏆 Wealth leaderboard', id: '.forbes', why: 'real-world rank' }];
+  return doorReply(
+    `🕶️ *DUAL WORLD* — you are in the *${inVr ? 'VR cultivation world' : 'real world'}*, ` +
+    `energy ${Math.floor(j.energy)}/100, realm ${realmName(j)}, power ${jPower(ctx.u)}. ` +
+    (inVr ? 'VR holds sects, auctions, monster cores and hidden quests.'
+      : `Login lands +${gain} energy (of the +30 grant, capped at 100) and opens VR auctions/cores.`) +
+    `\n` + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Dual world — applied at once');
 }, ['login', 'dualworld']);
 const AUCTION = [
-  { id:'manual', name:'Heaven-Tier Sword Manual', base:800000, fx:(j,u)=>{gainQi(u,300);} },
-  { id:'core', name:'Nascent Soul Monster Core', base:1500000, fx:j=>{j.cores+=50;} },
-  { id:'treasure', name:'Refining Treasure: Starfall Hammer', base:2500000, fx:j=>{j.mats.ore+=20;} },
-  { id:'servant', name:'Golden Core Servant Contract', base:4000000, fx:j=>{j.servants.push({name:'Auction Servant',power:220,level:1});} },
+  { id:'manual', name:'Heaven-Tier Sword Manual', base:800000, why:'+300 qi on the hammer', fx:(j,u)=>{gainQi(u,300);} },
+  { id:'core', name:'Nascent Soul Monster Core', base:1500000, why:'+50 monster cores', fx:j=>{j.cores+=50;} },
+  { id:'treasure', name:'Refining Treasure: Starfall Hammer', base:2500000, why:'+20 ore for the forge', fx:j=>{j.mats.ore+=20;} },
+  { id:'servant', name:'Golden Core Servant Contract', base:4000000, why:'power 220 servant signs', fx:j=>{j.servants.push({name:'Auction Servant',power:220,level:1});} },
 ];
 cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
@@ -1396,16 +1448,55 @@ cmd('auction', 'jianghu', 'Auction house + VIP room bidding', ctx => {
       return R(`Usage: .auction bid <${AUCTION.map(a=>a.id).join('|')}> <amount> — “${String(ctx.args[2] ?? '').slice(0, 40)}” is not an amount. Nothing bid.`);
     const bid = parseInt(ctx.args[2]);
     const rival = Math.round(item.base * (1.1 + ctx.peace.rng() * 0.9));
-    if (bid < item.base) return R(`Opening bid is ${fmt(item.base)}.`);
-    if (ctx.u.wallet < bid) return R(`Wallet ${fmt(ctx.u.wallet)} cannot cover ${fmt(bid)}.`);
-    if (bid <= rival) return R(`🔨 Outbid! A masked elder bids ${fmt(rival)}.`);
+    if (bid < item.base) return cashGate(ctx.u, j, item.base,
+      `Opening bid on ${item.name}`, `.auction bid ${item.id} ${item.base}`,
+      `Your ${fmt(bid)} sits ${fmt(item.base - bid)} under the opening; the lot pays ${item.why}.`);
+    if (ctx.u.wallet < bid) return cashGate(ctx.u, j, bid,
+      `Your bid on ${item.name}`, `.auction bid ${item.id} ${bid}`,
+      `The lot pays ${item.why}; a bid only leaves the wallet on the hammer.`);
+    if (bid <= rival) {
+      const next = rival + 1;
+      if (ctx.u.wallet < next) return cashGate(ctx.u, j, next,
+        `Outbidding the masked elder on ${item.name}`, `.auction bid ${item.id} ${next}`,
+        `The elder holds ${fmt(rival)}; ${fmt(next)} takes the lot (${item.why}).`);
+      const doors = [{ label: `🔨 Bid ${fmt(next)}`, id: `.auction bid ${item.id} ${next}`,
+          why: `${fmt(next - bid)} more than your ${fmt(bid)} · ${item.why}` },
+        { label: '🏛️ Auction floor', id: '.auction', why: 'other lots, exact openings' }];
+      return doorReply(
+        `🔨 *Outbid on ${item.name}* — a masked elder bids ${fmt(rival)}, ` +
+        `${fmt(rival - bid)} over your ${fmt(bid)}. Bid ${fmt(next)} ` +
+        `(${fmt(next - bid)} more) and the hammer falls for ${item.why}; wallet ${fmt(ctx.u.wallet)} covers it:
+` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+        doors, 'Outbid — applied at once');
+    }
     ctx.u.wallet -= bid; item.fx(j, ctx.u); quest(ctx.u, 'auction');
     return R(`🔨 *SOLD* — ${item.name} for ${fmt(bid)}. Wealth rank check: .forbes`, ['.forbes', '.galaxy']);
   }
   if (sub) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing bid. Usage: .auction · .auction bid <id> <amount>`);
-  return R(`🏛️ *AUCTION HOUSE* — floor open to all (VIP room dormant)\n` +
-    AUCTION.map(a => `${a.id} — ${a.name} · opens ${fmt(a.base)}`).join('\n') +
-    `\nBid: .auction bid <id> <amount> · wallet ${fmt(ctx.u.wallet)}`, ['.auction bid manual 1000000', '.forbes']);
+  const wallet = Math.max(0, Math.floor(ctx.u.wallet) || 0);
+  const doors = [];
+  for (const a of AUCTION) if (wallet >= a.base) doors.push(
+    { label: `🔨 Bid ${a.id} opening ${fmt(a.base)}`, id: `.auction bid ${a.id} ${a.base}`,
+      why: `${a.why} · elders bid 1.1–2× opening` });
+  if (!doors.length) {
+    const r = REGIONS[j.region] || REGIONS.qinghe;
+    if (j.energy >= 20) doors.push({ label: '📋 Escort contract (pay ₦120,000)', id: '.mercenary escort',
+      why: 'danger 2 · 20 energy · victory pays' });
+    if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${fmt(r.danger * 25000)})`, id: '.explore',
+      why: `victory pays +${fmt(r.danger * 25000)} · 12 energy` });
+    if (!doors.length) doors.push({ label: '📋 Contract board', id: '.contracts',
+      why: 'contracts pay ₦120,000–₦1,200,000' });
+  }
+  const cheapest = AUCTION[0];
+  return doorReply(
+    `🏛️ *AUCTION HOUSE* — floor open, wallet ${fmt(wallet)}` +
+    (wallet < cheapest.base ? `, ${fmt(cheapest.base - wallet)} more to the cheapest opening` : ', opening bids in hand') +
+    `; masked elders answer 1.1–2× opening, so the hammer wants more than the floor:\n` +
+    AUCTION.map(a => `• ${a.id} — ${a.name} · opens ${fmt(a.base)} · ${a.why}` +
+      (wallet < a.base ? ` · ${fmt(a.base - wallet)} more` : ' · ready')).join('\n') +
+    `\n` + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Auction — applied at once');
 }, ['bid']);
 cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
   const j = ensureJ(ctx.u);
@@ -1449,7 +1540,7 @@ cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
       `missing herbs instead wants ${fmt(price)} ` +
       `(${fmt(price - ctx.u.wallet)} more cash).`);
   }
-  j.mats.herbs -= 2; j.food++; j.energy = Math.min(maxEnergy(j), j.energy + 25); gainQi(ctx.u, 20); j.injury = Math.max(0,(j.injury||0)-1);
+  j.mats.herbs -= 2; j.food++; quest(ctx.u, 'cook'); j.energy = Math.min(maxEnergy(j), j.energy + 25); gainQi(ctx.u, 20); j.injury = Math.max(0,(j.injury||0)-1);
   return R(`🍲 Spirit beast stew (meal #${j.food}): +25 energy, +20 qi. Cultivators who cook, live longer.`, ['.explore', '.cultivate']);
 }, ['cooking', 'food']);
 cmd('aura', 'jianghu', 'Sword aura training', ctx => {
@@ -1700,12 +1791,40 @@ cmd('sysstats', 'jianghu', 'System stats + allocate points', ctx => {
     if (stat && !['str', 'agi', 'vit', 'int', 'luck', 'per', 'cha', 'wil'].includes(stat))
       return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil`);
     if (!stat) return R('Usage: .sysstats add str|agi|vit|int|luck|per|cha|wil');
-    if (j.statPoints <= 0) return R('No stat points. Level up: .dailyquest .cores absorb');
+    if (j.statPoints <= 0) {
+      const needXp = Math.max(0, j.sysLevel * 100 - j.sysXp);
+      const doors = [];
+      if (j.energy >= 10) doors.push({ label: '🧘 Cultivate (qi + quest)', id: '.cultivate',
+        why: '10 energy · daily quest 30 XP on claim' });
+      if (j.cores > 0) doors.push({ label: `🔮 Absorb ${j.cores} cores (+${j.cores * 8} XP)`, id: '.cores absorb',
+        why: `+${j.cores * 15} qi too` });
+      doors.push({ label: '🖥️ Daily quests', id: '.dailyquest',
+        why: 'up to 130 XP a day on claim' });
+      return doorReply(
+        `📊 *0 stat points* — ${stat.toUpperCase()} ${j.stats[stat]} cannot rise yet. ` +
+        `System Lv${j.sysLevel} XP ${j.sysXp}/${j.sysLevel * 100}, ${needXp} XP to the cap, ` +
+        `then .system promote pays +3 stat points. Earn XP now:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+        `\nThen .sysstats add ${stat}.`, doors, 'Earn stat points — applied at once');
+    }
     if (j.stats[stat] >= statCapFor(j)) return R(`🧬 ${stat.toUpperCase()} is capped at ${statCapFor(j)} by your evolution vessel — points cannot pour past it. Evolve to widen the cap: .evolve · .statcap`);
     j.statPoints--; j.stats[stat]++;
     return R(`📊 ${stat.toUpperCase()} → ${j.stats[stat]}. Points left ${j.statPoints}. Power ${jPower(ctx.u)}.`, ['.sysstats']);
   }
-  return R(`📊 STR ${j.stats.str} · AGI ${j.stats.agi} · VIT ${j.stats.vit} · INT ${j.stats.int} · LUK ${j.stats.luck} · PER ${j.stats.per} · CHA ${j.stats.cha} · WIL ${j.stats.wil}\nStat points: ${j.statPoints} — .sysstats add <stat>`, ['.system']);
+  const cap = statCapFor(j), doors = [];
+  if (j.statPoints > 0) for (const st of ['str','agi','vit','int','luck','per','cha','wil'])
+    if (j.stats[st] < cap) doors.push({ label: `📊 ${st.toUpperCase()} ${j.stats[st]} → ${j.stats[st] + 1}`,
+      id: `.sysstats add ${st}`, why: `${j.statPoints} point${j.statPoints === 1 ? '' : 's'} held · cap ${cap}` });
+  if (!doors.length) doors.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest',
+    why: `${Math.max(0, j.sysLevel * 100 - j.sysXp)} XP to cap · promote pays +3 points` });
+  doors.push({ label: '🖥️ System', id: '.system', why: `Lv${j.sysLevel} · XP ${j.sysXp}/${j.sysLevel * 100}` });
+  return doorReply(
+    `📊 *System stats* — STR ${j.stats.str} · AGI ${j.stats.agi} · VIT ${j.stats.vit} · INT ${j.stats.int} · ` +
+    `LUK ${j.stats.luck} · PER ${j.stats.per} · CHA ${j.stats.cha} · WIL ${j.stats.wil} (cap ${cap})\n` +
+    `Stat points: ${j.statPoints}` +
+    (j.statPoints > 0 ? ' — spend one now:' : ` — ${Math.max(0, j.sysLevel * 100 - j.sysXp)} XP to the cap, promote pays +3:`) +
+    `\n` + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Stats — applied at once');
 });
 cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
   const j = ensureJ(ctx.u);
@@ -1718,13 +1837,53 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
   if (sub === 'claim') {
     let xp = 0;
     for (const [key, , reward] of quests) if ((j.quests[key] || 0) > 0 && !j.daily[key]) { j.daily[key] = true; xp += reward; }
-    if (!xp) return R('No completed daily quests to claim. Do: .cultivate .explore .contracts');
+    if (!xp) {
+      const doors = [];
+      const open = quests.filter(([key]) => !j.daily[key]);
+      if (open.some(([k]) => k === 'cultivate') && j.energy >= 10)
+        doors.push({ label: '🧘 Cultivate once (30 XP)', id: '.cultivate', why: '10 energy · then claim' });
+      if (open.some(([k]) => k === 'explore') && j.energy >= 12)
+        doors.push({ label: '⚔️ Explore once (30 XP)', id: '.explore', why: '12 energy · then claim' });
+      if (open.some(([k]) => k === 'cook'))
+        doors.push({ label: '🍲 Cook or brew (20 XP)', id: '.cook', why: '2 herbs or buy-out · then claim' });
+      if (open.some(([k]) => k === 'contract'))
+        doors.push({ label: '📋 Contract board (50 XP)', id: '.contracts', why: 'finish one · then claim' });
+      if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+        why: `energy ${Math.floor(j.energy)} — quests need 10–12` });
+      const claimed = quests.filter(([key]) => j.daily[key]).length;
+      return doorReply(
+        `🖥️ *Nothing to claim yet* — ${claimed}/${quests.length} daily quests claimed, ` +
+        `none finished waiting. Open quests pay ` +
+        open.map(([, label, reward]) => `${label} ${reward} XP`).join(' · ') +
+        `; claim also refills +20 blood. Finish one now:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+        `\nThen .dailyquest claim.`, doors, 'Daily quests — applied at once');
+    }
     sysGain(ctx, xp); j.blood = Math.min(100, j.blood + 20);
     return R(`🖥️ *[Daily quests complete]* +${xp} system XP → Lv${j.sysLevel}, stat points ${j.statPoints}, blood/energy refilled.`, ['.system', '.stats']);
   }
-  return R('🖥️ *[DAILY QUESTS]*\n' + quests.map(([key, label, reward]) =>
-    `${j.daily[key] ? '✅' : (j.quests[key] ? '🎁' : '▫️')} ${label} — ${reward} XP`).join('\n') +
-    '\nClaim finished: .dailyquest claim', ['.dailyquest claim', '.cultivate']);
+  const claimable = quests.filter(([key]) => (j.quests[key] || 0) > 0 && !j.daily[key]);
+  const doors = [];
+  if (claimable.length) doors.push({
+    label: `🖥️ Claim ${claimable.reduce((n, [, , r]) => n + r, 0)} XP`,
+    id: '.dailyquest claim', why: `${claimable.length} finished waiting · +20 blood` });
+  else {
+    if (!j.daily.cultivate && j.energy >= 10) doors.push(
+      { label: '🧘 Cultivate once (30 XP)', id: '.cultivate', why: '10 energy · then claim' });
+    if (!j.daily.explore && j.energy >= 12) doors.push(
+      { label: '⚔️ Explore once (30 XP)', id: '.explore', why: '12 energy · then claim' });
+    if (!j.daily.cook) doors.push(
+      { label: '🍲 Cook or brew (20 XP)', id: '.cook', why: '2 herbs or buy-out · then claim' });
+    if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+      why: `energy ${Math.floor(j.energy)} — quests need 10–12` });
+  }
+  return doorReply(
+    '🖥️ *[DAILY QUESTS]*\n' + quests.map(([key, label, reward]) =>
+      `${j.daily[key] ? '✅ claimed' : ((j.quests[key] || 0) > 0 ? '🎁 ready' : '▫️ open')} ${label} — ${reward} XP`).join('\n') +
+    (claimable.length ? `\n${claimable.reduce((n, [, , r]) => n + r, 0)} XP waiting, claim refills +20 blood:`
+      : '\nNone finished waiting — finish one, then claim (+20 blood):') +
+    '\n' + doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Daily quests — applied at once');
 }, ['dailyquests']);
 // Blood/rage/mana gate (scenedelta15): blood does not tick back, so a
 // flat "Need N (have X)." was a wall with a lying refill list (cores/
