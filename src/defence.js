@@ -276,6 +276,73 @@ const cleanHotpotato = v => isObj(v) && Array.isArray(v.players)
   && v.players.every(p => typeof p === 'string');
 const cleanWcg = v => isObj(v) && typeof v.last === 'string' && v.last
   && Array.isArray(v.used) && isObj(v.players);
+// Arcade subgames are the same class (next50 residual): a junk
+// mines/bj entry crashed cashout/hit/stand and a string bet
+// minted ~₦999B; junk squid trapped the lobby forever (start
+// said already running, players/join crashed); junk flag
+// trapped guessflag/hint/ans. Real rounds — integer bet the
+// wallet actually paid, real tiles/cards/players — untouched.
+const tileList = (v, min, max) => Array.isArray(v)
+  && v.length >= min && v.length <= max
+  && v.every(t => Number.isInteger(t) && t >= 1 && t <= 25)
+  && new Set(v).size === v.length;
+const realBet = v => Number.isInteger(v) && v >= 100 && v <= 1e15;
+function cleanMinesEntry(g, key) {
+  const v = g[key];
+  if (v === undefined) return;
+  const shape = isObj(v) && realBet(v.bet)
+    && tileList(v.bombs, 1, 20) && tileList(v.picked, 0, 24)
+    && v.picked.every(t => !v.bombs.includes(t));
+  if (!shape) { delete g[key]; return; }
+  const safe = 25 - v.bombs.length;
+  if (v.picked.length === safe) {
+    // Pre-fix completion divided by zero (mult Infinity, or null
+    // after a JSON round-trip): repair to the finite completion
+    // multiplier so the paid bet can still cash out, never ∞.
+    if (!(Number.isFinite(v.mult) && v.mult >= 1 && v.mult <= 256))
+      v.mult = Math.round(safe * Math.pow(0.97, safe - 1)
+        * (v.bombs.length + 1) * 0.97 * 100) / 100;
+    return;
+  }
+  if (!(Number.isFinite(v.mult) && v.mult >= 1 && v.mult <= 256))
+    delete g[key];
+}
+const CARDS = new Set(['A', '2', '3', '4', '5', '6', '7', '8',
+  '9', '10', 'J', 'Q', 'K']);
+const cardList = (v, min, max) => Array.isArray(v)
+  && v.length >= min && v.length <= max
+  && v.every(c => CARDS.has(c));
+const cleanBj = v => isObj(v) && realBet(v.bet)
+  && cardList(v.hand, 2, 11) && cardList(v.dealer, 2, 2);
+const jidStrList = (v, min) => Array.isArray(v)
+  && v.length >= min && v.length <= 200
+  && v.every(p => typeof p === 'string' && p.length > 0
+    && p.length <= 128);
+const stepMap = v => isObj(v) && Object.values(v).length <= 200
+  && Object.values(v).every(n => Number.isFinite(n)
+    && n >= 0 && n <= 5);
+const cleanSquid = v => isObj(v)
+  && typeof v.host === 'string' && v.host.length > 0
+  && v.host.length <= 128
+  && ['lobby', 'rlgl', 'quiz', 'glass'].includes(v.phase)
+  && jidStrList(v.players, 1) && jidStrList(v.alive, 0)
+  && ['green', 'red'].includes(v.light)
+  && stepMap(v.steps) && stepMap(v.glassStep)
+  && jidStrList(v.correct, 0)
+  && Array.isArray(v.bridge)
+  && (v.bridge.length === 0 || v.bridge.length === 5)
+  && v.bridge.every(s => s === 'l' || s === 'r')
+  && (v.quiz === null || (Array.isArray(v.quiz)
+    && v.quiz.length === 2
+    && typeof v.quiz[0] === 'string' && v.quiz[0].length <= 200
+    && typeof v.quiz[1] === 'string' && v.quiz[1].length <= 64));
+const cleanFlag = v => Array.isArray(v) && v.length === 3
+  && typeof v[0] === 'string' && v[0].length > 0
+  && v[0].length <= 16
+  && typeof v[1] === 'string'
+  && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(v[1])
+  && typeof v[2] === 'string'
+  && /^[A-Za-z][A-Za-z .'-]{1,40}$/.test(v[2]);
 export function cleanGameChat(db, chat, from) {
   if (!isObj(db.games)) db.games = {};
   if (!isObj(db.math)) db.math = {};
@@ -290,6 +357,14 @@ export function cleanGameChat(db, chat, from) {
     if (g.hotpotato !== undefined && !cleanHotpotato(g.hotpotato))
       delete g.hotpotato;
     if (g.wcg !== undefined && !cleanWcg(g.wcg)) delete g.wcg;
+    if (g.squid !== undefined && !cleanSquid(g.squid))
+      delete g.squid;
+    if (g.flag !== undefined && !cleanFlag(g.flag)) delete g.flag;
+    if (from) {
+      cleanMinesEntry(g, 'mines:' + from);
+      const bj = g['bj:' + from];
+      if (bj !== undefined && !cleanBj(bj)) delete g['bj:' + from];
+    }
   }
   for (const key of [chat, from]) {
     if (!key) continue;

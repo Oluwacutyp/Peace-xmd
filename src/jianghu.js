@@ -900,9 +900,19 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
       return R(`💥 BOOM on tile ${tile}. Lost ${fmt(game.bet)}. Bombs were ${game.bombs.join(', ')}.`, ['.mines 10000']); }
     game.picked.push(tile);
     const safe = 25 - game.bombs.length;
-    game.mult = Math.round(game.mult * (safe - game.picked.length + 1) / (safe - game.picked.length) * 0.97 * 100) / 100 || 1;
     const board = Array.from({ length: 25 }, (_, i) => game.picked.includes(i + 1) ? '💎' : '⬜')
       .reduce((rows, c, i) => (i % 5 === 0 ? [...rows, c] : [...rows.slice(0, -1), rows.at(-1) + c]), []).join('\n');
+    if (game.picked.length === safe) {
+      // Board cleared: the old formula divided by (safe - picked)
+      // = 0 here — mult Infinity, cashout ₦∞, wallet ∞. Pay the
+      // finite completion multiplier and close the game.
+      game.mult = Math.round(game.mult * (game.bombs.length + 1) * 0.97 * 100) / 100;
+      const win = Math.round(game.bet * game.mult);
+      ctx.u.wallet += win; delete g[key];
+      return R(`💎 Board cleared! Every safe tile picked · paid ${fmt(win)} (${game.mult}×). Wallet ${fmt(ctx.u.wallet)}\n${board}`,
+        ['.mines 10000', '.arcade']);
+    }
+    game.mult = Math.round(game.mult * (safe - game.picked.length + 1) / (safe - game.picked.length) * 0.97 * 100) / 100 || 1;
     return R(`💎 Safe! ${game.picked.length} picks · next cashout ${fmt(game.bet * game.mult)} (${game.mult}×)\n${board}\n.mines pick <n> or .mines cashout`,
       ['.mines cashout']);
   }
@@ -914,6 +924,8 @@ cmd('mines', 'arcade', 'Mines: bet, pick tiles, cash out', ctx => {
   const mines = ctx.args[1] === undefined ? 3 : parseInt(ctx.args[1]);
   if (mines < 1 || mines > 20) return R(`Usage: .mines <bet> [mines 1-20] — ${mines} is outside 1-20. Nothing bet.`);
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .mines <bet> [mines 1-20] · wallet ${fmt(ctx.u.wallet)}`);
+  if (g[key]) return R(`💣 Mines game already live (bet ${fmt(g[key].bet)}, ${g[key].mult}×) — nothing bet. .mines pick <n> or .mines cashout first.`,
+    ['.mines cashout']);
   ctx.u.wallet -= bet;
   const tiles = Array.from({ length: 25 }, (_, i) => i + 1);
   for (let i = tiles.length - 1; i > 0; i--) { const k = Math.floor(ctx.peace.rng() * (i + 1)); [tiles[i], tiles[k]] = [tiles[k], tiles[i]]; }
@@ -944,6 +956,8 @@ cmd('blackjack', 'arcade', 'Blackjack vs the house', ctx => {
   const g = ctx.peace.db.games[ctx.chat] ??= {}, key = 'bj:' + ctx.from;
   const bet = /^\d+$/.test(ctx.args[0] || '') ? parseInt(ctx.args[0]) : 0;
   if (bet < 100 || ctx.u.wallet < bet) return R(`Usage: .blackjack <bet> · wallet ${fmt(ctx.u.wallet)}`);
+  if (g[key]) return R(`🃏 Blackjack already live (bet ${fmt(g[key].bet)}): ${g[key].hand.join(' ')} vs dealer ${g[key].dealer[0]} — nothing bet. .hit or .stand first.`,
+    ['.hit', '.stand']);
   ctx.u.wallet -= bet;
   g[key] = { bet, hand: [drawCard(ctx), drawCard(ctx)], dealer: [drawCard(ctx), drawCard(ctx)] };
   const v = handVal(g[key].hand);
