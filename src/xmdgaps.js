@@ -267,14 +267,31 @@ const friendList = u => {
   u.friends = clean;
   return clean;
 };
+// next82: proposals junk-value pending-block. A junk pending
+// ('banana', an object, self, Peace) blocked every real .propose
+// forever — the target never got a real proposal and nothing told
+// them to reject. Exact generated shape only: JID -> JID, never
+// self, never Peace; junk keys/values drop, real pending kept.
+const JID_RE = /^\d{3,20}@(s\.whatsapp\.net|lid)$/;
+const validProposal = (ctx, from, to) =>
+  typeof from === 'string' && JID_RE.test(from) &&
+  typeof to === 'string' && JID_RE.test(to) &&
+  from !== to && !isPeace(ctx, from) && !isPeace(ctx, to) &&
+  !sameIdentity(ctx.peace?.db || {}, from, to);
 const proposalsOf = ctx => {
   const db = ctx.peace.db;
   if (!db.proposals || typeof db.proposals !== 'object' || Array.isArray(db.proposals))
     db.proposals = {};
+  for (const [to, from] of Object.entries(db.proposals))
+    if (!validProposal(ctx, from, to)) delete db.proposals[to];
   const keys = Object.keys(db.proposals);
   if (keys.length > 5000)
     for (const k of keys.slice(0, keys.length - 5000)) delete db.proposals[k];
   return db.proposals;
+};
+const pendingOf = (ctx, u, to) => {
+  if (u && !validProposal(ctx, u.proposalFrom, to)) delete u.proposalFrom;
+  return u?.proposalFrom || proposalsOf(ctx)[to];
 };
 cmd('propose', 'fun', 'Propose to a user', ctx => {
   const t = ctx.mentions[0];
@@ -284,7 +301,7 @@ cmd('propose', 'fun', 'Propose to a user', ctx => {
     return R(`💍 You already have a partner: ${tag(ctx.u.partner)}`);
   const tu = existingOperative(ctx.peace, t);
   if (tu?.partner) return R(`💍 ${tag(t)} already has a partner — nothing stored.`);
-  const pending = tu?.proposalFrom || proposalsOf(ctx)[t];
+  const pending = pendingOf(ctx, tu, t);
   if (pending && pending !== ctx.from)
     return R(`💍 ${tag(t)} already has a pending proposal — nothing stored.`);
   if (tu) tu.proposalFrom = ctx.from;
@@ -294,7 +311,7 @@ cmd('propose', 'fun', 'Propose to a user', ctx => {
 }, { usage: '.propose @user' });
 cmd('acceptpartner', 'fun', 'Accept a proposal', ctx => {
   const proposals = proposalsOf(ctx);
-  const from = ctx.u.proposalFrom || proposals[ctx.from];
+  const from = pendingOf(ctx, ctx.u, ctx.from);
   delete ctx.u.proposalFrom; delete proposals[ctx.from];
   if (!from || typeof from !== 'string' || isPeace(ctx, from) ||
       sameIdentity(ctx.peace?.db || {}, from, ctx.from))
@@ -310,7 +327,7 @@ cmd('acceptpartner', 'fun', 'Accept a proposal', ctx => {
 });
 cmd('rejectpartner', 'fun', 'Reject a proposal', ctx => {
   const proposals = proposalsOf(ctx);
-  if (!ctx.u.proposalFrom && !proposals[ctx.from]) return R('💍 No pending proposal.');
+  if (!pendingOf(ctx, ctx.u, ctx.from)) return R('💍 No pending proposal.');
   delete ctx.u.proposalFrom; delete proposals[ctx.from];
   return R('💔 Proposal rejected.');
 });

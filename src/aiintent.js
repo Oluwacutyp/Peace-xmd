@@ -118,10 +118,25 @@ export function gradeSupport(text = '') {
 
 export function ensureIntent(db) {
   // Sanitize-on-touch (servercap14): corrupt logs never crash.
-  const rows = v => (Array.isArray(v) ? v.slice(-10000) : [])
+  // next82: exact generated intent shape (logIntent writes
+  // at/from/intent/authorityClaim/text<=300, newest 200) — junk
+  // rows of ~15KB each survived unbounded against the 256MB tier.
+  // Support queue keeps smdpack's exact shape on its own doors;
+  // here it only re-caps to the generated 500 bound.
+  const rows = (v, cap) => (Array.isArray(v) ? v.slice(-cap) : [])
     .filter(r => !!r && typeof r === 'object' && !Array.isArray(r));
-  db.intentLog = rows(db.intentLog);
-  db.supportQueue = rows(db.supportQueue);
+  const now = Date.now();
+  db.intentLog = rows(db.intentLog, 10000)
+    .filter(r => typeof r.at === 'number' && Number.isFinite(r.at) &&
+      r.at > 0 && r.at <= now + 864e5)
+    .map(r => ({ at: Math.floor(r.at),
+      from: typeof r.from === 'string' ? r.from.slice(0, 80) : '',
+      intent: typeof r.intent === 'string' && r.intent
+        ? r.intent.slice(0, 40) : 'chat',
+      authorityClaim: !!r.authorityClaim,
+      text: typeof r.text === 'string' ? r.text.slice(0, 300) : '' }))
+    .slice(-200);
+  db.supportQueue = rows(db.supportQueue, 500);
   return db;
 }
 export function logIntent(db, from, text, cls) {
