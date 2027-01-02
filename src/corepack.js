@@ -3,7 +3,7 @@
 import { learnIdentityLink } from './identity.js';
 import { resourceLines } from './worldcontract.js';
 import { persistenceReport, assetLayersText } from './auditrest.js';
-import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor } from './auditnext.js';
+import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor,pendingFor,isolateCommunityGroup } from './auditnext.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
 // DMs read/write arena only. Rich players cannot bully newbie groups.
@@ -172,8 +172,21 @@ export class SendQueue {
     w.resolve();
   }
   enqueue(fn, chat = '', { timeoutMs = this.taskTimeoutMs,
-    lane = 'game' } = {}) {
+    lane = 'game', dedupeKey = '', expiresAt = 0 } = {}) {
     const key = String(chat ?? '');
+    // Outbox idempotency (audit): a dedupeKey already queued or
+    // recently sent returns the same promise — replay never
+    // double-sends. Expired background work sheds named, never
+    // delivers stale.
+    if (dedupeKey) {
+      if (!this._dedupe) this._dedupe = new Map();
+      const hit = this._dedupe.get(String(dedupeKey).slice(0, 128));
+      if (hit) return hit;
+    }
+    if (expiresAt && Date.now() > expiresAt) {
+      this.shed++; const e = new Error('send_expired: stale outbound shed');
+      e.code = 'send_expired'; return Promise.reject(e);
+    }
     if (!(lane in SendQueue.LANES)) lane = 'game';
     if (this.pending >= this.maxPending
         || (this.perChat.get(key) || 0) >= this.maxPerChat) {
@@ -222,6 +235,11 @@ export class SendQueue {
     };
     const prev = this.chains.get(key) || Promise.resolve();
     const p = prev.then(run, run);
+    if (dedupeKey) { const dk = String(dedupeKey).slice(0, 128);
+      this._dedupe.set(dk, p);
+      while (this._dedupe.size > 500)
+        this._dedupe.delete(this._dedupe.keys().next().value);
+      p.catch(() => this._dedupe.delete(dk)); }
     const tail = p.catch(() => {});
     this.chains.set(key, tail);
     const settle = () => {
@@ -679,6 +697,12 @@ export function metricsSnapshot(peace, extra = {}) {
     rssTrend: db.pulse?.rssTrend || [],
     pulseTicks: db.pulse?.ticks || 0,
     optedGroups: Object.values(db.groups || {}).filter(g => g?.worldPulse).length,
+    characters: Object.values(db.scopes || {})
+      .reduce((a, sc) => a + Object.keys(sc.users || {}).length, 0),
+    pendingFx: Array.isArray(db.pendingFx) ? db.pendingFx.length : 0,
+    eventLoopLagMs: peace._loopLagMs || 0,
+    providerCalls: peace._providerCalls || 0,
+    unhandled: peace._unhandled || 0,
     rssMb: rssMbSafe(), ...extra };
 }
 // Webhook bridge for rare events, optional + off unless configured.
@@ -713,7 +737,8 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
   const db = ctx.peace.db, sub = (ctx.args[0] || 'info').toLowerCase();
   // Exact doors only: `.realm link banana` used to link the group
   // to an invented "banana" realm scope; trailing words executed.
-  if (((sub === 'info' || sub === 'journal' || sub === 'resources' || sub === 'zones') && ctx.args.length > 1)
+  if (((sub === 'info' || sub === 'resources' || sub === 'zones' || sub === 'migration') && ctx.args.length > 1)
+      || (sub === 'journal' && ctx.args.length > 2)
       || (sub === 'unlink' && ctx.args.length > 1)
       || (sub === 'link' && !(ctx.args.length === 1
         || (ctx.args.length === 2 && ctx.args[1].toLowerCase() === ARENA))))
@@ -724,14 +749,35 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
     const rows = (Array.isArray(db.eventLog) ? db.eventLog : [])
       .filter(e => e && (e.worldId === scope || (!e.worldId && scope === ARENA)))
       .slice(-12).reverse();
+    const pick = /^[1-9]\d*$/.test(ctx.args[1] || '')
+      ? rows[Number(ctx.args[1]) - 1] : null;
+    if (ctx.args[1] && !pick)
+      return R(`📜 No journal entry ${String(ctx.args[1]).slice(0, 20)} here — .realm journal lists ${rows.length}.`);
+    if (pick) return R(`📜 *Event inspector* — ${pick.type}\n` +
+      `World ${scope === ARENA ? 'Arena' : 'this group realm'} · ${pick.at ? new Date(pick.at).toISOString().slice(0, 16).replace('T', ' ') : 'time unrecorded'}\n` +
+      `What: ${pick.detail || pick.type}${pick.amount ? ` (${pick.amount > 0 ? '+' : ''}${pick.amount})` : ''}\n` +
+      `Costs: ${(pick.costs || []).join(', ') || 'none recorded'} · Effects: ${(pick.effects || []).join(', ') || 'state change above'}\n` +
+      `Cause: ${pick.causeEventId || 'direct action'} · Ruleset v${pick.schemaVersion || 1} · Visibility: ${pick.visibility || 'world'}\n` +
+      `Pending in this world: ${pendingFor(db, scope).length} delayed consequence(s).`);
+    const pend = pendingFor(db, scope);
     return R(`📜 *World journal* (${scope === ARENA ? 'Arena' : 'this group realm'}) — committed events only\n` +
-      (rows.length ? rows.map(e => `• ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n')
+      (rows.length ? rows.map((e, i) => `${i + 1}. ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n') +
+        '\nOpen one: .realm journal <n>'
         : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.') +
+      (pend.length ? `\n⏳ Pending: ${pend.slice(0, 5).map(f => `${f.kind} ${f.amount > 0 ? '+' : ''}${Math.round(f.amount)} (${f.detail || 'scheduled'})`).join(' · ')}` : '') +
       '\nNext: .realm events · .realm resources · .home',
       { buttons: [{ label: '📡 Typed events', id: '.realm events' },
         { label: '🧭 Resources', id: '.realm resources' },
         { label: '🏠 Home', id: '.home' }] });
   }
+  if (sub === 'migration') { const mig = db.novelWorldMigration;
+    const boards = Object.entries(db.scopes || {}).map(([id, sc]) =>
+      `• ${id === ARENA ? 'Arena' : id.startsWith('community:') ? id : 'group realm'}: ${Object.keys(sc.users || {}).length} character(s), missions ${(sc.world?.novelWorld?.missions || []).length}, lots ${(sc.world?.novelWorld?.lots || []).length}`);
+    return R(`🧭 *Migration report* (read-only — nothing moves)\n` +
+      (mig ? `Legacy global novel board migrated to ${mig.to} at ${new Date(mig.at).toISOString().slice(0, 10)} with ${mig.missions} mission(s) preserved; group characters/wallets were never silently merged.\n`
+        : 'No legacy migration recorded — every board was born scoped.\n') +
+      boards.slice(0, 12).join('\n') +
+      `\nDry-run law: linking/merging always previews first (.bring, .realm community link).`); }
   const realmDoors=[{label:'📜 Journal',id:'.realm journal'},
     {label:'📡 Events',id:'.realm events'},
     {label:'🌌 Menu',id:'.menu'}];
@@ -761,7 +807,14 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
     if (act === 'link') { if (!ctx.isGroup) return R('Group only.');
       const r = linkCommunityGroup(db, (ctx.args[2]||'').toLowerCase(), ctx.chat);
       return R(r.ok ? `🔗 This group now shares *${r.world.name}* character/wallet with its community groups only.` : r.why); }
-    return R('Usage: .realm community list|create <id> <name>|link <id>'); }
+    if (act === 'isolate') { if (!ctx.isGroup) return R('Group only.');
+      const r = isolateCommunityGroup(db, (ctx.args[2]||'').toLowerCase(), ctx.chat);
+      return R(r.ok ? `🔓 This group is isolated from *${r.world.name}* — existing community records stay intact there; future play here is this group's own realm.` : r.why); }
+    if (act === 'info') { const w = ensureCommunityWorlds(db)[(ctx.args[2]||'').toLowerCase()];
+      if (!w) return R('No such community. .realm community list');
+      const chars = Object.keys(db.scopes?.[`community:${w.id}`]?.users || {}).length;
+      return R(`🌌 *${w.name}* [${w.id}] · mode ${w.mode} · shared character/wallet across ${w.groups.length} linked group(s) · ${chars} character(s) in this world\nZones are access points; the world is the character's home. Owner: .realm community link|isolate ${w.id}`); }
+    return R('Usage: .realm community list|create <id> <name>|link <id>|isolate <id>|info <id>'); }
   if (sub === 'zones') {
     const linked = Object.keys(db.realmLinks || {});
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
@@ -772,9 +825,11 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
   }
   if (sub === 'info') {
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
-    return R(`🌌 *Realm* ${scope === ARENA ? 'Arena (shared community)' : 'isolated group realm'}\n` +
-      `Wallet/character/leaderboard here never cross into other groups.\n` +
-      `DMs use Arena. Owner: .realm link arena · .realm unlink`);
+    const mine = Object.entries(db.scopes || {})
+      .filter(([, sc]) => sc.users?.[ctx.from]).length;
+    return R(`🌌 *Realm* ${scope === ARENA ? 'Arena (shared community)' : scope.startsWith('community:') ? 'community world' : 'isolated group realm'}\n` +
+      `You are one person with ${mine} character(s) across worlds — this chat acts on THIS world's character only. Wallet/character/leaderboard here never cross into other groups.\n` +
+      `DMs use Arena. Owner: .realm link arena · .realm unlink · .myaccounts (your characters)`);
   }
   if (!ctx.isTrueOwner) return R('True owner only — realm linking is an owner decision.');
   if (!ctx.isGroup) return R('Group only. DMs already use the Arena realm.');
@@ -794,6 +849,7 @@ cmd('pulse', 'owner', 'Bot pulse: realms, saves, RSS, support queue', ctx => {
   const m = metricsSnapshot(ctx.peace);
   return R(`💓 *Pulse*\nUptime ${m.uptimeSec}s · RSS ${m.rssMb}MB · saves ${m.saves} (errors ${m.saveErrors}, last ${m.saveMs}ms/${Math.round(m.saveBytes/1024)}KB)\n` +
     `Realms ${m.realmCount} · linked groups ${m.linkedGroups} · groups ${m.groups} · support open ${m.supportOpen}\n` +
+    `Characters ${m.characters} · pending consequences ${m.pendingFx} · event-loop lag ${m.eventLoopLagMs}ms · provider calls ${m.providerCalls} · commands ${m.commandsRun}${m.slowCommands?.length ? ` · slow: ${m.slowCommands.slice(0, 3).map(x => x.cmd || x).join(', ')}` : ''}\n` +
     m.realms.slice(0, 8).map(r => `• ${r.id}: ${r.users} user${r.users===1?'':'s'}`).join('\n'));
 }, { ownerOnly: true, aliases: ['metrics'] });
 
