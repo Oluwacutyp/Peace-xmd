@@ -234,6 +234,10 @@ const amt=(s,fallback)=>{ if(!s) return fallback; if(/^all$/i.test(s)) return In
 const extraRefusal=(ctx,rest,max,usage)=>rest.length>max
  ?R(`⚠️ Extra “${rest.slice(max).join(' ').slice(0,40)}” — nothing changed. Usage: ${usage}`,{buttons:['.clan','.clan vault']}) : null;
 const words=rest=>rest.filter(a=>!/^@/.test(a));
+// UX34: Peace is never a clan target — not recruited, ranked, paid,
+// raided through, or sheltered. Same law as UX30/31 combat/game doors.
+const isPeace=(ctx,jid)=>!!(jid&&ctx.botJid&&sameIdentity(ctx.peace.db,jid,ctx.botJid));
+const peaceRefusal=what=>R(`🕊️ *Peace cannot ${what}.* Mention a person — nothing changed, nobody paid, no slot burned.`,{buttons:['.clan roster','.clan']});
 
 cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, raid (.clan deposit|withdraw|share|promote|upgrade|raid|shield|heat)',ctx=>{
  let g=needMine(ctx); const [sub,...rest]=ctx.args; const s=(sub||'').toLowerCase();
@@ -314,21 +318,24 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
  if(s==='withdraw'){ if(!bossTier) return R('👑 Withdraw is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. Earn promotion: .clan ranks');
    const n=Math.min(amt(rest[0]),g.treasury); if(!(n>0)) return R('🏦 Usage: `.clan withdraw <amount> [@member]` — Boss/Co-Boss only.');
    const target=ctx.mentions[0]||ctx.from;
+   if(isPeace(ctx,target)) return peaceRefusal('take war-chest money');
    if(!g.members.includes(target)) return R(`🏦 ${nameOf(ctx,target)} is not on the ${g.name} roster — war chest pays operatives only. Nothing withdrawn.`,{buttons:['.clan roster','.clan'],mentions:[target]});
    const tu=ctx.peace.db.users[target]??={wallet:0,bank:0,name:nameOf(ctx,target)};
    tu.wallet=(tu.wallet||0)+n; g.treasury-=n; syncTreasury(g); log(g,'withdraw',ctx.from,fmt(n));
    recordLedger(ctx.peace.db,{kind:'transfer',from:'treasury:clan',to:target,amount:n,detail:'clan withdraw'});
    return R(`🏦 *Withdrawn ${fmt(n)}* → ${nameOf(ctx,target)} wallet.\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan']}); }
  if(s==='share'){ if(!bossTier) return R('👑 Share is Boss/Co-Boss rank only. Your rank: '+myRank.label);
+   const people=g.members.filter(j=>!isPeace(ctx,j));
    let n=rest[0]?Math.min(amt(rest[0]),g.treasury):Math.floor(g.treasury*0.1);
-   if(!(n>=g.members.length)) return R('💎 Usage: `.clan share [amount|all]` — splits treasury equally across every operative.');
-   const each=Math.floor(n/g.members.length); const total=each*g.members.length;
-   for(const j of g.members){ const u=ctx.peace.db.users[j]??={wallet:0,bank:0}; u.wallet=(u.wallet||0)+each; }
+   if(!(n>=people.length&&people.length)) return R('💎 Usage: `.clan share [amount|all]` — splits treasury equally across every operative.');
+   const each=Math.floor(n/people.length); const total=each*people.length;
+   for(const j of people){ const u=ctx.peace.db.users[j]??={wallet:0,bank:0}; u.wallet=(u.wallet||0)+each; }
    g.treasury-=total; syncTreasury(g); log(g,'share',ctx.from,fmt(total));
    recordLedger(ctx.peace.db,{kind:'transfer',from:'treasury:clan',to:'clan:members',amount:total,detail:`clan share ${fmt(each)} each`});
-   return R(`💎 *Loot shared:* ${fmt(total)} split equally — ${fmt(each)} each to ${g.members.length} operative(s).\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan','.wallet']}); }
+   return R(`💎 *Loot shared:* ${fmt(total)} split equally — ${fmt(each)} each to ${people.length} operative(s).\nVault: ${g.vaultDiamonds.toLocaleString()}💎 · treasury ${fmt(g.treasury)}`,{buttons:['.clan','.wallet']}); }
  if(s==='promote'||s==='demote'){ if(!bossTier) return R('🎖️ Promote/demote is Boss/Co-Boss rank only. Your rank: '+myRank.label+'. .clan ranks');
-   const target=ctx.mentions[0]; if(!target||!g.members.includes(target)) return R(`🎖️ Usage: \`.clan ${s} @member\` — steps ONE rank ${s==='promote'?'up':'down'}. .clan roster`);
+   const target=ctx.mentions[0]; if(isPeace(ctx,target)) return peaceRefusal('hold a syndicate rank');
+   if(!target||!g.members.includes(target)) return R(`🎖️ Usage: \`.clan ${s} @member\` — steps ONE rank ${s==='promote'?'up':'down'}. .clan roster`);
    if(target===g.leader) return R('👑 The Boss rank moves only by gang leadership transfer.');
    const cur=rankIdx(g.ranks[target]||'operative');
    if(s==='promote'&&myRank.id==='coboss'&&cur<=2) return R('🥈 Co-Boss can promote up to Lieutenant only — Boss makes Co-Bosses.');
@@ -366,12 +373,14 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
  if(s==='close'||s==='open'){ if(!bossTier) return R('🔒 Closing/opening roster is Boss/Co-Boss rank only.');
    g.closed=s==='close'; return R(g.closed?`🔒 *${g.name} roster CLOSED* — ${g.members.length}/${MAX_OPERATIVES}. New operatives need .clan invite @member.`:`🟢 *${g.name} roster OPEN* — anyone can .gang join ${g.id} until ${MAX_OPERATIVES}.`,{buttons:['.clan roster','.clan']}); }
  if(s==='invite'){ if(rankIdx(myRank.id)>2) return R('✉️ Invite needs Lieutenant rank or above.');
-   const target=ctx.mentions[0]; if(!target) return R('✉️ Usage: `.clan invite @member`');
+   const target=ctx.mentions[0]; if(isPeace(ctx,target)) return peaceRefusal('be recruited into a syndicate');
+   if(!target) return R('✉️ Usage: `.clan invite @member`');
    if(g.members.length>=MAX_OPERATIVES) return R(`👥 Roster full ${MAX_OPERATIVES}/${MAX_OPERATIVES}.`);
    if(Object.values(gangs(ctx)).some(x=>x.members.includes(target))) return R('✉️ They already run with a syndicate.');
    g.members.push(target); g.ranks[target]='operative'; log(g,'invite',ctx.from,nameOf(ctx,target));
    return R(`✉️ *${nameOf(ctx,target)} recruited* into ${g.name} as Operative — ${g.members.length}/${MAX_OPERATIVES}.`,{mentions:[target],buttons:['.clan roster']}); }
- if(s==='raid'){ if(rankIdx(myRank.id)>2) return R('⚔️ Raid needs Lieutenant rank or above. Your rank: '+myRank.label);
+ if(s==='raid'){ if(isPeace(ctx,ctx.mentions[0])) return peaceRefusal('be raided or name a rival clan');
+   if(rankIdx(myRank.id)>2) return R('⚔️ Raid needs Lieutenant rank or above. Your rank: '+myRank.label);
    let target=ctx.mentions[0]?Object.values(gangs(ctx)).find(x=>x.members.includes(ctx.mentions[0])):gangs(ctx)[slug(rest.join(' '))];
    if(!target) return R('⚔️ Usage: `.clan raid <clanName | @user>` — .gang list shows rivals.');
    target=ensureSyndicate(target);
@@ -492,6 +501,7 @@ cmd('bunker','group','Allied bunker: pull ally behind blast doors (.bunker @ally
    return R('🚪 Usage: `.bunker @ally` — one ally, nothing else. Nobody pulled inside.',{buttons:['.bunker','.clan']});
  const target=ctx.mentions[0];
  if(!target) return bunkerStatus(ctx,g,'\n▶ Mention an ally to pull them inside: `.bunker @ally`');
+ if(isPeace(ctx,target)) return peaceRefusal('shelter in a bunker');
  if(target===ctx.from) return R('🚪 You cannot pull yourself inside — you ARE the host. Mention an ally: `.bunker @ally`',{buttons:['.bunker','.clan']});
  if(g.members.includes(target)) return R(`🚪 ${nameOf(ctx,target)} is already inside the fortress — syndicate members shelter by default. Bunker slots are for allied guests.`,{buttons:['.bunker','.clan roster'],mentions:[target]});
  const existing=shelterOf(db,target);
