@@ -725,10 +725,13 @@ cmd('joke', 'fun', 'Random joke', async ctx => {
 cmd('fact', 'fun', 'Fact: bare = random; .fact <topic> = tiered local resolver (curated/help/bank/calc, honest unknown, ticket routing)', ctx => {
   const q = (ctx.arg || '').trim();
   if (q) { const f = resolveFact(ctx.peace.db, q);
-    if (f.tier < 3 && !/\b(bug|broken|not working|error|crash|suggest)\b/i.test(q))
+    // Curated tier1 first, then facttier (help/bank/calc/ticket),
+    // then registry tier2 doors — neither resolver shadows other.
+    if (f.tier === 1 && !/\b(bug|broken|not working|error|crash|suggest)\b/i.test(q))
       return R(`🧠 ${f.text}`);
     const r = resolveFactTier(q, C, FACTS_BANK);
-    if (r) return doorReply(r.text, r.doors, '💡 Fact doors'); }
+    if (r) return doorReply(r.text, r.doors, '💡 Fact doors');
+    if (f.tier === 2) return R(`🧠 ${f.text}`); }
   return R(`💡 ${drawFromPool(ctx.peace, `fact:${ctx.chat}`, FACTS_BANK)}`);
 }, { usage: '.fact [topic]' });
 // Proverbs are their own bank (alias .proverb/.proverbs — XMD staple

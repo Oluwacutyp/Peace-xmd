@@ -231,7 +231,7 @@ export function layeredAssetSvg(u, scope = 'arena') {
 export const layerCacheStats = () =>
   ({ size: layerCache.size, cap: LAYER_CACHE_CAP });
 
-export const BASELINE = { census: 3698, heapMb: 96, nodeForSqlite: '22+',
+export const BASELINE = { census: 3699, heapMb: 96, nodeForSqlite: '22+',
   save: 'JSON canonical, sqlite mirror off-path hash-skip',
   archive: 'eventLog 1000, highlights 50, importLog 500, grants 50' };
 export function baselineReport(){ return `📐 Baseline — census ${BASELINE.census} primaries · heap ${BASELINE.heapMb}MB · sqlite needs Node ${BASELINE.nodeForSqlite} (JSON fallback below) · ${BASELINE.save} · archive caps: ${BASELINE.archive}`; }
