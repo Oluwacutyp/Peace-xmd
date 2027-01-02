@@ -69,7 +69,7 @@ test('search reply: showing label, sequential ranks, doors, clean', async () => 
     peace: { db: {}, fetch: fetchImpl } };
   const r = await embeddedJobForge(ctx, '.jobs search accountant',
     'wa-test', { fetchImpl });
-  assert.match(r.text, /showing 5 of \d+ postings for "accountant"/);
+  assert.match(r.text, /showing 1–5 of \d+ postings for "accountant"/);
   assert.match(r.text, /\n1\. \[\d+\] \*Accountant/);
   assert.match(r.text, /\n2\. \[\d+\]/);
   assert.match(r.text, /\$40,000–\$60,000\/yr/);
@@ -78,12 +78,12 @@ test('search reply: showing label, sequential ranks, doors, clean', async () => 
   assert.ok(!/embedded|rung|JOBFORGE_URL|wa-test/.test(r.text), r.text);
   const doors = r.buttons.filter(b => /^\.jobs show \d+$/.test(b.id));
   assert.equal(doors.length, 5);
-  assert.match(doors[0].label, /1\. Accountant/);
+  assert.match(doors[0].label, /1\. Accountant 1 @ Co0/);
   assert.match(doors[1].label, /2\. /);
   assert.equal(r.exactButtons, true);
   const list = await embeddedJobForge(ctx, '.jobs list', 'wa-test',
     { fetchImpl });
-  assert.match(list.text, /showing \d+ of \d+ postings/);
+  assert.match(list.text, /showing 1–\d+ of \d+ postings \(page 1 of \d+\)/);
   assert.ok(list.buttons.filter(b => /show/.test(b.id)).length >= 5);
   const help = await embeddedJobForge(ctx, '.jobs help', 'wa-test',
     { fetchImpl });

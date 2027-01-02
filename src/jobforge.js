@@ -131,7 +131,7 @@ export const JOBFORGE_HELP = () => R(
   '• .jobforge search <words> — find jobs\n' +
   '• .jobforge list — your ranked matches\n' +
   '• .jobforge onboard — set your profile\n' +
-  '• .jobs draft <id> — draft an application\n' +
+  '• Tap a posting to draft an application\n' +
   '• .jobs digest — fresh matches\n' +
   'Bare .jobs stays the cultivation board.',
   { exactButtons: true, buttons: [
@@ -151,7 +151,7 @@ export const JOBFORGE_COMMANDS = [
   { name: 'jobforge', category: 'tools',
     aliases: ['jobsearch', 'findjobs'],
     desc: 'JobForge — real job search, ranked matches, draft applications you send yourself',
-    usage: '.jobforge search <words> · .jobforge list · .jobforge onboard · .jobs draft <id>',
+    usage: '.jobforge search <words> · .jobforge list · .jobforge onboard',
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: async ctx => jobforgeReply(ctx, ctx.arg) },
 ];

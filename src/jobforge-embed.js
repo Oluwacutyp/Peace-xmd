@@ -151,6 +151,56 @@ export function queryFit(j, query) {
     hits: titleHits + tagHits + descHits, terms: terms.length };
 }
 
+// Source display casing (live defect: "via remoteok/jobberman"
+// raw board ids in user text). Internal ids stay lowercase.
+export const SOURCE_LABELS = { remoteok: 'RemoteOK',
+  remotive: 'Remotive', arbeitnow: 'Arbeitnow', jobicy: 'Jobicy',
+  hackernews: 'Hacker News', jobberman: 'Jobberman' };
+export const sourceLabel = s => SOURCE_LABELS[String(s || '')
+  .toLowerCase()] || cleanWs(s).replace(/\b\w/g, c => c.toUpperCase());
+
+// Nigeria weighting: owner is Nigerian and Jobberman/NGN postings
+// are the ones he can actually take — they must not lose ties to
+// identical foreign rows. Cities + source + currency, not just
+// the word Nigeria (Jobberman rows often say only "Lagos").
+const NG_PLACES = ['nigeria', 'lagos', 'abuja', 'ibadan',
+  'port harcourt', 'kano', 'kaduna', 'enugu', 'benin city', 'jos',
+  'ilorin', 'abeokuta', 'onitsha', 'warri', 'calabar', 'uyo',
+  'akure', 'osogbo', 'ado ekiti', 'ikere', 'owerri', 'aba',
+  'maiduguri', 'zaria', 'sokoto', 'yola', 'bauchi', 'makurdi',
+  'minna', 'awka', 'asaba', 'yenagoa', 'lokoja', 'lafia', 'dutse',
+  'gusau', 'birnin kebbi', 'jalingo', 'damaturu', 'gombe'];
+export function isNigeriaJob(j) {
+  if (j?.source === 'jobberman' ||
+      (j?.sources || []).includes('jobberman')) return true;
+  if (String(j?.salaryCurrency || '').toUpperCase() === 'NGN')
+    return true;
+  const loc = ' ' + norm(j?.location) + ' ';
+  return NG_PLACES.some(p => loc.includes(' ' + p + ' ') ||
+    loc.includes(' ' + p + ','));
+}
+// Pay tie-break weight: annualised, rough USD-normalised so an
+// NGN figure does not dwarf a USD one on raw digits alone.
+// Tie-break only — never shown, never a conversion claim.
+export function payRank(j) {
+  const v = j?.salaryMax || j?.salaryMin || 0;
+  if (!v) return 0;
+  const f = { NGN: 1 / 1600, GBP: 1.27, EUR: 1.08 }
+    [String(j.salaryCurrency || '').toUpperCase()] ?? 1;
+  return v * f;
+}
+// Empty/thin rows (title-only cards with no company, place, pay,
+// description or date) must not outrank complete postings.
+export function thinFields(j) {
+  const missing = [];
+  if (!cleanWs(j?.company)) missing.push('company');
+  if (!cleanWs(j?.location) && !j?.remote) missing.push('location');
+  if (!j?.salaryMin && !cleanWs(j?.salaryText)) missing.push('pay');
+  if (cleanWs(j?.description).length < 40) missing.push('description');
+  if (!j?.postedAt) missing.push('posted date');
+  return missing;
+}
+
 // ── ranking port (same weights/reasons as Python) ──────────────
 export function matchedSkills(j, p) {
   const hay = norm(`${j.title} ${(j.tags || []).join(' ')} ${j.description}`);
@@ -201,6 +251,11 @@ export function scoreJob(j, p, today = new Date(), query = '') {
     } else reasons.push(`location differs: ${j.location}`);
   } else if (locN) { score += 6;
     reasons.push(`location stated: ${j.location} +6`); }
+  // Nigeria weighting (skipped when the profile named places and
+  // Nigeria is not one of them — their stated places win).
+  if (isNigeriaJob(j) && (!(p.locations || []).length ||
+      p.locations.some(x => isNigeriaJob({ location: x })))) {
+    score += 6; reasons.push('Nigeria +6'); }
   if (p.salary_floor && j.salaryMin) {
     if (j.salaryCurrency && p.salary_currency &&
         j.salaryCurrency !== p.salary_currency)
@@ -210,6 +265,7 @@ export function scoreJob(j, p, today = new Date(), query = '') {
     } else reasons.push(`pay below floor: ${formatSalary(j)}`);
   } else if (j.salaryMin) { score += 4;
     reasons.push(`pay stated: ${formatSalary(j)} +4`); }
+  else reasons.push('pay not stated');
   const age = daysOld(j.postedAt, today);
   if (age != null) {
     if (age <= 3) { score += 8; reasons.push(`fresh (${age}d old) +8`); }
@@ -217,6 +273,13 @@ export function scoreJob(j, p, today = new Date(), query = '') {
     else if (age <= 30) { score += 2; reasons.push(`${age}d old +2`); }
     else reasons.push(`stale (${age}d old)`);
   }
+  // Empty rows demote: 2+ missing fields cost points (one missing
+  // field is normal — e.g. pay not stated already earns no +4).
+  const thin = thinFields(j);
+  if (thin.length >= 2) {
+    const penalty = Math.min(8, (thin.length - 1) * 2);
+    score -= penalty;
+    reasons.push(`thin posting −${penalty} (no ${thin.join(', ')})`); }
   if (j.deadline) { const left = daysOld(j.deadline, today);
     if (left != null && left > 0) {
       reasons.push(`deadline passed ${left}d ago`);
@@ -730,14 +793,21 @@ function upsert(store, j) {
   store.jobs[j.id] = j;
   return [j, true];
 }
+// Tie-breaks after score/query fit: Nigeria first, then pay
+// (stated + higher, USD-normalised), then complete rows over
+// empty ones, then freshest. Equal scores must not fall through
+// to alphabetical foreign rows.
 const ranked = (store, p, query = '') => Object.values(store.jobs)
   .map(j => { const [score, reasons] = scoreJob(j, p, new Date(), query);
     return { ...j, score, scoreReasons: reasons,
       queryHits: queryFit(j, query).hits }; })
   .sort((a, b) => b.score - a.score || b.queryHits - a.queryHits ||
+    (isNigeriaJob(b) ? 1 : 0) - (isNigeriaJob(a) ? 1 : 0) ||
+    payRank(b) - payRank(a) ||
+    thinFields(a).length - thinFields(b).length ||
     String(b.postedAt || '').localeCompare(String(a.postedAt || '')) ||
-    (b.salaryMin || 0) - (a.salaryMin || 0) ||
     a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
+export const rankedJobs = ranked;
 // List/digest keep discriminating on the last search term while
 // the profile is empty; a real profile ranks on its own targets.
 const rankQuery = (store, p) =>
@@ -791,40 +861,71 @@ export async function embeddedSearch(ctx, store, key, query, fetchImpl) {
 const HELP = '🧭 *JOBFORGE — real jobs, ranked for you*\n' +
   'Jobs found, ranked, drafted. You always send applications yourself.\n' +
   '│ .jobforge search <words> — search every board now\n' +
-  '│ .jobforge list — your top matches\n' +
-  '│ .jobforge show <id> — full posting + why it scored\n' +
-  '│ .jobforge save <id> / dismiss <id>\n' +
-  '│ .jobforge draft <id> — cover-letter draft for your review\n' +
+  '│ .jobforge list — your top matches, page by page\n' +
+  '│ Tap a posting to view it, save it, dismiss it or draft\n' +
+  '│ a cover letter for your review\n' +
   '│ .jobforge drafts — draft queue\n' +
   '│ .jobforge digest — what is new for you\n' +
   '│ .jobforge profile — your profile + completeness\n' +
   '│ .jobforge onboard — answer questions so ranking knows you\n' +
   '│ .jobforge sources — boards + rung status\n' +
   '│ Boards: Jobberman 🇳🇬 · RemoteOK · Remotive · Arbeitnow · Jobicy · Hacker News';
-const shortTitle = j => { const t = cleanWs(j.title);
-  return t.length > 26 ? t.slice(0, 25).trimEnd() + '…' : t; };
-// Buttons say WHICH posting (live defect: generic "View posting"
-// for posting #1 only, no door to the other shown postings).
-const jobButtons = (j, rank) => {
-  const tag = rank ? `${rank}. ` : '';
-  return [btn(`👀 ${tag}${shortTitle(j)}`, `.jobs show ${j.id}`),
-    btn(`⭐ Save ${tag}${shortTitle(j)}`, `.jobs save ${j.id}`),
-    btn(`✍️ Draft ${tag}${shortTitle(j)}`, `.jobs draft ${j.id}`),
-    btn(`🚫 Not ${tag}${shortTitle(j)}`, `.jobs dismiss ${j.id}`)]; };
-const postingDoors = jobs => jobs.map((j, i) =>
-  btn(`👀 ${i + 1}. ${shortTitle(j)}`, `.jobs show ${j.id}`));
+// Buttons say WHICH posting — rank, title AND company (same
+// title at two companies must not read as one door). Company is
+// preserved when truncating; the title gives up the space.
+// Internal id rides the payload only, never the label.
+const doorLabel = (verb, j, rank) => {
+  const prefix = `${verb} ${rank ? rank + '. ' : ''}`;
+  let company = cleanWs(j.company);
+  if (company.length > 16) company = company.slice(0, 15).trimEnd() + '…';
+  const suffix = company ? ` @ ${company}` : '';
+  const room = 40 - prefix.length - suffix.length;
+  let title = cleanWs(j.title);
+  if (title.length > room)
+    title = title.slice(0, Math.max(6, room - 1)).trimEnd() + '…';
+  return prefix + title + suffix;
+};
+const jobButtons = (j, rank) => [
+  btn(doorLabel('👀', j, rank), `.jobs show ${j.id}`),
+  btn(doorLabel('⭐ Save', j, rank), `.jobs save ${j.id}`),
+  btn(doorLabel('✍️ Draft', j, rank), `.jobs draft ${j.id}`),
+  btn(doorLabel('🚫 Not', j, rank), `.jobs dismiss ${j.id}`)];
+const postingDoors = (jobs, offset = 0) => jobs.map((j, i) =>
+  btn(doorLabel('👀', j, offset + i + 1), `.jobs show ${j.id}`));
 // Sequential rank first (live defect: five equal [18] with no
 // order); score stays as the why, rank is the reading order.
+// No visible #id — it competed with the rank; id stays internal
+// (button payloads). Pay absence is named, source is cased.
 const jobText = (j, rank) => {
   const bits = [`${rank ? rank + '. ' : ''}[${Math.round(j.score ?? 0)}] *${cleanWs(j.title)}*`];
   if (cleanWs(j.company)) bits.push(`@ ${cleanWs(j.company)}`);
   if (cleanWs(j.location)) bits.push(`(${cleanWs(j.location)})`);
-  const sal = formatSalary(j);
-  if (sal) bits.push(sal);
-  bits.push(`via ${j.source}${j.sources?.length ? ' +' + j.sources.join(', ') : ''}`);
-  return cleanWs(bits.join(' ')) + `\n#${j.id} ${j.url}`;
+  bits.push(formatSalary(j) || 'pay not stated');
+  bits.push(`via ${sourceLabel(j.source)}${j.sources?.length
+    ? ' +' + j.sources.map(sourceLabel).join(', ') : ''}`);
+  return cleanWs(bits.join(' ')) + (j.url ? `\n${j.url}` : '');
 };
-const jobList = jobs => jobs.map((j, i) => jobText(j, i + 1));
+const jobList = (jobs, offset = 0) =>
+  jobs.map((j, i) => jobText(j, offset + i + 1));
+// Pagination: More sends the NEXT page only (never page 1 again),
+// and every page carries a further More until the last page,
+// which carries none. Page rides the payload (.jobs list 2).
+export const JOB_PAGE_SIZE = 5;
+const pageOf = (all, page) => {
+  const pages = Math.max(1, Math.ceil(all.length / JOB_PAGE_SIZE));
+  const p = Math.min(pages, Math.max(1, Math.floor(page) || 1));
+  const start = (p - 1) * JOB_PAGE_SIZE;
+  return { jobs: all.slice(start, start + JOB_PAGE_SIZE),
+    page: p, pages, start, end: Math.min(all.length,
+      start + JOB_PAGE_SIZE) };
+};
+const pageButtons = ({ page, pages }) => [
+  ...(page < pages
+    ? [btn(`🏆 More matches — page ${page + 1} of ${pages}`,
+        `.jobs list ${page + 1}`)] : []),
+  ...(page > 1
+    ? [btn(`⬅️ Page ${page - 1} of ${pages}`, `.jobs list ${page - 1}`)]
+    : [])];
 export function parseEmbedded(text) {
   const t = String(text || '').trim()
     .replace(/^[./!]jobs?\b/i, '').trim();
@@ -859,13 +960,21 @@ export async function embeddedJobForge(ctx, text, key,
     for (const j of Object.values(store.jobs))
       counts[j.status] = (counts[j.status] || 0) + 1;
     const last = store.lastSearch;
+    // Header internals (fetched counts, boards down, store
+    // breakdown) are owner-only; everyone else gets boards +
+    // their own match/draft counts.
     return R('🧭 *JOBFORGE — boards & your matches*\n' +
-      `│ Boards: ${DEFAULT_EMBED_SOURCES.join(' · ')}\n` +
-      `│ Stored: ${Object.keys(store.jobs).length} jobs ` +
-      `(${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}) · ${store.drafts.length} drafts\n` +
-      (last ? `│ Last search: "${last.query || 'all'}" — ${last.fetched} fetched, ${last.fresh} new` +
-        (last.failed.length ? `, down: ${last.failed.join(', ')}` : '') + '\n'
-        : '│ No search yet this install.\n') +
+      `│ Boards: ${DEFAULT_EMBED_SOURCES.map(sourceLabel).join(' · ')}\n` +
+      (ctx?.isOwner
+        ? `│ Stored: ${Object.keys(store.jobs).length} jobs ` +
+          `(${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}) · ${store.drafts.length} drafts\n` +
+          (last ? `│ Last search: "${last.query || 'all'}" — ${last.fetched} fetched, ${last.fresh} new` +
+            (last.failed.length
+              ? `, down: ${last.failed.map(sourceLabel).join(', ')}` : '') + '\n'
+            : '│ No search yet this install.\n')
+        : `│ Your matches: ${Object.keys(store.jobs).length} stored · ${store.drafts.length} drafts\n` +
+          (last ? `│ Last search: "${last.query || 'all'}"\n`
+            : '│ No search yet.\n')) +
       '│ Search any time: .jobforge search <words> — you always send applications yourself.',
       { buttons: [btn('🔎 Search jobs', '.jobs search'),
         btn('🏆 My top matches', '.jobs list')] });
@@ -875,26 +984,36 @@ export async function embeddedJobForge(ctx, text, key,
     let report;
     try { report = await embeddedSearch(ctx, store, key, arg, doFetch); }
     catch (e) {
-      return R(`🧭 *JOBFORGE — every board failed*\n│ ${e.message}\n│ Your stored matches are still here; nothing was faked.`,
+      return R('🧭 *JOBFORGE — every board failed*\n' +
+        (ctx?.isOwner ? `│ ${e.message}\n`
+          : '│ The boards could not be reached just now.\n') +
+        '│ Your stored matches are still here; nothing was faked.',
         { buttons: [btn('🏆 Show stored matches', '.jobs list'),
           btn('🔁 Try again', '.jobs search')] });
     }
     const failed = report.perSource.filter(s => !s.ok);
     const all = ranked(store, p, report.query)
       .filter(j => j.status !== 'dismissed');
-    const jobs = all.slice(0, 5);
-    const lines = [`🧭 *JOBFORGE* — showing ${jobs.length} of ` +
-      `${all.length} postings for "${cleanWs(report.query) || 'you'}" ` +
-      `(${report.fetched} fetched, ${report.fresh} new, ` +
-      `${report.merged} duplicates merged)` +
-      (failed.length ? `. Boards down: ${failed.map(s => s.source).join(', ')}` : '') +
+    const pg = pageOf(all, 1);
+    const jobs = pg.jobs;
+    // Fetched/new/merged/boards-down are header internals:
+    // owner-only. Everyone else sees range + query + order.
+    const lines = [`🧭 *JOBFORGE* — showing ${jobs.length
+        ? `${pg.start + 1}–${pg.end}` : 0} of ` +
+      `${all.length} postings for "${cleanWs(report.query) || 'you'}"` +
+      (ctx?.isOwner
+        ? ` (${report.fetched} fetched, ${report.fresh} new, ` +
+          `${report.merged} duplicates merged)` +
+          (failed.length ? `. Boards down: ${failed
+            .map(s => sourceLabel(s.source)).join(', ')}` : '')
+        : '') +
       ' — best first, ranked for you.'];
-    lines.push(...jobList(jobs));
+    lines.push(...jobList(jobs, pg.start));
     if (!completeness(p).ready)
       lines.push('Ranking sharpens with your profile (target titles + skills): .jobforge onboard');
     return R(lines.join('\n\n'), { exactButtons: true, buttons: jobs.length
-      ? [...postingDoors(jobs),
-         btn('🏆 More matches', '.jobs list'),
+      ? [...postingDoors(jobs, pg.start),
+         ...pageButtons(pg),
          btn('📰 Digest', '.jobs digest')]
       : [btn('🧭 Set up my profile', '.jobs onboard')] });
   }
@@ -902,14 +1021,17 @@ export async function embeddedJobForge(ctx, text, key,
   if (intent === 'list') {
     const all = ranked(store, p, rankQuery(store, p))
       .filter(j => j.status !== 'dismissed');
-    const jobs = all.slice(0, 8);
-    if (!jobs.length)
+    if (!all.length)
       return R('No jobs stored yet. Search first — e.g. .jobforge search accountant',
         { buttons: [btn('🔎 Search now', '.jobs search')] });
-    return R(`🧭 *Your matches* — showing ${jobs.length} of ` +
-      `${all.length} postings, best first.\n\n` +
-      jobList(jobs).join('\n\n'),
-      { exactButtons: true, buttons: [...postingDoors(jobs),
+    // .jobs list [page] — More payloads land here with the next
+    // page number; out-of-range clamps to the last page.
+    const pg = pageOf(all, parseInt(arg, 10) || 1);
+    return R(`🧭 *Your matches* — showing ${pg.start + 1}–${pg.end} of ` +
+      `${all.length} postings (page ${pg.page} of ${pg.pages}), best first.\n\n` +
+      jobList(pg.jobs, pg.start).join('\n\n'),
+      { exactButtons: true, buttons: [...postingDoors(pg.jobs, pg.start),
+        ...pageButtons(pg),
         btn('🔎 Search fresh jobs', '.jobs search'),
         btn('📰 Digest', '.jobs digest')] });
   }
@@ -918,7 +1040,7 @@ export async function embeddedJobForge(ctx, text, key,
     const m = arg.match(/\d+/);
     const stored = m ? store.jobs[m[0]] : null;
     if (!stored)
-      return R(`Which job? Send .jobforge list, then .jobforge ${intent} <id>.`,
+      return R('Which job? Send .jobforge list, then tap the posting.',
         { buttons: [btn('🏆 My top matches', '.jobs list')] });
     const [score, reasons] = scoreJob(stored, p, new Date(), rankQuery(store, p));
     const j = { ...stored, score, scoreReasons: reasons };
@@ -935,7 +1057,7 @@ export async function embeddedJobForge(ctx, text, key,
     if (intent === 'save' || intent === 'dismiss') {
       stored.status = intent === 'save' ? 'saved' : 'dismissed';
       return R(cleanWs(`${intent === 'save' ? '⭐ Saved' : '🚫 Dismissed'}: ${j.title} @ ${j.company || '?'}`),
-        { buttons: [btn('🏆 More matches', '.jobs list')] });
+        { buttons: [btn('🏆 My top matches', '.jobs list')] });
     }
     const draft = draftApplication(stored, p);
     const rec2 = { id: ++store.draftSeq, jobId: stored.id,
@@ -943,12 +1065,12 @@ export async function embeddedJobForge(ctx, text, key,
     store.drafts.push(rec2);
     if (store.drafts.length > 100) store.drafts = store.drafts.slice(-100);
     stored.status = 'drafted';
-    return R(cleanWs(`✍️ Draft #${rec2.id} queued for ${j.title} @ ${j.company || '?'}.`) +
+    return R(cleanWs(`✍️ Draft queued for ${j.title} @ ${j.company || '?'}.`) +
       (draft.missingInfo.length
         ? `\nFill before sending: ${draft.missingInfo.join(', ')}` : '') +
       `\n\n${draft.coverLetter}\n\nReview it, then apply yourself at the posting link — JobForge never submits for you.`,
       { buttons: [btn('📥 Draft queue', '.jobs drafts'),
-        btn('🏆 More matches', '.jobs list')] });
+        btn('🏆 My top matches', '.jobs list')] });
   }
 
   if (intent === 'drafts') {
@@ -957,9 +1079,9 @@ export async function embeddedJobForge(ctx, text, key,
         { buttons: [btn('🏆 My top matches', '.jobs list')] });
     return R(store.drafts.slice(-10).map(d => {
       const j = store.jobs[d.jobId];
-      return `Draft #${d.id} [${d.status}] ${j?.title || '?'} @ ${j?.company || '?'}` +
+      return `✍️ [${d.status}] ${j?.title || '?'} @ ${j?.company || '?'}` +
         (d.missingInfo.length ? ` · missing ${d.missingInfo.length}` : '');
-    }).join('\n'), { buttons: [btn('🏆 More matches', '.jobs list')] });
+    }).join('\n'), { buttons: [btn('🏆 My top matches', '.jobs list')] });
   }
 
   if (intent === 'digest') {

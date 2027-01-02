@@ -61,7 +61,7 @@ test('embedded search: no JOBFORGE_URL, boards merged, down board named', async 
     { fetchImpl: fakeFetch, env: {} });
   assert.match(r.text, /JOBFORGE/);
   assert.match(r.text, /Accountant/);
-  assert.match(r.text, /Boards down: jobicy/);
+  assert.match(r.text, /Boards down: Jobicy/);
   assert.match(r.text, /duplicates merged/);
   assert.ok(r.buttons.some(b => /^\.jobs (show|save|list)/.test(b.id)));
   assert.ok(ctx.peace.db.jobforge.jobs);
@@ -94,7 +94,8 @@ test('embedded lifecycle: onboard -> list -> show -> save -> draft -> digest', a
   prof.email = 'ada@example.com'; prof.summary = 'Books kept clean.';
   r = await embeddedJobForge(ctx, '.jobs list', 'owner',
     { fetchImpl: fakeFetch });
-  const id = r.text.match(/#(\d+)/)[1];
+  const id = r.buttons.find(b => /^\.jobs show \d+$/.test(b.id)).id.split(' ')[2];
+  assert.ok(!/#\d+/.test(r.text), r.text);
   r = await embeddedJobForge(ctx, `.jobs show ${id}`, 'owner',
     { fetchImpl: fakeFetch });
   assert.match(r.text, /Why this score/);
@@ -103,12 +104,12 @@ test('embedded lifecycle: onboard -> list -> show -> save -> draft -> digest', a
   assert.match(r.text, /Saved/);
   r = await embeddedJobForge(ctx, `.jobs draft ${id}`, 'owner',
     { fetchImpl: fakeFetch });
-  assert.match(r.text, /Draft #1 queued/);
+  assert.match(r.text, /Draft queued/);
   assert.match(r.text, /Ada Lovelace/);
   assert.match(r.text, /never submits/);
   r = await embeddedJobForge(ctx, '.jobs drafts', 'owner',
     { fetchImpl: fakeFetch });
-  assert.match(r.text, /Draft #1/);
+  assert.match(r.text, /\[draft\] Accountant/);
   r = await embeddedJobForge(ctx, '.jobs digest', 'owner',
     { fetchImpl: fakeFetch });
   assert.match(r.text, /JobForge digest/);
@@ -117,7 +118,7 @@ test('embedded lifecycle: onboard -> list -> show -> save -> draft -> digest', a
     { fetchImpl: fakeFetch });
   assert.match(r.text, /boards & your matches/);
   assert.ok(!/rung|JOBFORGE_URL/.test(r.text), r.text);
-  assert.match(r.text, /jobberman/);
+  assert.match(r.text, /Jobberman/);
 });
 
 test('external preferred when set; down external falls back embedded', async () => {
