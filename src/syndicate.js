@@ -58,19 +58,35 @@ export function ensureSyndicate(g){
  if(!g.name||g.name.includes('@')) g.name=slug(g.id||'')||'Gang';
  g.id=slug(typeof g.id==='string'&&g.id?g.id:g.name);
  syncTreasury(g); // diamonds derived, never drift; corrupt treasury -> 0
- g.wins=intOf(g.wins); g.losses=intOf(g.losses);
- g.fortressTier=intOf(g.fortressTier,1,100)||1; g.turrets=intOf(g.turrets); g.armory=intOf(g.armory);
+ // next74: exact generated envelopes — wins/rep step by single
+ // digits per war, turrets/armory by +200 per upgrade; 1e12 is junk.
+ g.wins=intOf(g.wins,0,100000); g.losses=intOf(g.losses,0,100000);
+ g.fortressTier=intOf(g.fortressTier,1,100)||1;
+ g.turrets=intOf(g.turrets,0,20000); g.armory=intOf(g.armory,0,20000);
  g.heat=intOf(g.heat,0,100); if(!Number.isFinite(g.heatAt)||g.heatAt<=0)g.heatAt=Date.now();
+ if(!Array.isArray(g.members))g.members=[];
+ g.members=[...new Set(g.members.filter(m=>typeof m==='string'&&m.includes('@')))].slice(0,MAX_OPERATIVES);
  if(!g.personalVaults||typeof g.personalVaults!=='object'||Array.isArray(g.personalVaults))g.personalVaults={};
- for(const k of Object.keys(g.personalVaults)){ const v=intOf(g.personalVaults[k]); if(v>0)g.personalVaults[k]=v; else delete g.personalVaults[k]; }
+ // Sealed money answers to a roster operative only, inside the same
+ // ₦100M envelope as the war chest; banana keys never render/seal.
+ for(const k of Object.keys(g.personalVaults)){ const v=intOf(g.personalVaults[k],0,100000000);
+   if(v>0&&g.members.includes(k))g.personalVaults[k]=v; else delete g.personalVaults[k]; }
  g.shieldUntil=liveUntil(g.shieldUntil)||0; if(!liveUntil(g.calmUntil))g.calmUntil=0; if(!liveUntil(g.peaceUntil))g.peaceUntil=0;
  g.safehouse=!!g.safehouse; g.closed=!!g.closed;
  if(!g.ranks||typeof g.ranks!=='object'||Array.isArray(g.ranks))g.ranks={};
- for(const k of Object.keys(g.ranks)) if(rankIdx(g.ranks[k])<0)g.ranks[k]='operative';
- if(!Array.isArray(g.members))g.members=[];
- g.members=[...new Set(g.members.filter(m=>typeof m==='string'&&m.includes('@')))].slice(0,MAX_OPERATIVES);
- if(!Array.isArray(g.log))g.log=[]; g.log=g.log.filter(e=>e&&typeof e==='object').slice(-100);
- g.rep=intOf(g.rep); g.territoryPts=intOf(g.territoryPts);
+ for(const k of Object.keys(g.ranks)){
+   if(!g.members.includes(k)) delete g.ranks[k];
+   else if(rankIdx(g.ranks[k])<0)g.ranks[k]='operative'; }
+ if(!Array.isArray(g.log))g.log=[];
+ g.log=g.log.filter(e=>e&&typeof e==='object'&&!Array.isArray(e)&&
+   typeof e.at==='number'&&Number.isFinite(e.at)&&e.at>0).slice(-100)
+   .map(e=>({at:Math.floor(e.at),
+     type:typeof e.type==='string'?e.type.slice(0,40):'event',
+     by:typeof e.by==='string'?e.by.slice(0,80):'',
+     note:typeof e.note==='string'?e.note.slice(0,120):''}));
+ if(!Array.isArray(g.groups))g.groups=[];
+ g.groups=[...new Set(g.groups.filter(x=>typeof x==='string'&&x.endsWith('@g.us')))].slice(0,500);
+ g.rep=intOf(g.rep,0,100000); g.territoryPts=intOf(g.territoryPts,0,100000);
  if(!g.bunker||typeof g.bunker!=='object')g.bunker={guests:[],blast:null};
  if(!Array.isArray(g.bunker.guests))g.bunker.guests=[];
  g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&liveUntil(x.until)).slice(0,9);

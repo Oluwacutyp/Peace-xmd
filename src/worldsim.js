@@ -570,7 +570,9 @@ const normalizeTourney = (ctx, db) => {
       entrants: [], at: Date.now(), champion: null };
     return db.tourney;
   }
-  const entry = intOf(t.entry, 0, Math.floor(Number.MAX_SAFE_INTEGER / 16));
+  // next74: escrow cash envelope (mission/lot sibling) — a legacy
+  // 1e12 entry refunds/pays at most ₦10M a head, never a trillion pot.
+  const entry = intOf(t.entry, 0, 10000000);
   const people = [], dups = [];
   for (const e of (Array.isArray(t.entrants) ? t.entrants : [])) {
     if (!e || typeof e.jid !== 'string' || !e.jid || isPeace(ctx, e.jid) || !existingOperative(ctx.peace, e.jid)) continue;

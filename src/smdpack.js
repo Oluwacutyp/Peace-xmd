@@ -45,15 +45,47 @@ export const ticketLabel = intent => LABELS[intent] || 'Support';
 // never a spread over attacker-sized state.
 const cleanRows = (v, cap) => (Array.isArray(v) ? v.slice(-cap) : [])
   .filter(r => !!r && typeof r === 'object' && !Array.isArray(r));
+// next74: exact generated ticket shape on every touch — sequential
+// id inside 1..1e6, known intent/status, string grade/text/from.
+// Junk rows (text:42 internal'd .tickets, id 1e12, dupe ids) drop or
+// normalize; a real ticket survives untouched. Seq derives from the
+// cleaned queue, never a legacy 1e12.
+export function cleanSupport(db) {
+  const seen = new Set(); const rows = [];
+  for (const t of cleanRows(db.supportQueue, 10000)) {
+    const id = (typeof t.id === 'number' && Number.isInteger(t.id) &&
+      t.id >= 1 && t.id <= 1000000) ? t.id : 0;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    // Sanitize in place: callers hold ticket references across doors.
+    rows.push(Object.assign(t, { id,
+      at: (typeof t.at === 'number' && Number.isFinite(t.at) && t.at > 0)
+        ? Math.floor(t.at) : 0,
+      from: typeof t.from === 'string' ? t.from.slice(0, 80) : '',
+      intent: LABELS[t.intent] ? t.intent : 'support',
+      grade: typeof t.grade === 'string' && t.grade ? t.grade.slice(0, 40) : 'P3',
+      text: typeof t.text === 'string' ? t.text.slice(0, 500) : '',
+      status: ['open', 'closed', 'refused'].includes(t.status)
+        ? t.status : 'open',
+      ...(typeof t.note === 'string' ? { note: t.note.slice(0, 300) } : {}),
+      ...(typeof t.lastCmd === 'string'
+        ? { lastCmd: t.lastCmd.slice(0, 80) } : {}),
+      ...(typeof t.patchDraft === 'string'
+        ? { patchDraft: t.patchDraft.slice(0, 5000) } : {}) }));
+    if (rows.length >= 500) break;
+  }
+  db.supportQueue = rows;
+  const maxId = rows.reduce((m, t) => Math.max(m, t.id), 0);
+  const seq = (typeof db.ticketSeq === 'number' &&
+    Number.isInteger(db.ticketSeq) && db.ticketSeq >= maxId &&
+    db.ticketSeq <= 1000000) ? db.ticketSeq : maxId;
+  db.ticketSeq = seq;
+  return rows;
+}
 export function createTicket(db, { from, intent, grade, text, status = 'open', lastCmd = '', lastError = '', context = null }) {
-  db.supportQueue = cleanRows(db.supportQueue, 10000)
-    .filter(t => Number.isFinite(Number(t.id)));
+  cleanSupport(db);
   // Permanent sequence lives outside the queue so trimming never reuses ids.
-  let maxId = Number.isFinite(Number(db.ticketSeq))
-    ? Math.max(0, Math.floor(Number(db.ticketSeq))) : 0;
-  for (const t of db.supportQueue)
-    maxId = Math.max(maxId, Math.floor(Number(t.id)) || 0);
-  db.ticketSeq = maxId + 1;
+  db.ticketSeq = Math.min(1000000, db.ticketSeq + 1);
   const ticket = { id: db.ticketSeq, at: Date.now(), from, intent, grade,
     text: String(text || '').slice(0, 500), status, lastCmd, lastError,
     ...(context ? { context } : {}) };
@@ -65,8 +97,8 @@ export function createTicket(db, { from, intent, grade, text, status = 'open', l
   }
   return ticket;
 }
-export const findTicket = (db, id) => cleanRows(db.supportQueue, 10000)
-  .find(t => t.id === Number(String(id).replace(/^#?T/i, '')) || t.id === id) || null;
+export const findTicket = (db, id) => cleanSupport(db)
+  .find(t => t.id === Number(String(id).replace(/^#?T/i, ''))) || null;
 export function closeTicket(db, id, note = '') {
   const t = findTicket(db, id);
   if (!t) return null;
@@ -149,7 +181,7 @@ const cmd = (name, category, desc, run, opts = {}) => C.push({ name, category, d
   ownerOnly: !!opts.ownerOnly, groupOnly: false, adminOnly: !!opts.adminOnly });
 
 cmd('tickets', 'owner', 'Support tickets: list open (owner)', ctx => {
-  const open = (ctx.peace.db.supportQueue || []).filter(t => t.status === 'open');
+  const open = cleanSupport(ctx.peace.db).filter(t => t.status === 'open');
   if (!open.length) return R('🛟 No open tickets. Peace reigns.');
   return R(['🛟 *OPEN TICKETS*', ...open.slice(-15).map(t =>
     `#${t.id} ${ticketLabel(t.intent)} · ${t.grade} · ${t.text.slice(0, 80)}`)].join('\n') +

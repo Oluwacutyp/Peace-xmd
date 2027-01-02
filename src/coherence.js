@@ -99,8 +99,10 @@ export function cardTextFallback(reply, note) {
 // of whatever the treasury holds right now. Every door that moves
 // treasury (deposit/withdraw/share/upgrade/shield/lowkey/raid/
 // gangwar/tithe/bunker-repair) reads the same derived number.
+// next74: clan treasury envelope — upgrade costs top at ₦50M, so a
+// legacy 1e12 treasury is junk, never a withdrawable mint.
 const moneyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
-  ? Math.floor(v) : 0;
+  ? Math.min(100000000, Math.floor(v)) : 0;
 export const treasuryDiamonds = g => Math.floor(moneyOf(g?.treasury) / 1000);
 export function syncTreasury(g) {
   if (!g) return 0;
