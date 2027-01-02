@@ -20,6 +20,20 @@ const cmd = (name, desc, run, opts = {}) =>
   C.push({ name, category: 'games', desc, run, usage: opts.usage || `.${name}`,
     aliases: opts.aliases || [], ownerOnly: false, groupOnly: false, adminOnly: false });
 
+// next77: junk streak entries internal'd .gamestats and a
+// 1e12 streak rendered at face. Only generated games, counts
+// clamped, real streaks kept.
+const streakLine = u => {
+  if (!u.streaks || typeof u.streaks !== 'object'
+      || Array.isArray(u.streaks)) return '';
+  const cnt = v => Number.isFinite(v) && v > 0
+    ? Math.min(100000, Math.floor(v)) : 0;
+  const rows = ['trivia', 'scramble', 'maths', 'raid']
+    .filter(k => u.streaks[k] && typeof u.streaks[k] === 'object'
+      && !Array.isArray(u.streaks[k]))
+    .map(k => `${k} 🔥${cnt(u.streaks[k].cur)} (best ${cnt(u.streaks[k].best)})`);
+  return rows.length ? `🎯 ` + rows.join(' · ') + '\n' : '';
+};
 cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx => {
   // Door guard (next64): junk gameStats rendered undefined.
   const raw = ctx.u.gameStats;
@@ -32,7 +46,7 @@ cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx =>
   const rate = s.played ? Math.round((s.wins / s.played) * 100) : 0;
   return R(`🎮 *${ctx.u.name} — GAME STATS*\n🏆 Wins ${s.wins} · 💀 Losses ${s.losses} · 🤝 Draws ${s.draws} (${rate}% win rate)\n` +
     `🔥 Streak ${s.streak} · Best streak ${s.best} · Played ${s.played}\n💰 Wager earnings ${fmt(s.earned)}\n` +
-    (ctx.u.streaks ? `🎯 ` + Object.entries(ctx.u.streaks).map(([k, v]) => `${k} 🔥${v.cur} (best ${v.best})`).join(' · ') + '\n' : '') +
+    streakLine(ctx.u) +
     `Challenge: .ttt @user [bet] · .rps @user rock [bet] · .connect4 @user [bet]`, { buttons: ['.topgames', '.wordle'] });
 }, { aliases: ['mystats', 'winrate'] });
 

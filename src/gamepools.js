@@ -540,7 +540,17 @@ export function recordGame(u, result, earned = 0) {
 // Per-game streaks across scramble/maths/trivia/raid (pack 3): one record
 // .gamestats reads, win extends, loss resets, best kept forever.
 export function recordStreak(u, game, won) {
-  const s = ((u.streaks ??= {})[game] ??= { cur: 0, best: 0, wins: 0, played: 0 });
+  // next77: junk streak container/entry crashed the win door.
+  if (!u.streaks || typeof u.streaks !== 'object'
+      || Array.isArray(u.streaks)) u.streaks = {};
+  if (!u.streaks[game] || typeof u.streaks[game] !== 'object'
+      || Array.isArray(u.streaks[game]))
+    u.streaks[game] = { cur: 0, best: 0, wins: 0, played: 0 };
+  const s = u.streaks[game];
+  const cnt = v => Number.isFinite(v) && v > 0
+    ? Math.min(100000, Math.floor(v)) : 0;
+  s.cur = cnt(s.cur); s.best = cnt(s.best);
+  s.wins = cnt(s.wins); s.played = cnt(s.played);
   s.played++;
   if (won) { s.wins++; s.cur++; s.best = Math.max(s.best, s.cur); } else s.cur = 0;
   return s;

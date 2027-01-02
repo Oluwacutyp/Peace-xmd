@@ -38,6 +38,17 @@ const payWallet = (u, n) => {
 const bounded = (db, key, cap = 50) => {
   if (!db[key] || typeof db[key] !== 'object' || Array.isArray(db[key]))
     db[key] = {};
+  // next77: escrow cash envelope (tourney sibling) — a legacy
+  // 1e12 race/arena wager refunded/paid a trillion pot on
+  // expiry/accept; junk spectators crashed spectate. Wager
+  // clamps to the ₦10M envelope, spectators are JID strings.
+  for (const r of Object.values(db[key])) {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+    r.wager = intOf(r.wager, 0, 10000000);
+    if (r.spectators !== undefined)
+      r.spectators = (Array.isArray(r.spectators) ? r.spectators : [])
+        .filter(x => typeof x === 'string' && x).slice(0, 20);
+  }
   const keys = Object.keys(db[key]);
   if (keys.length > cap)
     for (const k of keys.slice(0, keys.length - cap))
@@ -100,14 +111,24 @@ const PLOTS = {
 };
 const ZONES = { residential: 1, commercial: 1.35, industrial: 1.2,
   mixed: 1.15 };
+const plainRec = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const stampOf = v => (typeof v === 'number' && Number.isFinite(v)
+  && v > 0 && v <= Date.now() + 60e3) ? v : 0;
 const propOf = (u, id) => {
-  u.property ??= {};
-  const p = u.property[id] ??= { zone: 'residential', tenants: 2,
-    condition: 70, hood: 50, lastRentAt: 0, evictAt: 0, noticeAt: 0 };
+  // next77: junk property container/record internal'd .property
+  // forever; a future rent stamp blocked rent for aeons.
+  if (!plainRec(u.property)) u.property = {};
+  if (!plainRec(u.property[id]))
+    u.property[id] = { zone: 'residential', tenants: 2,
+      condition: 70, hood: 50, lastRentAt: 0, evictAt: 0, noticeAt: 0 };
+  const p = u.property[id];
   p.tenants = intOf(p.tenants, 0, 20);
   p.condition = intOf(p.condition, 0, 100);
   p.hood = intOf(p.hood, 0, 100);
   if (!ZONES[p.zone]) p.zone = 'residential';
+  p.lastRentAt = stampOf(p.lastRentAt);
+  p.evictAt = stampOf(p.evictAt);
+  p.noticeAt = stampOf(p.noticeAt);
   return p;
 };
 cmd('property', 'economy',
@@ -289,9 +310,15 @@ const bestCar = u => Object.keys(CAR_CLOUT)
   .filter(id => intOf(u.cars?.[id]) > 0)
   .sort((a, b) => CAR_CLOUT[b] - CAR_CLOUT[a])[0] || null;
 const vehOf = u => {
-  const v = u.vehicle ??= { fuel: 60, condition: 80, insuredUntil: 0,
-    lastBusinessAt: 0 };
+  // next77: junk vehicle container internal'd .vehicle forever;
+  // a future business stamp blocked the run for aeons.
+  if (!plainRec(u.vehicle))
+    u.vehicle = { fuel: 60, condition: 80, insuredUntil: 0,
+      lastBusinessAt: 0 };
+  const v = u.vehicle;
   v.fuel = intOf(v.fuel, 0, 100); v.condition = intOf(v.condition, 0, 100);
+  v.insuredUntil = liveUntil(v.insuredUntil) || 0;
+  v.lastBusinessAt = stampOf(v.lastBusinessAt);
   return v;
 };
 cmd('vehicle', 'economy',
