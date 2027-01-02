@@ -1001,7 +1001,7 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
       // not wallet alone. Assets valued conservatively per unit.
       const assetValue = ['items','cars','shards'].reduce((a,k) =>
         a + Object.values(copy[k] || {}).reduce((x,q) =>
-          x + Math.min(1e6, (Number(q)||0) * 5000), 0), 0)
+          x + Math.max(0, Number(q)||0) * 5000, 0), 0) // uncapped: per-entry cap let qty whales trim too little
         + (copy.businesses?.length || 0) * 50000;
       const cash = (copy.wallet || 0) + (copy.bank || 0) + (copy.safe || 0);
       const total = cash + assetValue;

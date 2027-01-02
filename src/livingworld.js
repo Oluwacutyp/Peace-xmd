@@ -6,7 +6,7 @@
 // VIP = cosmetics/convenience/status only. Never power.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { recordStreak } from './gamepools.js';
-import { webhookEvent } from './corepack.js';
+import { webhookEvent, importPolicy } from './corepack.js';
 import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
 import { energyGate, burnForEnergy, tiredScale, maxEnergy } from './energy.js';
 import { momentReply } from './momentcard.js';
@@ -458,8 +458,10 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
   if (sub === 'import') {
     // One policy engine (full audit): charsave obeys the same
     // fresh/cap/approval/cooldown law as .importaccount/.bring.
+    // Validated policy only: a junk stored mode used to read as
+    // neither fresh nor cap, so a linked realm imported uncapped.
     const polObj = ctx.isGroup
-      ? (ctx.peace.db.importPolicy?.[ctx.chat] || { mode: 'fresh', cap: 0, cooldownDays: 30 })
+      ? importPolicy(ctx.peace.db, ctx.chat)
       : { mode: 'allowed', cap: 0, cooldownDays: 30 };
     const pol = polObj.mode;
     if (ctx.isGroup && pol === 'fresh' && !ctx.isTrueOwner)
@@ -511,12 +513,36 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
         return R('🔒 Debt lock: settle debt before importing this character.');
       if (typeof data.nonce === 'string' && data.nonce.length <= 128) db.charsaveNonces[data.nonce] = Date.now();
       if (ctx.isGroup && pol === 'cap' && polObj.cap > 0) {
-        const cash = finNonNeg(data.wallet) + finNonNeg(data.bank) + finNonNeg(data.safe);
-        if (cash > polObj.cap) { const k = polObj.cap / cash;
+        // Total-power cap, same law as .importaccount: cash + safe
+        // + asset estimate. Cash-only capping let an asset whale
+        // (100k pistols, 5k plots, galaxy pass) land whole under a
+        // capped group. Assets valued conservatively per unit,
+        // holdings trimmed to fit; pass never travels under cap.
+        const assetKeys = ['items', 'cars', 'shards', 'units', 'land'];
+        const assetValue = assetKeys.reduce((a, k) =>
+          a + Object.values(data[k] && typeof data[k] === 'object'
+            ? data[k] : {}).reduce((x, q) =>
+            x + finNonNeg(q) * 5000, 0), 0); // uncapped: per-entry cap let qty whales trim too little
+        const cash = finNonNeg(data.wallet) + finNonNeg(data.bank)
+          + finNonNeg(data.safe);
+        if (cash + assetValue > polObj.cap) {
+          const cashBudget = Math.max(0, polObj.cap - assetValue);
+          const k = cash > 0 ? cashBudget / cash : 0;
           data.wallet = Math.floor(finNonNeg(data.wallet) * k);
           data.bank = Math.floor(finNonNeg(data.bank) * k);
           data.safe = Math.floor(finNonNeg(data.safe) * k);
-          data.level = Math.min(finNonNeg(data.level) || 1, 10); }
+          if (assetValue > polObj.cap)
+            for (const key of assetKeys)
+              for (const iid of Object.keys(
+                  data[key] && typeof data[key] === 'object'
+                    ? data[key] : {}))
+                data[key][iid] = Math.floor(
+                  finNonNeg(data[key][iid]) * polObj.cap / assetValue);
+          data.level = Math.min(finNonNeg(data.level) || 1, 10);
+          data.galaxyPass = false;
+        }
+        data.nonExportable = Math.min(polObj.cap,
+          finNonNeg(data.wallet) + finNonNeg(data.bank));
       }
       if (ctx.isGroup) { db.imports ??= {}; db.imports[ctx.chat] ??= {};
         db.imports[ctx.chat][ctx.from] = Date.now();
@@ -534,6 +560,12 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
         if (data.gold) ctx.u.gold = data.gold;
         if (data.career) ctx.u.career = data.career;
         if (data.galaxyPass) ctx.u.galaxyPass = true;
+        // Capped import money stays in this realm (importaccount
+        // parity): re-export subtracts nonExportable.
+        if (finNonNeg(data.nonExportable) > 0)
+          ctx.u.nonExportable = Math.max(
+            finNonNeg(ctx.u.nonExportable),
+            finNonNeg(data.nonExportable));
         ctx.u.wins = Math.max(finNonNeg(ctx.u.wins), finNonNeg(data.wins));
         ctx.u.losses = Math.max(finNonNeg(ctx.u.losses), finNonNeg(data.losses));
       }
