@@ -46,6 +46,46 @@ const usd = n => '$' + Number(n).toLocaleString('en-US',
 const ngn = n => '₦' + Math.round(Number(n)).toLocaleString('en-NG');
 const chg = n => Number.isFinite(n)
   ? ` ${n >= 0 ? '🟢 +' : '🔴 '}${n.toFixed(2)}% 24h` : '';
+
+// next88: folio/watch exact generated shapes. Legacy junk
+// (qty/avg 1e18/string/negative/NaN, non-object holding,
+// 10000 keys; watch 5000 entries/objects/dupes) rendered
+// $NaN/absurd paper value and walls, and fed a huge
+// price-fetch id list. Writers cap qty<=1e9, folio<=20,
+// watch<=12; readers enforce the same shapes. Real
+// holdings/watch kept at face; over-envelope drops, never
+// clamps into a grant.
+const coinShape = v => typeof v === 'string' &&
+  /^[a-z0-9-]{2,40}$/.test(v) ? v : null;
+export const cleanFolio = u => {
+  const src = (u.folio && typeof u.folio === 'object' &&
+    !Array.isArray(u.folio)) ? u.folio : {};
+  const out = {};
+  for (const [id, h] of Object.entries(src)) {
+    if (Object.keys(out).length >= 20) break;
+    if (!coinShape(id) || !h || typeof h !== 'object' ||
+      Array.isArray(h)) continue;
+    const qty = typeof h.qty === 'number' &&
+      Number.isFinite(h.qty) ? h.qty : NaN;
+    const avg = typeof h.avg === 'number' &&
+      Number.isFinite(h.avg) ? h.avg : NaN;
+    if (!(qty > 0) || qty > 1e9) continue;
+    if (!(avg >= 0) || avg > 1e12) continue;
+    out[id] = { qty, avg };
+  }
+  return u.folio = out;
+};
+export const cleanWatch = u => {
+  const src = Array.isArray(u.watch) ? u.watch : [];
+  const out = [];
+  for (const w of src) {
+    if (out.length >= 12) break;
+    const id = coinShape(w);
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return u.watch = out;
+};
+
 const doors = [
   { label: '📈 Trading desk', id: '.desk' },
   { label: '💼 My portfolio', id: '.portfolio' },
@@ -67,7 +107,7 @@ export const TRADING_COMMANDS = [
         const id = coinId(ctx.args[1]);
         if (!id) return R('👁️ *.desk watch <coin>* — e.g. .desk watch btc · .desk watchlist',
           { buttons: doors });
-        u.watch = Array.isArray(u.watch) ? u.watch : [];
+        cleanWatch(u);
         if (sub === 'watch') {
           if (!u.watch.includes(id) && u.watch.length >= 12)
             return R('👁️ Watchlist full (12). .desk unwatch <coin> frees a slot.',
@@ -78,14 +118,16 @@ export const TRADING_COMMANDS = [
           { buttons: [{ label: '👁️ Watchlist prices', id: '.desk watchlist' }, ...doors.slice(1, 3)] });
       }
       try {
-        const ids = sub === 'watchlist' && u.watch?.length ? u.watch : TOP;
+        cleanWatch(u);
+        const ids = sub === 'watchlist' && u.watch.length ? u.watch : TOP;
         const [prices, fx, gold] = await Promise.all([
           coinPrices(ctx, ids),
           getJSON(ctx, 'https://open.er-api.com/v6/latest/USD').catch(() => null),
           getJSON(ctx, 'https://api.gold-api.com/price/XAU').catch(() => null)]);
         const rows = ids.filter(id => prices[id]).map(id =>
           `│ 🪙 *${SYM[id] || id}* ${usd(prices[id].usd)} · ${ngn(prices[id].ngn)}${chg(prices[id].usd_24h_change)}`);
-        const folio = u.folio && Object.keys(u.folio).length
+        cleanFolio(u);
+        const folio = Object.keys(u.folio).length
           ? `│ 💼 Portfolio: ${Object.keys(u.folio).length} holding(s) — .portfolio for live PnL`
           : '│ 💼 Portfolio empty — .portfolio add btc 0.01 starts paper trading';
         return R(['┌─ム 📈 *TRADING DESK* · live', ...rows,
@@ -102,7 +144,7 @@ export const TRADING_COMMANDS = [
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: async ctx => {
       const u = ctx.u || (ctx.u = {});
-      u.folio = (u.folio && typeof u.folio === 'object') ? u.folio : {};
+      cleanFolio(u);
       const sub = (ctx.args[0] || '').toLowerCase();
       if (sub === 'add' || sub === 'buy' || sub === 'sell') {
         const id = coinId(ctx.args[1]);
