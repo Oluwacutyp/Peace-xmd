@@ -275,11 +275,13 @@ async function postToChannel({ jid, caption, art, autoReact, aiDraft, topic }) {
   let text = caption;
   if (aiDraft && topic) text = (await draftCaption(topic)).caption;
   const img = art && fs.existsSync(art) ? fs.readFileSync(art) : null;
-  const sent = await sock.sendMessage(jid, img ? { image: img, caption: text } : { text });
+  const sent = await sendBounded(jid, img ? { image: img, caption: text } : { text },
+    undefined, 'channel post', 30000);
   if (autoReact && sent?.key) {
     // server_id arrives on ack; react best-effort, never block the post.
-    setTimeout(() => sock.sendMessage(jid,
-      { react: { text: '🥷🏼', key: sent.key } })
+    setTimeout(() => sendBounded(jid,
+      { react: { text: '🥷🏼', key: sent.key } }, undefined,
+      'chan auto-react', 10000)
       .catch(e => console.error('chan auto-react', e.message)), 4000).unref?.();
   }
   return { sent, artMissing: !!art && !img };
@@ -321,8 +323,9 @@ setInterval(async () => {
         }
         else { // ghost poll close: delete itself, then closing card
           let deleted = false;
-          if (d.msgId) deleted = await sock.sendMessage(d.chat,
-            { delete: { remoteJid: d.chat, id: d.msgId, fromMe: true } })
+          if (d.msgId) deleted = await sendBounded(d.chat,
+            { delete: { remoteJid: d.chat, id: d.msgId, fromMe: true } },
+            undefined, 'ghost delete', 10000)
             .then(() => true).catch(() => false);
           if (!deleted && requeueGhost(peace.db, d.id)) continue;
           // Card first, complete after: a failed card send leaves
@@ -1792,10 +1795,14 @@ const timeoutReply = (raw, from = '', chat = '') =>
   errorReply({ cmdText: raw, error: new Error('command timed out'),
     from, chat, registry: peace.retryRegistry });
 // One outbound pipeline (audit): EVERY send rides the bounded queue
-// with lane/backpressure — direct helpers included. Inside a queued
-// reply (sendContext) it sends directly to avoid queue deadlock.
+// with lane/backpressure — direct helpers, schedulers, connection/
+// owner notices, group guards/welcomes, antidelete and autoreact
+// included (sendbounded lane closed the outside-queue direct sites).
+// Inside a queued reply (sendContext) it sends directly to avoid
+// queue deadlock, still timeout-bounded.
 // Anti-ban gate law stays owner-set: delay, never drop/silence.
-const sendBounded = (chat, payload, opts, label, ms = 30000) => {
+const sendBounded = (chat, payload, opts, label, ms = 30000,
+    lane = 'background') => {
   const direct = () => withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
   if (sendContext.getStore()?.inside || !chat) return direct();
   return sendQueue.enqueue(() => sendContext.run({ inside: true }, async () => {
@@ -1805,7 +1812,7 @@ const sendBounded = (chat, payload, opts, label, ms = 30000) => {
     const out = await direct();
     gate.afterSend(chat, payload?.text || payload?.caption || '');
     return out;
-  }), chat, { timeoutMs: ms + 15000, lane: 'background' });
+  }), chat, { timeoutMs: ms + 15000, lane });
 };
 
 // Actions whose reply text CLAIMS a completed change ("✅ @x
@@ -1845,9 +1852,10 @@ async function runReplyActions(reply, msg, chat, only = null) {
       ok = false;
       console.error('action', a.type, e.message);
       if (!SILENT_ACTION_FAIL.has(a.type))
-        await sock.sendMessage(chat,
+        await sendBounded(chat,
           { text: friendlyActionError(a.type, e) },
-          msg ? { quoted: msg } : undefined).catch(() => {});
+          msg ? { quoted: msg } : undefined, 'action error', 10000)
+          .catch(() => {});
     }
   }
   return ok;
@@ -2173,8 +2181,8 @@ async function start() {
         recoverySent = true;
         const rec = peace.recovery;
         if (peace.owner && rec.digest)
-          await sock.sendMessage(peace.owner, { text: rec.digest })
-            .catch(() => {});
+          await sendBounded(peace.owner, { text: rec.digest },
+            undefined, 'owner digest', 15000, 'owner').catch(() => {});
         for (const e of rec.replay) {
           const r = await peace.handle({ from: e.from, chat: e.chat,
             text: e.text, mentions: [],
@@ -2187,15 +2195,16 @@ async function start() {
         const heldChats = [...new Set(rec.interrupted
           .filter(e => e.kind !== 'safe').map(e => e.chat))].slice(0, 5);
         for (const c of heldChats)
-          await sock.sendMessage(c, { text: '🥷 Back online — a ' +
+          await sendBounded(c, { text: '🥷 Back online — a ' +
             'command here was interrupted by a restart and was NOT ' +
             'replayed (it may already have landed). Re-issue it if ' +
-            'needed; .delivery journal has the record.' })
-            .catch(() => {});
+            'needed; .delivery journal has the record.' },
+            undefined, 'back online', 15000).catch(() => {});
       }
       if (peace.db.settings?.stealth) await sock.sendPresenceUpdate('unavailable').catch(() => {});
       if (peace.db.settings?.startmessage && peace.owner)
-        await sock.sendMessage(peace.owner, { text: `🥷 Peace-xmd connected · ${ALL_COMMANDS.length} commands` }).catch(() => {});
+        await sendBounded(peace.owner, { text: `🥷 Peace-xmd connected · ${ALL_COMMANDS.length} commands` },
+          undefined, 'owner connected', 15000, 'owner').catch(() => {});
       if (process.env.PEACE_UPDATE_NOTIFY !== 'off') {
         updateInfo = await checkForUpdate(VERSION).catch(() => updateInfo);
         if (updateInfo.updateAvailable) {
@@ -2204,7 +2213,8 @@ async function start() {
           if (peace.owner && peace.db.settings.lastUpdateNotified !== updateInfo.latest) {
             peace.db.settings.lastUpdateNotified = updateInfo.latest;
             peace.save?.();
-            await sock.sendMessage(peace.owner, { text: updateMessage(updateInfo) }).catch(() => {});
+            await sendBounded(peace.owner, { text: updateMessage(updateInfo) },
+              undefined, 'owner update', 15000, 'owner').catch(() => {});
           }
         }
       }
@@ -2216,8 +2226,9 @@ async function start() {
       console.log(`Reconnecting in ${backoff / 1000}s…`);
       peace.db.pulse ??= {}; peace.db.pulse.reconnects = (peace.db.pulse.reconnects || 0) + 1;
       webhookEvent(peace.db, 'disconnect', { code, backoff, reconnects: peace.db.pulse.reconnects }).catch(() => {});
-      if (peace.owner && sock) sock.sendMessage(peace.owner,
-        { text: `⚠️ Peace-xmd disconnected (code ${code}), reconnecting in ${backoff / 1000}s.` }).catch(() => {});
+      if (peace.owner && sock) sendBounded(peace.owner,
+        { text: `⚠️ Peace-xmd disconnected (code ${code}), reconnecting in ${backoff / 1000}s.` },
+        undefined, 'owner disconnect', 5000, 'owner').catch(() => {});
       setTimeout(start, backoff); backoff = Math.min(backoff * 2, 60000);
     }
   });
@@ -2283,12 +2294,14 @@ async function start() {
     if (decision.revert) {
       await sock.groupParticipantsUpdate(id, participants,
         action === 'promote' ? 'demote' : 'promote').catch(() => {});
-      await sock.sendMessage(id, { text: `🛡️ Unauthorised ${action} reverted — only the owner can change admins here.`,
-        mentions: [author] }).catch(() => {});
+      await sendBounded(id, { text: `🛡️ Unauthorised ${action} reverted — only the owner can change admins here.`,
+        mentions: [author] }, undefined, 'group guard', 15000, 'admin')
+        .catch(() => {});
       return;
     }
     if (decision.alert) { // author unknown: never silently trusted
-      await sock.sendMessage(id, { text: `🛡️ Admin ${action} with unverified author — not reverted (cannot attribute it). Admins, please verify this change was intended.` }).catch(() => {});
+      await sendBounded(id, { text: `🛡️ Admin ${action} with unverified author — not reverted (cannot attribute it). Admins, please verify this change was intended.` },
+        undefined, 'group guard', 15000, 'admin').catch(() => {});
       return;
     }
     // Join flood (defence residual): 8+ joins/30s under antispam —
@@ -2302,7 +2315,8 @@ async function start() {
          Date.now() - (g.defence?.lastJoinAlert || 0) < 60000);
       if (hit.kind === 'joinflood') {
         const r = defenceReply('joinflood', { count: hit.count });
-        await sock.sendMessage(id, { text: r.text }).catch(() => {});
+        await sendBounded(id, { text: r.text }, undefined, 'join flood',
+          15000, 'admin').catch(() => {});
       }
       peace.save?.();
     }
@@ -2317,22 +2331,26 @@ async function start() {
       if (action === 'add' && joinCode && jidOf(p).endsWith('@s.whatsapp.net')
           && !jidOf(p).split('@')[0].startsWith(joinCode)) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
-        await sock.sendMessage(id, { text: `🌍 ${tag} removed — only +${joinCode} numbers allowed here.`,
-          mentions: [p] }).catch(() => {});
+        await sendBounded(id, { text: `🌍 ${tag} removed — only +${joinCode} numbers allowed here.`,
+          mentions: [p] }, undefined, 'group guard', 15000, 'admin')
+          .catch(() => {});
         continue;
       }
       if (action === 'add' && (jidList(g.banned).includes(p) || fedBanHit(peace.db, id, p))) {
         await sock.groupParticipantsUpdate(id, [p], 'remove').catch(() => {});
-        await sock.sendMessage(id, { text: `🚫 ${tag} removed — banned here${fedBanHit(peace.db, id, p) ? ' (federation ban)' : ' (local ban)'}.`,
-          mentions: [p] }).catch(() => {});
+        await sendBounded(id, { text: `🚫 ${tag} removed — banned here${fedBanHit(peace.db, id, p) ? ' (federation ban)' : ' (local ban)'}.`,
+          mentions: [p] }, undefined, 'group guard', 15000, 'admin')
+          .catch(() => {});
         continue;
       }
       if (action === 'add' && g.welcome === true && !joinFlood && peace.db.settings?.gcevents !== false)
-        await sock.sendMessage(id, { text: (typeof g.welcomeText === 'string' && g.welcomeText ? g.welcomeText : '👋 Welcome @user! Send .menu to start.')
-          .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
+        await sendBounded(id, { text: (typeof g.welcomeText === 'string' && g.welcomeText ? g.welcomeText : '👋 Welcome @user! Send .menu to start.')
+          .replaceAll('@user', tag), mentions: [p] },
+          undefined, 'welcome', 15000).catch(() => {});
       if (action === 'remove' && g.goodbye === true && peace.db.settings?.gcevents !== false)
-        await sock.sendMessage(id, { text: (typeof g.goodbyeText === 'string' && g.goodbyeText ? g.goodbyeText : '👋 @user left.')
-          .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
+        await sendBounded(id, { text: (typeof g.goodbyeText === 'string' && g.goodbyeText ? g.goodbyeText : '👋 @user left.')
+          .replaceAll('@user', tag), mentions: [p] },
+          undefined, 'goodbye', 15000).catch(() => {});
     }
   });
 
@@ -2399,20 +2417,22 @@ async function start() {
             const kind = msg.message.imageMessage ? 'image'
               : msg.message.videoMessage ? 'video' : 'audio';
             const buf = await dlMedia(msg, 64).catch(() => null);
-            if (buf) await sock.sendMessage(peace.owner, { [kind]: buf,
+            if (buf) await sendBounded(peace.owner, { [kind]: buf,
               caption: `💾 Status from ${tagOf(msg.key.participant)}` +
                 `${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption
                   ? `: ${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption}` : ''}`,
-              mentions: [msg.key.participant] }).catch(() => {});
+              mentions: [msg.key.participant] }, undefined,
+              'status saver', 30000, 'owner').catch(() => {});
           }
           const r = parseStatusReaction(msg);
           if (r) {
             recordStatusReaction(peace.db, r);
             peace.save?.();
             console.log('status reaction', r.emoji, 'from', r.from);
-            if (peace.owner) await sock.sendMessage(peace.owner,
+            if (peace.owner) await sendBounded(peace.owner,
               { text: `${r.emoji} Status ${r.kind} reaction from ${tagOf(r.from)}`,
-                mentions: [r.from] }).catch(() => {});
+                mentions: [r.from] }, undefined, 'status reaction',
+              15000, 'owner').catch(() => {});
           }
           continue;
         }
@@ -2453,15 +2473,17 @@ async function start() {
           if (protoMsg.type === 0 && targetId && tombstoneMedia(peace.db, chat, targetId))
             peace.save();
           if (protoMsg.type === 0 && g.antidelete && cached) // REVOKE
-            await sock.sendMessage(chat, { text:
+            await sendBounded(chat, { text:
               `🗑️ ${tagOf(from)} deleted a message:\n“${cached.text.slice(0, 500)}”`,
-              mentions: [from] }).catch(() => {});
+              mentions: [from] }, undefined, 'antidelete', 15000)
+              .catch(() => {});
           if (protoMsg.type === 14 && g.antiedit) { // MESSAGE_EDIT
             const edited = protoMsg.editedMessage?.conversation ||
               protoMsg.editedMessage?.extendedTextMessage?.text || '';
-            if (edited) await sock.sendMessage(chat, { text:
+            if (edited) await sendBounded(chat, { text:
               `✏️ ${tagOf(from)} edited:\nBefore: “${(cached?.text || '?').slice(0, 300)}”\nAfter: “${edited.slice(0, 300)}”`,
-              mentions: [from] }).catch(() => {});
+              mentions: [from] }, undefined, 'antiedit', 15000)
+              .catch(() => {});
           }
           continue;
         }
@@ -2473,15 +2495,17 @@ async function start() {
             const meta = formSessions.get(fa.session);
             const who = msg.key.participant || chat;
             if (!meta || meta.chat !== chat) {
-              await sock.sendMessage(chat, { text:
+              await sendBounded(chat, { text:
                 '📋 That form expired (or the bot restarted) — ' +
-                'start a fresh one: `.nativeform feedback`' }, { quoted: msg }).catch(() => {});
+                'start a fresh one: `.nativeform feedback`' },
+                { quoted: msg }, 'native form', 15000).catch(() => {});
             } else {
               const lines = Object.entries(fa.answers).map(([k, v]) =>
                 `• ${meta.labels?.[k] || k}: ${v}`);
-              await sock.sendMessage(chat, { text:
+              await sendBounded(chat, { text:
                 `📋 *${meta.title}* — answer from ${tagOf(who)}\n` +
-                lines.join('\n'), mentions: [who] }, { quoted: msg }).catch(() => {});
+                lines.join('\n'), mentions: [who] },
+                { quoted: msg }, 'native form', 15000).catch(() => {});
             }
             continue;
           }
@@ -2569,7 +2593,8 @@ async function start() {
           Object.keys(msg.message || {})[0] || '', body.length);
         if (st.autoread && !selfCmd) await sock.readMessages([msg.key]).catch(() => {});
         if (isEmojiToken(st.autoreact || '') && !selfCmd)
-          await sock.sendMessage(chat, { react: { text: st.autoreact, key: msg.key } }).catch(() => {});
+          await sendBounded(chat, { react: { text: st.autoreact, key: msg.key } },
+            undefined, 'autoreact', 10000).catch(() => {});
         const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
         let isAdmin = false, botAdmin = false, groupMetaForCmd = null;
         const me = sock.user?.id?.split(':')[0] + '@s.whatsapp.net';
