@@ -177,13 +177,20 @@ export function castIfa(rng = Math.random) {
 
 // Engine contract is entry.run(ctx) (handler: was the live snag —
 // every yoruba command threw "entry.run is not a function").
+// Store junk (next60): db.orisha persisted as a bare string
+// internal'd .orisha/.ase forever ("Cannot create property
+// patrons on string"; ??= never resets a string), and patrons/
+// ase/bond sub-stores as strings internal'd their write doors.
+// One plain reader: junk root/sub-stores reset, real kept.
+const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const store = db => {
-  const root = db && typeof db === 'object' ? db : {};
-  const o = (root.orisha ??= { patrons: {}, ase: {} });
+  const root = plain(db) ? db : {};
+  if (!plain(root.orisha)) root.orisha = { patrons: {}, ase: {} };
+  const o = root.orisha;
   // Batch 5 (41-45): bond/audio/egun/ifa-journal/tutor live beside
   // patrons+ase in the same store — one tradition, one home.
-  o.patrons ??= {}; o.ase ??= {}; o.bond ??= {}; o.audio ??= {};
-  o.egun ??= {}; o.ifaJournal ??= {}; o.tutor ??= {};
+  for (const k of ['patrons', 'ase', 'bond', 'audio', 'egun',
+    'ifaJournal', 'tutor']) if (!plain(o[k])) o[k] = {};
   return o;
 };
 const lagosDay = (now = Date.now()) =>
@@ -276,9 +283,16 @@ export function patronProfile(o) {
   return o ? { ...o, ...(PATRON_TRAITS[o.id] || {}) } : null;
 }
 const bondRec = (db, from, id) => {
-  const all = (store(db).bond[from] ??= {});
-  const r = (all[id] ??= { points: 0, lastDuty: '', lastOffer: '', offers: 0 });
+  const bond = store(db).bond;
+  if (!plain(bond[from])) bond[from] = {};
+  const all = bond[from];
+  if (!plain(all[id]))
+    all[id] = { points: 0, lastDuty: '', lastOffer: '', offers: 0 };
+  const r = all[id];
   r.points = Math.min(BOND_CAP, Math.max(0, Math.floor(Number(r.points) || 0)));
+  r.offers = Math.max(0, Math.floor(Number(r.offers) || 0));
+  if (typeof r.lastDuty !== 'string') r.lastDuty = '';
+  if (typeof r.lastOffer !== 'string') r.lastOffer = '';
   return r;
 };
 // Only the active patron counts — bonds never stack across patrons.
@@ -388,8 +402,14 @@ export const TUTOR_QUIZ = [
   { q: 'The dotted letter ṣ sounds like…', options: ['s', 'sh', 'ch', 'z'], answer: 1 },
 ];
 const tutorRec = (db, from) => {
-  const r = (store(db).tutor[from] ??= { streak: 0, last: '', score: 0,
-    scoredDay: '', scoredToday: 0, quiz: null });
+  const tutor = store(db).tutor;
+  if (!plain(tutor[from])) tutor[from] = { streak: 0, last: '', score: 0,
+    scoredDay: '', scoredToday: 0, quiz: null };
+  const r = tutor[from];
+  for (const k of ['streak', 'score', 'scoredToday'])
+    r[k] = Math.max(0, Math.floor(Number(r[k]) || 0));
+  if (typeof r.last !== 'string') r.last = '';
+  if (typeof r.scoredDay !== 'string') r.scoredDay = '';
   return r;
 };
 function tutorTouch(ctx) {
@@ -407,7 +427,10 @@ function tutorTouch(ctx) {
 // in that person's DM, never in a group, never to a mention. Group
 // and other-family reads get the libation words, not the archive.
 const egunRec = (db, from) => {
-  const r = (store(db).egun[from] ??= { kin: [], memorials: [], journal: [] });
+  const egun = store(db).egun;
+  if (!plain(egun[from]))
+    egun[from] = { kin: [], memorials: [], journal: [] };
+  const r = egun[from];
   r.kin = Array.isArray(r.kin) ? r.kin.slice(0, 30) : [];
   r.memorials = Array.isArray(r.memorials) ? r.memorials.slice(0, 30) : [];
   r.journal = Array.isArray(r.journal) ? r.journal.slice(0, 50) : [];
@@ -611,7 +634,11 @@ export const ORISHA_COMMANDS = [
     run: ctx => {
       const db = store(ctx.peace.db);
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
-      const rec = db.ase[ctx.from] ??= { streak: 0, last: '' };
+      if (!plain(db.ase[ctx.from]))
+        db.ase[ctx.from] = { streak: 0, last: '' };
+      const rec = db.ase[ctx.from];
+      rec.streak = Math.max(0, Math.floor(Number(rec.streak) || 0));
+      if (typeof rec.last !== 'string') rec.last = '';
       if (rec.last !== today) {
         const gap = rec.last
           ? Math.round((Date.parse(today) - Date.parse(rec.last)) / 86400e3) : 0;
