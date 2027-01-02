@@ -15,6 +15,7 @@
 // Turf is presence that decays; rival turf taxes your travel.
 // Regional prices make arbitrage a route you must physically run.
 import { recordLedger, treasuryIn, treasuryPay } from './groupfocus.js';
+import { identityForms, sameIdentity } from './corepack.js';
 const R = (text, extra = {}) => Array.isArray(extra)
   ? { text, buttons: extra } : { text, buttons: [], ...extra };
 const fmt = n => '₦' + Math.round(typeof n === 'number' && Number.isFinite(n) ? n : 0).toLocaleString('en-NG');
@@ -47,6 +48,26 @@ const payBond = (u, amt) => {
   if (fromWallet) u.wallet -= fromWallet;
   if (amt - fromWallet) u.bank -= amt - fromWallet;
   return true;
+};
+// UX36: an ally door reads an existing operative only. peace.user()
+// seeds a fresh ₦100,000 account, so .court bail/rescue @bot or
+// @stranger minted a wallet for someone who never played. Identity
+// forms + linked realm are read, never created. Unit doubles with
+// no db pools keep the injected user() seam.
+const existingUser = (peace, id) => {
+  if (!id) return null;
+  const db = peace?.db;
+  if (!db?.users && !db?.scopes)
+    return peace?.user ? peace.user(id) : null;
+  const linked = typeof peace.currentScope === 'function'
+    ? db.userLinks?.[peace.currentScope()]?.[id] : null;
+  const pools = [linked ? db.scopes?.[linked]?.users : null, db.users];
+  for (const pool of pools) {
+    if (!pool) continue;
+    for (const form of identityForms(db, id))
+      if (pool[form]) return pool[form];
+  }
+  return null;
 };
 // servercap23: travel/hospital/regroup doors read the same corrupt
 // rows the court door healed in servercap22. Works levels cap at
@@ -551,12 +572,12 @@ cmd('regroup', 'Rest fatigued troops — bodies, not timers', ({ u, args }) => {
      { label: '🏥 Hospital', id: '.hospital' }]);
 });
 
-cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, args, mentions, peace, from }) => {
+cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, args, mentions, peace, from, botJid }) => {
   const sub0 = (args[0] || '').toLowerCase();
   const courtRest = args.slice(1).filter(a => !/^@/.test(a));
-  if ((sub0 && !['watchlist', 'tail', 'surveillance', 'bail', 'trial'].includes(sub0)) ||
-      courtRest.length || (sub0 !== 'bail' && args.length > 1))
-    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing bailed, tried or shown. Usage: .court · .court watchlist · .court bail [@user] · .court trial`);
+  if ((sub0 && !['watchlist', 'tail', 'surveillance', 'bail', 'rescue', 'trial'].includes(sub0)) ||
+      courtRest.length || (!['bail', 'rescue'].includes(sub0) && args.length > 1))
+    return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” — nothing bailed, tried or shown. Usage: .court · .court watchlist · .court bail [@user] · .court rescue @user · .court trial`);
   if (sub0 === 'watchlist' || sub0 === 'tail' || sub0 === 'surveillance') {
     const w = liveUntil(u.watchlist?.until) ? u.watchlist : null;
     if (!w) return R('👁️ No watchlist file on you. Clean — the tail only comes after an EFCC/FBI bust. Keep it that way, or don\'t: .heist lagos',
@@ -574,41 +595,55 @@ cmd('court', 'Your case: charge, bail, evidence, trial, watchlist file', ({ u, a
       [{ label: '⚖️ Case File', id: '.court' }, { label: '📍 Where Am I', id: '.whereami' },
        { label: '🏥 Hospital', id: '.hospital' }, { label: '💰 Wallet', id: '.wallet' }]);
   }
-  if (sub0 === 'bail' && mentions?.[0]) {
-    // Ally bail: post another operative's bond from your pocket/bank.
-    const t = peace?.user ? peace.user(mentions[0]) : null;
-    const bond = bailBondOf(t);
-    if (!bond)
-      return R('⚖️ They have no open case or jail time to bail.', [{ label: '⚖️ Court', id: '.court' }]);
-    if (!payBond(u, bond))
-      return R(`⚖️ Their bail is ${fmt(bond)} — your pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`, [{ label: '💰 Wallet', id: '.wallet' }]);
-    if (peace?.db) treasuryIn(peace.db, bond,
-      { to: `city:${locationOf(t).node.id}`, kind: 'seizure', from,
-        detail: 'ally bail bond' });
-    t.heat = Math.max(0, heatOf(t) - 20); delete t.case; delete t.jailUntil; delete t.jailBail;
-    return R(`⚖️ *ALLY BAIL POSTED* — ${fmt(bond)} freed ${t.name}. Case closed, jail cleared, their heat −20. Debts like this get remembered.`,
-      [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
-  }
-  if (sub0 === 'rescue' && mentions?.[0]) {
-    const t = peace?.user ? peace.user(mentions[0]) : null;
-    if (!bailBondOf(t))
-      return R('⚖️ They have no case/jail to rescue them from — .court bail @user is the legal door.',
-        [{ label:'⚖️ Court', id:'.court' }]);
-    const cost = 300000;
-    if ((u.wallet||0) + (u.bank||0) < cost)
-      return R(`⚖️ Court rescue crew wants ${fmt(cost)} — pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}. Legal door: .court bail @user`,
-        [{ label:'💰 Wallet', id:'.wallet' }]);
-    const fromBank = Math.max(0, cost - (u.wallet||0));
-    u.wallet -= cost - fromBank; u.bank -= fromBank;
-    u.heat = Math.min(100, (u.heat||0) + 15);
-    if (peace?.db) treasuryIn(peace.db, cost, { kind:'sink', from, detail:'court rescue crew' });
-    const ok = Math.random() < 0.6;
-    if (ok) { delete t.case; delete t.jailUntil; delete t.jailBail;
-      t.heat = Math.min(100, (t.heat||0) + 10);
-      return R(`⚖️ *COURT RESCUE* — crew sprang ${t.name} mid-transfer. Paid ${fmt(cost)}, your heat +15 (${u.heat}/100), their heat +10. Federal files remember both names.`,
-        [{ label:'🏃 Flee', id:'.flee' }, { label:'📍 Where Am I', id:'.whereami' }]); }
-    return R(`⚖️ *Court rescue FAILED* — cordon held, ${fmt(cost)} burned, your heat +15 (${u.heat}/100). Bail door still open: .court bail @user`,
-      [{ label:'⚖️ Court', id:'.court' }, { label:'🏃 Flee', id:'.flee' }]);
+  if (sub0 === 'bail' || sub0 === 'rescue') {
+    // Ally doors are for another person. The rescue crew below was
+    // implemented but unreachable: the guard above never admitted
+    // 'rescue', so every attempt answered Unknown. Peace and self
+    // are refused before any lookup, and the lookup itself never
+    // seeds an account for a stranger (UX36).
+    if (!mentions?.[0] && sub0 === 'rescue')
+      return R('⚖️ Rescue who? Usage: .court rescue @user — the crew springs another operative, nothing paid.',
+        [{ label: '⚖️ Court', id: '.court' }]);
+    if (mentions?.[0]) {
+      const target = mentions[0];
+      if (botJid && sameIdentity(peace?.db || {}, target, botJid))
+        return R('⚖️ Peace itself has no case to bail or rescue — nothing paid. Name a person: .court bail @user',
+          [{ label: '⚖️ Court', id: '.court' }]);
+      if (sameIdentity(peace?.db || {}, target, from))
+        return R('⚖️ Ally doors are for another person — nothing paid for yourself. Your own door is bare .court bail (or .court trial).',
+          [{ label: '⚖️ Court', id: '.court' }]);
+      const t = existingUser(peace, target);
+      if (sub0 === 'bail') {
+        // Ally bail: post another operative's bond from pocket/bank.
+        const bond = bailBondOf(t);
+        if (!bond)
+          return R('⚖️ They have no open case or jail time to bail — nothing paid.', [{ label: '⚖️ Court', id: '.court' }]);
+        if (!payBond(u, bond))
+          return R(`⚖️ Their bail is ${fmt(bond)} — your pocket ${fmt(money(u.wallet))} + bank ${fmt(money(u.bank))}.`, [{ label: '💰 Wallet', id: '.wallet' }]);
+        if (peace?.db) treasuryIn(peace.db, bond,
+          { to: `city:${locationOf(t).node.id}`, kind: 'seizure', from,
+            detail: 'ally bail bond' });
+        t.heat = Math.max(0, heatOf(t) - 20); delete t.case; delete t.jailUntil; delete t.jailBail;
+        return R(`⚖️ *ALLY BAIL POSTED* — ${fmt(bond)} freed ${t.name}. Case closed, jail cleared, their heat −20. Debts like this get remembered.`,
+          [{ label: '📍 Where Am I', id: '.whereami' }, { label: '💰 Wallet', id: '.wallet' }]);
+      }
+      if (!bailBondOf(t))
+        return R('⚖️ They have no case/jail to rescue them from — nothing paid. .court bail @user is the legal door.',
+          [{ label:'⚖️ Court', id:'.court' }]);
+      const cost = 300000;
+      if (!payBond(u, cost))
+        return R(`⚖️ Court rescue crew wants ${fmt(cost)} — pocket ${fmt(money(u.wallet))} + bank ${fmt(money(u.bank))}. Legal door: .court bail @user`,
+          [{ label:'💰 Wallet', id:'.wallet' }]);
+      u.heat = Math.min(100, heatOf(u) + 15);
+      if (peace?.db) treasuryIn(peace.db, cost, { kind:'sink', from, detail:'court rescue crew' });
+      const roll = typeof peace?.rng === 'function' ? peace.rng() : Math.random();
+      if (fin(roll, 1) < 0.6) { delete t.case; delete t.jailUntil; delete t.jailBail;
+        t.heat = Math.min(100, heatOf(t) + 10);
+        return R(`⚖️ *COURT RESCUE* — crew sprang ${t.name} mid-transfer. Paid ${fmt(cost)}, your heat +15 (${u.heat}/100), their heat +10. Federal files remember both names.`,
+          [{ label:'🏃 Flee', id:'.flee' }, { label:'📍 Where Am I', id:'.whereami' }]); }
+      return R(`⚖️ *Court rescue FAILED* — cordon held, ${fmt(cost)} burned, your heat +15 (${u.heat}/100). Bail door still open: .court bail @user`,
+        [{ label:'⚖️ Court', id:'.court' }, { label:'🏃 Flee', id:'.flee' }]);
+    }
   }
   const sub = (args[0] || '').toLowerCase();
   if (!u.case || typeof u.case !== 'object') {
