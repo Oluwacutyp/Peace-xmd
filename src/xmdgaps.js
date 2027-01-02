@@ -81,23 +81,45 @@ cmd('totalmembers', 'group', 'Tracked member count', ctx =>
   { groupOnly: true });
 
 // ── Extra protection toggles (DULLAH bdd/ shapes) ─────────────────────────
-for (const [name, label] of [
-  ['antibot', 'Anti-bot (other bots\' messages deleted)'],
-  ['antisticker', 'Anti-sticker (stickers deleted)'],
-  ['antispam', 'Anti-spam flood control (6 msgs/10s = delete+warn)'],
-  ['antitagadmin', 'Anti tag-admin (tagging admins deleted)'],
-  ['onlyadmin', 'Only admins may use the bot here'],
-  ['bangroup', 'Bot disabled in this group'],
+for (const [name, label, guard, exposed] of [
+  ['antibot', 'Anti-bot (other bots\' messages deleted)',
+    'other bots\' messages are deleted before they clutter the floor',
+    'other bots post freely beside Peace'],
+  ['antisticker', 'Anti-sticker (stickers deleted)',
+    'stickers are deleted as they land',
+    'sticker floods stand until an admin sweeps'],
+  ['antispam', 'Anti-spam flood control (6 msgs/10s = delete+warn)',
+    '6 msgs in 10s earns delete+warn, so a flood dies young',
+    'a flood stands and buries every real message'],
+  ['antitagadmin', 'Anti tag-admin (tagging admins deleted)',
+    'tagging admins is deleted, so their phones stay quiet',
+    'anyone can ping every admin at will'],
+  ['onlyadmin', 'Only admins may use the bot here',
+    'only admins may use the bot here; members are turned away',
+    'every member can command Peace here'],
+  ['bangroup', 'Bot disabled in this group',
+    'Peace is disabled here and answers nobody',
+    'Peace answers and commands run in this group'],
 ]) {
   cmd(name, 'group', `${label} on/off`, ctx => {
+    const g = gset(ctx), cur = g[name] === true;
     const on = (ctx.args[0] || '').toLowerCase();
-    if (ctx.args.length > 1)
-      return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing changed. Usage: .${name} on|off (now: ${gset(ctx)[name] === true ? 'on' : 'off'})`);
-    if (!['on', 'off'].includes(on))
-      return R(`Usage: .${name} on|off (now: ${gset(ctx)[name] === true ? 'on' : 'off'})`);
-    gset(ctx)[name] = on === 'on';
-    return R(`${on === 'on' ? '🛡️' : '⚪'} ${label} ${on}.`);
-  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off`,
+    const doors = [`.${name} ${cur ? 'off' : 'on'}`, '.gcsettings'];
+    if (ctx.args.length > 1 || (on && !['on', 'off', 'status'].includes(on)))
+      return R(`⚠️ Extra "${ctx.args.slice(1).join(' ').slice(0, 40)}" — nothing changed. Usage: .${name} on|off|status (now: ${cur ? 'on' : 'off'})`,
+        { buttons: doors, exactButtons: true });
+    if (!on || on === 'status')
+      return R(cur
+        ? `🛡️ *${label}* — on, guarding this group.\nWhile it stands: ${guard}.\nTurn it off and ${exposed}.`
+        : `⚪ *${label}* — off, this group is exposed.\nRight now ${exposed}.\nTurn it on and ${guard}.`,
+        { buttons: doors, exactButtons: true });
+    g[name] = on === 'on';
+    return R(on === 'on'
+      ? `🛡️ *${label}* on — from now ${guard}.`
+      : `⚪ *${label}* off — the guard steps down: ${exposed}.`,
+      { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
+        exactButtons: true });
+  }, { groupOnly: true, adminOnly: true, usage: `.${name} on|off|status`,
     aliases: name === 'antispam' ? ['antiflood'] : [] });
 }
 

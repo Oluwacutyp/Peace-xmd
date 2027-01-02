@@ -39,14 +39,19 @@ function toggleCmd(name, cat, desc, key, scope, label) {
     const store = scope === 'group' ? gset(ctx) : settings(ctx);
     const cur = store[key] === true; // junk 'off' is not ON
     const doors = [`.${name} ${cur ? 'off' : 'on'}`, `.${name} status`];
-    if ((ctx.arg || '').trim().toLowerCase() === 'status')
-      return R(`${label}: *${cur ? 'ON' : 'OFF'}* — nothing changed.`,
+    if ((ctx.arg || '').trim().toLowerCase() === 'status') {
+      const what = desc.replace(/\s*\.\w+.*$/, '').trim();
+      return R(cur
+        ? `🛡️ *${label}: *ON** — ${what.charAt(0).toLowerCase()}${what.slice(1)}.\nTurn it off and what it blocks walks back in.`
+        : `⚪ *${label}: *OFF** — this door is exposed: nobody will ${what.charAt(0).toLowerCase()}${what.slice(1)}.\nTurn it on and the guard stands at the door.`,
         { buttons: [doors[0]], exactButtons: true });
+    }
     const v = onOff(ctx);
     if (v === null) return R(`${label}: *${cur ? 'ON' : 'OFF'}* — nothing changed.\nUsage: .${name} on|off|status`,
       { buttons: doors, exactButtons: true });
     store[key] = v;
-    return R(`${label} turned *${v ? 'ON' : 'OFF'}*.`,
+    return R(v ? `${label} turned *ON* — the guard stands from now.`
+      : `${label} turned *OFF* — the guard steps down.`,
       { buttons: [`.${name} ${v ? 'off' : 'on'}`, `.${name} status`], exactButtons: true });
   }, scope === 'group' ? { group: true, admin: true } : { owner: true });
 }
@@ -120,7 +125,9 @@ export const AHMED_COMMANDS = [
   cmd('amute', 'group', 'Admins-only posting .amute on|off', (ctx) => {
     const g = gset(ctx), cur = g.amute === true;
     if ((ctx.arg || '').trim().toLowerCase() === 'status')
-      return R(`Admins-only posting: *${cur ? 'ON' : 'OFF'}* — nothing changed.`,
+      return R(cur
+        ? `🔇 *Admins-only posting: *ON** — only admins can post; members read in silence.\nUnmute and everyone can post again.`
+        : `🔊 *Admins-only posting: *OFF** — everyone can post.\nMute and only admins speak while members read.`,
         { buttons: [`.amute ${cur ? 'off' : 'on'}`], exactButtons: true });
     const v = onOff(ctx);
     if (v === null) return R(`Admins-only posting: *${cur ? 'ON' : 'OFF'}* — nothing changed.\nUsage: .amute on|off|status`,

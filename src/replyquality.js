@@ -313,6 +313,35 @@ export function enrichReply(reply, { cmd = '', meta = null, metaMap = new Map(),
     return reply;
   }
 
+  // Status-receipt net (scenedelta5): group/admin/utility status
+  // queries used to pass untouched as a database print ending
+  // "nothing changed" — a query changed nothing by definition.
+  // Colon-status shape only: invalid-input refusals ("is off —
+  // nothing changed. Use ...") keep their honest nothing-changed.
+  // Hand-patched scene handlers (multi-line, ▶/While markers) and
+  // list replies pass; this net catches the long tail.
+  if (meta && ['group', 'owner', 'tools'].includes(meta.category)
+      && text.length < 120 && !text.includes('\n') && !reply.list
+      && /:\s*\*?(on|off)\*?\b/i.test(text)
+      && !/usage:/i.test(text)) {
+    const isOn = /:\s*\*?on\*?\b/i.test(text);
+    const head = text.replace(/\s*—\s*nothing changed\.?/i, '')
+      .replace(/\s+here\.?$/i, '').trim();
+    const desc = String(meta.desc || '').replace(/\s*on\/off.*$/i, '')
+      .replace(/\s*\.\w+.*$/, '').trim();
+    const door = meta.category === 'group' ? '.gcsettings' : '.settings';
+    reply.text = [head + (head.endsWith('.') ? '' : '.'),
+      ...(desc ? [`${isOn ? 'While it stands' : 'Turn it on and'}: ` +
+        `${desc.charAt(0).toLowerCase()}${desc.slice(1)}.`] : []),
+      `▶ Next: tap .${cmd} ${isOn ? 'off' : 'on'} to flip it, ` +
+        `or ${door} for every switch.`].join('\n');
+    const flip = `.${cmd} ${isOn ? 'off' : 'on'}`;
+    reply.buttons = [...new Set([flip, ...(reply.buttons || [])
+      .filter(b => b !== `.${cmd} status`), door])].slice(0, 3);
+    reply.exactButtons = true;
+    return reply;
+  }
+
   // Thin success (daily/work/cultivate): Septorch standard is
   // result + live state + next step, never a one-line dead end.
   if (meta && text.length < 90 && !/^(⏳|⚠️|🤖|🛟)/.test(text) && !/usage:/i.test(text)

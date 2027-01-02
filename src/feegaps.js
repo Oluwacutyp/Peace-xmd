@@ -125,13 +125,26 @@ cmd('antiforeign', 'group', 'Only allow one country code to join/stay', ctx => {
   if (ctx.args.length > 1 || (a && a !== 'off' && a !== 'status' && !foreignCode(a)))
     return R(`🛡️ Anti-foreign is ${cur ? 'on (+' + cur + ' only)' : 'off'} — nothing changed. Use .antiforeign <country code 1-9999>, .antiforeign off or .antiforeign status.`,
       { buttons: doors, exactButtons: true });
+  const menu = { title: '🛡️ Anti-foreign', sections: [
+    { title: 'Select to apply — at once', rows: [
+      ...(cur ? [{ id: '.foreigners', title: '🌍 Members outside +' + cur,
+        description: 'Who the gate would turn away today' },
+        { id: '.antiforeign off', title: '⚪ Open the gate',
+          description: 'Any country may join again' }]
+        : [{ id: '.antiforeign 234', title: '🛡️ Only +234 may join',
+          description: 'Apply the Nigeria gate at once' }]),
+      { id: '.gcsettings', title: '⚙️ Group settings',
+        description: 'Every group switch in one board' } ] } ] };
   if (!a || a === 'status')
-    return R(`🛡️ Anti-foreign: ${cur ? 'on — only +' + cur + ' numbers may join' : 'off'} — nothing changed.`,
-      { buttons: doors, exactButtons: true });
+    return R(cur
+      ? `🛡️ *Anti-foreign: on* — only +${cur} numbers may join.\nWhile it stands: a joiner from any other country is turned away at the door.\nOpen it and any country joins freely, raid accounts included.`
+      : `⚪ *Anti-foreign: off* — this group is exposed.\nRight now any country may join freely, raid accounts included.\nClose the gate and only one country code gets in.`,
+      { buttons: doors, exactButtons: true, list: menu });
   if (a === 'off') { g.antiforeign = null;
-    return R('⚪ Anti-foreign off.', { buttons: ['.antiforeign status', '.gcsettings'], exactButtons: true }); }
+    return R('⚪ Anti-foreign off — the gate opens: any country may join freely again.',
+      { buttons: ['.antiforeign status', '.gcsettings'], exactButtons: true }); }
   g.antiforeign = a;
-  return R(`🛡️ Anti-foreign on — only +${a} numbers may join. Existing members: .foreigners`,
+  return R(`🛡️ Anti-foreign on — only +${a} numbers may join; every other country is turned away. Existing members: .foreigners`,
     { buttons: ['.foreigners', '.antiforeign off', '.antiforeign status'], exactButtons: true });
 }, { groupOnly: true, adminOnly: true, usage: '.antiforeign <code>|off|status' });
 cmd('foreigners', 'group', 'List members outside the allowed country code', ctx => {
@@ -141,11 +154,25 @@ cmd('foreigners', 'group', 'List members outside the allowed country code', ctx 
         { buttons: ['.antiforeign status', '.gcsettings'], exactButtons: true });
 }, { groupOnly: true, adminOnly: true });
 cmd('setwarncount', 'group', 'Warnings before kick', ctx => {
-  const g = gset(ctx);
-  if (ctx.args.length !== 1 || !/^(10|[1-9])$/.test(ctx.args[0]))
-    return R(`⚠️ Kick limit is *${warnLimitOf(g)}* warnings — nothing changed. Usage: .setwarncount <1-10>`);
+  const g = gset(ctx), cur = warnLimitOf(g);
+  if (ctx.args.length !== 1 || !/^(10|[1-9])$/.test(ctx.args[0])) {
+    if (ctx.args.length)
+      return R(`⚠️ Kick limit is *${cur}* warnings — nothing changed. Usage: .setwarncount <1-10>`,
+        { buttons: ['.warncount', '.gcsettings'], exactButtons: true });
+    return R(`⚠️ *Kick limit: ${cur} warnings* — the ${cur}${cur === 1 ? 'st' : cur === 2 ? 'nd' : cur === 3 ? 'rd' : 'th'} warning removes a member.\nLower it and repeat offenders leave sooner; raise it and they get more rope.`,
+      { buttons: ['.warncount', '.gcsettings'], exactButtons: true,
+        list: { title: '⚠️ Kick limit', sections: [
+          { title: 'Select to apply — at once', rows: [2, 3, 5].filter(n => n !== cur)
+            .map(n => ({ id: `.setwarncount ${n}`,
+              title: `⚠️ Kick at ${n} warnings`,
+              description: n < cur ? 'Stricter — repeat offenders leave sooner'
+                : 'More rope before removal' })) },
+          { title: 'Check', rows: [{ id: '.warncount',
+            title: '⚠️ My warnings', description: 'How close you are to the limit' }] } ] } });
+  }
   g.warnLimit = Number(ctx.args[0]);
-  return R(`⚠️ Kick at *${g.warnLimit}* warnings.`);
+  return R(`⚠️ Kick limit moved *${cur} → ${g.warnLimit}* warnings — now the ${g.warnLimit}${g.warnLimit === 1 ? 'st' : g.warnLimit === 2 ? 'nd' : g.warnLimit === 3 ? 'rd' : 'th'} warning removes a member.`,
+    { buttons: ['.warncount', '.setwarncount'], exactButtons: true });
 }, { groupOnly: true, adminOnly: true, usage: '.setwarncount <1-10>' });
 cmd('warncount', 'group', 'Check warnings', ctx => {
   if (ctx.arg && !ctx.mentions.length)
@@ -317,7 +344,9 @@ for (const [name, label] of AUTO) {
       return R(`🤖 ${label} is ${cur ? 'on' : 'off'} — nothing changed. Use .${name} on, .${name} off or .${name} status.`,
         { buttons: doors, exactButtons: true });
     if (!on || on === 'status')
-      return R(`🤖 ${label}: ${cur ? 'on' : 'off'} — nothing changed.`,
+      return R(cur
+        ? `🤖 *${label}: on* — it runs by itself, no tap needed.\nTurn it off and Peace waits for your hand again.`
+        : `⚪ *${label}: off* — Peace will not do this on its own.\nTurn it on and it runs by itself, no tap needed.`,
         { buttons: doors.filter(d => !d.endsWith(' status')),
           exactButtons: true });
     s[name] = on === 'on';
@@ -331,7 +360,9 @@ for (const [name, label] of AUTO) {
       s.presence = { value: on === 'on' ? 'unavailable' : 'online',
         scope: ctx.isGroup ? 'a group' : 'DM' };
     }
-    return R(`${on === 'on' ? '🤖' : '⚪'} ${label} ${on}.`,
+    return R(on === 'on'
+      ? `🤖 *${label} on* — from now it runs by itself.`
+      : `⚪ *${label} off* — Peace waits for your hand again.`,
       { buttons: [`.${name} ${on === 'on' ? 'off' : 'on'}`, `.${name} status`],
         exactButtons: true,
         ...(name === 'stealth'
@@ -432,7 +463,9 @@ cmd('gcpresence', 'owner', 'Typing/recording presence in groups before replies',
     return R(`👁️ Group presence is ${cur} — nothing changed. Use .gcpresence typing, recording, off or status.`,
       { buttons: doors, exactButtons: true });
   if (!v || v === 'status')
-    return R(`👁️ Group presence: ${cur} — nothing changed.`,
+    return R(cur === 'off'
+      ? `👁️ *Group presence: off* — replies arrive with no typing sign first.\nTurn typing on and the group sees Peace thinking before it speaks.`
+      : `👁️ *Group presence: ${cur}* — the group sees Peace ${cur} before each reply.\nTurn it off and replies land unannounced.`,
       { buttons: doors, exactButtons: true });
   s.gcpresence = v === 'off' ? null : v === 'typing' ? 'composing' : 'recording';
   return R(`👁️ Group presence: ${v}.`,
