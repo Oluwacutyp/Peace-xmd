@@ -1201,18 +1201,25 @@ const ownerMoneyDoor = (ctx, verb) => {
   if (ctx.mentions.length !== 1 || rest.length !== 1
       || !/^[1-9]\d{0,11}$/.test(rest[0] || ''))
     return { error: R(`⚠️ Usage: .${verb} @user <amount> — one person, one amount (max ₦999,999,999,999). Nothing ${verb === 'addmoney' ? 'added' : 'taken'}.`) };
-  return { t: ctx.mentions[0], amt: parseInt(rest[0]) };
+  // servercap31: owner doors read an existing operative only.
+  // peace.user(@stranger) seeded a fresh ₦100k wallet, so
+  // .takemoney drained a non-player's starting money before
+  // first play and .addmoney @Peace created a bot wallet.
+  const t = ctx.mentions[0], tu = pvpOperative(ctx, t);
+  if (!tu) return { error: R(ctx.botJid && t === ctx.botJid
+    ? `💸 Peace itself has no wallet — nothing ${verb === 'addmoney' ? 'added' : 'taken'}.`
+    : `💸 That person has no account yet — they have not played, so nothing was ${verb === 'addmoney' ? 'added' : 'taken'}. Their own first command creates their account.`) };
+  return { t, tu, amt: parseInt(rest[0]) };
 };
 cmd('addmoney', 'owner', 'Give user cash', ctx => {
-  const { t, amt, error } = ownerMoneyDoor(ctx, 'addmoney');
+  const { t, tu, amt, error } = ownerMoneyDoor(ctx, 'addmoney');
   if (error) return error;
-  const tu = ctx.peace.user(t); mintMoney(ctx.peace.db, tu, { from: t, amount: amt, role: 'owner', detail: 'addmoney' }); tu.tainted = (tu.tainted||0) + amt; tu.ownerGranted = true;
+  mintMoney(ctx.peace.db, tu, { from: t, amount: amt, role: 'owner', detail: 'addmoney' }); tu.tainted = (tu.tainted||0) + amt; tu.ownerGranted = true;
   return R(`💸 +₦${amt.toLocaleString()} → ${tu.name || 'user'} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });
 }, { ownerOnly: true, usage: '.addmoney @user <amt>' });
 cmd('takemoney', 'owner', 'Take user cash', ctx => {
-  const { t, amt, error } = ownerMoneyDoor(ctx, 'takemoney');
+  const { t, tu, amt, error } = ownerMoneyDoor(ctx, 'takemoney');
   if (error) return error;
-  const tu = ctx.peace.user(t);
   const before = (typeof tu.wallet === 'number' && Number.isFinite(tu.wallet) && tu.wallet > 0) ? Math.floor(tu.wallet) : 0;
   const taken = Math.min(before, amt); tu.wallet = before - taken;
   return R(`💸 -₦${taken.toLocaleString()} from ${tu.name || 'user'}${taken < amt ? ` (asked ₦${amt.toLocaleString()} — wallet only held ₦${before.toLocaleString()})` : ''} (wallet ₦${tu.wallet.toLocaleString()})`, { mentions: [t] });

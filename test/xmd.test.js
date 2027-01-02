@@ -189,6 +189,7 @@ test('group admin actions + gates + antilink enforcement', async () => {
 test('owner tools, mode, ban, prefix', async () => {
   const p = makePeace();
   assert.match((await say(p, '.mode self')).text, /Owner only/);
+  await say(p, '.wallet', { from: 'b@s.whatsapp.net', name: 'Bee' }); // servercap31: owner money doors need an existing player
   assert.match((await ownerSay(p, '.addmoney @b 5000', { mentions: ['b@s.whatsapp.net'] })).text, /5,000/);
   assert.match((await ownerSay(p, '.takemoney @b 1000', { mentions: ['b@s.whatsapp.net'] })).text, /1,000/);
   assert.match((await ownerSay(p, '.ban @b', { mentions: ['b@s.whatsapp.net'] })).text, /banned from this group/);
