@@ -790,6 +790,34 @@ export function sanitizeUserState(u) {
       if (typeof b.id !== 'string' || !b.id) delete b.id;
     }
   }
+  // Jianghu/friends junk (next66): partial jianghu {} or
+  // junk realm/stage/rep rendered "realm undefined stage
+  // undefined" / banana / Power NaN at raw-reader doors
+  // (.profile, hub state line) that never call ensureJ;
+  // junk activeQuest rendered "[undefined] undefined";
+  // junk friends rendered phantom @banana. Same reader:
+  // junk defaults/clamps/drops, real records kept.
+  if (u.jianghu !== undefined) {
+    if (!plainObj(u.jianghu)) { repaired.push('jianghu'); delete u.jianghu; }
+    else {
+      const j = u.jianghu;
+      j.realm = Number.isFinite(j.realm)
+        ? Math.max(0, Math.min(16, Math.floor(j.realm))) : 0;
+      j.stage = Number.isFinite(j.stage)
+        ? Math.max(1, Math.min(9, Math.floor(j.stage))) : 1;
+      j.rep = Number.isFinite(j.rep) ? Math.floor(j.rep) : 0;
+      for (const k of ['qi', 'stones', 'cores']) j[k] = qtyOf(j[k]);
+      if (j.activeQuest !== undefined && j.activeQuest !== null
+          && !(plainObj(j.activeQuest)
+            && typeof j.activeQuest.title === 'string'
+            && j.activeQuest.title))
+        j.activeQuest = null;
+    }
+  }
+  if (u.friends !== undefined)
+    u.friends = (Array.isArray(u.friends) ? u.friends : [])
+      .filter(f => /^\d{3,20}@(s\.whatsapp\.net|lid)$/.test(f))
+      .slice(0, 500);
   for (const [k, cap] of [['favs', 20], ['recent', 10]])
     if (u[k] !== undefined)
       u[k] = (Array.isArray(u[k]) ? u[k] : [])

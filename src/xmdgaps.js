@@ -180,7 +180,8 @@ const isPeace = (ctx, id) => {
 };
 const friendList = u => {
   const raw = Array.isArray(u.friends) ? u.friends : [];
-  const clean = [...new Set(raw.filter(f => typeof f === 'string' && f))]
+  const clean = [...new Set(raw.filter(f =>
+    /^\d{3,20}@(s\.whatsapp\.net|lid)$/.test(f)))]
     .slice(0, FRIEND_CAP);
   u.friends = clean;
   return clean;

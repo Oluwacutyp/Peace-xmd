@@ -217,8 +217,13 @@ function sanitizeJ(j) {
     j[k] = _plain(j[k]) ? { ..._bounded(j[k]), name: _str(j[k].name, 80) ?? 'Gear', power: _num(j[k].power, 0, 0, BIG) } : null;
   if ('talent' in j) j.talent = _plain(j.talent)
     ? { name: _str(j.talent.name, 80) ?? 'Mortal', mult: (typeof j.talent.mult === 'number' && Number.isFinite(j.talent.mult)) ? Math.min(3, Math.max(1, j.talent.mult)) : 1 } : null;
-  for (const k of ['contract','activeQuest','board','job','promotion','trial']) if (k in j)
+  for (const k of ['contract','board','job','promotion','trial']) if (k in j)
     j[k] = _plain(j[k]) ? _bounded(j[k]) : null;
+  // Junk activeQuest rendered "[undefined] undefined" (next66).
+  if ('activeQuest' in j)
+    j.activeQuest = _plain(j.activeQuest)
+      && typeof j.activeQuest.title === 'string' && j.activeQuest.title
+      ? _bounded(j.activeQuest) : null;
   if ('constitution' in j) {
     if (!_plain(j.constitution)) j.constitution = {};
     const c = j.constitution;
