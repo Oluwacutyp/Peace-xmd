@@ -109,7 +109,7 @@ export function buildPollV6({ question, options, hide, add, selectable = 1,
     messageContextInfo: { messageSecret: randomBytes(32) } };
 }
 
-export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
+export async function sendPollV6({ sock, send, chat, poll, prepareImage, messageId,
   now = Date.now(), timeoutMs = 15000 } = {}) {
   // V6 only when an extended feature is actually used: hide/add/
   // ends/quote-image polls show "couldn't load" on Web/accounts
@@ -120,7 +120,7 @@ export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
   poll = { ...poll, ...v };
   const extended = !!(poll.hide || poll.add || poll.endsMs || poll.quoteImage);
   if (!extended) {
-    const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
+    const sent = await (send || ((c, m, o) => sock.sendMessage(c, m, o)))(chat, { poll: { name: poll.question,
       values: poll.options, selectableCount: poll.selectable } });
     return { ok: true, v6: false, msgId: sent?.key?.id || null, sent };
   }
@@ -144,7 +144,7 @@ export async function sendPollV6({ sock, chat, poll, prepareImage, messageId,
         fromMe: true }, message: content } };
   } catch (e) {
     console.error('poll v6 fallback:', e.message);
-    const sent = await sock.sendMessage(chat, { poll: { name: poll.question,
+    const sent = await (send || ((c, m, o) => sock.sendMessage(c, m, o)))(chat, { poll: { name: poll.question,
       values: poll.options, selectableCount: poll.selectable } });
     return { ok: false, fallback: true, error: e.message, sent,
       dropped: [poll.hide && 'hidden names', poll.add && 'add-option',

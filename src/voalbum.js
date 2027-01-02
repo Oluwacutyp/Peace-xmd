@@ -108,11 +108,11 @@ export async function collectAlbum({ quoted, store, chat, want, download }) {
 // Send the album: parent albumMessage first, then each child prepared,
 // viewOnce-flagged, associated (MEDIA_ALBUM + parent key + index) and
 // relayed in order with spacing so clients group them.
-export async function sendVoAlbum({ sock, chat, items, prepare, generate,
+export async function sendVoAlbum({ sock, send, chat, items, prepare, generate,
   sleep = ms => new Promise(r => setTimeout(r, ms)), spacingMs = 400 }) {
   const images = items.filter(i => i.kind === 'image').length;
   const videos = items.length - images;
-  const parent = await sock.sendMessage(chat,
+  const parent = await (send || ((c, m, o) => sock.sendMessage(c, m, o)))(chat,
     { album: { expectedImageCount: images, expectedVideoCount: videos } });
   const parentKey = { remoteJid: chat, id: parent.key.id,
     ...(parent.key.participant ? { participant: parent.key.participant } : {}) };

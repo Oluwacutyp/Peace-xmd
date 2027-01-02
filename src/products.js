@@ -75,7 +75,7 @@ export const productsCard = (products, source) => {
   ].join('\n');
 };
 
-export async function sendProductList({ sock, chat, headerImage, prepare, generate,
+export async function sendProductList({ sock, send, chat, headerImage, prepare, generate,
   timeoutMs = 15000, retries = 1,
   sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   // Bounds are law, not caller advice: Infinity retries hung the
@@ -119,7 +119,7 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
     // placeholder tiles (owner live group). Honest text card
     // instead — never fake a catalog.
     try {
-      const sent = await sock.sendMessage(chat,
+      const sent = await (send || ((c, m, o) => sock.sendMessage(c, m, o)))(chat,
         { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(PEACE_PRODUCTS, source) });
       return { ok: false, fallback: true, source, attempts, total: route?.total ?? null,
         truncated: !!route?.truncated, routeError: route?.error?.code || null,
@@ -155,7 +155,7 @@ export async function sendProductList({ sock, chat, headerImage, prepare, genera
   } catch (e) {
     console.error('products fallback:', e.message);
     try {
-      const sent = await sock.sendMessage(chat, { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(products, source) });
+      const sent = await (send || ((c, m, o) => sock.sendMessage(c, m, o)))(chat, { text: (route?.cardText ? route.cardText + '\n' : '') + productsCard(products, source) });
       return { ok: false, fallback: true, source, attempts, count: products.length,
         total: route?.total ?? null, truncated: !!route?.truncated,
         error: e.message, msgId: sent?.key?.id || null };

@@ -88,7 +88,7 @@ export async function makeZoomClip(stillBuf, { ffmpegBin = process.env.FFMPEG_BI
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-export async function sendLivePhoto({ sock, chat, stillBuf, clipBuf, caption = '🌌 Peace-xmd live photo — long-press',
+export async function sendLivePhoto({ sock, send, chat, stillBuf, clipBuf, caption = '🌌 Peace-xmd live photo — long-press',
   prepare, generate, assoc, delayMs = 600, timeoutMs = 30000 } = {}) {
   try {
     if (typeof sock?.relayMessage !== 'function' || !prepare || !generate)
@@ -110,8 +110,8 @@ export async function sendLivePhoto({ sock, chat, stillBuf, clipBuf, caption = '
     return { ok: true, associated: true };
   } catch (e) {
     console.error('livephoto fallback:', e.message);
-    await sock.sendMessage(chat, { image: stillBuf, caption });
-    await sock.sendMessage(chat, { video: clipBuf, caption: '🎞️ Live clip' });
+    await (send || ((c, m) => sock.sendMessage(c, m)))(chat, { image: stillBuf, caption });
+    await (send || ((c, m) => sock.sendMessage(c, m)))(chat, { video: clipBuf, caption: '🎞️ Live clip' });
     return { ok: false, fallback: true, error: e.message };
   }
 }

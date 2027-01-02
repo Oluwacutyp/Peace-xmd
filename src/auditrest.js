@@ -117,5 +117,36 @@ export function assetLayersText(u,scope){
 export function patchPacket(t){
   if(!plain(t)||!t.patchDraft)return {ok:false,why:'No patch draft on this ticket.'};
   if(t.patchStatus!=='approved-manual')return {ok:false,why:`Owner gate first: .ticket approve ${t.id} (status ${t.patchStatus||'draft'})`};
-  return {ok:true,text:`🧠 *Patch packet #${t.id}* (approved, manual apply)\nBranch: peace/ticket-${t.id}\n${String(t.patchDraft).slice(0,2500)}\nGate: failing-first test → neighbours → census → deploy → phone tap. Peace never auto-executes generated code.`};
+  return {ok:true,text:`🧠 *Patch packet #${t.id}* (approved, manual apply)\nBranch: peace/ticket-${t.id} · draft hash ${t.patchHash||'unbound — re-approve to bind'}\n${String(t.patchDraft).slice(0,2500)}\nRepro stub: test/ticket-${t.id}.test.js — failing-first case from the report, neighbours, census.\nGate: failing-first test → neighbours → census → deploy → phone tap → .ticket move ${t.id} verified. Rollback: revert the branch commit + redeploy previous head; ticket → rolled_back. Peace never auto-executes generated code.`};
 }
+
+// Layered asset rendering (audit): deterministic SVG composition
+// from the layer data — base identity, each owned instance with
+// its condition bar + visualSeed hue, title/patron, realm aura.
+// Bounded cache keyed by instance set + visual version; a changed
+// condition/title/realm is a new key, stale entries evict LRU.
+const layerCache = new Map();
+export const LAYER_CACHE_CAP = 64;
+const esc = v => String(v ?? '').replace(/[<>&"]/g, '').slice(0, 40);
+export function layeredAssetSvg(u, scope = 'arena') {
+  const layers = assetLayers(u, scope);
+  const key = layers.map(l => `${l.layer}:${l.label}:${l.condition ?? ''}:${l.seed ?? 0}`).join('|');
+  if (layerCache.has(key)) { const hit = layerCache.get(key);
+    layerCache.delete(key); layerCache.set(key, hit); return hit; }
+  const rows = layers.slice(0, 12).map((l, i) => {
+    const hue = Math.abs(Number(l.seed) || 0) % 360;
+    const cond = l.condition !== undefined
+      ? `<rect x="24" y="${86 + i * 34}" width="${Math.round(2.4 * Math.max(0, Math.min(100, l.condition)))}" height="6" fill="hsl(${hue},80%,60%)"/>` : '';
+    return `<circle cx="48" cy="${72 + i * 34}" r="14" fill="hsl(${hue},70%,45%)"/>` +
+      `<text x="76" y="${78 + i * 34}" fill="#fff" font-size="17" font-family="sans-serif">${esc(l.layer)}: ${esc(l.label)}${l.condition !== undefined ? ` · ${l.condition}%` : ''}</text>${cond}`;
+  }).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${110 + Math.min(12, layers.length) * 34}">` +
+    `<rect width="100%" height="100%" fill="#1b1035"/>` +
+    `<text x="24" y="40" fill="#c4b5fd" font-size="22" font-family="sans-serif">Layered assets — ${esc(scope)}</text>${rows}</svg>`;
+  layerCache.set(key, svg);
+  while (layerCache.size > LAYER_CACHE_CAP)
+    layerCache.delete(layerCache.keys().next().value);
+  return svg;
+}
+export const layerCacheStats = () =>
+  ({ size: layerCache.size, cap: LAYER_CACHE_CAP });

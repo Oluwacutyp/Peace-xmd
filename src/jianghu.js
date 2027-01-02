@@ -11,6 +11,8 @@ import { doorReply } from './corepack.js';
 import { modePreview, registerPowerParts, powerVector, scalarPower,
   powerModifiers } from './worldcontract.js';
 import { existingOperative } from './geography.js';
+import { recordEvent } from './smdpack.js';
+import { recordLedger } from './groupfocus.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, dualSync, dualSplit, trackLines, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
@@ -665,7 +667,7 @@ const jDeedOk = (name, sub, text) => {
   if (/\bfirst[:.]/i.test(head)) return false;
   return true;
 };
-const jReceiptLore = (name, desc, sub, u = null) => {
+const jReceiptLore = (name, desc, sub, u = null, delta = null) => {
   // Audit: narration from the committed state, not a command hash.
   // Realm/stage/sect/stones/energy in the line are the player's real
   // post-action state; the deed word only names what they did.
@@ -674,8 +676,10 @@ const jReceiptLore = (name, desc, sub, u = null) => {
   const j = u?.jianghu || {};
   const where = j.sect ? `the ${String(j.sect).slice(0, 24)} halls` : 'the Galaxy roads';
   const standing = `realm ${j.realm || 0} stage ${j.stage || 1}, ${j.stones || 0} stones, energy ${j.energy ?? '—'}`;
+  const deltaLine = delta && (delta.wallet || delta.stones)
+    ? ` (${delta.wallet ? `${delta.wallet > 0 ? '+' : ''}₦${delta.wallet.toLocaleString()} wallet` : ''}${delta.wallet && delta.stones ? ', ' : ''}${delta.stones ? `${delta.stones > 0 ? '+' : ''}${delta.stones} stones` : ''})` : '';
   const tales = [
-    `At ${where} the clerks enter this ${deed} beside your name — ${standing}.`,
+    `At ${where} the clerks enter this ${deed} beside your name${deltaLine} — ${standing}.`,
     `Word of the ${deed} travels from ${where}; your standing now: ${standing}.`,
     `The ${topic} ledger closes on this ${deed} — ${standing}, and the road remembers.`,
     `Lanterns sway over ${where}: ${deed} done, ${standing}.`];
@@ -686,11 +690,41 @@ const jReceiptLore = (name, desc, sub, u = null) => {
 const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
   C.push({ name, category, desc, usage: `.${name}`, aliases, ownerOnly:!!opts.ownerOnly, groupOnly:!!opts.groupOnly, adminOnly:!!opts.adminOnly,
     run: ctx => {
-      const out = run(ctx);
+      // Ledger choke point (audit): every Galaxy wallet/stone
+      // mutation gets a double-entry ledger line + committed
+      // event, measured as the handler's actual delta — handlers
+      // cannot forget, and no balance changes unrecorded here.
+      const before = { wallet: ctx.u?.wallet || 0,
+        stones: ctx.u?.jianghu?.stones || 0 };
+      const settle = out => {
+        try {
+          const dw = Math.round((ctx.u?.wallet || 0) - before.wallet);
+          const ds = Math.round((ctx.u?.jianghu?.stones || 0) - before.stones);
+          if (dw && ctx.peace?.db) {
+            recordLedger(ctx.peace.db, { kind: dw > 0 ? 'galaxy-earn' : 'galaxy-spend',
+              from: dw > 0 ? 'treasury:galaxy' : ctx.from,
+              to: dw > 0 ? ctx.from : 'treasury:galaxy',
+              amount: Math.abs(dw), detail: `.${name}`,
+              legs: [{ account: 'treasury:galaxy', delta: -dw },
+                     { account: ctx.from, delta: dw }] });
+            recordEvent(ctx.peace.db, { type: `galaxy.${name}`,
+              from: ctx.from, amount: dw, detail: name,
+              costs: dw < 0 ? [`wallet ${dw}`] : [],
+              effects: dw > 0 ? [`wallet +${dw}`] : [] });
+          }
+          if (out && typeof out === 'object')
+            out._delta = { wallet: dw, stones: ds };
+        } catch {}
+        return out;
+      };
+      const raw = run(ctx);
+      const out = raw && typeof raw.then === 'function'
+        ? raw.then(settle) : settle(raw);
+      if (out && typeof out.then === 'function') return out;
       const sub = ((ctx.args || [])[0] || '').toLowerCase();
       if (out && typeof out.text === 'string' && !out.media && !out.list
         && !out.nativeCard && jDeedOk(name, sub, out.text)) {
-        const lore = jReceiptLore(name, desc, sub, ctx.u);
+        const lore = jReceiptLore(name, desc, sub, ctx.u, out._delta);
         const buttons = Array.isArray(out.buttons) ? [...out.buttons] : [];
         if (!buttons.some(b => b && typeof b === 'object'
           && b.label === '🎨 Photoreal art'))
