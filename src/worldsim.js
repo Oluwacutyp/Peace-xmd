@@ -535,13 +535,68 @@ cmd('arena', 'jianghu',
   }, { usage: '.arena [challenge @user <wager>|accept|spectate|rank]' });
 
 // ── 39 Tournaments: cross-group bracket, escrow entries, once ──────
+// servercap27: tourney escrow-live law (UX35 sibling) — an open
+// bracket is only live with a finite entry, people-only unique
+// entrants, a person host among them, and an opening inside 7d.
+// Corrupt/stale/legacy rows expire and refund the sanitized entry
+// to each person once — never lock escrow, never crown/pay Peace,
+// never overwrite a bracket blind.
+const normalizeTourney = (ctx, db) => {
+  let t = db.tourney;
+  if (!t) return null;
+  if (typeof t !== 'object' || Array.isArray(t)) {
+    db.tourney = { state: 'expired', entry: 0, host: null,
+      entrants: [], at: Date.now(), champion: null };
+    return db.tourney;
+  }
+  const entry = intOf(t.entry, 0, Math.floor(Number.MAX_SAFE_INTEGER / 16));
+  const people = [], dups = [];
+  for (const e of (Array.isArray(t.entrants) ? t.entrants : [])) {
+    if (!e || typeof e.jid !== 'string' || !e.jid || isPeace(ctx, e.jid)) continue;
+    if (people.some(x => sameIdentity(db, x.jid, e.jid))) { dups.push(e.jid); continue; }
+    people.push({ jid: e.jid,
+      name: typeof e.name === 'string' && e.name ? e.name.slice(0, 40) : 'Fighter',
+      power: intOf(e.power, 0, 1000000) });
+    if (people.length >= 16) break;
+  }
+  const refund = jid => {
+    if (!(entry > 0)) return;
+    const u = ctx.peace.user(jid);
+    if (u) u.wallet = intOf(u.wallet) + entry;
+    recordLedger(db, { kind: 'transfer', from: 'escrow:tourney',
+      to: jid, amount: entry, detail: 'tourney escrow expiry refund' });
+  };
+  if (t.state === 'expired') { // terminal: refunded once, never again
+    t.entry = entry; t.entrants = people; t.champion = null;
+    return t;
+  }
+  if (t.state === 'settled') {
+    t.entry = entry; t.entrants = people;
+    t.champion = typeof t.champion === 'string' ? t.champion.slice(0, 40) : null;
+    return t;
+  }
+  const now = Date.now();
+  const live = t.state === 'open' && entry > 0 && people.length > 0 &&
+    t.host && !isPeace(ctx, t.host) &&
+    people.some(x => sameIdentity(db, x.jid, t.host)) &&
+    typeof t.at === 'number' && Number.isFinite(t.at) &&
+    t.at <= now + 60e3 && t.at >= now - 7 * 864e5;
+  if (!live) {
+    for (const e of people) refund(e.jid);
+    t.state = 'expired'; t.entry = entry; t.entrants = people;
+    t.champion = null;
+    return t;
+  }
+  for (const jid of dups) refund(jid);
+  t.entry = entry; t.entrants = people;
+  return t;
+};
 cmd('tourney', 'jianghu',
   'Tournament: open <entry>, enter, bracket, start — escrow prize, anti-alt guard, settles once',
   ctx => {
     const u = ctx.u, db = ctx.peace.db;
     const sub = (ctx.args[0] || '').toLowerCase();
-    db.tourney ??= null;
-    const t = db.tourney;
+    const t = normalizeTourney(ctx, db);
     const view = () => {
       if (!t) return R('🏆 No tournament running. Open one: .tourney open <entryFee> — cross-group bracket, escrow prize.',
         { buttons: ['.arena rank', '.tourney open 100000'] });

@@ -15866,8 +15866,16 @@ export const marriageTrainBonus = spouseRankTier => 5 + (spouseRankTier || 0) * 
 // strain only (poisonResistanceFor composes variantResistance).
 export const PATENT_TERM_DAYS = 30;
 export const PATENT_RENEW_COST = 60;
+// servercap27: patent live-tail law — a term is only live as a finite
+// number inside its own window (one term + one early renewal, no
+// coercion). Missing/NaN/Infinity/string/far-future tails are public
+// formula: no royalty, no license, no suit, no registration block.
 export const patentActive = (pt, now = Date.now()) =>
-  !pt.expiresAt || pt.expiresAt > now;
+  typeof pt?.expiresAt === 'number' && Number.isFinite(pt.expiresAt) &&
+  pt.expiresAt > now && pt.expiresAt <= now + (2 * PATENT_TERM_DAYS + 1) * DAY;
+export const patentExpiryLabel = pt =>
+  typeof pt?.expiresAt === 'number' && Number.isFinite(pt.expiresAt)
+    ? new Date(pt.expiresAt).toDateString() : 'with no live term';
 export const POISON_STRAINS = {
   venom: ['🐍', 'Thorn Venom', 'cleardew'],
   rot: ['🍄', 'Meridian Rot', 'meridian'],
@@ -33048,7 +33056,7 @@ cmd('poisonpatent', 'Poison-crafting duels + antidote patents (royalties on fore
     const patent = w.patents[name.toLowerCase()];
     if (!patent) return R(`☠️📜 No patent named *${name || '?'}*. Standing patents: ${Object.values(w.patents).map(pt => pt.name).join(' · ') || 'none yet — win a duel and register: .poisonpatent patent <name>'}`);
     if (!patentActive(patent))
-      return R(`☠️📜 *${patent.name}* expired ${new Date(patent.expiresAt).toDateString()} — the formula is public, brew free: .antidote brew cleardew. The holder renews: .patentterm renew ${patent.name}`);
+      return R(`☠️📜 *${patent.name}* expired ${patentExpiryLabel(patent)} — the formula is public, brew free: .antidote brew cleardew. The holder renews: .patentterm renew ${patent.name}`);
     if (patent.owner === ctx.from)
       return R(`☠️📜 *${patent.name}* is your own patent (royalties earned ${patent.royalties} stones). Brew under it free: .antidote brew cleardew`);
     if (j.stones < 50) return R(`Licensing ${patent.name} costs 50 stones (you hold ${j.stones}).`);
@@ -33669,7 +33677,7 @@ cmd('patentsuit', 'Patent infringement suits + poison resistance vaccines', ctx 
     if (patent.owner !== ctx.from)
       return R(`☠️📜 *${patent.name}* is ${patent.ownerName}'s patent — only the holder sues over it.`);
     if (!patentActive(patent))
-      return R(`☠️📜 *${patent.name}* expired ${new Date(patent.expiresAt).toDateString()} — public formula, no infringement to sue over. Renew it: .patentterm renew ${patent.name}`);
+      return R(`☠️📜 *${patent.name}* expired ${patentExpiryLabel(patent)} — public formula, no infringement to sue over. Renew it: .patentterm renew ${patent.name}`);
     if (ctx.mentions[0] === ctx.from) return R('☠️📜 Suing yourself over your own formula is just accounting.');
     if (Object.values(w.patentSuits).some(s => s.plaintiff === ctx.from || s.defendant === ctx.from))
       return R('☠️📜 A patent suit already waits on you. Answer it: .patentsuit answer <id>');
@@ -34336,7 +34344,7 @@ cmd('patentmarket', 'Patent licensing markets + vaccine boosters', ctx => {
     if (patent.owner !== ctx.from)
       return R(`☠️📜 *${patent.name}* is ${patent.ownerName}'s patent — only the holder lists its licenses.`);
     if (!patentActive(patent))
-      return R(`☠️📜 *${patent.name}* expired ${new Date(patent.expiresAt).toDateString()} — public formula needs no license. Renew it: .patentterm renew ${patent.name}`);
+      return R(`☠️📜 *${patent.name}* expired ${patentExpiryLabel(patent)} — public formula needs no license. Renew it: .patentterm renew ${patent.name}`);
     if (w.licenseListings.some(l => l.patent.toLowerCase() === patent.name.toLowerCase()))
       return R(`☠️📜🏪 A license for *${patent.name}* already stands on the market. Brewers buy: .patentmarket`);
     const listing = { id: w.seq++, patent: patent.name, owner: ctx.from,
@@ -35024,7 +35032,12 @@ cmd('patentterm', 'Patent expiry/renewal + vaccine booster variants per poison',
     if (j.stones < PATENT_RENEW_COST)
       return R(`Renewing ${patent.name} costs ${PATENT_RENEW_COST} stones (you hold ${j.stones}).`);
     j.stones -= PATENT_RENEW_COST;
-    patent.expiresAt = Math.max(Date.now(), patent.expiresAt || 0) + PATENT_TERM_DAYS * DAY;
+    // Renewal extends a live term, restarts a dead/corrupt one from
+    // now, and never stacks past one term + one early renewal.
+    patent.expiresAt = Math.min(
+      (patentActive(patent) ? patent.expiresAt : Date.now())
+        + PATENT_TERM_DAYS * DAY,
+      Date.now() + 2 * PATENT_TERM_DAYS * DAY);
     n.patentRenewals++; n.fame += 2;
     return R(`☠️📜🔄✨ *PATENT RENEWED — ${patent.name}* now taxes foreign furnaces until ${new Date(patent.expiresAt).toDateString()} (royalty ${PATENT_ROYALTY}/brew, licenses and suits live again — .antidote brew composes the term). Paid ${PATENT_RENEW_COST} stones, fame +2.`,
       ['.patentterm', '.poisonpatent']);
