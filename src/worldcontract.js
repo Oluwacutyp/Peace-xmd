@@ -67,8 +67,36 @@ export const modePreview = mode => {
 // ── Canonical power vector ──────────────────────────────────────────
 // One source vector from source stats; each surface applies a named
 // weighting. No module invents its own "power" arithmetic again.
+// Galaxy sources (body/skills/aura/system/servants/gear) live in
+// jianghu's tables, so jianghu registers its exact parts here
+// (registerValuers pattern) instead of worldcontract duplicating
+// formulas that would drift. Before this, the vector counted none
+// of them: tournament seeding disagreed with the Power jPower shows
+// on every Galaxy card, and transform/sect multipliers were
+// untracked. Situational multipliers are named modifiers with
+// provenance, never folded silently into a dimension.
+let powerPartsFn = null;
+export const registerPowerParts = fn => {
+  if (typeof fn === 'function') powerPartsFn = fn;
+};
+const registeredParts = u => {
+  if (!powerPartsFn) return {};
+  const p = powerPartsFn(u);
+  return plain(p) ? p : {};
+};
+export function powerModifiers(u = {}, parts = {}) {
+  const mods = Array.isArray(parts.modifiers) ? parts.modifiers
+    : registeredParts(u).modifiers;
+  return (Array.isArray(mods) ? mods : [])
+    .filter(m => plain(m) && typeof m.name === 'string' && m.name &&
+      Number.isFinite(m.mult) && m.mult > 0 && m.mult <= 10)
+    .slice(0, 8)
+    .map(m => ({ name: m.name.slice(0, 40), mult: m.mult }));
+}
 export function powerVector(u = {}, parts = {}) {
   const j = plain(u.jianghu) ? u.jianghu : {};
+  const reg = registeredParts(u);
+  const pick = k => cap(parts[k] ?? reg[k], 0, 1e9);
   const units = plain(u.units)
     ? Object.values(u.units).reduce((a, n) => a + cap(n, 0, 100000), 0) : 0;
   return {
@@ -78,7 +106,12 @@ export function powerVector(u = {}, parts = {}) {
       Math.min(50, Math.floor(cap(j.qi, 0, 1e9) / 100))),
     body: Math.round(cap(j.constitution?.bodyRealm, 0, 100) * 25 +
       cap(j.constitution?.bodyStage, 1, 99) * 2),
-    equipment: Math.round(cap(parts.atk, 0, 1e9) + cap(parts.def, 0, 1e9)),
+    // Galaxy body (realm/stage/skills/aura/system/evolution/cells/
+    // abilities/shadow/tempering) as jianghu itself computes it.
+    galaxy: Math.round(pick('galaxy')),
+    retinue: Math.round(pick('retinue')),
+    equipment: Math.round(cap(parts.atk, 0, 1e9) + cap(parts.def, 0, 1e9) +
+      pick('gear')),
     influence: Math.round(cap(u.rep, 0, 1e9) / 10 +
       cap(u.followers, 0, 1e9) / 100),
     resilience: Math.round(10 + cap(j.stats?.vit, 0, 100000) +
@@ -86,9 +119,14 @@ export function powerVector(u = {}, parts = {}) {
   };
 }
 export const POWER_PROFILES = {
-  combat: { physical: 1, qi: 1, body: 1, equipment: 1, influence: 0, resilience: 0.5 },
-  tournament: { physical: 1, qi: 1, body: 0.5, equipment: 0.25, influence: 0, resilience: 0.25 },
-  standing: { physical: 0.25, qi: 0.5, body: 0.25, equipment: 0.25, influence: 1, resilience: 0 },
+  // qi/body stay in combat as the street-facing approximation;
+  // galaxy is the exact Galaxy body, so tournament/galaxy weight
+  // it instead of double-counting realm through qi+body+galaxy.
+  combat: { physical: 1, qi: 1, body: 1, galaxy: 1, retinue: 1, equipment: 1, influence: 0, resilience: 0.5 },
+  tournament: { physical: 1, qi: 0, body: 0, galaxy: 1, retinue: 1, equipment: 0.25, influence: 0, resilience: 0.25 },
+  standing: { physical: 0.25, qi: 0.5, body: 0.25, galaxy: 0.25, retinue: 0, equipment: 0.25, influence: 1, resilience: 0 },
+  // The Galaxy card's own weighting: exactly the old jPower sum.
+  galaxy: { physical: 0, qi: 0, body: 0, galaxy: 1, retinue: 1, equipment: 1, influence: 0, resilience: 0 },
 };
 export const scalarPower = (vector, profile = 'combat') => {
   const w = POWER_PROFILES[profile] || POWER_PROFILES.combat;
