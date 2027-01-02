@@ -247,7 +247,7 @@ export function registerConstitution(cmd, R, ensureJ, fmt, qiNeed) {
   }, ['dilemma', 'choose']);
   cmd('consolidate', 'jianghu', 'Consolidate foundation: convert excess qi, ease strain (15 energy)', ctx => {
     const j = ensureJ(ctx.u), c = ensureConstitution(j);
-    if (j.energy < 15) { const g = energyGate(ctx.u, j, 15, 'Consolidate'); return R(g.text, g.buttons); }
+    if (j.energy < 15) return energyGate(ctx.u, j, 15, 'Consolidate');
     j.energy -= 15;
     const need = qiNeed(j), excess = Math.max(0, j.qi - need) + (j.bankedQi || 0);
     const converted = Math.min(excess, 200);

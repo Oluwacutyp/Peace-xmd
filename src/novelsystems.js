@@ -10,6 +10,7 @@
 import { ensureJ, gainQi, qiNeed, jPower, bodyPower, attributes, REALMS, SECTS, REGIONS, SYSTEMS, statCapFor, expYield, ABILITIES } from './jianghu.js';
 import { attachComposed } from './cardart.js';
 import { existingOperative } from './geography.js';
+import { waitText, doorReply } from './corepack.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -28547,8 +28548,21 @@ cmd('disciple', 'Disciple rank, promotion (realm+contribution+tenure), stipend, 
   const tenureDays = n.sectJoinedAt ? Math.floor((Date.now() - n.sectJoinedAt) / DAY) : 0;
   if (sub === 'stipend') {
     if (!n.discipleRank) return R('No disciple rank — .sectexam start');
-    if (Date.now() - n.stipendAt < 30 * DAY && n.stipendAt)
-      return R(`Monthly stipend already drawn. Next in ${Math.ceil((30 * DAY - (Date.now() - n.stipendAt)) / DAY)}d.`);
+    if (Date.now() - n.stipendAt < 30 * DAY && n.stipendAt) {
+      const tier = order.indexOf(n.discipleRank);
+      return doorReply(`🏯 *Monthly stipend already drawn* — the sect pays ` +
+        `once per 30d, and the next draw opens in ` +
+        `${waitText(n.stipendAt + 30 * DAY - Date.now())}. Waiting at ` +
+        `${n.discipleRank}: ${20 + tier * 30} spirit stones + ` +
+        `${fmt(50000 + tier * 75000)}. Earn meanwhile — missions pay now.`,
+        [{ label: '📜 Mission Hall', id: '.missionhall',
+           why: 'contracts pay contribution + cash now' },
+         { label: '🏯 Sect Shop', id: '.sectshop',
+           why: 'spend contribution at your court' },
+         { label: '⬆️ Promotion', id: '.disciple promote',
+           why: 'higher rank, bigger stipend waiting' }],
+        'Stipend cooling — applied at once');
+    }
     n.stipendAt = Date.now();
     const tier = order.indexOf(n.discipleRank);
     const stones = 20 + tier * 30, cash = 50000 + tier * 75000;
@@ -35247,10 +35261,15 @@ cmd('regentaudit', 'Tax audits of regents + regency term limits', ctx => {
       return R(`🏛️👑⏳ *REGENCY TERM ENDED — ${fallen}'s ${REGENT_TERM_DAYS}-day regency of ${REGIONS[region].name} is over* (term ${town.regentTerms || 1}/${REGENT_TERM_LIMIT} consecutive). An expired regency governs nothing (.mayorbudget/.decree compose the clock). Seat the next hand: .mayortax regent appoint @resident · .taxappeal election run`,
         ['.mayortax regent', '.taxappeal election run']);
     }
-    const daysLeft = town.regentSince
-      ? Math.max(0, Math.ceil((town.regentSince + REGENT_TERM_DAYS * DAY - Date.now()) / DAY)) : REGENT_TERM_DAYS;
-    return R(`🏛️👑⏳ *REGENCY TERM — ${town.regentName} governs ${REGIONS[region].name}* · term ${town.regentTerms || 1}/${REGENT_TERM_LIMIT} consecutive · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left of ${REGENT_TERM_DAYS} · ledgered acts ${fmt(ledgerTotal)}${regentGoverns(w, region, town, town.regent) ? ' · GOVERNING now (crisis/expired mayoral term)' : ' · standing by'}\nAudit the ledger (once a term): .regentaudit audit · term end removes: .regentaudit term`,
-      ['.regentaudit audit', '.mayortax regent']);
+    const termLeft = town.regentSince
+      ? town.regentSince + REGENT_TERM_DAYS * DAY - Date.now()
+      : REGENT_TERM_DAYS * DAY;
+    return doorReply(`🏛️👑⏳ *REGENCY TERM — ${town.regentName} governs ${REGIONS[region].name}* · term ${town.regentTerms || 1}/${REGENT_TERM_LIMIT} consecutive · ${waitText(termLeft)} left of ${REGENT_TERM_DAYS}d · ledgered acts ${fmt(ledgerTotal)}${regentGoverns(w, region, town, town.regent) ? ' · GOVERNING now (crisis/expired mayoral term)' : ' · standing by'}\nAudit the ledger (once a term) — heavy hands claw back 10%; at term end the regency falls by itself.`,
+      [{ label: '🔍 Audit Ledger', id: '.regentaudit audit',
+         why: 'once a term, 10% clawback over the line' },
+       { label: '👑 Regent Office', id: '.mayortax regent',
+         why: 'appointments and the seat' }],
+      'Regency term — applied at once');
   }
   return R(`🏛️👑🔍⏳ *REGENT TAX AUDITS / TERM LIMITS — ${REGIONS[region].name}* · mayor ${town.mayor ? `*${town.mayorName}*` : 'none'} · regent ${town.regent ? `*${town.regentName}* (term ${town.regentTerms || 1}/${REGENT_TERM_LIMIT})` : 'none'} · treasury ${fmt(treasury.balance)} · audits by you ${n.regentAudits}\n` +
     (town.regent

@@ -19,6 +19,7 @@
 // already there. Repeat busts while watched escalate strikes;
 // laying low (boat/foot, regroup, safehouse time) sheds the tail.
 import { pursuitOdds, openCase, locationOf } from './geography.js';
+import { waitText } from './corepack.js';
 // servercap21: finite-number-or-default, no coercion. A corrupt
 // row must never mint (negative-wallet seizure erased the debt),
 // persist NaN/Infinity bust state, or hold a permanent tail.
@@ -64,9 +65,15 @@ export const tailLevel = (u, now = Date.now()) => {
   const daysLeft = (w.until - t) / 864e5;
   return Math.min(3, 1 + (count(w.strikes) > 1 ? 1 : 0) + (daysLeft > 3 ? 1 : 0));
 };
-const fmtDur = ms => { const n = Math.max(0, Math.min(fin(ms), 31 * 864e5));
-  return n >= 864e5 ? `${Math.ceil(n / 864e5)}d`
-    : n >= 3600e3 ? `${Math.ceil(n / 3600e3)}h` : `${Math.max(1, Math.ceil(n / 60000))}m`; };
+// Exact clock (scenedelta12): ceil d/h/m rounded the sentence the
+// player lives under — waitText names the remaining second. A bust
+// extends prior state, so the scene names the TOTAL remaining on
+// each until, never only the slice this bust added.
+const fmtDur = ms => waitText(Math.max(0, Math.min(fin(ms), 31 * 864e5)));
+const totalLeft = (until, sliceMs, now) => {
+  const u = liveUntil(until, now);
+  return u ? u - now : sliceMs;
+};
 
 // Apply a bust's state. Tier scales everything: police = partial
 // seizure, no tail. EFCC = half pocket + deposit sanction. FBI =
@@ -128,11 +135,11 @@ export function bustText(u, bust, fmt, now = Date.now()) {
   if (bust.watchlist) lines.push(
     `👁️ *WATCHLIST — ${bust.tier === 'fbi' ? 'FBI' : 'EFCC'} SURVEILLANCE ${fmtDur(bust.watchlist.until - now)}* (strike ${bust.strikes}): the tail pre-positions every response — intercept/checkpoint odds rise, flight manifests report you, federal vaults expect you. Heist anyway if you dare: SWAT is already there. Shed it: boat/foot travel, regroup, safehouse time. Full file: \`.court watchlist\``);
   if (bust.sanctionMs) lines.push(
-    `⛔ *DEPOSIT SANCTION ${fmtDur(bust.sanctionMs)}:* the bank door is shut (\`.deposit\` refused). Clan vault still seals — but every sanctioned deposit heats your syndicate. Pocket cash is exposed meanwhile: spend it, seal it, or lose it.`);
+    `⛔ *DEPOSIT SANCTION ${fmtDur(totalLeft(u.depositSanctionUntil, bust.sanctionMs, now))} left:* the bank door is shut (\`.deposit\` refused). Clan vault still seals — but every sanctioned deposit heats your syndicate. Pocket ${fmt(money(u.wallet))} is exposed meanwhile: spend it, seal it, or lose it.`);
   if (bust.jailMs) lines.push(
-    `🚔 *JAIL ${fmtDur(bust.jailMs)}* — bail ${fmt(money(u.jailBail))} via \`.court bail\` (an ally can post it: \`.court bail @you\`; syndicate treasury too). Time served decays evidence and heat.`);
+    `🚔 *JAIL ${fmtDur(totalLeft(u.jailUntil, bust.jailMs, now))} left* — bail ${fmt(money(u.jailBail))} via \`.court bail\` (an ally can post it: \`.court bail @you\`; syndicate treasury too). Time served decays evidence and heat.`);
   if (bust.icuMs) lines.push(
-    `🏥 *ICU ${fmtDur(bust.icuMs)}* — discharge \`.hospital treat\` or an ally pays \`.icu visit @you\`.`);
+    `🏥 *ICU ${fmtDur(totalLeft(u.icuUntil, bust.icuMs, now))} left* — discharge \`.hospital treat\` or an ally pays \`.icu visit @you\`.`);
   lines.push(`🛡️ *Protected — NOT touched:* ${protectedLedger(u, fmt)}`);
   return '\n' + lines.join('\n');
 }

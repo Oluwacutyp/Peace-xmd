@@ -213,9 +213,22 @@ cmd('setschedule', 'tools', 'Schedule a message here: .setschedule 30m <text>', 
 }, { usage: '.setschedule <30m|2h> <message>' });
 cmd('getschedule', 'tools', 'Your scheduled messages here', ctx => {
   const rows = (ctx.peace.db.schedules || []).filter(s => s.chat === ctx.chat);
-  return R(rows.length ? '🗓️ *Scheduled*\n' + rows.map((s, i) =>
-    `${i + 1}. in ${Math.max(1, Math.round((s.at - Date.now()) / 60000))}m — ${s.text.slice(0, 60)}`).join('\n')
-    : '🗓️ Nothing scheduled. .setschedule 30m hello');
+  if (!rows.length)
+    return doorReply('🗓️ *Nothing scheduled here* — no message is waiting ' +
+      'to fire in this chat. Set one and it lands on the exact second.',
+      [{ label: '🗓️ Schedule hello (30m)', id: '.setschedule 30m hello',
+         why: 'fires in exactly 30m' },
+       { label: '🗓️ Schedule in 2h', id: '.setschedule 2h hello',
+         why: 'fires in exactly 2h' }],
+      'Schedules — applied at once');
+  return doorReply('🗓️ *Scheduled*\n' + rows.map((s, i) =>
+    `${i + 1}. in ${waitText(s.at - Date.now())} — ${s.text.slice(0, 60)}`).join('\n') +
+    '\nEach fires on its exact second; delete by number.',
+    [{ label: '🗑️ Delete #1', id: '.delschedule 1',
+       why: 'cancel the first waiting message' },
+     { label: '🗓️ Schedule hello (30m)', id: '.setschedule 30m hello',
+       why: 'add another, fires in exactly 30m' }],
+    'Schedules — applied at once');
 });
 cmd('delschedule', 'tools', 'Delete scheduled message by number', ctx => {
   const n = parseInt(ctx.args[0]) - 1;

@@ -3,6 +3,7 @@
 // (b) burn a connected resource (qi/stones/cores/pill/herbs/wallet feast),
 // or (c) recover through rest/cook/sect support. Regen is fast enough to
 // matter in a session and the ETA is always shown, never guessed.
+import { waitText, doorReply } from './corepack.js';
 export const REGEN_MS = 2 * 60000; // 1 energy / 2 min (was 9 — a dead end)
 // Corrupt persisted rows must not shrink/inflate the cap, mint feast
 // money (negative realm priced a feast below zero), or persist NaN
@@ -30,6 +31,18 @@ export function regenEnergy(j, now = Date.now()) {
 }
 export const etaMinutes = (j, need) =>
   Math.max(0, Math.ceil(clamp(fin(need), 0, 10000) - energyOf(j))) * (REGEN_MS / 60000);
+// Exact ETA (scenedelta12): etaMinutes ignored the tick remainder —
+// 90s into a 2m tick it still promised "~6 min" for a 4m30s wait.
+// The clock the player lives under counts the remainder.
+export function etaMs(j, need, now = Date.now()) {
+  const missing = Math.max(0,
+    Math.ceil(clamp(fin(need), 0, 10000) - energyOf(j)));
+  if (!missing) return 0;
+  const at = fin(now, Date.now());
+  const since = Number.isFinite(j?.energyAt) && j.energyAt <= at
+    ? (at - j.energyAt) % REGEN_MS : 0;
+  return missing * REGEN_MS - since;
+}
 export const feastPrice = j => 25000 * (1 + realmOf(j));
 // Recovery doors available to THIS player right now, priced honestly.
 export function recoveryDoors(u, j, need) {
@@ -44,16 +57,18 @@ export function recoveryDoors(u, j, need) {
   return doors;
 }
 // The gate reply: state + ETA + every door that actually works for them.
-export function energyGate(u, j, need, action = 'that') {
+export function energyGate(u, j, need, action = 'that', now = Date.now()) {
   const doors = recoveryDoors(u, j, need);
   const want = clamp(fin(need), 0, 10000);
-  return {
-    text: `⚡ *Energy ${energyOf(j)}/${maxEnergy(j)}* — ${action} wants ${want}. ` +
-      `Full ${want} in ~${etaMinutes(j, want)} min by regen (1/2min), or recover now:\n` +
-      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.note}`).join('\n') +
-      `\nNo wall: tired actions still land at scaled effect where the system allows it.`,
-    buttons: doors.slice(0, 3).map(d => ({ label: d.label, id: d.id })),
-  };
+  const missing = Math.max(0, Math.ceil(want - energyOf(j)));
+  return doorReply(
+    `⚡ *Energy ${energyOf(j)}/${maxEnergy(j)}* — ${action} wants ${want}, ` +
+    `${missing} more energy. Regen (1/2min) lands it in ` +
+    `${waitText(etaMs(j, want, now))}, or recover now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.note}`).join('\n') +
+    `\nNo wall: tired actions still land at scaled effect where the system allows it.`,
+    doors.slice(0, 3).map(d => ({ label: d.label, id: d.id, why: d.note })),
+    'Recover energy — applied at once');
 }
 // Burn a connected resource into energy. Returns {gained, note} or null.
 // Nothing is consumed when there is no room to gain (full energy used

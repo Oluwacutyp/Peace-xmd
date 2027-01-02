@@ -194,7 +194,7 @@ cmd('territory', 'Sect territory wars, passive bonuses, treasury trickle', ctx =
     if (!REGIONS[region]) return R('Usage: .territory war <' + Object.keys(REGIONS).join('|') + '>');
     if (!j.sect) return R('Join a sect first: .sect — wars are fought under a banner.');
     const cost = w.event === 'war' ? 10 : 20;
-    if (j.energy < cost) { const g = energyGate(ctx.u, j, cost, 'Territory war'); return R(g.text, g.buttons); }
+    if (j.energy < cost) return energyGate(ctx.u, j, cost, 'Territory war');
     j.energy -= cost;
     const defender = w.territory[region];
     const atk = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.8);
@@ -229,7 +229,7 @@ cmd('supply', 'Profession supply chains feed the market', ctx => {
     chef:['herbs','spirit feasts'], miner:['ore','ingots'], herbalist:['herbs','medicine herbs'] };
   if (!j.profession) return R('Pick a profession first: .profession — each feeds a supply chain into the living market.');
   const [good, product] = chains[j.profession];
-  if (j.energy < 15) { const g = energyGate(ctx.u, j, 15, 'That move'); return R(g.text, g.buttons); }
+  if (j.energy < 15) return energyGate(ctx.u, j, 15, 'That move');
   const qty = 3 + Math.floor(ctx.peace.rng() * 5);
   const hold = good === 'cores' ? j.cores : good === 'stones' ? j.stones : (j.mats[good] || 0);
   if (hold < qty) return R(`🔗 Supply needs ${qty} ${GOODS[good].name} input (hold ${hold}) — gather .explore/.contracts or .market buy ${good} ${qty}. Production consumes inputs, it does not mint.`);
@@ -312,7 +312,7 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
   if (sub === 'recover') {
     const kind = (ctx.args[1] || '').toLowerCase();
     const r = burnForEnergy(ctx.u, j, kind);
-    if (!r) { const g = energyGate(ctx.u, j, 15, 'Raid attack'); return R(g.text, g.buttons); }
+    if (!r) return energyGate(ctx.u, j, 15, 'Raid attack');
     return R(`${r.note} — ⚡ +${r.gained} energy (${j.energy}/${maxEnergy(j)}). Strike while it's hot.`,
       [{label:'⚔️ Attack raid',id:'.raid attack'},{label:'🛌 Rest more',id:'.rest'},{label:'🍲 Cook stew',id:'.cook'}]);
   }
