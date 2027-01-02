@@ -191,6 +191,10 @@ const store = db => {
   // patrons+ase in the same store — one tradition, one home.
   for (const k of ['patrons', 'ase', 'bond', 'audio', 'egun',
     'ifaJournal', 'tutor']) if (!plain(o[k])) o[k] = {};
+  // Record internals (next76): a junk patron value rendered
+  // "Your patron: *undefined*"; only generated ids survive.
+  for (const [id, v] of Object.entries(o.patrons))
+    if (!ORISHA.some(x => x.id === v)) delete o.patrons[id];
   return o;
 };
 const lagosDay = (now = Date.now()) =>
@@ -290,7 +294,7 @@ const bondRec = (db, from, id) => {
     all[id] = { points: 0, lastDuty: '', lastOffer: '', offers: 0 };
   const r = all[id];
   r.points = Math.min(BOND_CAP, Math.max(0, Math.floor(Number(r.points) || 0)));
-  r.offers = Math.max(0, Math.floor(Number(r.offers) || 0));
+  r.offers = Math.min(36500, Math.max(0, Math.floor(Number(r.offers) || 0)));
   if (typeof r.lastDuty !== 'string') r.lastDuty = '';
   if (typeof r.lastOffer !== 'string') r.lastOffer = '';
   return r;
@@ -350,7 +354,8 @@ export function orikiAudioGate(db, from, now = Date.now()) {
   const audio = store(db).audio;
   const hourAgo = now - 3600e3;
   for (const k of Object.keys(audio)) {
-    audio[k] = (Array.isArray(audio[k]) ? audio[k] : []).filter(t => t > hourAgo);
+    audio[k] = (Array.isArray(audio[k]) ? audio[k] : [])
+      .filter(t => Number.isFinite(t) && t > hourAgo && t <= now + 60000);
     if (!audio[k].length) delete audio[k];
   }
   const mine = audio[from] || [];
@@ -406,8 +411,16 @@ const tutorRec = (db, from) => {
   if (!plain(tutor[from])) tutor[from] = { streak: 0, last: '', score: 0,
     scoredDay: '', scoredToday: 0, quiz: null };
   const r = tutor[from];
-  for (const k of ['streak', 'score', 'scoredToday'])
-    r[k] = Math.max(0, Math.floor(Number(r[k]) || 0));
+  // Daily counters (next76): streak +1/day, score ≤5/day,
+  // scoredToday ≤5 — 1e12 rendered at face, junk quiz idx crashed
+  // the answer door. Exact generated envelopes.
+  r.streak = Math.min(3650, Math.max(0, Math.floor(Number(r.streak) || 0)));
+  r.score = Math.min(18250, Math.max(0, Math.floor(Number(r.score) || 0)));
+  r.scoredToday = Math.min(5, Math.max(0, Math.floor(Number(r.scoredToday) || 0)));
+  if (!plain(r.quiz) || !Number.isInteger(r.quiz.idx)
+      || r.quiz.idx < 0 || r.quiz.idx >= TUTOR_QUIZ.length)
+    r.quiz = null;
+  else r.quiz.answered = r.quiz.answered === true;
   if (typeof r.last !== 'string') r.last = '';
   if (typeof r.scoredDay !== 'string') r.scoredDay = '';
   return r;
@@ -431,9 +444,25 @@ const egunRec = (db, from) => {
   if (!plain(egun[from]))
     egun[from] = { kin: [], memorials: [], journal: [] };
   const r = egun[from];
-  r.kin = Array.isArray(r.kin) ? r.kin.slice(0, 30) : [];
-  r.memorials = Array.isArray(r.memorials) ? r.memorials.slice(0, 30) : [];
-  r.journal = Array.isArray(r.journal) ? r.journal.slice(0, 50) : [];
+  // Entry junk (next76): null kin internal'd the tree, object
+  // names rendered [object Object], junk dates rendered Invalid
+  // Date/undefined. Exact generated shapes; real kept.
+  const stamp = v => Number.isFinite(v) && v > 0 && v <= Date.now() + 60000;
+  r.kin = (Array.isArray(r.kin) ? r.kin : []).filter(k => plain(k)
+    && typeof k.name === 'string' && k.name.trim()
+    && typeof k.relation === 'string' && k.relation.trim())
+    .map(k => ({ name: cleanText(k.name, 60),
+      relation: cleanText(k.relation, 30),
+      ...(stamp(k.at) ? { at: k.at } : {}) })).slice(0, 30);
+  r.memorials = (Array.isArray(r.memorials) ? r.memorials : [])
+    .filter(m => plain(m) && typeof m.name === 'string' && m.name.trim()
+      && /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(m.date || ''))
+    .map(m => ({ name: cleanText(m.name, 60), date: m.date })).slice(0, 30);
+  r.journal = (Array.isArray(r.journal) ? r.journal : [])
+    .filter(j => plain(j) && typeof j.text === 'string' && j.text.trim()
+      && stamp(j.at))
+    .map(j => ({ at: j.at, kind: j.kind === 'story' ? 'story' : 'journal',
+      text: cleanText(j.text, 300) })).slice(-50);
   return r;
 };
 const egunPrivateGate = ctx => ctx.isGroup
@@ -446,8 +475,22 @@ const egunPrivateGate = ctx => ctx.isGroup
 // (bounded 30), the person records choice + outcome, review counts
 // streaks. Language law: no deterministic fate claims, ever.
 const ifaJournalOf = (db, from) => {
-  const list = (store(db).ifaJournal[from] ??= []);
-  return Array.isArray(list) ? list : (store(db).ifaJournal[from] = []);
+  const root = store(db).ifaJournal;
+  // Entry junk (next76): null entries internal'd journal/review,
+  // object odu/choice rendered [object Object]. Exact shapes.
+  const list = (Array.isArray(root[from]) ? root[from] : [])
+    .filter(e => plain(e) && typeof e.odu === 'string' && e.odu.trim()
+      && Number.isFinite(e.at) && e.at > 0 && e.at <= Date.now() + 60000)
+    .map(e => ({ at: e.at, odu: cleanText(e.odu, 60),
+      question: typeof e.question === 'string' ? cleanText(e.question, 160) : '',
+      counsel: typeof e.counsel === 'string' ? cleanText(e.counsel, 300) : '',
+      ...(typeof e.choice === 'string' && e.choice
+        ? { choice: cleanText(e.choice, 200) } : {}),
+      ...(typeof e.outcome === 'string' && e.outcome
+        ? { outcome: cleanText(e.outcome, 200) } : {}) }))
+    .slice(-30);
+  root[from] = list;
+  return list;
 };
 export const IFA_NOT_FATE = 'Reflection, not fixed fate — the cast offers counsel, the choice is yours.';
 
@@ -637,7 +680,7 @@ export const ORISHA_COMMANDS = [
       if (!plain(db.ase[ctx.from]))
         db.ase[ctx.from] = { streak: 0, last: '' };
       const rec = db.ase[ctx.from];
-      rec.streak = Math.max(0, Math.floor(Number(rec.streak) || 0));
+      rec.streak = Math.min(3650, Math.max(0, Math.floor(Number(rec.streak) || 0)));
       if (typeof rec.last !== 'string') rec.last = '';
       if (rec.last !== today) {
         const gap = rec.last

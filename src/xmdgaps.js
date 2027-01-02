@@ -27,7 +27,30 @@ async function getJSON(ctx, url) {
 const tag = jid => '@' + String(jid).split('@')[0];
 
 // ── Group activity / XP (DULLAH trackActivity+level, FEI/VENOM analytics) ──
-const activity = ctx => (gset(ctx).activity ??= {});
+const activity = ctx => {
+  const g = gset(ctx);
+  // Activity internals (next76): a string store counted its own
+  // letters as members, count 1e12 rendered Lv316228, negative
+  // count rendered LvNaN, junk last crashed .listinactive.
+  // Exact generated shapes (touchActivity writes count/last/name);
+  // junk entries drop, counts clamp, real kept.
+  if (!g.activity || typeof g.activity !== 'object'
+      || Array.isArray(g.activity)) g.activity = {};
+  for (const [id, a] of Object.entries(g.activity)) {
+    if (!a || typeof a !== 'object' || Array.isArray(a)
+        || !Number.isFinite(a.count) || a.count < 0
+        || !Number.isFinite(a.last) || a.last <= 0
+        || a.last > Date.now() + 60000) { delete g.activity[id]; continue; }
+    a.count = Math.min(1000000, Math.floor(a.count));
+    if (typeof a.name !== 'string') a.name = '';
+    else if (a.name.length > 40) a.name = a.name.slice(0, 40);
+  }
+  const ids = Object.keys(g.activity);
+  if (ids.length > 1000)
+    for (const id of ids.slice(0, ids.length - 1000))
+      delete g.activity[id];
+  return g.activity;
+};
 const ranked = ctx => Object.entries(activity(ctx))
   .filter(([, a]) => a && typeof a === 'object' && Number.isFinite(a.count))
   .sort((a, b) => b[1].count - a[1].count);
