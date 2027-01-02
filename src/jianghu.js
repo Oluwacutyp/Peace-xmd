@@ -2093,7 +2093,7 @@ function bloodGate(j, need, action, resource, retry) {
       why: `pack is 5 stones (+50), you hold ${j.stones}` });
   }
   return doorReply(
-    `🩸 *${resource} ${have}/100* — ${action} wants ${need}, ${missing} more ${resource}. ` +
+    `🩸 *${resource} ${have}/100* — ${action} wants ${need} crystals, ${missing} more ${resource}. ` +
     `${resource[0].toUpperCase() + resource.slice(1)} does not tick back on its own; refill now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry} — the form holds its shape for no one half-fed.`,
@@ -2120,7 +2120,7 @@ export function coreGate(j, need, action, retry) {
   if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
     why: `energy ${Math.floor(j.energy)}/12 to hunt cores` });
   return doorReply(
-    `🔮 *Monster cores ${have}* — ${action} wants ${need}, ${missing} more. ` +
+    `🔮 *Monster cores ${have}* — ${action} wants ${need} crystals, ${missing} more. ` +
     `Cores do not tick back; hunt or trade now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Earn cores — applied at once');
@@ -2140,7 +2140,7 @@ export function stoneGate(j, need, action, retry) {
   if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
     why: `energy ${Math.floor(j.energy)} — errands/hunts need 12–15` });
   return doorReply(
-    `💎 *Spirit stones ${have}* — ${action} wants ${need}, ${missing} more. ` +
+    `💎 *Spirit stones ${have}* — ${action} wants ${need} crystals, ${missing} more. ` +
     `Stones do not tick back; earn now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${retry}.`, doors, 'Earn stones — applied at once');
@@ -2667,18 +2667,59 @@ cmd('ability', 'jianghu', 'Abilities Lv1-8, sublevels, books & originals', ctx =
     const cur=j.abilities[aid]; return `${a.icon} ${aid} — ${a.name}${cur?` Lv${cur.level}.${cur.sub}`:''} · books ${j.books[aid]||0}`;}).join('\n')+
     `\n.ability book <id> (40 stones) · .ability original <id> (200, deeper) · .ability train <id>`,['.ability book shadow','.ability original blood']);
 }, ['abilities']);
+
+// Crystal gate (scenedelta31): flat "Need N (have X)" named no
+// missing count and lying earn list. Crystals only from miner work
+// (40%), trial crits, Ancient awakening. Exact missing, only doors
+// that work now.
+function crystalDoors(j){
+  const d=[];
+  if(j.profession==='miner'&&j.energy>=15)d.push({label:'⛏️ Mine (40% +1 crystal)',id:'.profession work',why:'miner · 15 energy · +3 ore either way'});
+  d.push({label:'⚖️ Trial (crit pays +1 crystal)',id:'.trial',why:'crit doubles stones and drops a crystal'});
+  if(j.crystals>=2)d.push({label:'🧬 Buy mutant cell (2 crystals)',id:'.crystalshop cell',why:`${j.crystals} held · lands ${j.crystals-2}`});
+  if(!j.talent)d.push({label:'🌟 Awaken (Ancient +3 crystals)',id:'.awaken',why:'3% Ancient roll · Mutant pays cells instead'});
+  else if(j.profession!=='miner')d.push({label:'⛏️ Professions — miner pays crystals',id:'.profession',why:'miner work: 40% +1 crystal a shift'});
+  return d.slice(0,3);
+}
+function crystalGate(j,need,label,retry){
+  const have=Math.max(0,Math.floor(j.crystals)||0),missing=need-have,doors=crystalDoors(j);
+  return doorReply(`💎 *Crystals ${have}* — ${label} wants ${need} crystals, ${missing} more. `+
+   `Crystals do not tick back; mine or trial now:\n`+
+   doors.map(d=>`• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n')+
+   `\nThen ${retry} — nothing spent.`,doors,'Earn crystals — applied at once');
+}
 cmd('cells', 'jianghu', 'Mutant cells: absorb for stats/power', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
   if (sub && sub !== 'absorb')
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .cells [absorb]`);
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .cells absorb`);
+  const earnDoors=()=>{
+    const d=[];
+    if(j.crystals>=2)d.push({label:'🧬 Buy mutant cell (2 crystals)',id:'.crystalshop cell',why:`${j.crystals} crystals · lands ${j.crystals-2}`});
+    if(j.profession==='herbalist'&&j.energy>=15)d.push({label:'🌿 Herbalist work (30% +1 cell)',id:'.profession work',why:'15 energy · +3 herbs either way'});
+    if(!j.talent)d.push({label:'🌟 Awaken (Mutant +5 cells)',id:'.awaken',why:'7% Mutant roll'});
+    d.push({label:'⚖️ Trial Lv20+ (+1 cell)',id:'.trial',why:'high trials drop a cell'});
+    if(j.crystals<2)d.push({label:'💎 Crystal shop (cell is 2)',id:'.crystalshop',why:`${2-j.crystals} more crystals to a cell`});
+    return d.slice(0,3);};
   if (sub==='absorb') {
-    if (j.cells<=0) return R('No mutant cells. Awaken Mutant, herbalist work, high trials, crystal shop.');
-    j.cells--; j.stats.str+=2; j.stats.vit+=2; j.blood=Math.min(100,j.blood+30);
-    return R(`🧬 Mutant cell absorbed: STR+2 VIT+2, blood/energy restored. Cells left ${j.cells}. Power ${jPower(ctx.u)}`,['.cells','.system']);
+    if (j.cells<=0){const d=earnDoors();return doorReply(
+      `🧬 *Mutant cells 0* — nothing to absorb, nothing spent. One cell is permanent STR+2 VIT+2 and +30 blood; earn one now:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n')+
+      `\nThen .cells absorb.`,d,'Earn a cell — applied at once');}
+    const before=j.blood;j.cells--; j.stats.str+=2; j.stats.vit+=2; j.blood=Math.min(100,j.blood+30);
+    const waste=30-(j.blood-before),d=[];
+    if(j.cells>=1)d.push({label:'🧬 Absorb another cell',id:'.cells absorb',why:`${j.cells} left · STR+2 VIT+2 again`});
+    d.push({label:'🖥️ System status',id:'.system',why:`power ${jPower(ctx.u)} · stats permanent`});
+    d.push({label:'💎 Crystal shop',id:'.crystalshop',why:`${j.crystals} crystals held`});
+    return doorReply(`🧬 *Mutant cell absorbed* — permanent STR+2 VIT+2 (now STR ${j.stats.str} VIT ${j.stats.vit}), blood ${before} → ${j.blood}/100 (+30${waste?`, ${waste} wasted at the cap`:''}). Cells left ${j.cells}. Power ${jPower(ctx.u)}:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Cells — applied at once');
   }
-  return R(`🧬 Mutant cells: ${j.cells} · crystals: ${j.crystals}\n.cells absorb — permanent stats. Cells come from awakening, trials, professions, crystal shop.`,['.cells absorb','.crystalshop']);
+  const d=j.cells>=1?[{label:'🧬 Absorb a cell (+30 blood)',id:'.cells absorb',why:`${j.cells} held · permanent STR+2 VIT+2`},
+    {label:'💎 Crystal shop',id:'.crystalshop',why:`${j.crystals} crystals · cell is 2`},
+    {label:'🖥️ System status',id:'.system',why:`power ${jPower(ctx.u)}`}]:earnDoors();
+  return doorReply(`🧬 *Mutant cells ${j.cells}* · crystals ${j.crystals}. Each absorb is permanent STR+2 VIT+2 and +30 blood (cap 100) — stats never fade, cells do not tick back. ${j.cells>=1?'Absorb now:':`A cell from the shop is 2 crystals, ${Math.max(0,2-j.crystals)} more; earn one:`}\n`+
+    d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Cells — applied at once');
 }, ['mutant','cell']);
 cmd('crystalshop', 'jianghu', 'Crystal shop: auto-creates items from crystals', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
@@ -2692,13 +2733,25 @@ cmd('crystalshop', 'jianghu', 'Crystal shop: auto-creates items from crystals', 
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .crystalshop <id>`);
   if (sub && !Object.hasOwn(items, sub))
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .crystalshop <${Object.keys(items).join('|')}>`);
+  const why={cell:'permanent STR+2 VIT+2 +30 blood on absorb',book:'train an ability sublevel',beastweapon:'tier 1-5 weapon, power scales with realm',shadowpt:'one shadow-tree level',pill:'+15% breakthrough, auto-used'};
   if (Object.hasOwn(items, sub)) { const [label,cost,fx]=items[sub];
-    if (j.crystals<cost) return R(`Need ${cost} crystals (have ${j.crystals}). Trials, mining, awakening.`);
+    if (j.crystals<cost) return crystalGate(j,cost,`${label} (${why[sub]})`,`.crystalshop ${sub}`);
     j.crystals-=cost; const extra=fx();
-    return R(`💎 *[Crystal Shop auto-created]* ${label}${extra?' · '+extra:''} for ${cost} crystals. Power ${jPower(ctx.u)}`,['.crystalshop','.ability']);
+    const d=[];
+    if(sub==='cell')d.push({label:'🧬 Absorb the cell',id:'.cells absorb',why:`${j.cells} held · permanent STR+2 VIT+2`});
+    else if(sub==='book'&&extra)d.push({label:`📘 Train ${extra}`,id:`.ability train ${extra}`,why:'book in hand · sublevel up'});
+    else if(sub==='beastweapon')d.push({label:'🔥 Soul-forge bind (20 cores)',id:'.soulforge',why:`${j.cores} cores · Soul Strike`});
+    else if(sub==='shadowpt')d.push({label:'🌑 Shadow tree',id:'.shadow',why:`${j.shadowPts} points held`});
+    else if(sub==='pill')d.push({label:'⚡ Breakthrough',id:'.breakthrough',why:`${j.pills} pills · +15% auto-used`});
+    d.push({label:'💎 Crystal shop',id:'.crystalshop',why:`${j.crystals} crystals left`});
+    return doorReply(`💎 *[Crystal Shop auto-created]* ${label}${extra?' · '+extra:''} — ${why[sub]}. Paid ${cost} crystals, ${j.crystals} left. Power ${jPower(ctx.u)}:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Crystal shop — applied at once');
   }
-  return R(`💎 *CRYSTAL SHOP* — the system auto-creates from crystals (${j.crystals} held)\n`+
-    Object.entries(items).map(([id,[l,c]])=>`.crystalshop ${id} — ${l} · ${c} crystals`).join('\n'),['.crystalshop cell','.crystalshop beastweapon']);
+  const afford=Object.entries(items).filter(([, [,c]])=>j.crystals>=c);
+  const d=afford.length?afford.slice(0,3).map(([id,[l,c]])=>({label:`💎 ${l} (${c} crystals)`,id:`.crystalshop ${id}`,why:`${why[id]} · lands ${j.crystals-c}`})):crystalDoors(j);
+  return doorReply(`💎 *CRYSTAL SHOP* — the system auto-creates from crystals (${j.crystals} held). Crystals come from miner work (40%), trial crits, Ancient awakening:\n`+
+    Object.entries(items).map(([id,[l,c]])=>`• ${l} — ${c} crystals${j.crystals>=c?` in hand (.crystalshop ${id})`:` , ${c-j.crystals} more`} · ${why[id]}`).join('\n')+
+    `\n`+d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Crystal shop — applied at once');
 }, ['crystals']);
 const SHADOW_TREE={ cloak:'Shadow Cloak (hide power)', step:'Shadow Step (crit)', drain:'Shadow Drain (lifesteal)', domain:'Shadow Domain (aura)', ash:'Shadow Ash Form' };
 cmd('shadow', 'jianghu', 'Shadow skill tree (points from trials/abilities)', ctx => {
@@ -2851,15 +2904,44 @@ cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx =
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .soulforge [bind|strike]`);
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .soulforge ${sub}`);
-  if (sub==='bind') { if(!j.weapon) return R('Forge/buy a weapon first: .forge weapon · .crystalshop beastweapon');
-    if(j.cores<20) return coreGate(j, 20, 'Soul-binding', '.soulforge bind');
+  const weaponDoors=()=>{
+    const d=[{label:'⚒️ Forge a weapon',id:'.forge weapon',why:'ore + fee · then bind for 20 cores'}];
+    if(j.crystals>=5)d.push({label:'💎 Beast weapon (5 crystals)',id:'.crystalshop beastweapon',why:`${j.crystals} held · tier 1-5`});
+    else d.push({label:'💎 Crystal shop — beast weapon is 5',id:'.crystalshop',why:`${5-j.crystals} more crystals`});
+    d.push({label:'⚔️ Hunt for cores',id:'.explore',why:`${j.cores}/20 cores for the bind`});
+    return d;};
+  if (sub==='bind') {
+    if(j.soulbound){const d=[{label:'⚔️ Soul Strike (15 energy)',id:'.soulforge strike',why:`${j.soulbound.name} · +30 qi`},
+      {label:'📋 Contracts',id:'.contracts',why:'put the bound blade to work'}];
+      return doorReply(`🔥 *${j.soulbound.name} is already soul-bound* — Soul Strike unlocked, nothing re-burned, cores ${j.cores} untouched:\n`+
+       d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Soul forge — applied at once');}
+    if(!j.weapon){const d=weaponDoors();return doorReply(
+      `🔥 *Soul forge* — no weapon to bind, nothing spent. Binding costs 20 cores (${j.cores} held) and unlocks Soul Strike (15 energy, +30 qi). Get a blade first:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n')+
+      `\nThen .soulforge bind.`,d,'Get a weapon — applied at once');}
+    if(j.cores<20) return coreGate(j, 20, `Soul-binding ${j.weapon.name}`, '.soulforge bind');
     j.cores-=20; j.soulbound={name:j.weapon.name,power:Math.round(j.weapon.power*0.5),grade:j.weapon.grade||'mortal',skill:'Soul Strike'};
-    return R(`🔥⚔️ *${j.weapon.name}* soul-bound. Active skill unlocked: Soul Strike. Power ${jPower(ctx.u)}. .soulforge strike`,['.soulforge strike']); }
-  if (sub==='strike') { if(!j.soulbound) return R('No soul-bound weapon. .soulforge bind');
+    const d=[{label:'⚔️ Soul Strike (15 energy)',id:'.soulforge strike',why:'+30 qi · damage scales with power'},
+      {label:'📋 Contracts',id:'.contracts',why:'earn with the bound blade'}];
+    return doorReply(`🔥⚔️ *${j.weapon.name} soul-bound* — paid 20 cores, ${j.cores} left. The soul echo carries half its power (${j.soulbound.power}) and unlocks Soul Strike. Power ${jPower(ctx.u)}:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Soul forge — applied at once'); }
+  if (sub==='strike') {
+    if(!j.soulbound){const d=j.weapon&&j.cores>=20?[{label:'🔥 Bind weapon (20 cores)',id:'.soulforge bind',why:`${j.weapon.name} · ${j.cores} cores held`}]:weaponDoors();
+      return doorReply(`⚔️ *No soul-bound weapon* — Soul Strike (15 energy, +30 qi) needs a bind first (20 cores, ${j.cores} held${j.weapon?`, ${j.weapon.name} in hand`:', no weapon yet'}), nothing spent:\n`+
+       d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n')+
+       `\nThen .soulforge strike.`,d,'Soul forge — applied at once');}
     if(!spendEnergy(j,15)) return energyGate(ctx.u, j, 15, 'Soul Strike');
     const dmg=Math.round(jPower(ctx.u)*(0.8+ctx.peace.rng()*0.8)); gainQi(ctx.u, 30);
-    return R(`⚔️💥 *SOUL STRIKE* — ${j.soulbound.name} screams through the air for ${dmg} damage. +30 qi.`,['.contracts','.duel']); }
-  return R(`🔥 *SOUL FORGE* — bound: ${j.soulbound?j.soulbound.name+' (Soul Strike)':'none'}\n.soulforge bind (20 cores) · .soulforge strike`,['.soulforge bind']);
+    const d=[{label:'⚔️ Soul Strike again (15 energy)',id:'.soulforge strike',why:`energy ${Math.floor(j.energy)} left`},
+      {label:'📋 Contracts',id:'.contracts',why:'earn while qi settles'}].filter(x=>x.id!=='.soulforge strike'||j.energy>=15);
+    return doorReply(`⚔️💥 *SOUL STRIKE* — ${j.soulbound.name} screams through the air for ${dmg} damage. +30 qi, energy ${Math.floor(j.energy)} left:\n`+
+      d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Soul forge — applied at once'); }
+  const d=j.soulbound?[{label:'⚔️ Soul Strike (15 energy)',id:'.soulforge strike',why:`${j.soulbound.name} · +30 qi`},
+      {label:'📋 Contracts',id:'.contracts',why:'work for the bound blade'}]
+    :(j.weapon&&j.cores>=20?[{label:'🔥 Bind weapon (20 cores)',id:'.soulforge bind',why:`${j.weapon.name} · lands ${j.cores-20} cores`},
+      {label:'⚔️ Hunt cores',id:'.explore',why:`${j.cores} cores held`}]:weaponDoors());
+  return doorReply(`🔥 *SOUL FORGE* — bound: ${j.soulbound?j.soulbound.name+' (Soul Strike, echo power '+j.soulbound.power+')':'none yet'}. Binding a weapon costs 20 cores (${j.cores} held${j.weapon?`, ${j.weapon.name} in hand${j.cores<20?`, ${20-j.cores} more cores`:''}`:', no weapon yet'}) and unlocks Soul Strike (15 energy, +30 qi, damage scales with power):\n`+
+    d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Soul forge — applied at once');
 }, ['soulbound']);
 
 // ── Attribute system + generated quests/trials ───────────────────────────
