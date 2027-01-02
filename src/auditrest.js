@@ -117,5 +117,5 @@ export function assetLayersText(u,scope){
 export function patchPacket(t){
   if(!plain(t)||!t.patchDraft)return {ok:false,why:'No patch draft on this ticket.'};
   if(t.patchStatus!=='approved-manual')return {ok:false,why:`Owner gate first: .ticket approve ${t.id} (status ${t.patchStatus||'draft'})`};
-  return {ok:true,text:`🧠 *Patch packet #${t.id}* (approved, manual apply)\nBranch: peace/ticket-${t.id} · draft hash ${t.patchHash||'unbound — re-approve to bind'}\n${String(t.patchDraft).slice(0,2500)}\nRepro stub: test/ticket-${t.id}.test.js — failing-first case from the report, neighbours, census.\nGate: failing-first test → neighbours → census → deploy → phone tap → .ticket move ${t.id} verified. Rollback: revert the branch commit + redeploy previous head; ticket → rolled_back. Peace never auto-executes generated code.`};
+  return {ok:true,text:`🧠 *Patch packet #${t.id}* (approved, manual apply)\nBranch: peace/ticket-${t.id}\n${String(t.patchDraft).slice(0,2500)}\nGate: failing-first test → neighbours → census → deploy → phone tap. Peace never auto-executes generated code.`};
 }
