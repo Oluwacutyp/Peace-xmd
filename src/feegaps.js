@@ -199,6 +199,31 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
       : `⚠️ ${r.reason} — nothing changed. .gcsettings lists group keys.`,
       { buttons: ['.gcsettings', '.menu group'] });
   }
+  // Single-key read: .gcsettings warnLimit used to fall into the
+  // page-number branch ("has 4 pages — nothing shown"), so the
+  // group door could write a key it could never show. Group keys
+  // read this group; other scopes name their real door.
+  if (ctx.args.length === 1 && !/^\d+$/.test(ctx.args[0])) {
+    const def = settingDef(ctx.args[0]);
+    if (!def)
+      return R(`⚠️ Unknown setting *${ctx.args[0].slice(0, 40)}* — nothing shown. ` +
+        'Group keys: ' + SETTINGS_SCHEMA
+          .filter(d => d.scope === 'group').map(d => d.key)
+          .join(' · ') + '\nBare .gcsettings shows the board.',
+        { buttons: ['.gcsettings', '.settings'] });
+    if (def.scope !== 'group')
+      return R(`⚠️ ${def.key} is ${def.scope}-scope — nothing shown ` +
+        `here. Use ${settingDoor(def)}.`,
+        { buttons: ['.gcsettings', '.settings'] });
+    const cur = resolveSetting(ctx.peace.db, def.key,
+      { chat: ctx.chat, from: ctx.from });
+    return R(`⚙️ *${def.label}* (${def.key}, group) = ` +
+      `*${settingVal(cur.value)}* (from ${cur.source === 'group'
+        ? 'this group' : cur.source})` +
+      (def.modes ? `\nModes: ${def.modes.join('|')}` : '') +
+      `\nSet: ${settingDoor(def)}`,
+      { buttons: ['.gcsettings', '.settings'] });
+  }
   const PER = 5, pages = Math.ceil(GC_KEYS.length / PER);
   if (ctx.args.length > 1 || (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
       || Number(ctx.args[0]) > pages)
@@ -427,18 +452,32 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
     if (extra && !SETTINGS_SCHEMA.some(d => d.key === extra.key
         && d.scope === 'owner'))
       return R(`⚙️ *${extra.label}* (${extra.key}, owner) = ` +
-        `*${variableValue(ctx.peace.db, extra)}*` +
+        `*${settingVal(variableValue(ctx.peace.db, extra))}*` +
         (extra.modes ? `\nModes: ${extra.modes.join('|')}` : '') +
         `\nSet: .settings ${extra.key} <value>`,
         { buttons: ['.settings', '.menu'] });
+    const def = settingDef(key);
+    // A group key read in DM used to resolve against
+    // db.groups[<DM jid>] — the phantom store pre-next45 writes
+    // created — and report its warnLimit/antilink/bangroup as a
+    // real group's. In DM there is no group: show the default /
+    // inherited value and name where the real one lives.
     const cur = resolveSetting(ctx.peace.db, key,
-      { chat: ctx.chat, from: ctx.from });
+      { chat: def?.scope === 'group' && !ctx.isGroup
+          ? '' : ctx.chat, from: ctx.from });
     if (!cur.def)
       return R(`⚠️ Unknown setting *${key}*. Owner keys: ` +
         OWNER_VARIABLES.map(d => d.key).join(' · '),
         { buttons: ['.settings', '.menu'] });
+    const where = cur.def.scope === 'group' && !ctx.isGroup
+      ? `\nPer-group — no group here, so this is the ` +
+        `${cur.source === 'owner' ? 'bot default groups inherit'
+          : 'schema default'}. In a group: ` +
+        `.gcsettings ${cur.def.key} shows that group.`
+      : cur.source === 'group' ? ' (from this group)'
+      : ` (from ${cur.source})`;
     return R(`⚙️ *${cur.def.label}* (${cur.def.key}, ${cur.def.scope}) = ` +
-      `*${settingVal(cur.value)}* (from ${cur.source})` +
+      `*${settingVal(cur.value)}*${where}` +
       (cur.def.modes ? `\nModes: ${cur.def.modes.join('|')}` : '') +
       `\nSet: ${settingDoor(cur.def)}`,
       { buttons: ['.settings', '.menu'] });
