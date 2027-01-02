@@ -16,6 +16,8 @@ import { ensureJ, attributes } from './jianghu.js';
 import { loadNovel } from './novellazy.js';
 import { attachCard } from './cardart.js';
 import { energyGate } from './energy.js';
+import { doorReply } from './corepack.js';
+import { existingOperative } from './geography.js';
 let ensureNovel; // bound on first command (lazy novelsystems)
 
 const R = (text, buttons = []) => ({ text, buttons });
@@ -123,21 +125,81 @@ cmd('doppelganger', 'Doppelganger beasts copy your strength and ability — swap
   return R(`👥 The copy wins the exchange — ${note} Retreat, rethink: .doppelganger fight swap`, ['.doppelganger fight swap']);
 });
 
+// Celestial gate (scenedelta15): revive/mark walls named a price and
+// stopped. Name exact missing on both pools, how many absorbs cover
+// it (+10 celestial/+5 points each, -20% sync), and the earn door
+// that works now — absorb at 50%+ sync, else sync (20 energy,
+// +5-14% a pass) with the exact points still to climb.
+function celestialGate(d, needCel, needPts, action, retry) {
+  const mc = Math.max(0, needCel - d.nest.celestial);
+  const mp = Math.max(0, needPts - d.nest.points);
+  const absorbs = Math.max(Math.ceil(mc / 10), Math.ceil(mp / 5));
+  const doors = [];
+  if (d.nest.sync >= 50) doors.push({ label: '💎 Absorb (+10 celestial, +5 points)',
+    id: '.nestcrystal absorb', why: `sync ${d.nest.sync}% · lands ${d.nest.celestial + 10} celestial/${d.nest.points + 5} points` });
+  else {
+    const climb = 50 - d.nest.sync;
+    doors.push({ label: '💎 Sync the crystal', id: '.nestcrystal sync',
+      why: `20 energy · +5–14% sync · ${climb} points to 50% (${Math.ceil(climb / 14)}–${Math.ceil(climb / 5)} syncs)` });
+  }
+  const missing = [mc && `${mc} more celestial`, mp && `${mp} more points`].filter(Boolean).join(' + ');
+  return doorReply(
+    `💎 *Celestial ${d.nest.celestial} · points ${d.nest.points} · sync ${d.nest.sync}%* — ` +
+    `${action} wants ${needCel} celestial${needPts ? ` + ${needPts} points` : ''}: ${missing}. ` +
+    `${absorbs} absorb${absorbs === 1 ? '' : 's'} (+10/+5 each) cover${absorbs === 1 ? 's' : ''} it; ` +
+    `the crystal only pays out at 50%+ sync:\n` +
+    doors.map(x => `• ${x.label.replace(/^[^\w]+/, '')} — ${x.why}`).join('\n') +
+    `\nThen ${retry}. The balance notices power that grows too fast — grow anyway.`,
+    doors, 'Earn celestial — applied at once');
+}
+
 cmd('energyshare', 'Energy Share: permanently give your energy to another — imbalance is real (.energyshare @user <amount>)', ctx => {
   const d = deep(ctx.u);
-  const tr = trailing(ctx, 2, 'given', '.energyshare @user <1-50>'); if (tr) return tr;
+  // Tag shapes (scenedelta15): a resolved @name is stripped by the
+  // engine seam (args = [amount], mentions = [jid]); an unresolved
+  // @token stays in args. Reading args[1] blindly lost every real
+  // tag's amount and fell through to the status receipt.
+  const tokenInArgs = typeof ctx.args[0] === 'string' && ctx.args[0].startsWith('@');
+  const tr = trailing(ctx, tokenInArgs || !ctx.mentions?.[0] ? 2 : 1, 'given', '.energyshare @user <1-50>'); if (tr) return tr;
   const target = ctx.mentions?.[0] || ctx.args[0];
+  const targetUser = ctx.mentions?.[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+  const targetLabel = tokenInArgs ? ctx.args[0]
+    : targetUser?.name ? `@${targetUser.name}` : target;
   if (target && String(target).length > 80) return R('🔋 Target name too long — nothing given. Usage: .energyshare @user <1-50>');
-  if (ctx.args[1] !== undefined && !/^[1-9]\d?$/.test(ctx.args[1]))
-    return R(`⚠️ “${String(ctx.args[1]).slice(0, 40)}” is not an amount — nothing given. Usage: .energyshare @user <1-50>`);
-  const amount = ctx.args[1] === undefined ? NaN : parseInt(ctx.args[1]);
+  const amountArg = tokenInArgs || !ctx.mentions?.[0] ? ctx.args[1] : ctx.args[0];
+  if (amountArg !== undefined && !/^[1-9]\d?$/.test(amountArg))
+    return R(`⚠️ “${String(amountArg).slice(0, 40)}” is not an amount — nothing given. Usage: .energyshare @user <1-50>`);
+  const amount = amountArg === undefined ? NaN : parseInt(amountArg);
   if (!target || !Number.isFinite(amount))
     return R(`🔋 *ENERGY SHARE* — reserve ${d.energy}, shared out ${d.sharedOut}, received ${d.sharedIn}, imbalance ${imbalanceOf(d)}\nTransfer is PERMANENT. Recipient may evolve — and your influence over them weakens as they grow.\nGive: .energyshare @user <1-50>`, ['.doppelganger']);
-  if (amount < 1 || amount > 50) return R('🔋 Amount 1-50 a transfer.');
-  if (d.energy < amount) return R(`🔋 Reserve ${d.energy} — cannot give what you do not hold.`);
+  if (amount < 1 || amount > 50) {
+    const maxGive = Math.min(50, d.energy);
+    const doors = maxGive >= 1 ? [{ label: `🔋 Give ${maxGive} to ${targetLabel} now`,
+      id: `.energyshare ${String(targetLabel).replace(/^@/, '')} ${maxGive}`,
+      why: `largest give your reserve ${d.energy} allows · permanent` }] : [];
+    return doorReply(
+      `🔋 Amount 1-50 a transfer — you named ${amount}. One give moves at most 50, ` +
+      `and every point given is permanent: reserve ${d.energy}, imbalance ${imbalanceOf(d)}.` +
+      (doors.length ? `\n• Give ${maxGive} to ${targetLabel} now — ${doors[0].why}` :
+        '\nYour reserve is empty and does not refill on its own.'),
+      doors, 'Give energy — applied at once');
+  }
+  if (d.energy < amount) {
+    const maxGive = Math.min(50, d.energy);
+    const doors = maxGive >= 1 ? [{ label: `🔋 Give ${maxGive} to ${targetLabel} now`,
+      id: `.energyshare ${String(targetLabel).replace(/^@/, '')} ${maxGive}`,
+      why: `all your reserve holds · leaves 0 · permanent` }] : [];
+    return doorReply(
+      `🔋 *Reserve ${d.energy}* — giving ${amount} to ${targetLabel} is ${amount - d.energy} short. ` +
+      `Shared energy is permanent and the reserve does not refill on its own; ` +
+      `imbalance ${imbalanceOf(d)} already leans on you.` +
+      (doors.length ? `\n• Give ${maxGive} to ${targetLabel} now — ${doors[0].why}` :
+        '\nNothing left to give until energy is shared back to you.'),
+      doors, 'Give energy — applied at once');
+  }
   d.energy -= amount; d.sharedOut += amount;
   const evolved = amount >= 25;
-  return R(`🔋 Gave *${amount} energy* to ${target} permanently. Reserve ${d.energy}, imbalance ${imbalanceOf(d)}.${evolved ? ' They surge and evolve — your hold on them loosens. That is the price.' : ''}`, ['.energyshare']);
+  return R(`🔋 Gave *${amount} energy* to ${targetLabel} permanently. Reserve ${d.energy}, imbalance ${imbalanceOf(d)}.${evolved ? ' They surge and evolve — your hold on them loosens. That is the price.' : ''}`, ['.energyshare']);
 });
 
 cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrystal sync|absorb|revive)', ctx => {
@@ -151,12 +213,19 @@ cmd('nestcrystal', 'Nest Crystal: sync, drain and celestial balance (.nestcrysta
     return R(`💎 Crystal sync ${d.nest.sync}% — it drinks as it bonds (drain ${d.nest.drain}). Slow consumption stretches slumber years beyond prediction.`, ['.nestcrystal absorb']);
   }
   if (sub === 'absorb') {
-    if (d.nest.sync < 50) return R(`💎 Sync ${d.nest.sync}% — below 50% the crystal rejects absorption. .nestcrystal sync first.`);
+    if (d.nest.sync < 50) return doorReply(
+      `💎 *Sync ${d.nest.sync}%* — below 50% the crystal rejects absorption: ` +
+      `${50 - d.nest.sync} more points of sync to climb. Each sync costs 20 energy and ` +
+      `lands +5–14% (${Math.ceil((50 - d.nest.sync) / 14)}–${Math.ceil((50 - d.nest.sync) / 5)} syncs), ` +
+      `then absorb pays +10 celestial +5 points. It drinks slowly; feed it anyway.`,
+      [{ label: '💎 Sync the crystal', id: '.nestcrystal sync',
+         why: `20 energy · +5–14% sync · ${50 - d.nest.sync} points to 50%` }],
+      'Sync — applied at once');
     d.nest.celestial += 10; d.nest.points += 5; d.nest.sync -= 20;
     return R(`💎 *ABSORBED* — celestial energy ${d.nest.celestial}, celestial points ${d.nest.points}. Balance notices power that grows too fast.`, ['.celestialmark']);
   }
   if (sub === 'revive') {
-    if (d.nest.celestial < 10) return R(`💎 Need 10 celestial energy to channel into a weak crystal (have ${d.nest.celestial}).`);
+    if (d.nest.celestial < 10) return celestialGate(d, 10, 0, 'Reviving the weak crystal', '.nestcrystal revive');
     d.nest.celestial -= 10;
     return R('💎 You channel celestial energy into the crystal — dormant cells stir and revive. What was fading, returns.', ['.nestcrystal']);
   }
@@ -167,8 +236,11 @@ cmd('celestialmark', 'Celestial marking: spend energy and points, the balance an
   const _d = door(ctx, '.celestialmark [spend]', { spend: 1 }); if (_d) return _d;
   const d = deep(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'spend') {
-    if (d.nest.celestial < 20 || d.nest.points < 10)
-      return R(`🌌 Marking removal costs 20 celestial energy + 10 points (have ${d.nest.celestial}/${d.nest.points}). Earn via .nestcrystal.`);
+    if (d.nest.celestial < 20 || d.nest.points < 10) {
+      const g = celestialGate(d, 20, 10, 'Marking removal', '.celestialmark spend');
+      g.text = '🌌 Marking removal costs 20 celestial energy + 10 points.\n' + g.text;
+      return g;
+    }
     d.nest.celestial -= 20; d.nest.points -= 10;
     return R('🌌 Black sparks fade as the marking lifts. Celestial energy reshapes what it touches — shield, blade, bloodline.', ['.nestcrystal']);
   }

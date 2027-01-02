@@ -7,6 +7,7 @@
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
+import { doorReply } from './corepack.js';
 import { existingOperative } from './geography.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
@@ -1570,10 +1571,42 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
     `${j.daily[key] ? '✅' : (j.quests[key] ? '🎁' : '▫️')} ${label} — ${reward} XP`).join('\n') +
     '\nClaim finished: .dailyquest claim', ['.dailyquest claim', '.cultivate']);
 }, ['dailyquests']);
+// Blood/rage/mana gate (scenedelta15): blood does not tick back, so a
+// flat "Need N (have X)." was a wall with a lying refill list (cores/
+// cook restore qi/energy, not blood). Name the exact missing and only
+// refill doors that work for this player right now, priced, with the
+// landing total; progress doors when none is in hand yet.
+function bloodGate(j, need, action, resource, retry) {
+  const have = Math.max(0, Math.floor(j.blood) || 0);
+  const missing = need - have, doors = [];
+  const lands = gain => Math.min(100, have + gain);
+  if (j.stones >= 5) doors.push({ label: '🩸 Blood pack (+50)', id: '.systemshop bloodpack',
+    why: `5 stones · lands ${lands(50)}/100` });
+  if (j.cells >= 1) doors.push({ label: '🧬 Absorb a cell (+30)', id: '.cells absorb',
+    why: `${j.cells} cells held · lands ${lands(30)}/100` });
+  const claimable = ['cultivate', 'explore', 'contract', 'cook']
+    .some(k => (j.quests?.[k] || 0) > 0 && !j.daily?.[k]);
+  if (claimable) doors.push({ label: '🖥️ Claim daily quests (+20)', id: '.dailyquest claim',
+    why: `finished quest waiting · lands ${lands(20)}/100` });
+  if ((j.novel?.meat || 0) > 0) doors.push({ label: '🥩 Eat meat (+20)', id: '.hunger eat',
+    why: `${j.novel.meat} meat held · lands ${lands(20)}/100` });
+  if (!doors.length) {
+    doors.push({ label: '🖥️ Daily quests (+20 on claim)', id: '.dailyquest',
+      why: 'finish one, then claim refills blood' });
+    doors.push({ label: '🛒 System shop — blood pack', id: '.systemshop',
+      why: `pack is 5 stones (+50), you hold ${j.stones}` });
+  }
+  return doorReply(
+    `🩸 *${resource} ${have}/100* — ${action} wants ${need}, ${missing} more ${resource}. ` +
+    `${resource[0].toUpperCase() + resource.slice(1)} does not tick back on its own; refill now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry} — the form holds its shape for no one half-fed.`,
+    doors, 'Refill blood — applied at once');
+}
 cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
   const j = ensureJ(ctx.u);
   if (!j.system) return R('Choose a system first: .system');
-  if (j.blood < 30) return R(`Need 30 ${SYSTEMS[j.system].resource} (have ${j.blood}). Refill: .dailyquest claim, .cores absorb, .cook`);
+  if (j.blood < 30) return bloodGate(j, 30, 'Transformation', SYSTEMS[j.system].resource, '.transform');
   if (j.novel && j.novel.hunger < 20) return R(`🐺 Too hungry to transform (hunger ${j.novel.hunger}/100). Eat first: .hunger eat`);
   if (j.novel) j.novel.hunger = Math.max(0, j.novel.hunger - 20);
   j.blood -= 30; j.transformUntil = Date.now() + 30 * 60000;
@@ -1896,7 +1929,7 @@ cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash',
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .form <${Object.keys(forms).join('|')}>`);
   if (Object.hasOwn(forms, sub)) { const [label,ok,mult]=forms[sub];
     if(!ok()) return R(`${label} locked. True Alpha: werewolf path · Golden: Golden Core/evolution 2 · Shadow Ash: .shadow ash`);
-    if(j.blood<40) return R(`Need 40 blood/energy (have ${j.blood}).`);
+    if(j.blood<40) return bloodGate(j, 40, label.replace(/^[^\w]+/, ''), 'blood/energy', `.form ${sub}`);
     j.blood-=40; j.form=label; j.transformUntil=Date.now()+30*60000;
     return R(`${label} *AWAKENED* — power surges (form ×${mult} in duels/contracts while transformed). Power ${jPower(ctx.u)}`,['.contracts','.duel']); }
   return R(`🔥 *FORMS* — current: ${j.form||'base'}\n.form alpha (True Alpha) · .form golden · .form shadowash`,['.form alpha','.shadow']);
