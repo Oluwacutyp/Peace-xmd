@@ -1833,12 +1833,58 @@ cmd('system', 'jianghu', 'Choose your System path + status', ctx => {
        { label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'finished quests claim system XP' },
        { label: '🖥️ System status', id: '.system', why: 'level, skills, evolution' }],
       'Grow the bound system — applied at once');
+    if (j.system === id) {
+      const s0 = SYSTEMS[id], cap0 = j.sysLevel * 100;
+      return doorReply(
+        `${s0.icon} *${s0.name} is already bound* — nothing re-bound, nothing reset. ` +
+        `Lv${j.sysLevel} · XP ${j.sysXp}/${cap0}` +
+        `${j.sysXp >= cap0 ? ', cap full, promotion pays +3 stat points' : `, ${cap0 - j.sysXp} XP to the cap, then promotion pays +3 stat points`}. ` +
+        `Evolution ${s0.evolutions[j.evolution]} · ${s0.resource} ${j.blood}/100` +
+        `${j.blood >= 30 ? ' — transform is paid for' : `, transform wants ${30 - j.blood} more ${s0.resource}`}. Grow it:\n` +
+        `• Daily quests — finished quests claim system XP\n` +
+        `• System status — level, skills, evolution`,
+        [{ label: '🖥️ Daily quests (+XP)', id: '.dailyquest', why: 'finished quests claim system XP' },
+         { label: '🖥️ System status', id: '.system', why: `Lv${j.sysLevel} · XP ${j.sysXp}/${cap0}` },
+         ...(j.blood >= 30 ? [{ label: '🔥 Transform (power ×1.5)', id: '.transform', why: `${s0.resource} ${j.blood}/100 · wants 30` }]
+           : [{ label: '🛒 System shop', id: '.systemshop', why: `${s0.resource} ${j.blood}/100 · transform wants 30` }])],
+        'Grow the bound system — applied at once');
+    }
     j.system = id;
-    return R(`${SYSTEMS[id].icon} *[SYSTEM ACTIVATED: ${SYSTEMS[id].name}]*\n${SYSTEMS[id].desc}\nDaily quests: .dailyquest · stats: .sysstats · transform: .transform`, ['.dailyquest', '.sysstats']);
+    const s1 = SYSTEMS[id], cap1 = j.sysLevel * 100;
+    const unlocked1 = s1.skills.filter((_, i) => j.sysLevel >= i * 3 + 1);
+    const nextSkill1 = s1.skills.find((_, i) => j.sysLevel < i * 3 + 1);
+    const evoNext1 = j.evolution < 3
+      ? `${s1.evolutions[j.evolution]} now, ${s1.evolutions[j.evolution + 1]} at Lv${[5, 10, 15][j.evolution]} + ${[25, 50, 75][j.evolution]} cores`
+      : `${s1.evolutions[3]} — final evolution`;
+    const doors1 = [{ label: '🖥️ Daily quests (+XP)', id: '.dailyquest',
+      why: `${Math.max(0, cap1 - j.sysXp)} XP to cap · up to 130 XP a day on claim` }];
+    if (j.blood >= 30) doors1.push({ label: '🔥 Transform (power ×1.5)', id: '.transform',
+      why: `${s1.resource} ${j.blood}/100 · wants 30, burns 30 + 20 hunger` });
+    else doors1.push({ label: '🛒 System shop — blood pack', id: '.systemshop',
+      why: `${s1.resource} ${j.blood}/100 · transform wants ${30 - j.blood} more` });
+    doors1.push({ label: '📊 System stats', id: '.sysstats',
+      why: `${j.statPoints} stat points · cap ${statCapFor(j)} per stat` });
+    return doorReply(
+      `${s1.icon} *[SYSTEM ACTIVATED: ${s1.name}]* — bound once, no switch after.\n` +
+      `${s1.desc} Lv${j.sysLevel} · XP ${j.sysXp}/${cap1}, ` +
+      `${Math.max(0, cap1 - j.sysXp)} XP to the cap, then promotion pays +3 stat points. ` +
+      `Evolution: ${evoNext1}. Skills unlocked: ${unlocked1.join(', ')}` +
+      `${nextSkill1 ? `; ${nextSkill1} at Lv${s1.skills.indexOf(nextSkill1) * 3 + 1}` : ''}. ` +
+      `${s1.resource} ${j.blood}/100${j.blood >= 30 ? ' — transform (power ×1.5, 30 minutes) is paid for' : `, transform wants ${30 - j.blood} more ${s1.resource}`}. Start:\n` +
+      doors1.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors1, 'System activated — applied at once');
   }
-  if (!j.system) return R('🖥️ *[SYSTEM]* Choose your path — one binding, four destinies:\n' +
-    Object.entries(SYSTEMS).map(([id, s]) => `${s.icon} .system choose ${id} — ${s.desc}`).join('\n'),
-    Object.keys(SYSTEMS).map(id => `.system choose ${id}`));
+  if (!j.system) {
+    const doors2 = Object.entries(SYSTEMS).map(([id, sys]) => ({
+      label: `${sys.icon} Bind ${sys.name}`, id: `.system choose ${id}`,
+      why: `${sys.resource} · ${sys.evolutions[0]} → ${sys.evolutions[3]} · ${sys.desc}` }));
+    return doorReply(
+      `🖥️ *[SYSTEM]* Choose your path — one binding, four destinies, no switch after. ` +
+      `Each rides its resource (${j.blood}/100 held; transform wants 30 for power ×1.5), ` +
+      `levels on daily-quest XP (+3 stat points a promotion) and evolves in four tiers:\n` +
+      doors2.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doors2, 'Bind a system — applied at once');
+  }
   const s = SYSTEMS[j.system];
   const unlocked = s.skills.filter((_, i) => j.sysLevel >= i * 3 + 1);
   const cap = j.sysLevel * 100, missing = Math.max(0, cap - j.sysXp), doors = [];
@@ -1946,8 +1992,8 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
   if (ctx.args.length > 1 || (sub && sub !== 'claim'))
     return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing claimed. Usage: .dailyquest [claim]`);
   if (sub === 'claim') {
-    let xp = 0;
-    for (const [key, , reward] of quests) if ((j.quests[key] || 0) > 0 && !j.daily[key]) { j.daily[key] = true; xp += reward; }
+    let xp = 0; const claimableKeys = [];
+    for (const [key, , reward] of quests) if ((j.quests[key] || 0) > 0 && !j.daily[key]) { j.daily[key] = true; xp += reward; claimableKeys.push(key); }
     if (!xp) {
       const doors = [];
       const open = quests.filter(([key]) => !j.daily[key]);
@@ -1970,8 +2016,33 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
         doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
         `\nThen .dailyquest claim.`, doors, 'Daily quests — applied at once');
     }
-    sysGain(ctx, xp); j.blood = Math.min(100, j.blood + 20);
-    return R(`🖥️ *[Daily quests complete]* +${xp} system XP → Lv${j.sysLevel}, stat points ${j.statPoints}, blood/energy refilled.`, ['.system', '.stats']);
+    const claimedNames = quests.filter(([key]) => j.daily[key] &&
+      claimableKeys.includes(key)).map(([, label, reward]) => `${label} +${reward}`);
+    const bloodBefore = j.blood;
+    const bankedNow = sysGain(ctx, xp);
+    j.blood = Math.min(100, j.blood + 20);
+    const capQ = j.sysLevel * 100, toCapQ = Math.max(0, capQ - j.sysXp);
+    const doorsQ = [];
+    if (toCapQ === 0) doorsQ.push(j.sysLevel % 10 === 9
+      ? { label: '⚖️ Trial start (major quest)', id: '.trial start', why: `Lv${j.sysLevel} → Lv${j.sysLevel + 1} crosses a decade` }
+      : { label: `⬆️ Promote to Lv${j.sysLevel + 1} (+3 points)`, id: '.system promote', why: 'XP cap full · minor level, no quest' });
+    else doorsQ.push({ label: '🖥️ Daily quests (+XP)', id: '.dailyquest',
+      why: `${toCapQ} XP to cap · tomorrow pays up to 130` });
+    if (j.statPoints > 0) doorsQ.push({ label: `📊 Spend ${j.statPoints} stat points`, id: '.sysstats',
+      why: `cap ${statCapFor(j)} per stat · points held` });
+    if (j.blood >= 30 && j.system) doorsQ.push({ label: '🔥 Transform (power ×1.5)', id: '.transform',
+      why: `${SYSTEMS[j.system].resource} ${j.blood}/100 · wants 30` });
+    else doorsQ.push({ label: '🖥️ System status', id: '.system',
+      why: `Lv${j.sysLevel} · XP ${j.sysXp}/${capQ}` });
+    return doorReply(
+      `🖥️ *[Daily quests complete]* ${claimedNames.join(' · ')} — +${xp} system XP. ` +
+      `Lv${j.sysLevel} XP ${j.sysXp}/${capQ}` +
+      `${toCapQ ? `, ${toCapQ} XP to the cap, then promotion pays +3 stat points` : ', cap full — promotion pays +3 stat points'}` +
+      `${bankedNow ? `; ${bankedNow} XP banked past the cap, released on promotion` : ''}. ` +
+      `Blood ${bloodBefore} → ${j.blood}/100 (+20 claim refill${j.blood - bloodBefore < 20 ? `, ${20 - (j.blood - bloodBefore)} wasted at the cap` : ''}). ` +
+      `Stat points ${j.statPoints}. Next:\n` +
+      doorsQ.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doorsQ, 'Daily quests claimed — applied at once');
   }
   const claimable = quests.filter(([key]) => (j.quests[key] || 0) > 0 && !j.daily[key]);
   const doors = [];
@@ -2393,16 +2464,62 @@ cmd('awaken', 'jianghu', 'Random awakening: talent grade rolled once', ctx => {
     return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .awaken [reroll]`);
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .awaken reroll`);
-  if (j.talent && sub !== 'reroll')
-    return R(`🧬 Awakened talent: *${j.talent.name}* (cultivation ×${j.talent.mult}). Reroll fate: .awaken reroll (50 stones)`);
-  if (j.talent) { if (j.stones < 50) return R('Reroll needs 50 spirit stones.'); j.stones -= 50; }
+  const talentOdds = name => { const i = TALENTS.findIndex(t => t[0] === name);
+    return i < 0 ? null : { own: Math.round(TALENTS[i][2] * 100),
+      better: Math.round(TALENTS.slice(i + 1).reduce((n, t) => n + t[2], 0) * 100) }; };
+  if (j.talent && sub !== 'reroll') {
+    const o = talentOdds(j.talent.name), doorsA = [];
+    if (j.stones >= 50) doorsA.push({ label: '🎲 Reroll fate (50 stones)', id: '.awaken reroll',
+      why: `${j.stones} stones held · ${o ? `${o.better}% rolls better, ${100 - o.better}% same or worse` : 'fate re-rolled'}` });
+    else {
+      if (j.sect && j.energy >= 15) doorsA.push({ label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
+        why: `reroll wants ${50 - j.stones} more stones · 15 energy` });
+      if (j.energy >= 12) doorsA.push({ label: '⚔️ Hunt for stones', id: '.explore',
+        why: `reroll wants ${50 - j.stones} more stones · 12 energy` });
+      if (!doorsA.length) doorsA.push({ label: '🛌 Rest & recover', id: '.rest',
+        why: `energy ${Math.floor(j.energy)} — errands/hunts need 12–15` });
+    }
+    doorsA.push(j.path
+      ? { label: '🧘 Cultivate', id: '.cultivate', why: `talent ×${j.talent.mult} on every qi gain` }
+      : { label: '🧭 Choose your path', id: '.path', why: 'talent rides the path you pick' });
+    return doorReply(
+      `🧬 Awakened talent: *${j.talent.name}* (cultivation ×${j.talent.mult}` +
+      `${j.talent.mult > 1 ? `, +${Math.round((j.talent.mult - 1) * 100)}% qi on cultivate` : ', no qi bonus — the mortal road'}` +
+      `${o ? `; a ${o.own}% roll, ${o.better}% of fates roll better` : ''}). ` +
+      `Rerolling fate wants 50 stones — you hold ${j.stones}` +
+      `${j.stones >= 50 ? ', the price is in hand' : `, ${50 - j.stones} more`}, and the new roll replaces this talent whole.\n` +
+      doorsA.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doorsA, 'Awakened talent — applied at once');
+  }
+  const rerolling = !!j.talent, oldTalent = j.talent?.name;
+  if (j.talent) { if (j.stones < 50)
+      return stoneGate(j, 50, `Rerolling fate past ${j.talent.name}`, '.awaken reroll');
+    j.stones -= 50; }
   let roll = ctx.peace.rng(), picked = TALENTS[0];
   for (const t of TALENTS) { if (roll < t[2]) { picked = t; break; } roll -= t[2]; }
   j.talent = { name: picked[0], mult: picked[1] };
   if (picked[0] === 'Mutant Cell') j.cells += 5;
   if (picked[0] === 'Ancient Bloodline') j.crystals += 3;
   const blessed = rollBlessing(j, ctx.peace.rng);
-  return R(`🧬⚡ *AWAKENING — ${picked[0]}!*${blessed ? '\n🌟 *HEAVEN-BLESSED!* Born exception — no stuck gates, heaven favours your breakthroughs.' : ''} Cultivation speed ×${picked[1]}${picked[0]==='Mutant Cell'?' · +5 mutant cells':''}${picked[0]==='Ancient Bloodline'?' · +3 crystals':''}\nChoose your path: .path`, ['.path','.cultivate']);
+  const o2 = talentOdds(picked[0]), doorsB = [];
+  doorsB.push(j.path
+    ? { label: '🧘 Cultivate', id: '.cultivate', why: `talent ×${picked[1]} on every qi gain` }
+    : { label: '🧭 Choose your path', id: '.path', why: 'talent rides the path you pick' });
+  if (picked[0] === 'Mutant Cell') doorsB.push({ label: '🧬 Absorb cells', id: '.cells absorb',
+    why: `${j.cells} cells held · permanent stats` });
+  if (j.stones >= 50) doorsB.push({ label: '🎲 Reroll fate (50 stones)', id: '.awaken reroll',
+    why: `${j.stones} stones held · ${o2.better}% rolls better` });
+  else if (j.sect && j.energy >= 15) doorsB.push({ label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
+    why: `reroll wants ${50 - j.stones} more stones · 15 energy` });
+  return doorReply(
+    `🧬⚡ *AWAKENING — ${picked[0]}!*${rerolling ? ` ${oldTalent} is gone, fate re-rolled for 50 stones (${j.stones} stones left).` : ''}` +
+    `${blessed ? '\n🌟 *HEAVEN-BLESSED!* Born exception — no stuck gates, heaven favours your breakthroughs.' : ''} ` +
+    `Cultivation speed ×${picked[1]}${picked[1] > 1 ? ` (+${Math.round((picked[1] - 1) * 100)}% qi on cultivate)` : ' (no qi bonus — the mortal road)'} — ` +
+    `a ${o2.own}% roll; ${o2.better}% of fates roll better, rerolling wants 50 stones (you hold ${j.stones}).` +
+    `${picked[0] === 'Mutant Cell' ? ` +5 mutant cells (${j.cells} held).` : ''}` +
+    `${picked[0] === 'Ancient Bloodline' ? ` +3 crystals (${j.crystals} held).` : ''}\n` +
+    doorsB.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doorsB, 'Awakening — applied at once');
 }, ['awakening','talent']);
 cmd('path', 'jianghu', 'Choose your class/path', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
@@ -2671,10 +2788,62 @@ cmd('form', 'jianghu', 'Transformation forms: True Alpha / Golden / Shadow Ash',
         [{ label: '🌑 Shadow tree', id: '.shadow', why: 'cloak, step, drain, domain, ash' }],
         'Unlock — applied at once');
     }
+    const activeForm = liveUntil(j.transformUntil);
+    if (activeForm && j.form === label) {
+      const leftMsF = activeForm - Date.now();
+      const leftF = leftMsF >= 60000 ? `${Math.floor(leftMsF / 60000)}m ${Math.floor(leftMsF % 60000 / 1000)}s` : `${Math.ceil(leftMsF / 1000)}s`;
+      return doorReply(
+        `${label} *still holds* — ${leftF} remaining at form ×${mult} (power ${jPower(ctx.u)}). ` +
+        `Re-forming would burn another 40 blood for the same shape, so nothing was spent; ` +
+        `blood ${j.blood}/100 stays in the vein. Spend the window:\n` +
+        `• Mercenary contracts — danger work while the form holds\n` +
+        `• Forms ledger — every form, its price and lock`,
+        [{ label: '📋 Mercenary contracts', id: '.contracts', why: `spend the ×${mult} window on danger work` },
+         { label: '🔥 Forms ledger', id: '.form', why: 'price, locks and remaining time' }],
+        'Form holds — applied at once');
+    }
     if(j.blood<40) return bloodGate(j, 40, label.replace(/^[^\w]+/, ''), 'blood/energy', `.form ${sub}`);
     j.blood-=40; j.form=label; j.transformUntil=Date.now()+30*60000;
-    return R(`${label} *AWAKENED* — power surges (form ×${mult} in duels/contracts while transformed). Power ${jPower(ctx.u)}`,['.contracts','.duel']); }
-  return R(`🔥 *FORMS* — current: ${j.form||'base'}\n.form alpha (True Alpha) · .form golden · .form shadowash`,['.form alpha','.shadow']);
+    const doorsF = [{ label: '📋 Mercenary contracts', id: '.contracts',
+      why: `form ×${mult} for 30 minutes · danger work pays` }];
+    if (j.energy >= 12) doorsF.push({ label: '🧭 Explore (12 energy)', id: '.explore',
+      why: 'roads pay more while the form holds' });
+    doorsF.push({ label: '🔥 Forms ledger', id: '.form', why: `blood ${j.blood}/100 · re-form wants 40` });
+    return doorReply(
+      `${label} *AWAKENED* — power surges to ${jPower(ctx.u)} (form ×${mult} in duels/contracts ` +
+      `while transformed, 30 minutes, then the shape fades). 40 blood burned, blood ${j.blood}/100 left` +
+      `${j.blood >= 40 ? ' — another form is paid for when this fades' : `, ${40 - j.blood} more blood to re-form`}. Hunt now:\n` +
+      doorsF.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+      doorsF, 'Form awakened — applied at once'); }
+  const formRows = [
+    ['alpha', '🐺 True Alpha', 1.8, j.system === 'werewolf' || j.path === 'werewolf',
+      `werewolf blood (yours: system ${j.system || 'none'}, path ${j.path || 'none'})`,
+      { label: '🐺 Werewolf path', id: '.path werewolf info', why: 'walk the pack road to True Alpha' }],
+    ['golden', '✨ Golden Form', 1.7, j.realm >= 3 || j.evolution >= 2,
+      `Golden Core realm or evolution 2 (yours: realm ${j.realm}, evolution ${j.evolution}/2)`,
+      { label: '🧘 Cultivate', id: '.cultivate', why: `qi ${j.qi}/${qiNeed(j)} toward the next gate` }],
+    ['shadowash', '🌑 Shadow Ash Form', 2.0, (j.shadow.ash || 0) >= 1,
+      `shadow ash held (yours: ${j.shadow.ash || 0})`,
+      { label: '🌑 Shadow tree', id: '.shadow', why: 'cloak, step, drain, domain, ash' }],
+  ];
+  const activeList = liveUntil(j.transformUntil);
+  const doorsL = [];
+  for (const [id, label, mult, ok] of formRows)
+    if (ok && j.blood >= 40 && !(activeList && j.form === label))
+      doorsL.push({ label: `${label} (×${mult})`, id: `.form ${id}`,
+        why: `40 blood · blood ${j.blood}/100 · 30 minutes` });
+  for (const [, , , ok, , unlock] of formRows)
+    if (!ok && doorsL.length < 3 && !doorsL.some(d => d.id === unlock.id)) doorsL.push(unlock);
+  if (!doorsL.length) doorsL.push({ label: '🛒 System shop — blood pack', id: '.systemshop',
+    why: `blood ${j.blood}/100 · a form wants 40` });
+  return doorReply(
+    `🔥 *FORMS* — current: ${j.form || 'base'}` +
+    `${activeList && j.form ? `, ${Math.max(1, Math.ceil((activeList - Date.now()) / 60000))}m remaining` : ''}. ` +
+    `Every form burns 40 blood for 30 minutes (blood ${j.blood}/100 held):\n` +
+    formRows.map(([id, label, mult, ok, lock]) =>
+      `• ${label} ×${mult} — ${ok ? (j.blood >= 40 ? `unlocked, 40 blood in hand (.form ${id})` : `unlocked, ${40 - j.blood} more blood`) : `locked: ${lock}`}`).join('\n') +
+    `\n` + doorsL.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doorsL, 'Forms — applied at once');
 }, ['forms']);
 cmd('soulforge', 'jianghu', 'Soul-bound forge: bind weapon, active skill', ctx => {
   const j=ensureJ(ctx.u), sub=(ctx.args[0]||'').toLowerCase();
