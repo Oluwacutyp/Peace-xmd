@@ -534,18 +534,51 @@ cmd('scramble', 'games', 'Timed word scramble: faster reply wins bigger bonus', 
   return R(`❌ Not it. Keep trying! (${left}s left · ${active.mixed || ''} · ${fmtN(active.minPrize)}–${fmtN(active.maxPrize)} waiting)`);
 });
 cmd('maths', 'games', 'Tiered math challenge: easy → impossible', ctx => {
-  if (ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing started. Usage: .maths [tier]`);
-  const tierArg = (ctx.args[0] || 'medium').toLowerCase();
+  // Scene-delta41: tier doors commit, prize range exact
+  // (base → base+speed), a live round re-shows instead of
+  // silently rerolling over the standing question.
+  const tierDoor = k => { const v = MATH_TIERS[k]; return {
+    label: `🧮 ${v.label}`, id: `.maths ${k}`,
+    why: `Win ${fmtN(v.prize)}–${fmtN(v.prize + v.speedBonus)} in ${Math.round(v.durationMs / 1000)}s` }; };
+  const tierDoors = ['easy', 'medium', 'impossible'].map(tierDoor);
+  const streakOf = () => { const st = ctx.u.streaks?.maths;
+    return st && typeof st === 'object' ? Math.min(100000, Math.floor(Number(st.cur)) || 0) : 0; };
+  const key = ctx.chat || ctx.from;
+  const raw = ctx.peace.db.math?.[key];
+  const live = raw && typeof raw === 'object' && !Array.isArray(raw)
+    && typeof raw.prompt === 'string' && Number.isFinite(raw.at)
+    && Number.isFinite(raw.durationMs) ? raw : null;
+  const nowMs = Date.now();
+  const liveHead = () => {
+    const left = Math.max(0, Math.ceil((live.durationMs - (nowMs - live.at)) / 1000));
+    return `🧮 *[${String(live.label || 'Math').toUpperCase()}] MATH CHALLENGE* still live — ${left}s left, ${fmtN(live.prize)}–${fmtN(live.prize + (live.speedBonus || 0))} waiting (faster = bigger speed bonus), streak 🔥${streakOf()} riding.\n*${live.prompt} = ?*\nAnswer with .ans <number>`;
+  };
+  if (ctx.args.length > 1)
+    return doorReply(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing started${live && nowMs - live.at <= live.durationMs ? ', round still live' : ''}. Usage: .maths [tier]`,
+      tierDoors, '🧮 Maths tier doors');
+  const tierArg = (ctx.args[0] || '').toLowerCase();
   if (tierArg === 'tiers' || tierArg === 'help') {
     const rows = Object.entries(MATH_TIERS).map(([k, v]) =>
-      `• *${k}* — ₦${v.prize.toLocaleString()} (+ up to ₦${v.speedBonus.toLocaleString()} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
-    return R(`🧮 *Math Tiers* (Easy → Impossible)\n${rows.join('\n')}\nStart: .maths <tier> · Answer: .ans <number>`);
+      `• *${k}* — ${fmtN(v.prize)}–${fmtN(v.prize + v.speedBonus)} (${fmtN(v.prize)} + up to ${fmtN(v.speedBonus)} speed) · ${Math.round(v.durationMs / 1000)}s · +${v.xp} XP`);
+    return doorReply(`🧮 *Math Tiers* (Easy → Impossible) — no stake, streak 🔥${streakOf()}\n${rows.join('\n')}\nStart: .maths <tier> · Answer: .ans <number>`,
+      tierDoors, '🧮 Maths tier doors');
   }
-  if (!Object.prototype.hasOwnProperty.call(MATH_TIERS, tierArg))
-    return R(`Usage: .maths [${Object.keys(MATH_TIERS).join('|')}]`);
-  const q = generateMathQuestion(tierArg, ctx.peace.rng, ctx.peace);
-  ctx.peace.db.math[ctx.chat || ctx.from] = { ...q, by: ctx.from, at: Date.now() };
-  return R(`🧮 *[${q.label.toUpperCase()}] MATH CHALLENGE* (${Math.round(q.durationMs / 1000)}s)\n*${q.prompt} = ?*\nPrize: ₦${q.prize.toLocaleString()} + up to ₦${q.speedBonus.toLocaleString()} speed bonus (+${q.xp} XP)\nAnswer with .ans <number>`);
+  if (tierArg && !Object.prototype.hasOwnProperty.call(MATH_TIERS, tierArg))
+    return doorReply(`⚠️ Unknown tier *${tierArg.slice(0, 40)}* — nothing started. Usage: .maths [${Object.keys(MATH_TIERS).join('|')}]`,
+      tierDoors, '🧮 Maths tier doors');
+  // Bare or a tier word while live re-shows the round — it
+  // used to silently reroll a fresh question over it.
+  if (live && nowMs - live.at <= live.durationMs)
+    return doorReply(liveHead(),
+      [{ label: '🧮 Math tiers', id: '.maths tiers', why: 'Prize ranges, clocks, XP' }],
+      '🧮 Maths doors');
+  const head = live
+    ? `⌛ Time's up! Answer was *${live.ans}* — ${fmtN(live.prize)}–${fmtN(live.prize + (live.speedBonus || 0))} unclaimed, no stake lost.\n` : '';
+  const q = generateMathQuestion(tierArg || 'medium', ctx.peace.rng, ctx.peace);
+  ctx.peace.db.math[key] = { ...q, by: ctx.from, at: nowMs };
+  return doorReply(`${head}🧮 *[${q.label.toUpperCase()}] MATH CHALLENGE* (${Math.round(q.durationMs / 1000)}s)\n*${q.prompt} = ?*\nPrize: ${fmtN(q.prize)}–${fmtN(q.prize + q.speedBonus)} (${fmtN(q.prize)} + up to ${fmtN(q.speedBonus)} speed bonus, +${q.xp} XP), streak 🔥${streakOf()} riding.\nAnswer with .ans <number>`,
+    [{ label: '🧮 Math tiers', id: '.maths tiers', why: 'Prize ranges, clocks, XP' }],
+    '🧮 Maths doors');
 }, { usage: '.maths [easy|medium|hard|extreme|impossible]', aliases: ['mathquiz', 'mathrace'] });
 cmd('truth', 'games', 'Truth question', ctx => R(`🤫 *Truth:* ${drawFromPool(ctx.peace, `truth:${ctx.chat}`, TRUTH_BANK)}`));
 cmd('dare', 'games', 'Dare challenge', ctx => R(`🔥 *Dare:* ${drawFromPool(ctx.peace, `dare:${ctx.chat}`, DARE_BANK)}`));
