@@ -87,7 +87,8 @@ export const isTargetCommand = (cmd, meta) =>
 export const SUBCOMMAND_DOORS = {
   addowner: [['del']], antiduel: [['challenge']],
   arena: [['challenge']],
-  bunker: [['eject']], clan: [['demote'], ['invite'], ['promote']],
+  bunker: [['eject']],
+  clan: [['demote'], ['invite'], ['promote'], ['withdraw', '+']],
   companion: [['contract']], court: [['bail'], ['rescue']],
   elderlaw: [['proxy']],
   fame: [['bond']], family: [['knight']],
@@ -103,7 +104,11 @@ export const SUBCOMMAND_DOORS = {
   patentsuit: [['sue']], poisoncraft: [['strike']],
   poisonpatent: [['duel', 'challenge']],
   provenancetrial: [['trial']],
+  releaselaw: [['compound'], ['grow']],
   renewalratify: [['auth', 'judge']],
+  reprieveclaim: [['claim'], ['compoundclaim']],
+  reprievecompound: [['compound'], ['grow']],
+  reprievedividend: [['dividend'], ['mark']],
   reprievepool: [['pool']], rivalheir: [['steal']],
   royaltyappeal: [['teach']],
   royaltyprecedent: [['lineage'], ['pass']],
@@ -123,6 +128,17 @@ export const SUBCOMMAND_DOORS = {
 // name-not-JID dead end, and ".court bail Bola" answered Unknown.
 // '*' is the numeric lot slot in ".syndicatesplit lend 1 @borrower":
 // the name sits after the amount, and only a number is skipped.
+// UX42: the optional-rider doors (".reprievedividend dividend
+// [@rider]", ".reprievecompound compound [@rider]",
+// ".reprieveclaim claim [@rider]", ".releaselaw compound
+// [@rider]") were missing, so a typed rider name was silently
+// ignored and the handler acted on the FIRST pool the backer
+// funded — ".reprieveclaim claim Chidi" settled the Bola share.
+// ".clan withdraw <amount> [@member]" likewise refused the name
+// form while the mention paid. '+' is the canonical amount slot
+// (plain integer, decimal k/m, or all — mirroring syndicate amt);
+// only an amount is skipped, never a name.
+const AMOUNT_SLOT = /^([1-9]\d{0,14}|[1-9]\d*(\.\d{1,3})?[km]|all)$/;
 export function subcommandDoorOffset(cmd, meta, arg) {
   const doors = SUBCOMMAND_DOORS[cmd] || SUBCOMMAND_DOORS[meta?.name];
   if (!doors) return 0;
@@ -130,7 +146,9 @@ export function subcommandDoorOffset(cmd, meta, arg) {
   let best = 0;
   for (const door of doors)
     if (door.length > best && door.every((w, i) =>
-      w === '*' ? /^\d+$/.test(tokens[i] || '') : tokens[i] === w))
+      w === '*' ? /^\d+$/.test(tokens[i] || '')
+        : w === '+' ? AMOUNT_SLOT.test(tokens[i] || '')
+        : tokens[i] === w))
       best = door.length;
   return best;
 }
