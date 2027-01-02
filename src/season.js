@@ -168,7 +168,7 @@ export function heistAttempt({ db, u, vault, answer, crewSize, power, rng, fmt, 
   // Anti-spam without flat 20/120m locks: first two rapid crimes
   // free (heat/forces), then regroup ladder 4/5/16 + return run
   // from the vault city at troop speed. Refused before ammo burns.
-  { const rr = regroupRefusal(u, nowMs); if (rr) return R(rr, ['.season', '.hq', '.trainall']); }
+  { const rr = regroupRefusal(u, nowMs); if (rr) return R(rr, ['.trainall', '.season', '.deposit all']); }
   const watched = !!liveUntil(u.watchlist?.until, nowMs);
   const heistTravel = travelPlan(u, vault.id);
   const heistRegroup = recordRegroup(u, { kind: 'heist', travelMin: heistTravel.travelMin, nowMs });

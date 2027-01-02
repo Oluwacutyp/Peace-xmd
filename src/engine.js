@@ -190,7 +190,7 @@ import { makeMaker } from './maker.js';
 import { slotReply } from './slotcard.js';
 import { walletCardSvg, balanceCardSvg, profileCardSvg, forbesCardSvg, svgMedia } from './walletcard.js';
 import { resolveForces, forceTier } from './forces.js';
-import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus } from './regroup.js';
+import { travelPlan, recordRegroup, recordCalm, regroupRefusal, calmRefusal, regroupStatus, waitText } from './regroup.js';
 import { addFatigue, fatiguePenalty, locationOf, existingOperative } from './geography.js';
 import { netWorthOf, heatOf, addHeat, payFrom, pullNote, lootShield, labourMult, registerValuers } from './connections.js';
 import { rankCompare, freezeSeasonSnapshot, snapshotText, firstForbesOf, claimFirstForbes } from './coherence.js';
@@ -1041,7 +1041,7 @@ export class Peace {
   gain(u, xp) { u.xp += xp; while (u.xp >= u.level * 1000) { u.xp -= u.level * 1000; u.level++;
     if ([10,25,50,75,100,150,200].includes(u.level)) u._milestone = u.level; } }
   cool(u, key, ms) { const left = (u.last[key] || 0) + ms - now(); return left > 0 ? left : 0; }
-  static wait(ms) { const m = Math.ceil(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
+  static wait(ms) { return waitText(ms); } // scenedelta9: seconds-true, never ceil-minute
 
   // Full registry incl. the 42 economy primaries — COMMANDS alone
   // made .getcmd call wallet/ping/slots "Unknown command".
@@ -1511,15 +1511,44 @@ export class Peace {
     const isOwner = isTrueOwner || this.db.sudo.includes(from);
     if (this.db.stopped && !isOwner && cmd !== 'ping') return null; // owner stop is sticky
     const R = (text, buttons = []) => { this.save(); return { text, buttons }; };
+    // Scenedelta9 refusal doors: commit, state-aware, quick-menu
+    // mirrors buttons (anti-mix: list rides, buttons are the doors).
+    const doorReply = (text, doors, title) => { this.save();
+      const clean = doors.filter(Boolean)
+        .filter((d, i, all) => all.findIndex(x => x.id === d.id) === i).slice(0, 3);
+      return { text, buttons: clean, exactButtons: true,
+        list: { title, sections: [{ title: 'Select — applied at once',
+          rows: clean.map(d => ({ id: d.id, title: d.label,
+            description: d.why || '' })) }] } }; };
+    const readyClock = left => `⏰ Ready ~${new Date(now() + left)
+      .toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit',
+        hour12: true, timeZone: 'Africa/Lagos' })} WAT.`;
+    const workDoor = () => this.cool(u, 'work', H) ? null
+      : { label: '🧑‍💼 Work a shift', id: '.work', why: 'Wages now, no waiting' };
+    const dailyDoor = () => this.cool(u, 'daily', 20 * H) ? null
+      : { label: '🎁 Claim daily', id: '.daily', why: 'Refill is ready now' };
+    const depositDoor = () => u.wallet > 0
+      ? { label: '🏦 Deposit all', id: '.deposit all',
+          why: 'Pocket safe from robbers while you wait' } : null;
+    const trainDoor = { label: '🏋️ Train all', id: '.trainall',
+      why: 'Stronger before the clock clears' };
+    const rivalDoor = { label: '🏆 Rival your size', id: '.leaderboard',
+      why: 'Someone who can be hit now' };
+    const storyDoor = { label: '📖 Story', id: '.story',
+      why: 'Progress that needs no clock' };
     const trailing = (max, what, usage) => args.length > max
       ? R(`⚠️ Extra “${args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
     const PHYSICAL = ['work','rob','clash','heist','shoot','joint','mine','fish','drill','clockin','duel','explore','travel','whereami','flee','nuke','raid','market','supply','territory','profession','mercenary','job','shift','cultivate','breakthrough','story','contracts'];
     if (liveUntil(u.jailUntil) && PHYSICAL.includes(cmd))
-      return R(`🚔 *JAIL* — ${u.name} is behind bars (${Math.ceil((u.jailUntil - Date.now()) / 60000)}m left). No ${cmd} from a cell: bail ${fmt(jailBailOf(u.jailBail))} via \`.court bail\`, an ally posts \`.court bail @you\`, or serve it — time decays evidence and heat.`,
-        [{ label: '⚖️ Court', id: '.court' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
+      return doorReply(`🚔 *JAIL* — ${u.name} is behind bars, ${waitText(u.jailUntil - Date.now())} left on the sentence. No ${cmd} from a cell. Bail is ${fmt(jailBailOf(u.jailBail))} — pay it and walk now, an ally can post \`.court bail @you\`, or serve it out while evidence and heat decay:`,
+        [{ label: `⚖️ Post bail ${fmt(jailBailOf(u.jailBail))}`, id: '.court bail',
+           why: 'Walk out now' },
+         { label: '👁️ Watchlist', id: '.court watchlist', why: 'See who is watching' },
+         depositDoor()], '🚔 Jail doors');
     if (liveUntil(u.icuUntil) && PHYSICAL.includes(cmd))
-      return R(`🏥 *ICU* — ${u.name} is in a hospital bed (${Math.ceil((u.icuUntil - Date.now()) / 60000)}m left). No ${cmd} until discharge: \`.icu discharge\` or an ally pays \`.icu visit @you\`.`,
-        [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
+      return doorReply(`🏥 *ICU* — ${u.name} is in a hospital bed, ${waitText(u.icuUntil - Date.now())} left until discharge. No ${cmd} from a bed — discharge yourself now, or an ally pays \`.icu visit @you\` to spring you:`,
+        [{ label: '🏥 Discharge now', id: '.icu discharge', why: 'Back on your feet' },
+         depositDoor(), storyDoor], '🏥 ICU doors');
     // servercap29: engine mention doors read existing operatives
     // only. this.user(@stranger) seeded a fresh 100k Player, so
     // .give minted an alt wallet, .rob/.clash/.shoot started the
@@ -1655,8 +1684,12 @@ export class Peace {
     }
     if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || (cmd === 'heist' && findVault(args[0]) && (args.length === 1 || (findVault(args[0]).id === 'enugu' && args.length === 2))) || (cmd === 'rob' && args.every(a => /^@/.test(a) || /^vault$/i.test(a)))) u.attackedFirst = true;
     if (['deposit','dep','depositall','depall'].includes(cmd) && liveUntil(u.depositSanctionUntil))
-      return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
-        [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
+      return doorReply(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${waitText(u.depositSanctionUntil - Date.now())} after your bust, so pocket ${fmt(u.wallet)} stays exposed to robbers. Doors still open: seal it in the clan vault (heats your syndicate), spend it before someone takes it, or wait out the sanction:`,
+        [{ label: '🔐 Clan vault deposit all', id: '.clan vault deposit all',
+           why: 'Seals the pocket while sanctioned' },
+         { label: '🛒 Spend it', id: '.shop', why: 'Cash to power, nothing to rob' },
+         { label: '👁️ Watchlist', id: '.court watchlist', why: 'See who is watching' }],
+        '⛔ Sanction doors');
     const quarantinedHit = QUARANTINED.find(q => q.name === cmd);
     if (quarantinedHit && !findCommand(cmd))
       return R(`⛔ *.${cmd}* was quarantined at boot ` +
@@ -1854,8 +1887,12 @@ export class Peace {
       case 'deposit': case 'dep': {
         { const tr = trailing(1, 'deposited', '.deposit <amount|all>'); if (tr) return tr; }
         if (liveUntil(u.depositSanctionUntil))
-          return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
-            [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
+          return doorReply(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${waitText(u.depositSanctionUntil - Date.now())} after your bust, so pocket ${fmt(u.wallet)} stays exposed to robbers. Doors still open: seal it in the clan vault (heats your syndicate), spend it before someone takes it, or wait out the sanction:`,
+        [{ label: '🔐 Clan vault deposit all', id: '.clan vault deposit all',
+           why: 'Seals the pocket while sanctioned' },
+         { label: '🛒 Spend it', id: '.shop', why: 'Cash to power, nothing to rob' },
+         { label: '👁️ Watchlist', id: '.court watchlist', why: 'See who is watching' }],
+        '⛔ Sanction doors');
         if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .deposit <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing deposited.`);
         const amt = args[0] === 'all' ? u.wallet : parseInt(args[0]);
         if (amt <= 0) return R('🏦 Wallet empty — nothing to deposit. Earn first: .daily · .work',
@@ -1963,7 +2000,8 @@ export class Peace {
       case 'daily': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'daily', 20 * H);
-        if (left) return R(`⏳ Daily in ${Peace.wait(left)}.`);
+        if (left) return doorReply(`⏳ Daily in ${Peace.wait(left)} — ${fmt(100000 + u.level * 10000)} is already counted and waiting, ${u.name}; the 20h refill clock is what stands between you and it, not another claim. ${readyClock(left)} Earn meanwhile:`,
+          [workDoor(), depositDoor(), storyDoor], '⏳ Daily doors');
         const want = 100000 + u.level * 10000;
         const pay = treasuryPay(this.db, want, { kind: 'reward', to: from, detail: 'daily' });
         const amt = pay.paid; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt});
@@ -1977,7 +2015,8 @@ export class Peace {
       case 'weekly': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'weekly', 7 * D);
-        if (left) return R(`⏳ Weekly in ${Peace.wait(left)}.`);
+        if (left) return doorReply(`⏳ Weekly in ${Peace.wait(left)} — ${fmt(750000 + u.level * 50000)} sits counted behind the 7-day clock, ${u.name}. ${readyClock(left)} The daily refill and wages still answer meanwhile:`,
+          [dailyDoor(), workDoor(), depositDoor()], '⏳ Weekly doors');
         const want = 750000 + u.level * 50000;
         const pay = treasuryPay(this.db, want, { kind: 'reward', to: from, detail: 'weekly' });
         u.wallet += pay.paid; u.last.weekly = now(); this.gain(u, 500); recordEvent(this.db,{type:'weekly.claimed',from,amount:pay.paid});
@@ -1986,8 +2025,8 @@ export class Peace {
       case 'work': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing earned. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'work', H);
-        if (left) return R(`⏳ *WORK* — you don close for now, ${u.name}.\nNext shift in ${Peace.wait(left)}.\nMeanwhile: .shop .story .daily`,
-          [{ label: '🛒 Shop', id: '.shop' }, { label: '📖 Story', id: '.story' }, { label: '🎁 Daily', id: '.daily' }]);
+        if (left) return doorReply(`⏳ *WORK* — you don close for now, ${u.name}. Next shift in ${Peace.wait(left)}; the hour between shifts is rest, not a lock. ${readyClock(left)} Meanwhile:`,
+          [dailyDoor(), depositDoor(), storyDoor], '⏳ Work doors');
         const [job, base] = JOBS[Math.floor(this.rng() * JOBS.length)];
         const wm = workMult(u), lab = labourMult(u);
         const season = econSeasonOf(this.db);
@@ -2011,8 +2050,8 @@ export class Peace {
         if (!t) return noAccount('.rob @user [vault]');
         // Anti-spam without flat locks: first two rapid crimes free
         // (forces/heat), then regroup ladder 4/5/16 + return run.
-        { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
-          const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
+        { const rr = regroupRefusal(u); if (rr) return doorReply(rr, [trainDoor, rivalDoor, depositDoor()], '🧭 Regroup doors');
+          const cr = calmRefusal(t); if (cr) return doorReply(cr, [rivalDoor, trainDoor, depositDoor()], '🕊️ Calm doors'); }
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
           return R(shieldRefusal(t, now()), SHIELD_DOORS);
         const vault = args.some(a => a.toLowerCase() === 'vault');
@@ -2268,7 +2307,10 @@ export class Peace {
       case 'rent': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing collected. Bare .${cmd} to proceed.`);
         const left = this.cool(u, 'rent', 20 * H);
-        if (left) return R(`⏳ Rent again in ${Peace.wait(left)}.`);
+        if (left) { const grossWait = Object.entries(u.land || {})
+            .reduce((sum, [id, q]) => sum + (findItem(id)?.rent || 0) * qtyOf(q), 0);
+          return doorReply(`⏳ Rent again in ${Peace.wait(left)} — tenants are still earning the ${fmt(grossWait)} gross behind the 20h clock (10% tax at collection). ${readyClock(left)} Earn meanwhile:`,
+            [workDoor(), dailyDoor(), depositDoor()], '⏳ Rent doors'); }
         let gross = 0;
         for (const [id, q] of Object.entries(u.land || {})) gross += (findItem(id)?.rent || 0) * qtyOf(q);
         if (!gross) return R('No land paying rent. .shop land');
@@ -2373,8 +2415,8 @@ export class Peace {
           if (sub === 'decline') return R(`🤝 ${u.name} declined the joint clash. No hard feelings — .hq to train.`, ['.hq']);
           const leader = existingOperative(this, inv.from), ally = u, foe = existingOperative(this, inv.foe);
           if (!leader || !foe) return R('🤝 That joint invite names someone with no account here — never played, nothing fought. .joint @ally @target', ['.hq']);
-          { const rr = regroupRefusal(leader) || regroupRefusal(ally); if (rr) return R(rr, ['.hq', '.trainall']);
-            const cr = calmRefusal(foe); if (cr) return R(cr, ['.hq', '.trainall']); }
+          { const rr = regroupRefusal(leader) || regroupRefusal(ally); if (rr) return doorReply(rr, [trainDoor, rivalDoor, depositDoor()], '🧭 Regroup doors');
+            const cr = calmRefusal(foe); if (cr) return doorReply(cr, [rivalDoor, trainDoor, depositDoor()], '🕊️ Calm doors'); }
           leader.last.clash = now(); ally.last.clash = now();
           const jointTravel = travelPlan(leader, foe);
           const jointRegroup = recordRegroup(leader, { kind: 'joint', travelMin: jointTravel.travelMin });
@@ -2487,8 +2529,8 @@ export class Peace {
             [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
           return R(shieldRefusal(t, now()) + ' No ammo spent.', SHIELD_DOORS);
-        { const rr = regroupRefusal(u); if (rr) return R(rr + ' No ammo spent.', ['.hq', '.trainall', '.buy ammo']);
-          const cr = calmRefusal(t); if (cr) return R(cr + ' No ammo spent.', ['.hq', '.trainall']); }
+        { const rr = regroupRefusal(u); if (rr) return doorReply(rr + ' No ammo spent.', [trainDoor, { label: '🧨 Buy ammo', id: '.buy ammo', why: 'Restock while the team regroups' }, depositDoor()], '🧭 Regroup doors');
+          const cr = calmRefusal(t); if (cr) return doorReply(cr + ' No ammo spent.', [rivalDoor, trainDoor, depositDoor()], '🕊️ Calm doors'); }
         const shootTravel = travelPlan(u, t);
         const shootRegroup = recordRegroup(u, { kind: 'shoot', travelMin: shootTravel.travelMin });
         const shootCalm = recordCalm(t);
@@ -2608,8 +2650,8 @@ export class Peace {
         if (!t) return noAccount('.clash @user');
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
           return R(shieldRefusal(t, now()), SHIELD_DOORS);
-        { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
-          const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
+        { const rr = regroupRefusal(u); if (rr) return doorReply(rr, [trainDoor, rivalDoor, depositDoor()], '🧭 Regroup doors');
+          const cr = calmRefusal(t); if (cr) return doorReply(cr, [rivalDoor, trainDoor, depositDoor()], '🕊️ Calm doors'); }
         // No clock: clash again now, tired troops fight at a penalty.
         const tired = fatiguePenalty(u);
         u.last.clash = now();
@@ -2824,7 +2866,13 @@ export class Peace {
           return R(`You need a ${t.name} — ${fmt(t.price)}. Wallet: ${fmt(u.wallet)}${u.wallet >= t.price ? ', you can afford it now.' : `, short ${fmt(t.price - u.wallet)} — .daily first.`} Tap to buy, then .${cmd} again.`,
             u.wallet >= t.price ? [`.buy ${tool}`, '.daily'] : ['.daily', '.work']); }
         const left = this.cool(u, cmd, H);
-        if (left) return R(`⏳ Again in ${Peace.wait(left)}.`);
+        if (left) { const other = ['mine', 'fish', 'drill']
+            .filter(c => c !== cmd && u.items[{ mine: 'pickaxe', fish: 'rod', drill: 'drill' }[c]]
+              && !this.cool(u, c, H))
+            .map(c => ({ label: `${{ mine: '⛏️ Mine', fish: '🎣 Fish', drill: '🛢️ Drill' }[c]} instead`,
+              id: '.' + c, why: 'That labour clock is ready now' }));
+          return doorReply(`⏳ *${cmd.toUpperCase()}* again in ${Peace.wait(left)} — your ${findItem(tool).name} rests between hours of labour, ${u.name}; the ground does not refill faster for tapping. ${readyClock(left)} Meanwhile:`,
+            [...other, workDoor(), depositDoor()], '⏳ Labour doors'); }
         u.last[cmd] = now();
         const base = { mine: 40000, fish: 25000, drill: 300000 }[cmd];
         const lab = labourMult(u);

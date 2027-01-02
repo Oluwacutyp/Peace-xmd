@@ -10,7 +10,7 @@ import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
 import { militaryHeader } from './brand.js';
 import { starterQuest, exportSettings, importSettings, syncTreasury } from './coherence.js';
 import { recordLedger, treasuryIn } from './groupfocus.js';
-import { travelPlan, recordRegroup, regroupRefusal } from './regroup.js';
+import { travelPlan, recordRegroup, regroupRefusal, waitText } from './regroup.js';
 import { resolveForces } from './forces.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -646,13 +646,13 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
     }
     // ambush
     if (liveUntil(mine.peaceUntil) && mine.warFoe!==target.id && liveUntil(target.peaceUntil))
-      return R(`🕊️ Peace window with ${target.name} holds (${Math.ceil((mine.peaceUntil-Date.now())/3600e3)}h) — surrender terms are honoured, no ambush.`,
+      return R(`🕊️ Peace window with ${target.name} holds — ${waitText(mine.peaceUntil-Date.now())} left on the surrender terms, and Peace honours them: no ambush until the clock runs out. Pick another rival meanwhile:`,
         { buttons:['.gang list','.gang info'], exactButtons:true });
     const rr = regroupRefusal(ctx.u);
-    if (rr) return R(rr, { buttons:['.gang info','.hq'], exactButtons:true });
+    if (rr) return R(rr, { buttons:['.trainall','.gang list','.deposit all'], exactButtons:true });
     if (liveUntil(target.calmUntil))
-      return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,
-        { buttons:['.gang list','.gang info'], exactButtons:true });
+      return R(`🕊️ *${target.name} is in a calm window* — ${waitText(target.calmUntil-Date.now())} left. Peace does not let one gang be farmed (ladder 4→5→16) — pick another rival meanwhile:`,
+        { buttons:['.gang list','.trainall'], exactButtons:true });
     if (liveUntil(target.shieldUntil)) { mine.heat=Math.min(100,(mine.heat||0)+3);
       return R(`🛡️ *${target.name} shield ACTIVE* — ${leftText(target.shieldUntil)} left, ambush bounced, heat +3 (${mine.heat}/100). Their vault sleeps behind glass until the clock runs out; wait it out or pick another target: .gang list`,
         { buttons:['.gang list','.clan heat'], exactButtons:true }); }

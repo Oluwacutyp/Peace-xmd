@@ -118,22 +118,38 @@ export function recordCalm(t, nowMs = Date.now()) {
     text: `🕊️ ${t.name || 'Target'} calm window ${min}m (hit ${c.streak}× rapid — ladder 4→5→16, cannot be farmed)` };
 }
 
+// Exact remaining (scenedelta9): seconds-true under the hour —
+// 3m30s reads "3m 30s", never ceil-rounded to "4m". A database
+// could print a rounded minute; a clock names the second.
 export const waitText = ms => {
-  const m = Math.ceil(ms / 60000);
-  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+  const total = Math.max(1, Math.ceil(ms / 1000));
+  const d = Math.floor(total / 86400), h = Math.floor(total % 86400 / 3600),
+    m = Math.floor(total % 3600 / 60), s = total % 60;
+  if (d >= 2) return `${d}d ${h}h${m ? ` ${m}m` : ''}`;
+  const hTotal = Math.floor(total / 3600); // hours stay hours under 48h
+  if (hTotal) return `${hTotal}h ${m}m${s ? ` ${s}s` : ''}`;
+  if (m) return s ? `${m}m ${s}s` : `${m}m`;
+  return `${s}s`;
 };
+const nextRung = streak =>
+  REGROUP_LADDER_MIN[Math.min(Math.max(streak, 0), 2)];
 
 export function regroupRefusal(u, nowMs = Date.now()) {
   const left = regroupLeft(u, nowMs);
   if (!left) return null;
   const r = u.regroup;
-  return `🧭 *Team still regrouping* — ${waitText(left)} left (regroup ${r.ladderMin}m${r.travelMin ? ` + return run ${r.travelMin}m` : ''}, streak ${r.streak}, ladder 4→5→16). ` +
-    `Faster troops/cars shorten the run; calm 45m resets the ladder. Meanwhile: .hq .trainall .shop`;
+  return `🧭 *Team still regrouping* — ${waitText(left)} left before the next strike lands. ` +
+    `Why: regroup ${r.ladderMin}m${r.travelMin ? ` + return run ${r.travelMin}m` : ''} after strike ${r.streak} on the 4→5→16 ladder — ` +
+    `strike the second it clears and the next wait climbs to ${nextRung(r.streak)}m; ` +
+    `stay calm 45m past ready and the ladder resets to 4m. ` +
+    `The clock is fixed, so spend it getting stronger:`;
 }
 export function calmRefusal(t, nowMs = Date.now()) {
   const left = calmLeft(t, nowMs);
   if (!left) return null;
-  return `🕊️ *${t.name} is in a calm window* — ${waitText(left)} left after being hit ${t.calm.streak}× (ladder 4→5→16). Pick another target or train: .hq .trainall`;
+  return `🕊️ *${t.name} is in a calm window* — ${waitText(left)} left after being hit ${t.calm.streak}×. ` +
+    `Peace does not let one player be farmed: hit them the second it lifts and their calm climbs to ${nextRung(t.calm.streak)}m (ladder 4→5→16). ` +
+    `Hunt someone else meanwhile, or train for the rematch:`;
 }
 export function regroupStatus(u, nowMs = Date.now()) {
   const left = regroupLeft(u, nowMs);

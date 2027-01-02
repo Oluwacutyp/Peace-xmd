@@ -7,7 +7,7 @@
 import { canonicalJid, identityForms, sameIdentity, ARENA, leftText } from './corepack.js';
 import { militaryHeader } from './brand.js';
 import { syncTreasury } from './coherence.js';
-import { regroupRefusal, recordRegroup, travelPlan } from './regroup.js';
+import { regroupRefusal, recordRegroup, travelPlan, waitText } from './regroup.js';
 import { resolveForces } from './forces.js';
 import { recordLedger, treasuryIn } from './groupfocus.js';
 import { jidList } from './settings.js';
@@ -436,8 +436,8 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    // Clan raid obeys the same world as rob/heist/clash: attacker
    // regroup ladder, victim-clan calm window, troop return run,
    // forces response on heat. No free treasury farm on repeat taps.
-   { const rr=regroupRefusal(ctx.u); if(rr) return R(rr,{buttons:['.clan','.hq','.trainall']});
-     if(liveUntil(target.calmUntil)) return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left after being raided (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,{buttons:['.gang list','.clan']}); }
+   { const rr=regroupRefusal(ctx.u); if(rr) return R(rr,{buttons:['.trainall','.gang list','.deposit all'],exactButtons:true});
+     if(liveUntil(target.calmUntil)) return R(`🕊️ *${target.name} is in a calm window* — ${waitText(target.calmUntil-Date.now())} left after being raided. Peace does not let one clan be farmed (ladder 4→5→16) — pick another rival meanwhile:`,{buttons:['.gang list','.trainall'],exactButtons:true}); }
    if(liveUntil(target.shieldUntil)){ g.heat=Math.min(100,g.heat+3);
      return R(`🛡️ *${target.name} vault shield is ACTIVE* — ${leftText(target.shieldUntil)} left, raid bounced, heat +3 (${g.heat}/100). Their war chest sleeps behind glass until the clock runs out; wait it out or pick another target: .gang list`,{buttons:['.gang list','.clan heat']}); }
    const pa=syndicatePower(ctx,g)*(0.8+ctx.peace.rng()*0.4);
