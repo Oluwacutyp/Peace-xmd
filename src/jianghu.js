@@ -896,11 +896,17 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
   if (Object.hasOwn(SECTS, sub)) {
     if ((ctx.args[1] || '').toLowerCase() !== 'info' || ctx.args.length > 2)
       return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40) || sub}” — nothing done. Usage: .sect ${sub} info · .sect join ${sub}`);
-    const s = SECTS[sub];
-    return attachLore(R(`${s.icon} *${s.name}*${j.sect === sub ? ' · yours' : ''}\n🎙️ ${sectLoreOf(sub)[0]}\n${s.desc}\nBonus: ${s.bonus}`,
-      [{ label: `${s.icon} Join ${s.name}`, id: `.sect join ${sub}` },
-       { label: '🎨 Photoreal art', id: sectArtDoorOf(sub) },
-       { label: '🏯 All sects', id: '.sect' }]), 'sect', sub, `${s.icon} ${s.name}`);
+    const s = SECTS[sub], mine = j.sect === sub;
+    const infoDoors = mine
+      ? [{ label: '📜 Sect errand (+contribution)', id: '.sect errand', why: `15 energy · contribution ${j.contribution}` },
+         { label: '🎨 Photoreal art', id: sectArtDoorOf(sub) },
+         { label: '🏯 All sects', id: '.sect' }]
+      : [{ label: `${s.icon} Join ${s.name}`, id: `.sect join ${sub}`, why: j.sect ? `leaves ${SECTS[j.sect].name}, contribution ${j.contribution} reset` : 'free · errands earn contribution' },
+         { label: '🎨 Photoreal art', id: sectArtDoorOf(sub) },
+         { label: '🏯 All sects', id: '.sect' }];
+    const infoOut = doorReply(`${s.icon} *${s.name}*${mine ? ` · yours, contribution ${j.contribution}` : j.sect ? ` · yours is ${SECTS[j.sect].name} (contribution ${j.contribution}, reset if you switch)` : ' · no sect yet — joining is free'}\n🎙️ ${sectLoreOf(sub)[0]}\n${s.desc}\nBonus: ${s.bonus}. Errands (15 energy) pay 20–59 contribution, 5–19 stones, +15 qi; ranks at 150/500/1000 contribution:\n` +
+      infoDoors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why || ''}`).join('\n'), infoDoors, 'Sect — applied at once');
+    return attachLore(infoOut, 'sect', sub, `${s.icon} ${s.name}`);
   }
   if (sub && ctx.args.length > (sub === 'join' ? 2 : 1))
     return R(`⚠️ Extra “${ctx.args.slice(sub === 'join' ? 2 : 1).join(' ').slice(0, 40)}” — nothing done. Usage: .sect ${sub}${sub === 'join' ? ' <id>' : ''}`);
@@ -908,30 +914,80 @@ cmd('sect', 'jianghu', 'Sects: list / join / leave / errands', ctx => {
     const id = (ctx.args[1] || '').toLowerCase();
     if (id && !Object.hasOwn(SECTS, id))
       return R(`⚠️ Unknown “${String(ctx.args[1]).slice(0, 40)}” — nothing done. Usage: .sect join <${Object.keys(SECTS).join('|')}>`);
-    if (!id) return R('Usage: .sect join <' + Object.keys(SECTS).join('|') + '>');
-    j.sect = id; quest(ctx.u, 'sect');
-    return momentReply({ kicker: 'SECT JOINED', title: SECTS[id].name, name: ctx.u.name, sect: id,
+    if (!id) { const jd = Object.keys(SECTS).slice(0, 3).map(k =>
+        ({ label: `${SECTS[k].icon} Join ${SECTS[k].name}`, id: `.sect join ${k}`, why: SECTS[k].bonus }));
+      const jo = doorReply(`🏯 *Joining wants a banner* — joining is free, bonus applies at once, errands (15 energy) earn contribution toward ranks at 150/500/1000. Pick one (all eight on .sect):\n` +
+        jd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), jd, 'Join a sect — applied at once');
+      jo.list.sections[0].rows = Object.entries(SECTS).filter(([k]) => k !== j.sect)
+        .map(([k, v]) => ({ id: `.sect join ${k}`, title: `${v.icon} Join ${v.name}`, description: `Bonus: ${v.bonus}` }));
+      return jo; }
+    if (j.sect === id) { const ad = [
+        { label: '📜 Sect errand (+contribution)', id: '.sect errand', why: `15 energy · contribution ${j.contribution}` },
+        { label: '🏯 All sects', id: '.sect', why: 'switching resets contribution' }];
+      return doorReply(`${SECTS[id].icon} *${SECTS[id].name}* is already yours — nothing changed, contribution ${j.contribution} kept. Bonus: ${SECTS[id].bonus}. Errands pay 20–59 contribution toward the next rank:\n` +
+        ad.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ad, 'Sect — applied at once'); }
+    const prevSect = j.sect, prevContrib = j.contribution;
+    j.sect = id; j.contribution = 0; quest(ctx.u, 'sect');
+    const joinDoors = [
+      { label: '📜 Sect errand (+contribution)', id: '.sect errand', why: '15 energy · 20–59 contribution' },
+      { label: '⚔️ Skills', id: '.skills', why: 'grow under the banner' },
+      { label: '🏯 All sects', id: '.sect', why: 'switching resets contribution' }];
+    const joined = momentReply({ kicker: 'SECT JOINED', title: SECTS[id].name, name: ctx.u.name, sect: id,
       lines: [SECTS[id].bonus, SECTS[id].desc],
-      caption: `${SECTS[id].icon} You kneel before the ${SECTS[id].name} banner. Bonus: ${SECTS[id].bonus}.\n🎙️ ${sectLoreOf(id)[0]}\nErrands earn contribution: .sect errand`,
-      buttons: ['.sect errand', '.skills', '.story'] });
+      caption: `${SECTS[id].icon} You kneel before the ${SECTS[id].name} banner${prevSect ? ` — left ${SECTS[prevSect].name} behind, its ${prevContrib} contribution reset to 0` : ''}. Bonus: ${SECTS[id].bonus}. Contribution 0, first rank at 150.\n🎙️ ${sectLoreOf(id)[0]}\nErrands earn contribution: .sect errand`,
+      buttons: joinDoors });
+    joined.list = { title: 'Sect — applied at once', sections: [{ title: 'Select — applied at once',
+      rows: joinDoors.map(d => ({ id: d.id, title: d.label, description: d.why })) }] };
+    joined.exactButtons = true;
+    return joined;
   }
-  if (sub === 'leave') { const old = j.sect; j.sect = null; j.contribution = 0;
-    return R(old ? `🍃 You leave ${SECTS[old].name}. The gate closes softly. Contribution reset.` : 'You belong to no sect.'); }
+  if (sub === 'leave') { const old = j.sect, lostContrib = j.contribution;
+    j.sect = null; j.contribution = 0;
+    const ld = [{ label: '🏯 All sects — join free', id: '.sect', why: 'bonus applies at once' },
+      { label: '🧭 Galaxy', id: '.galaxy', why: 'the lone road meanwhile' }];
+    return doorReply(old
+      ? `🍃 You leave ${SECTS[old].name}. The gate closes softly — ${lostContrib} contribution reset to 0, its bonus (${SECTS[old].bonus}) no longer yours. Joining another banner is free:\n` +
+        ld.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n')
+      : `🍃 *No sect to leave* — you belong to no sect, contribution 0, nothing reset. A banner is free and its bonus applies at once; errands earn contribution toward ranks at 150/500/1000:\n` +
+        ld.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ld, 'Sect — applied at once'); }
   if (sub === 'errand') {
-    if (!j.sect) return R('Join a sect first: .sect');
+    if (!j.sect) { const ed = Object.keys(SECTS).slice(0, 3).map(k =>
+        ({ label: `${SECTS[k].icon} Join ${SECTS[k].name}`, id: `.sect join ${k}`, why: SECTS[k].bonus }));
+      const eo = doorReply(`📜 *Errands want a banner* — you belong to no sect, so no errand was run and no energy spent. Joining is free; errands (15 energy) pay 20–59 contribution, 5–19 stones, +15 qi:\n` +
+        ed.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ed, 'Join a sect — applied at once');
+      eo.list.sections[0].rows = Object.entries(SECTS)
+        .map(([k, v]) => ({ id: `.sect join ${k}`, title: `${v.icon} Join ${v.name}`, description: `Bonus: ${v.bonus}` }));
+      return eo; }
     if (!spendEnergy(j, 15)) return energyGate(ctx.u, j, 15, 'Sect errand');
     const jobs = ['Deliver sealed letters across rooftops','Guard the herb garden from spirit rabbits','Copy manuals until your wrist files a complaint','Escort a junior disciple who talks. Constantly.'];
     const job = jobs[Math.floor(ctx.peace.rng() * jobs.length)];
     const contrib = 20 + Math.floor(ctx.peace.rng() * 40), stones = 5 + Math.floor(ctx.peace.rng() * 15);
     j.contribution += contrib; j.stones += stones; gainQi(ctx.u, 15); quest(ctx.u, 'errand');
     const rank = j.contribution >= 1000 ? 'Elder' : j.contribution >= 500 ? 'Inner Disciple' : j.contribution >= 150 ? 'Outer Disciple' : 'Servant Disciple';
-    return R(`${SECTS[j.sect].icon} *Sect errand:* ${job}\n+${contrib} contribution (rank: ${rank}) · +${stones} stones · +15 qi`, ['.sect errand', '.cultivate']);
+    const nextRank = j.contribution >= 1000 ? 'peak rank' : `${(j.contribution >= 500 ? 1000 : j.contribution >= 150 ? 500 : 150) - j.contribution} contribution to ${j.contribution >= 500 ? 'Elder' : j.contribution >= 150 ? 'Inner Disciple' : 'Outer Disciple'}`;
+    const errDoors = [];
+    if (j.energy >= 15) errDoors.push({ label: '📜 Another errand', id: '.sect errand', why: `15 energy · ${nextRank}` });
+    if (j.energy >= 10) errDoors.push({ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' });
+    errDoors.push({ label: '🎨 Photoreal art', id: `.imagine photorealistic wuxia cultivator, errand scene, sects, misty jianghu mountains, cinematic light`, why: SECTS[j.sect].name });
+    return doorReply(`${SECTS[j.sect].icon} *Sect errand:* ${job}\n+${contrib} contribution (now ${j.contribution}, rank: ${rank} — ${nextRank}) · +${stones} stones (now ${j.stones}) · +15 qi (${j.qi}/${qiNeed(j)}) · energy ${Math.floor(j.energy)} left:\n` +
+      errDoors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${sectLoreOf(j.sect)[0]}`, errDoors, 'Sect errand — applied at once');
   }
-  const out = R('🏯 *SECTS OF THE GALAXY*\n' + Object.entries(SECTS).map(([id, s]) =>
-    `${s.icon} *${s.name}* (.sect ${id} info · .sect join ${id})\n   🎙️ ${sectLoreOf(id)[0]}\n   ${s.desc} Bonus: ${s.bonus}`).join('\n') +
-    `\n\nYours: ${j.sect ? SECTS[j.sect].name + ` · contribution ${j.contribution}` : 'none'} · .sect errand · .sect leave`,
-    ['.sect join azure', '.sect join shadow', '.sect errand']);
-  out.list = { title: '🏯 Sects of the Galaxy', sections: [{ title: 'Sects', rows: Object.entries(SECTS).map(([id, s]) => ({ id: `.sect ${id} info`, title: `${s.icon} ${s.name}${j.sect === id ? ' · yours' : ''}`, description: `Bonus: ${s.bonus} · ${sectLoreOf(id)[0]}` })) }] };
+  const sectRank = !j.sect ? '' : j.contribution >= 1000 ? 'Elder' : j.contribution >= 500 ? 'Inner Disciple' : j.contribution >= 150 ? 'Outer Disciple' : 'Servant Disciple';
+  const sectNext = !j.sect ? '' : j.contribution >= 1000 ? 'peak rank' : `${(j.contribution >= 500 ? 1000 : j.contribution >= 150 ? 500 : 150) - j.contribution} contribution to the next rank`;
+  const listDoors = j.sect
+    ? [{ label: '📜 Sect errand (+contribution)', id: '.sect errand', why: `15 energy · ${sectNext}` },
+       { label: '🍃 Leave sect', id: '.sect leave', why: `${j.contribution} contribution reset` }]
+    : [{ label: '🗡️ Join Azure Sword Sect', id: '.sect join azure', why: SECTS.azure.bonus },
+       { label: '🌑 Join Shadow Veil Court', id: '.sect join shadow', why: SECTS.shadow.bonus }];
+  const out = doorReply('🏯 *SECTS OF THE GALAXY* — joining is free, bonus applies at once; errands (15 energy) pay 20–59 contribution, 5–19 stones, +15 qi, ranks at 150/500/1000 contribution. ' +
+    (j.sect ? `Yours: ${SECTS[j.sect].name} · contribution ${j.contribution} (${sectRank}, ${sectNext}); switching banners resets contribution to 0.` : 'Yours: none — a lone wanderer, no banner bonus, no errands until you join.') + '\n' +
+    Object.entries(SECTS).map(([id, s]) =>
+    `${s.icon} *${s.name}*${j.sect === id ? ' · yours' : ''} (.sect ${id} info · .sect join ${id})\n   🎙️ ${sectLoreOf(id)[0]}\n   ${s.desc} Bonus: ${s.bonus}`).join('\n') +
+    '\n' + listDoors.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'),
+    listDoors, '🏯 Sects — join applied at once');
+  out.list.sections[0].rows = Object.entries(SECTS).map(([id, s]) => j.sect === id
+    ? { id: '.sect errand', title: `📜 Errand for ${s.name} · yours`, description: `15 energy · contribution ${j.contribution} · ${sectNext}` }
+    : { id: `.sect join ${id}`, title: `${s.icon} Join ${s.name}`, description: `Bonus: ${s.bonus}${j.sect ? ` · switching resets ${j.contribution} contribution` : ''}` });
   return out;
 }, ['sects']);
 
@@ -2858,18 +2914,19 @@ cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
         d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
     const tj=ensureJ(t);
     // Rep pays on the oath changing hands, not per repeat tap.
-    const fresh=tj.knightOf!==ctx.u.name;
+    const prevLord=tj.knightOf;
+    const fresh=prevLord!==ctx.u.name;
     tj.knightOf=ctx.u.name; if (fresh) { tj.rep+=2; j.rep+=1; }
     const d=[{label:'🏯 Family card',id:'.family',why:`rep ${j.rep}`},
       {label:'🧭 Galaxy',id:'.galaxy',why:'the oath at work'}];
-    return doorReply(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}.${fresh?` Rep +2 theirs / +1 yours (yours now ${j.rep}).`:' Already sworn — no rep paid twice.'}\n`+
+    return doorReply(`⚔️ *${t.name}* kneels — knight of ${ctx.u.name}${j.family?` of ${j.family}`:''}.${fresh?`${prevLord?` The oath leaves ${prevLord} behind.`:' Their first oath.'} Rep +2 theirs (now ${tj.rep}) / +1 yours (now ${j.rep}), once per oath.`:` Already sworn to you — no rep paid twice (theirs ${tj.rep}, yours ${j.rep}).`}\n`+
       d.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n'),d,'Family — applied at once'); }
   const fd=[];
   if (ctx.u.wallet>=1000000) fd.push({label:'🏯 Found a family (₦1,000,000)',id:`.family found ${ctx.u.name} Family`,why:`rep +3 · lands ${fmt(ctx.u.wallet-1000000)}`});
   else fd.push({label:'📋 Contracts — earn the founding fee',id:'.contracts',why:`${fmt(1000000-ctx.u.wallet)} more to ₦1,000,000`});
   if (!j.family) fd.push({label:'🏯 Join Free Family (free)',id:'.family join Free Family',why:'a name now, founding later'});
   fd.push({label:'🧭 Galaxy',id:'.galaxy',why:`rep ${j.rep}`});
-  return doorReply(`🏯 *FAMILY* — ${j.family?`yours: *${j.family}*`:'no family yet — a lone name, no banner'}${j.knightOf?` · knight of ${j.knightOf}`:''}. Rep ${j.rep}. Founding is ₦1,000,000 (rep +3, knights swear to you; wallet ${fmt(ctx.u.wallet)}${ctx.u.wallet<1000000?`, ${fmt(1000000-ctx.u.wallet)} more`:''}), joining is free, knighting pays rep +2/+1 once per oath:\n`+
+  return doorReply(`🏯 *FAMILY* — ${j.family?`yours: *${j.family}*`:'no family yet — a lone name, no banner'}${j.knightOf?` · knight of ${j.knightOf} (that oath paid rep +2 when sworn; a new lord pays it again)`:' · knight of nobody yet — an oath sworn to you pays rep +2, knighting another pays you rep +1'}. Rep ${j.rep}. Founding is ₦1,000,000 (rep +3, knights swear to you; wallet ${fmt(ctx.u.wallet)}${ctx.u.wallet<1000000?`, ${fmt(1000000-ctx.u.wallet)} more`:''}), joining is free, knighting pays rep +2/+1 once per oath:\n`+
     fd.map(x=>`• ${x.label.replace(/^[^\w]+/,'')} — ${x.why}`).join('\n')+
     `\n.family found <name> · .family join <name> · .family knight @user`,fd,'Family — applied at once');
 }, ['knight']);
@@ -3144,11 +3201,25 @@ cmd('attrs', 'jianghu', 'Attribute sheet: STR AGI VIT INT LUK PER CHA WIL + deri
 }, ['attributes','power','sheet']);
 cmd('quests', 'jianghu', 'Generated quest board scaled to your power/attributes', ctx => {
   const j = ensureJ(ctx.u);
+  if (j.activeQuest) { const q = j.activeQuest;
+    const ad = [];
+    if (j.energy >= q.energy) ad.push({ label: '📜 Attempt active quest', id: '.quest attempt', why: `${q.energy} energy · success ~${Math.round(questChance(ctx.u, q) * 100)}%` });
+    ad.push({ label: '📜 Abandon (rep -1)', id: '.quest abandon', why: 'frees the board' },
+      { label: '📊 Attributes', id: '.attrs', why: 'checks decide the roll' });
+    return doorReply(`📜 *QUEST ALREADY ACTIVE* [${q.rank}] ${q.icon} ${q.title} — the board waits until this one is attempted or abandoned (rep -1). Foe power ${q.foe} vs yours ${attributes(ctx.u).power}, success ~${Math.round(questChance(ctx.u, q) * 100)}%, attempt costs ${q.energy} energy (you have ${Math.floor(j.energy)}), reward ${fmt(q.reward.cash)} + ${q.reward.stones} stones + ${q.reward.qi} qi + ${q.reward.cores} cores + ${q.reward.xp} XP, rep ${q.repFx >= 0 ? '+' : ''}${q.repFx}:\n` +
+      ad.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ad, 'Quest — applied at once'); }
   j.board = questBoard(ctx.u, ctx.peace.rng);
-  return R(`📜 *QUEST BOARD* — generated for your power ${attributes(ctx.u).power} in ${REGIONS[j.region].name}\n` +
-    j.board.map((q,i)=>`${i+1}. ${q.icon} [${q.rank}] ${q.title}\n   Foe power ${q.foe} · success ~${Math.round(questChance(ctx.u,q)*100)}% · checks ${q.checks.map(c=>c.attr.toUpperCase()).join('/')} · ⚡${q.energy} · pay ${fmt(q.reward.cash)} +${q.reward.stones} stones`).join('\n') +
-    `\nAccept: .quest accept <1-5> · your attributes decide: .attrs`,
-    ['.quest accept 1','.quest accept 3','.attrs']);
+  const best = j.board.reduce((bi, q, i) => questChance(ctx.u, q) > questChance(ctx.u, j.board[bi]) ? i : bi, 0);
+  const bd = [{ label: `📜 Accept quest ${best + 1} (best odds)`, id: `.quest accept ${best + 1}`, why: `success ~${Math.round(questChance(ctx.u, j.board[best]) * 100)}% · ${j.board[best].energy} energy to attempt` },
+    { label: '📊 Attributes', id: '.attrs', why: 'checks decide the roll' },
+    { label: '📜 Quest log', id: '.quest log', why: `done ${j.questsDone} · failed ${j.questsFailed}` }];
+  const out = doorReply(`📜 *QUEST BOARD* — generated for your power ${attributes(ctx.u).power} in ${REGIONS[j.region].name}, energy ${Math.floor(j.energy)} in hand. Harder ranks pay more and wound deeper; failure costs bribes, injury +2, rep -1:\n` +
+    j.board.map((q,i)=>`${i+1}. ${q.icon} [${q.rank}] ${q.title}\n   Foe power ${q.foe} · success ~${Math.round(questChance(ctx.u,q)*100)}% · checks ${q.checks.map(c=>c.attr.toUpperCase()+'×'+c.w).join(' ')} · ⚡${q.energy} · reward ${fmt(q.reward.cash)} + ${q.reward.stones} stones + ${q.reward.qi} qi + ${q.reward.cores} cores + ${q.reward.xp} XP · rep ${q.repFx >= 0 ? '+' : ''}${q.repFx}`).join('\n') +
+    '\n' + bd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), bd, 'Quest board — accept applied at once');
+  out.list.sections[0].rows = j.board.map((q, i) =>
+    ({ id: `.quest accept ${i + 1}`, title: `${i + 1}. [${q.rank}] ${q.title}`.slice(0, 80),
+       description: `success ~${Math.round(questChance(ctx.u, q) * 100)}% · ⚡${q.energy} · ${fmt(q.reward.cash)} + ${q.reward.stones} stones + ${q.reward.qi} qi` }));
+  return out;
 }, ['questboard','missions']);
 cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0]||'').toLowerCase();
@@ -3157,28 +3228,65 @@ cmd('quest', 'jianghu', 'Quest: accept/attempt/abandon/log', ctx => {
       (sub === 'accept' && !/^[1-5]$/.test(ctx.args[1] || '')))
     return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing accepted or changed. Usage: .quest [accept <1-5>|attempt|abandon|log]`);
   if (sub === 'accept') {
-    if (j.activeQuest) return R(`Active quest: ${j.activeQuest.title}. Attempt: .quest attempt · abandon: .quest abandon`);
+    if (j.activeQuest) { const q = j.activeQuest;
+      const ad = [];
+      if (j.energy >= q.energy) ad.push({ label: '📜 Attempt active quest', id: '.quest attempt', why: `${q.energy} energy · success ~${Math.round(questChance(ctx.u, q) * 100)}%` });
+      ad.push({ label: '📜 Abandon (rep -1)', id: '.quest abandon', why: 'frees the board' },
+        { label: '📊 Attributes', id: '.attrs', why: 'checks decide the roll' });
+      return doorReply(`📜 *Active quest first* [${q.rank}] ${q.icon} ${q.title} — nothing new accepted. Attempt costs ${q.energy} energy (you have ${Math.floor(j.energy)}), success ~${Math.round(questChance(ctx.u, q) * 100)}%, reward ${fmt(q.reward.cash)} + ${q.reward.stones} stones + ${q.reward.qi} qi + ${q.reward.cores} cores + ${q.reward.xp} XP; abandoning costs rep -1:\n` +
+        ad.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ad, 'Quest — applied at once'); }
     if (!j.board) j.board = questBoard(ctx.u, ctx.peace.rng);
     const q = j.board[(parseInt(ctx.args[1])||1)-1];
     if (!q) return R('Pick 1-5 from .quests');
     j.activeQuest = q;
-    return R(`📜 *QUEST ACCEPTED [${q.rank}]* ${q.icon} ${q.title}\nFoe ${q.foe} vs your power ${attributes(ctx.u).power} · success ~${Math.round(questChance(ctx.u,q)*100)}% · checks ${q.checks.map(c=>c.attr.toUpperCase()+'×'+c.w).join(' ')}\nAttempt costs ⚡${q.energy}: .quest attempt`, ['.quest attempt','.attrs']);
+    const qd = [];
+    if (j.energy >= q.energy) qd.push({ label: '📜 Attempt now', id: '.quest attempt', why: `${q.energy} energy · success ~${Math.round(questChance(ctx.u, q) * 100)}%` });
+    qd.push({ label: '📊 Attributes', id: '.attrs', why: 'checks decide the roll' },
+      { label: '📜 Abandon (rep -1)', id: '.quest abandon', why: 'frees the board' });
+    return doorReply(`📜 *QUEST ACCEPTED [${q.rank}]* ${q.icon} ${q.title}\nFoe power ${q.foe} vs your power ${attributes(ctx.u).power} · success ~${Math.round(questChance(ctx.u,q)*100)}% · checks ${q.checks.map(c=>c.attr.toUpperCase()+'×'+c.w).join(' ')}. Attempt costs ${q.energy} energy (you have ${Math.floor(j.energy)}${j.energy < q.energy ? `, ${q.energy - Math.floor(j.energy)} short — rest or eat first` : ''}); reward ${fmt(q.reward.cash)} + ${q.reward.stones} stones + ${q.reward.qi} qi + ${q.reward.cores} cores + ${q.reward.xp} XP, rep ${q.repFx >= 0 ? '+' : ''}${q.repFx}; failure costs bribes, injury +2, rep -1:\n` +
+      qd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), qd, 'Quest — applied at once');
   }
   if (sub === 'attempt' || sub === 'go') {
-    const q = j.activeQuest; if (!q) return R('No active quest. Board: .quests');
+    const q = j.activeQuest;
+    if (!q) { const nd = [{ label: '📜 Quest board', id: '.quests', why: 'five ranks, scaled to your power' },
+        { label: '📊 Attributes', id: '.attrs', why: 'checks decide the roll' }];
+      return doorReply(`📜 *No active quest* — nothing attempted, no energy spent. The board scales five ranks to your power ${attributes(ctx.u).power}; harder pays more and wounds deeper:\n` +
+        nd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), nd, 'Quest — applied at once'); }
     if (!spendEnergy(j, q.energy)) return energyGate(ctx.u, j, q.energy, 'Quest attempt');
     j.activeQuest = null;
     const res = resolveQuest(ctx.u, q, ctx.peace.rng());
     sysGain(ctx, res.outcome==='failure' ? 5 : q.reward.xp);
     const head = { critical:'🌟 *CRITICAL SUCCESS*', success:'✅ *QUEST SUCCESS*', partial:'⚠️ *PARTIAL SUCCESS*', failure:'💀 *QUEST FAILED*' }[res.outcome];
-    return R(`${head} [${q.rank}] ${q.icon} ${q.title}\nChance was ${Math.round(res.chance*100)}% (body/attributes/path/rep${q.type === 'forgeorder' ? '' : '/combat gear'}/luck).\n${res.lines.join('\n')}`,
-      ['.quests','.attrs','.cultivate']);
+    const rd = [{ label: '📜 Quest board', id: '.quests', why: 'next five ranks' },
+      { label: '📊 Attributes', id: '.attrs', why: `power ${attributes(ctx.u).power}` }];
+    if (j.energy >= 10) rd.push({ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' });
+    return doorReply(`${head} [${q.rank}] ${q.icon} ${q.title}\nChance was ${Math.round(res.chance*100)}% (body/attributes/path/rep${q.type === 'forgeorder' ? '' : '/combat gear'}/luck). Energy ${Math.floor(j.energy)} left · wallet ${fmt(ctx.u.wallet)} · stones ${j.stones} · rep ${j.rep} · done ${j.questsDone} · failed ${j.questsFailed} · streak ${j.questStreak}:\n${res.lines.join('\n')}\n` +
+      rd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), rd, 'Quest — applied at once');
   }
-  if (sub === 'abandon') { const q=j.activeQuest; j.activeQuest=null; j.rep-=1;
-    return R(q?`📜 Abandoned: ${q.title}. Rep -1.`:'No active quest.'); }
-  if (sub === 'log') return R(`📜 *QUEST LOG* — done ${j.questsDone} · failed ${j.questsFailed} · streak ${j.questStreak}\n` +
-    (j.questLog.map(e=>`${e.outcome==='failure'?'💀':e.outcome==='critical'?'🌟':'✅'} [${e.rank}] ${e.title} (${e.chance}%)`).join('\n') || 'No quests yet — .quests'), ['.quests']);
-  return R(`📜 Active: ${j.activeQuest?`[${j.activeQuest.rank}] ${j.activeQuest.title} — .quest attempt`:'none'}\nBoard: .quests · log: .quest log · attributes: .attrs`, ['.quests','.quest log']);
+  if (sub === 'abandon') { const q = j.activeQuest;
+    const bd = [{ label: '📜 Quest board', id: '.quests', why: 'five ranks, scaled to your power' },
+      { label: '📜 Quest log', id: '.quest log', why: `done ${j.questsDone} · failed ${j.questsFailed}` }];
+    if (!q) return doorReply(`📜 *No active quest to abandon* — rep ${j.rep} untouched, nothing spent. The board scales five ranks to your power ${attributes(ctx.u).power}:\n` +
+      bd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), bd, 'Quest — applied at once');
+    j.activeQuest = null; j.rep -= 1;
+    return doorReply(`📜 *Abandoned* [${q.rank}] ${q.icon} ${q.title} — rep -1 (now ${j.rep}), its reward (${fmt(q.reward.cash)} + ${q.reward.stones} stones + ${q.reward.qi} qi) forfeit, board free again:\n` +
+      bd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), bd, 'Quest — applied at once'); }
+  if (sub === 'log') { const ld2 = [{ label: '📜 Quest board', id: '.quests', why: j.activeQuest ? 'active quest first' : 'five ranks, scaled to your power' },
+      { label: '📊 Attributes', id: '.attrs', why: `power ${attributes(ctx.u).power}` }];
+    return doorReply(`📜 *QUEST LOG* — done ${j.questsDone} · failed ${j.questsFailed} · streak ${j.questStreak} · rep ${j.rep}${j.activeQuest ? ` · active: [${j.activeQuest.rank}] ${j.activeQuest.title}` : ' · no active quest'}\n` +
+      (j.questLog.map(e=>`${e.outcome==='failure'?'💀':e.outcome==='critical'?'🌟':'✅'} [${e.rank}] ${e.title} (${e.chance}%)`).join('\n') || 'No quests yet — the board is waiting.') + '\n' +
+      ld2.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), ld2, 'Quest — applied at once'); }
+  const q0 = j.activeQuest;
+  const sd = [];
+  if (q0 && j.energy >= q0.energy) sd.push({ label: '📜 Attempt active quest', id: '.quest attempt', why: `${q0.energy} energy · success ~${Math.round(questChance(ctx.u, q0) * 100)}%` });
+  if (!q0) sd.push({ label: '📜 Quest board', id: '.quests', why: 'five ranks, scaled to your power' });
+  sd.push({ label: '📜 Quest log', id: '.quest log', why: `done ${j.questsDone} · failed ${j.questsFailed} · streak ${j.questStreak}` },
+    { label: '📊 Attributes', id: '.attrs', why: `power ${attributes(ctx.u).power}` });
+  return doorReply(q0
+    ? `📜 *Active quest* [${q0.rank}] ${q0.icon} ${q0.title} — foe power ${q0.foe} vs yours ${attributes(ctx.u).power}, success ~${Math.round(questChance(ctx.u, q0) * 100)}%, attempt costs ${q0.energy} energy (you have ${Math.floor(j.energy)}), reward ${fmt(q0.reward.cash)} + ${q0.reward.stones} stones + ${q0.reward.qi} qi + ${q0.reward.cores} cores + ${q0.reward.xp} XP, rep ${q0.repFx >= 0 ? '+' : ''}${q0.repFx}; abandoning costs rep -1:\n` +
+      sd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n')
+    : `📜 *No active quest* — done ${j.questsDone} · failed ${j.questsFailed} · streak ${j.questStreak} · rep ${j.rep}, energy ${Math.floor(j.energy)} in hand. The board scales five ranks to your power ${attributes(ctx.u).power}:\n` +
+      sd.map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n'), sd, 'Quest — applied at once');
 }, ['mission']);
 
 

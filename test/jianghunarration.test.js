@@ -32,7 +32,9 @@ test('.sect list narrates + list-menu; info door; bogus/inherited named, nothing
   assert.match(list.text, /🎙️ One staff, one gourd/);
   const rows = list.list.sections.flatMap(s => s.rows);
   assert.equal(rows.length, 8);
-  assert.ok(rows.every(x => x.id.endsWith(' info') && x.description.length > 30));
+  // scenedelta33: rows select-and-apply the join (quick-menu),
+  // info stays in the text; description carries the bonus.
+  assert.ok(rows.every(x => x.id.startsWith('.sect join ') && x.description.length > 10));
   const info = await H(p, '.sect shadow info');
   assert.match(info.text, /🎙️ No gate, no banner/);
   assert.match(info.text, /crit \+12%/);
