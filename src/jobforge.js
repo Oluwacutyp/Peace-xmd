@@ -1,30 +1,37 @@
-// JobForge bridge — Peace renders, JobForge owns the job logic.
-// Wire shape (jobforge BRIDGE.md): POST {JOBFORGE_URL}/bridge
-// {text: ".jobs search accountant", profile, platform: "whatsapp"}
-// -> {text, buttons: [{label, payload}], profile, intent}.
-// Buttons render with their meaning label; payload is the command
-// sent back when tapped. JobForge host not running = honest
-// unavailable card with the exact start command, never fake jobs.
+// JobForge — two rungs, have-it-all:
+// 1. External host preferred WHEN JOBFORGE_URL is set: POST
+//    {JOBFORGE_URL}/bridge {text, profile, platform:"whatsapp"}
+//    -> {text, buttons:[{label, payload}]} (jobforge BRIDGE.md).
+// 2. Embedded rung (src/jobforge-embed.js, JS port of the Python
+//    search/digest core) answers when no URL is set — .jobforge
+//    works on the 256MB bot-hosting box with no external host —
+//    and as fallback when the external host is down/refusing, with
+//    the wall named in the reply. JOBFORGE_EMBED=off disables rung
+//    2 (honest unavailable card instead). Never fake jobs.
 //
 // Doors: .jobforge (primary, aliases .jobsearch/.findjobs) takes
 // every bridge intent plus plain words as search. .jobs keeps its
 // cultivation board bare / station names; .jobs <bridge intent>
 // delegates here so bridge button payloads (".jobs draft 3") land.
 import { createHash } from 'node:crypto';
+import { embeddedJobForge } from './jobforge-embed.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 export const JOBFORGE_INTENTS = new Set(['help', 'search', 'list',
   'show', 'save', 'dismiss', 'draft', 'drafts', 'digest', 'profile',
-  'onboard', 'answer', 'skip', 'top', 'new']);
+  'onboard', 'answer', 'skip', 'top', 'new', 'sources', 'status']);
 
 export const isJobForgeIntent = arg =>
   JOBFORGE_INTENTS.has(String(arg || '').trim().split(/\s+/)[0].toLowerCase());
 
+// '' when unset = embedded rung. No silent localhost default:
+// on bot-hosting nothing listens there, that was the host wall.
 export function jobforgeUrl(env = process.env) {
-  return String(env.JOBFORGE_URL || 'http://127.0.0.1:8765')
-    .replace(/\/+$/, '');
+  return String(env.JOBFORGE_URL || '').trim().replace(/\/+$/, '');
 }
+export const embedEnabled = (env = process.env) =>
+  String(env.JOBFORGE_EMBED || '').toLowerCase() !== 'off';
 
 // Whose ranking/drafts: owner -> "owner"; JOBFORGE_PROFILE_MAP
 // "2348…:partner,123@lid:partner" pins named people; everyone else
@@ -54,10 +61,11 @@ const unavailable = (ctx, why) => !ctx?.isOwner ? R(
   '🧭 *JOBFORGE — host not running*\n' +
   `│ ${why}\n` +
   '│ No jobs were searched and nothing was faked.\n' +
-  '│ Start it where JobForge lives:\n' +
-  '│ `python -m jobforge.jobsearch serve` (API on :8765)\n' +
-  '│ Peace reads JOBFORGE_URL (default http://127.0.0.1:8765)\n' +
-  '│ and JOBFORGE_API_TOKEN when the API sets one.\n' +
+  '│ Embedded rung is off (JOBFORGE_EMBED=off) and no external\n' +
+  '│ host answered. Start JobForge where it lives:\n' +
+  '│ `python -m jobforge.jobsearch serve` (API on :8765), set\n' +
+  '│ JOBFORGE_URL (+ JOBFORGE_API_TOKEN when the API sets one),\n' +
+  '│ or unset JOBFORGE_EMBED to use the embedded rung.\n' +
   '│ Then: .jobforge search accountant · .jobforge onboard\n' +
   '│ Cultivation board is untouched: bare .jobs',
   { buttons: [
@@ -69,6 +77,19 @@ const unavailable = (ctx, why) => !ctx?.isOwner ? R(
 // is the engine's bounded fetch on the live path.
 export async function callJobForge(ctx, text, {
   fetchImpl = null, env = process.env, timeoutMs = 20000 } = {}) {
+  const profile = jobforgeProfile(ctx, env);
+  if (!jobforgeUrl(env)) {
+    if (!embedEnabled(env))
+      return unavailable(ctx, 'No JOBFORGE_URL set.');
+    return embeddedJobForge(ctx, text, profile, { fetchImpl });
+  }
+  const fallback = async why => {
+    if (!embedEnabled(env)) return unavailable(ctx, why);
+    const r = await embeddedJobForge(ctx, text, profile, { fetchImpl });
+    return R(ctx?.isOwner
+      ? `🧭 External JobForge unreachable (${why}) — embedded rung answered.\n\n${r.text}`
+      : r.text, { buttons: r.buttons });
+  };
   const doFetch = fetchImpl || ctx?.peace?.fetch || globalThis.fetch;
   const headers = { 'Content-Type': 'application/json' };
   if (env.JOBFORGE_API_TOKEN)
@@ -77,24 +98,24 @@ export async function callJobForge(ctx, text, {
   try {
     res = await doFetch(`${jobforgeUrl(env)}/bridge`, {
       method: 'POST', headers,
-      body: JSON.stringify({ text, profile: jobforgeProfile(ctx, env),
+      body: JSON.stringify({ text, profile,
         platform: 'whatsapp' }),
       signal: AbortSignal.timeout(timeoutMs) });
   } catch (e) {
-    return unavailable(ctx,
-      `Could not reach ${jobforgeUrl(env)}/bridge (${e?.cause?.code || e?.name || 'network error'}).`);
+    return fallback(
+      `could not reach ${jobforgeUrl(env)}/bridge (${e?.cause?.code || e?.name || 'network error'})`);
   }
   if (res.status === 401 || res.status === 403)
-    return unavailable(ctx,
-      'JobForge answered but refused the token — set JOBFORGE_API_TOKEN on Peace to match the API.');
+    return fallback(
+      'external host refused the token — set JOBFORGE_API_TOKEN on Peace to match the API');
   if (!res.ok)
-    return unavailable(ctx, `JobForge answered HTTP ${res.status} — check its log, then retry.`);
+    return fallback(`external host answered HTTP ${res.status}`);
   let j;
   try { j = await res.json(); } catch {
-    return unavailable(ctx, 'JobForge answered with non-JSON — wrong service on that port?');
+    return fallback('external host answered non-JSON — wrong service on that port?');
   }
   if (!j || typeof j.text !== 'string')
-    return unavailable(ctx, 'JobForge reply had no text — bridge shape mismatch.');
+    return fallback('external reply had no text — bridge shape mismatch');
   const buttons = (Array.isArray(j.buttons) ? j.buttons : [])
     .filter(b => b && typeof b.label === 'string' && typeof b.payload === 'string'
       && b.label.trim() && /^\.jobs\b/.test(b.payload.trim()))
@@ -118,8 +139,6 @@ export const JOBFORGE_HELP = () => R(
     { label: '📋 My matches', id: '.jobforge list' },
     { label: '🧭 Cultivation board', id: '.jobs' }] });
 
-// .jobforge <intent…> / plain words = search. .jobs <intent…>
-// delegates with the same text so payloads round-trip.
 // Help is LOCAL: .jobs help used to delegate to the bridge and
 // answer with a host-down error instead of help.
 export async function jobforgeReply(ctx, arg) {
@@ -131,7 +150,7 @@ export async function jobforgeReply(ctx, arg) {
 export const JOBFORGE_COMMANDS = [
   { name: 'jobforge', category: 'tools',
     aliases: ['jobsearch', 'findjobs'],
-    desc: 'JobForge — real job search, ranked matches, draft applications you send yourself',
+    desc: 'JobForge — real job search (embedded, no host needed), ranked matches, draft applications you send yourself',
     usage: '.jobforge search <words> · .jobforge list · .jobforge onboard · .jobs draft <id>',
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: async ctx => jobforgeReply(ctx, ctx.arg) },

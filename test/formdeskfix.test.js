@@ -60,11 +60,11 @@ test('jobforge non-owner error hides internals; owner keeps diagnostics', async 
   const down = async () => { const e = new Error('connect ECONNREFUSED');
     e.cause = { code:'ECONNREFUSED' }; throw e; };
   const stranger = await callJobForge({ from:'9@s.whatsapp.net', isOwner:false },
-    '.jobs list', { fetchImpl: down, env:{} });
+    '.jobs list', { fetchImpl: down, env:{ JOBFORGE_EMBED:'off' } });
   assert.ok(!/127\.0\.0\.1|8765|JOBFORGE_|python -m|ECONNREFUSED/.test(stranger.text), stranger.text);
   assert.match(stranger.text, /not running|unavailable/i);
   const owner = await callJobForge({ from:'1@s.whatsapp.net', isOwner:true },
-    '.jobs list', { fetchImpl: down, env:{} });
+    '.jobs list', { fetchImpl: down, env:{ JOBFORGE_EMBED:'off' } });
   assert.match(owner.text, /python -m jobforge\.jobsearch serve/);
 });
 
