@@ -13,7 +13,7 @@ import { momentReply } from './momentcard.js';
 import { rankCompare } from './coherence.js';
 import { recordLedger, econSeasonOf, washFeePct, recordMarketTrade }
   from './groupfocus.js';
-import { locationOf } from './geography.js';
+import { locationOf, existingOperative } from './geography.js';
 import { GOODS, FACTIONS, SEASONS, EVENTS, ensureWorld, worldMods, seasonOf, eventOf,
   chronicle, movePrice, factionRemember, RAID_BOSSES, pickRaidBoss,
   sectFaction, territoryHeld, territoryMarketMult } from './worldstate.js';
@@ -328,14 +328,16 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
     w.raid.hp -= dmg; w.raid.hits[ctx.from] = (w.raid.hits[ctx.from] || 0) + dmg;
     if (w.raid.hp <= 0) {
       const boss = w.raid;
-      const entries = Object.entries(boss.hits).map(([id, d]) => ({ id, worth: d, name: ctx.peace.db.users[id]?.name || id, level: ctx.peace.db.users[id]?.level || 0 })).sort(rankCompare).map(x => [x.id, x.worth]); // MVP tie-break deterministic
+      // servercap30: legacy raid hits naming a non-player/Peace pay
+      // nobody — payout seeded a fresh wallet with loot on top.
+      const entries = Object.entries(boss.hits).filter(([id]) => id !== ctx.botJid && existingOperative(ctx.peace, id)).map(([id, d]) => ({ id, worth: d, name: existingOperative(ctx.peace, id)?.name || id, level: existingOperative(ctx.peace, id)?.level || 0 })).sort(rankCompare).map(x => [x.id, x.worth]); // MVP tie-break deterministic
       const total = entries.reduce((s, [, d]) => s + d, 0) || 1;
       const basePool = Math.round(2000000 * (boss.rewardMult || 1));
       const corePool = Math.round(60 * (boss.rewardMult || 1));
       const fbCash = Math.round(basePool * 0.25);
       const lines = [];
       for (const [jid, dealt] of entries) {
-        const raider = ctx.peace.user(jid);
+        const raider = existingOperative(ctx.peace, jid);
         const rj = ensureJ(raider);
         const share = dealt / total;
         const cash = Math.round(basePool * share);
@@ -355,7 +357,7 @@ cmd('raid', 'Group raid: random tiered boss, shared loot, final-blow bonus', ctx
       factionRemember(w, 'righteous', ctx.u.name, `slew ${boss.name}`, 6);
       w.raid = null; w.tick++;
       return momentReply({ kicker: 'BOSS SLAIN', title: boss.name, name: ctx.u.name, sect: j.sect,
-        lines: [`[${boss.tier}] Lv.${boss.level} · ${entries.length} raiders`, `Final blow: ${ctx.u.name}`, `MVP: ${ctx.peace.user(entries[0][0]).name || 'raider'} · ${Math.round(entries[0][1] / total * 100)}% dmg`],
+        lines: [`[${boss.tier}] Lv.${boss.level} · ${entries.length} raiders`, `Final blow: ${ctx.u.name}`, `MVP: ${existingOperative(ctx.peace, entries[0][0])?.name || 'raider'} · ${Math.round(entries[0][1] / total * 100)}% dmg`],
         caption: `${boss.icon}💥 *[${boss.tier}] ${boss.name} SLAIN!*\n${lines.join('\n')}`,
         buttons: ['.world', '.raid start', '.market sell cores 10'] });
     }

@@ -19,6 +19,7 @@ import { ensureJ, gainQi, attributes, SECTS, REGIONS, JOBS, sceneCard, JOB_RANKS
 import { ensureWorld, movePrice, chronicle, GOODS } from './livingworld.js';
 import { stress, temper } from './constitution.js';
 import { sceneReply } from './scenecard.js';
+import { existingOperative } from './geography.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -102,7 +103,7 @@ const GOOD_NAME = { ore:'Spirit Ore', herbs:'Spirit Herbs', cores:'Monster Cores
 // Valid legacy orders are kept (escrow is never silently dropped);
 // caps only refuse NEW posts.
 export const ORDER_CAPS = { perPoster: 10, global: 200 };
-const sanitizeOrders = db => {
+const sanitizeOrders = (db, ctx) => {
   if (!Array.isArray(db.workOrders)) db.workOrders = [];
   const seen = new Set(), clean = [];
   for (const o of db.workOrders.slice(0, 10000)) {
@@ -114,6 +115,9 @@ const sanitizeOrders = db => {
     if (!Number.isInteger(qty) || qty <= 0 || qty > 1e9) continue;
     if (!Number.isInteger(price) || price <= 0 || price > 1e12) continue;
     if (typeof o.by !== 'string' || !o.by || o.by.length > 128) continue;
+    // servercap30: a legacy order posted by a non-player (or Peace)
+    // is not fillable — filling seeded a fresh wallet and paid it.
+    if (ctx && (o.by === ctx.botJid || !existingOperative(ctx.peace, o.by))) continue;
     seen.add(id);
     clean.push({ id, side: o.side, good: o.good, qty, price, by: o.by,
       name: String(o.name || 'Player').slice(0, 64),
@@ -429,7 +433,7 @@ cmd('mastery', 'Mastery ledger: every craft, rank, exam, earnings', ctx => {
 
 cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
   const j = ensureJ(ctx.u);
-  const orders = sanitizeOrders(ctx.peace.db);
+  const orders = sanitizeOrders(ctx.peace.db, ctx);
   const sub = (ctx.args[0] || '').toLowerCase();
   if (sub === 'post') {
     const tr = trailing(ctx, 5, 'posted', '.orders post buy|sell <good> <qty> <price>'); if (tr) return tr;
@@ -462,7 +466,7 @@ cmd('orders', 'Player orders: escrow buy/sell goods between players', ctx => {
     if (idx < 0) return R('No such order. Board: .orders', ['.orders']);
     const o = orders[idx];
     if (o.by === ctx.from) return R('That is your own order. Cancel: .orders cancel ' + id);
-    const other = ctx.peace.user(o.by), oj = ensureJ(other);
+    const other = existingOperative(ctx.peace, o.by); if (!other) return R('No such order. Board: .orders'); const oj = ensureJ(other);
     if (o.side === 'buy') { // poster escrowed cash, filler delivers goods
       if (holdOf(j, o.good) < o.qty) return R(`Filler needs ${o.qty} ${GOOD_NAME[o.good]} (hold ${holdOf(j, o.good)}).`);
       addGood(j, o.good, -o.qty); addGood(oj, o.good, o.qty);

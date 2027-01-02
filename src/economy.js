@@ -746,7 +746,7 @@ cmd('tax',
       if (db.citySkim) db.citySkim[node.id] =
         Math.max(0, skimmed - recovered * 2);
       const skimmer = db.citySkimmer?.[node.id];
-      const su = skimmer ? ctx.peace.user(skimmer) : null;
+      const su = skimmer && skimmer !== ctx.botJid ? existingOperative(ctx.peace, skimmer) : null;
       if (su) addHeat(su, 10);
       return R(`🔍 *AUDIT EXPOSED corruption in ${node.name}* — index was ${Math.round(corruption)}, skimmed ${fmt(skimmed)} on the ledger.\n` +
         `Recovered ${fmt(recovered)} to the city fund (now ${fmt(db.cityFunds[node.id])}), corruption halved, skimmer heat +10. Revolt pressure ${revoltPressure(db, node.id)}/100.`,

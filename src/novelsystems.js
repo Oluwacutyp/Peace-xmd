@@ -28374,7 +28374,7 @@ cmd('auctionhouse', 'Player consignment auction: list, bid, close (15% fee)', ct
     const min = lot.bidder ? Math.ceil(lot.price * 1.05) : lot.price;
     if (amount < min) return R(`Minimum bid ${fmt(min)} (5% increments).`);
     if (ctx.u.wallet < amount) return R(`Wallet ${fmt(ctx.u.wallet)} cannot cover ${fmt(amount)} (escrowed while leading).`);
-    if (lot.bidder) { const prev = ctx.peace.user(lot.bidder); if (prev) prev.wallet += lot.price; }
+    if (lot.bidder) { const prev = existingOperative(ctx.peace, lot.bidder); if (prev && lot.bidder !== ctx.botJid) prev.wallet += lot.price; }
     ctx.u.wallet -= amount; lot.price = amount; lot.bidder = ctx.from; lot.bidderName = ctx.u.name;
     return R(`🏛️🔨 Leading lot #${lot.id} (${lot.qty} ${lot.kind}) at ${fmt(amount)}, escrowed. Seller closes: .auctionhouse close ${lot.id}`, ['.auctionhouse']);
   }
@@ -28382,14 +28382,17 @@ cmd('auctionhouse', 'Player consignment auction: list, bid, close (15% fee)', ct
     const lot = w.lots.find(x => x.id === parseInt(ctx.args[1]));
     if (!lot || lot.seller !== ctx.from) return R('Only the seller closes a lot.');
     w.lots = w.lots.filter(x => x !== lot);
-    if (!lot.bidder) { // return goods
+    // servercap30: a legacy lot whose bidder never played (or is
+    // Peace) sells to nobody — closing minted the net off a seeded
+    // buyer. Goods return unsold.
+    if (!lot.bidder || lot.bidder === ctx.botJid || !existingOperative(ctx.peace, lot.bidder)) { // return goods
       if (lot.kind === 'cores') j.cores += lot.qty; else if (lot.kind === 'stones') j.stones += lot.qty;
       else if (lot.kind === 'pills') j.pills += lot.qty; else j.mats[lot.kind] += lot.qty;
       return R(`🏛️ Lot #${lot.id} unsold — ${lot.qty} ${lot.kind} returned.`);
     }
     const fee = Math.round(lot.price * 0.15), net = lot.price - fee;
     ctx.u.wallet += net;
-    const buyer = ctx.peace.user(lot.bidder), bj = ensureJ(buyer);
+    const buyer = existingOperative(ctx.peace, lot.bidder), bj = ensureJ(buyer);
     if (lot.kind === 'cores') bj.cores += lot.qty; else if (lot.kind === 'stones') bj.stones += lot.qty;
     else if (lot.kind === 'pills') bj.pills += lot.qty; else bj.mats[lot.kind] += lot.qty;
     ensureNovel(ctx.u).fame += 3;
@@ -29470,7 +29473,7 @@ cmd('starchase', 'Star-chase race: shared points race, prize pool to the leader'
     if (!rows.length) { ctx.u.wallet += race.pool; w.starchase = null;
       return R('⭐ Chase closed with no runners — pool returned to the starter.'); }
     const [winnerId, winnerPts] = rows[0];
-    const winner = ctx.peace.user(winnerId);
+    const winner = winnerId === ctx.botJid ? null : existingOperative(ctx.peace, winnerId);
     if (winner) { winner.wallet += race.pool; ensureNovel(winner).fame += 6; ensureJ(winner).stones += 20; }
     w.chronicle2.unshift(`⭐ Star-chase won by ${race.names[winnerId]} (${winnerPts} pts, ${fmt(race.pool)})`);
     const pool = race.pool; w.starchase = null;

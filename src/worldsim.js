@@ -6,7 +6,7 @@
 // Nothing here mints: prizes are escrow pots + bounded treasury top-up.
 import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
   from './groupfocus.js';
-import { locationOf } from './geography.js';
+import { locationOf, existingOperative } from './geography.js';
 import { syncTreasury } from './coherence.js';
 import { sameIdentity } from './corepack.js';
 
@@ -51,9 +51,13 @@ const bounded = (db, key, cap = 50) => {
 // lock money forever, never seed/pay Peace.
 const isPeace = (ctx, jid) => !!(jid && ctx.botJid &&
   sameIdentity(ctx.peace.db, jid, ctx.botJid));
+// servercap30: a legacy escrow row naming a non-player is not live.
+// Settling/refunding it seeded a fresh 100k wallet and paid it.
 const escrowLive = (ctx, r, windowMs, now = Date.now()) =>
   r?.state === 'open' && intOf(r.wager) > 0 && r.from && r.to &&
   !isPeace(ctx, r.from) && !isPeace(ctx, r.to) &&
+  !!existingOperative(ctx.peace, r.from) &&
+  !!existingOperative(ctx.peace, r.to) &&
   !sameIdentity(ctx.peace.db, r.from, r.to) &&
   typeof r.expiresAt === 'number' && Number.isFinite(r.expiresAt) &&
   r.expiresAt > now && r.expiresAt <= now + windowMs + 60e3;
@@ -64,7 +68,7 @@ const expireEscrows = (ctx, store, windowMs, kind) => {
       r.state = 'expired';
       const wager = intOf(r.wager);
       if (wager > 0 && r.from && !isPeace(ctx, r.from)) {
-        const from = ctx.peace.user(r.from);
+        const from = existingOperative(ctx.peace, r.from);
         if (from) from.wallet = intOf(from.wallet) + wager;
         recordLedger(ctx.peace.db, { kind: 'transfer',
           from: `escrow:${kind}`, to: r.from, amount: wager,
@@ -386,7 +390,7 @@ cmd('vehicle', 'economy',
         return R(`🏁 Matching wager ${fmt(r.wager)} — pocket+bank short. Escrow stays open.`,
           { buttons: ['.wallet', '.vehicle'] });
       r.state = 'settled'; // flip before payout: settle exactly once
-      const challenger = ctx.peace.user(r.from);
+      const challenger = existingOperative(ctx.peace, r.from);
       const cv = vehOf(challenger), cCar = bestCar(challenger) || 'camry';
       const score = (clout, vv) => clout * (0.5 + vv.fuel / 200) *
         (0.6 + vv.condition / 250) * (0.75 + ctx.peace.rng() * 0.5);
@@ -477,7 +481,7 @@ cmd('arena', 'jianghu',
         return R(`⚔️ Matching wager ${fmt(ch.wager)} — pocket+bank short. Challenge stays open until expiry.`,
           { buttons: ['.wallet', '.arena'] });
       ch.state = 'settled'; // settle exactly once
-      const challenger = ctx.peace.user(ch.from);
+      const challenger = existingOperative(ctx.peace, ch.from);
       challenger.arena ??= { rating: 1000, wins: 0, losses: 0 };
       const pa = powerOf(challenger) * (0.75 + ctx.peace.rng() * 0.5);
       const pb = powerOf(u) * (0.75 + ctx.peace.rng() * 0.5);
@@ -552,7 +556,7 @@ const normalizeTourney = (ctx, db) => {
   const entry = intOf(t.entry, 0, Math.floor(Number.MAX_SAFE_INTEGER / 16));
   const people = [], dups = [];
   for (const e of (Array.isArray(t.entrants) ? t.entrants : [])) {
-    if (!e || typeof e.jid !== 'string' || !e.jid || isPeace(ctx, e.jid)) continue;
+    if (!e || typeof e.jid !== 'string' || !e.jid || isPeace(ctx, e.jid) || !existingOperative(ctx.peace, e.jid)) continue;
     if (people.some(x => sameIdentity(db, x.jid, e.jid))) { dups.push(e.jid); continue; }
     people.push({ jid: e.jid,
       name: typeof e.name === 'string' && e.name ? e.name.slice(0, 40) : 'Fighter',
@@ -561,7 +565,7 @@ const normalizeTourney = (ctx, db) => {
   }
   const refund = jid => {
     if (!(entry > 0)) return;
-    const u = ctx.peace.user(jid);
+    const u = existingOperative(ctx.peace, jid);
     if (u) u.wallet = intOf(u.wallet) + entry;
     recordLedger(db, { kind: 'transfer', from: 'escrow:tourney',
       to: jid, amount: entry, detail: 'tourney escrow expiry refund' });
@@ -681,7 +685,7 @@ cmd('tourney', 'jianghu',
       const topUp = treasuryPay(db, Math.min(1000000, Math.round(pot * 0.25)),
         { kind: 'reward', to: champ.jid, detail: 'tourney treasury top-up' });
       const prize = pot - fee + topUp.paid;
-      const champU = ctx.peace.user(champ.jid);
+      const champU = existingOperative(ctx.peace, champ.jid);
       champU.wallet = intOf(champU.wallet) + prize;
       champU.arena ??= { rating: 1000, wins: 0, losses: 0 };
       champU.arena.wins = intOf(champU.arena.wins) + 1;
