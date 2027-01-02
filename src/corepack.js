@@ -595,6 +595,26 @@ export const SHIELD_MS = 48 * 3600e3;
 export const shielded = (u, nowMs = Date.now(), gap = Infinity) =>
   u && gap > 10 && (u.wallet||0) < 750000 && ((typeof u.shieldUntil === 'number' && Number.isFinite(u.shieldUntil) && nowMs < u.shieldUntil && u.shieldUntil <= nowMs + 31 * 864e5) ||
     (!u.attackedFirst && u.created && nowMs - u.created < SHIELD_MS));
+// Exact shield expiry for refusal narration: the later of the live
+// branches (arrival shieldUntil, first-48h created window). A refusal
+// that cannot name when the shield falls is a database print.
+export function shieldExpiry(u, nowMs = Date.now()) {
+  const ends = [];
+  if (typeof u?.shieldUntil === 'number' && Number.isFinite(u.shieldUntil) &&
+      nowMs < u.shieldUntil && u.shieldUntil <= nowMs + 31 * 864e5)
+    ends.push(u.shieldUntil);
+  if (u && !u.attackedFirst && u.created && nowMs - u.created < SHIELD_MS)
+    ends.push(u.created + SHIELD_MS);
+  return ends.length ? Math.max(...ends) : 0;
+}
+// Exact remaining, minute-true: "31h", "5h 30m", "2d 3h", "45m".
+export const leftText = (until, nowMs = Date.now()) => {
+  const mins = Math.max(1, Math.ceil((until - nowMs) / 60000));
+  const d = Math.floor(mins / 1440), h = Math.floor(mins % 1440 / 60), m = mins % 60;
+  // Hours stay hours under 48h (a 31h shield reads "31h", not "1d 7h").
+  return d >= 2 ? `${d}d ${h}h` : mins >= 60
+    ? (m ? `${Math.floor(mins / 60)}h ${m}m` : `${Math.floor(mins / 60)}h`) : `${m}m`;
+};
 export function stealCap(attackerPower, victimPower, loot) {
   const gap = attackerPower / Math.max(1, victimPower);
   if (gap <= 2) return loot;

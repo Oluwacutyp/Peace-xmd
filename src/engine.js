@@ -203,7 +203,7 @@ import { MATH_TIERS, computeSpeedPrize, generateMathQuestion, recordStreak } fro
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ARENA, scopeFor, scopeUsers, migrateRealms, ensureScopes, realmName,
   learnIdentity, canonicalJid, RateLimiter, fuzzySuggest, naturalRoute,
-  shielded, stealCap } from './corepack.js';
+  shielded, stealCap, shieldExpiry, leftText } from './corepack.js';
 const scopeAls = new AsyncLocalStorage();
 const HEAVY = new Set(['ai','aiask','codewrite','codereview','codegen','imagine','outfit','clothes','play','video','ytmp3','ytmp4','download','song']);
 export const GOLD_PRICE = 5000000; // ₦5m identity tier
@@ -219,6 +219,17 @@ export const fmt = n => '₦' + Math.round(Number.isFinite(Number(n)) ? Number(n
 // override serves .land/.season too, not only buy receipts.
 function landArt(){ return cardArt('land-market.jpg'); }
 const now = () => Date.now();
+// Shield-family refusals (scenedelta2): exact remaining + voice +
+// alternative door. Zero-token prewritten; a database could not
+// print these.
+const shieldRefusal = (t, nowMs) =>
+  `🛡️ *${t.name} is under newbie shield — ${leftText(shieldExpiry(t, nowMs), nowMs)} left.*\n` +
+  `Your power dwarfs theirs, and Peace does not let a giant farm a newcomer still finding their feet. ` +
+  `The shield falls when the clock runs out${!t.attackedFirst
+    ? ' — or the moment they strike first and step into the arena themselves' : ''}. ` +
+  `Hunt someone your own size meanwhile:`;
+const SHIELD_DOORS = [{ label: '🏆 Rival your size', id: '.topmembers' },
+  { label: '🎖️ HQ', id: '.hq' }, { label: '🏋️ Train', id: '.trainall' }];
 const H = 3600e3, D = 24 * H;
 
 export const SHOP = {
@@ -1906,7 +1917,7 @@ export class Peace {
         const robRest = args.filter(a => !/^@/.test(a));
         if (robRest.length > 1 || (robRest.length === 1 && !/^vault$/i.test(robRest[0])))
           return R(`⚠️ Usage: .rob @user [vault] — “${robRest.join(' ').slice(0, 40)}” is not a rob door. Nothing robbed.`);
-        if (!mentions[0]) return R('Usage: .rob @user [vault]');
+        if (!mentions[0]) return R('🦹 *Rob who?* Tag your mark by name — .rob @user for street pockets, .rob @user vault for their bank (weapon needed). No tag, no robbery; pick a fat pocket from the board:', SHIELD_DOORS);
         if (mentions[0] === from)
           return R('🦹 Robbing yourself loots nothing and farms your own record — nothing robbed. Name someone else: .rob @user');
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
@@ -1917,13 +1928,17 @@ export class Peace {
         // (forces/heat), then regroup ladder 4/5/16 + return run.
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
           const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
-        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
+        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
+          return R(shieldRefusal(t, now()), SHIELD_DOORS);
         const vault = args.some(a => a.toLowerCase() === 'vault');
         if (vault && !hasWeapon(u))
           return R(`🔫 *Bank/vault rob needs a weapon.* ${t.name}'s vault will not open for bare hands. Arm up, then raid:`,
             [{ label: '🔫 Buy Pistol', id: '.buy pistol' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
         const pool = vault ? t.bank : t.wallet;
-        if (pool < 10000) return R(vault ? `${t.name}'s vault/bank is too empty to rob.` : `${t.name} is too broke to rob. Try .rob @user vault`);
+        if (pool < 10000) return R(vault
+          ? `🏦 *${t.name}'s vault echoes.* Only ${fmt(t.bank)} sits in the bank — under the ${fmt(10000)} worth cracking a vault for. ${t.wallet >= 10000 ? `Their street pocket carries ${fmt(t.wallet)} though: .rob @user, no vault word.` : 'Street pocket is dry too.'} Find a fatter mark:`
+          : `🦹 *${t.name}'s pockets echo.* Just ${fmt(t.wallet)} on them — under the ${fmt(10000)} worth a robbery. ${t.bank >= 10000 ? `But their bank holds ${fmt(t.bank)}: .rob @user vault (bring a weapon).` : 'Their bank is dry too.'} Find a fatter mark:`,
+          SHIELD_DOORS);
         u.last.rob = now();
         const robTravel = travelPlan(u, t);
         const robRegroup = recordRegroup(u, { kind: 'rob', travelMin: robTravel.travelMin });
@@ -2364,7 +2379,7 @@ export class Peace {
           return R('🧨 *Out of ammo.* Your weapon clicks empty. Restock:',
             [{ label: '🧨 Buy Ammo', id: '.buy ammo' }, { label: '🛒 Weapons', id: '.shop weapons' }, { label: '💰 Wallet', id: '.wallet' }]);
         if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
-          return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first). No ammo spent.`);
+          return R(shieldRefusal(t, now()) + ' No ammo spent.', SHIELD_DOORS);
         { const rr = regroupRefusal(u); if (rr) return R(rr + ' No ammo spent.', ['.hq', '.trainall', '.buy ammo']);
           const cr = calmRefusal(t); if (cr) return R(cr + ' No ammo spent.', ['.hq', '.trainall']); }
         const shootTravel = travelPlan(u, t);
@@ -2428,14 +2443,15 @@ export class Peace {
       }
       case 'clash': {
         { const bad = args.filter(a => !/^@/.test(a)); if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — nothing fought. Usage: .clash @user`); }
-        if (!mentions[0]) return R('Usage: .clash @user');
+        if (!mentions[0]) return R('⚔️ *Clash who?* Name your opponent — tag them: .clash @user. No name, no fight; the board shows who is worth your steel:', SHIELD_DOORS);
         if (mentions[0] === from)
           return R('⚔️ Clashing yourself loots nothing and farms your own record — nothing fought. Name someone else: .clash @user', ['.hq']);
         if ((botJid || this.botJid) && mentions[0] === (botJid || this.botJid))
           return R('⚔️ Peace itself is not a clash opponent — nothing fought. Name someone else: .clash @user', ['.hq']);
         const t = target();
         if (!t) return noAccount('.clash @user');
-        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total))) return R(`🛡️ ${t.name} is under newbie shield (48h in this realm, or until they attack first).`);
+        if (shielded(t, now(), this.power(u).total / Math.max(1, this.power(t).total)))
+          return R(shieldRefusal(t, now()), SHIELD_DOORS);
         { const rr = regroupRefusal(u); if (rr) return R(rr, ['.hq', '.trainall', '.shop']);
           const cr = calmRefusal(t); if (cr) return R(cr, ['.hq', '.trainall', '.shop']); }
         // No clock: clash again now, tired troops fight at a penalty.

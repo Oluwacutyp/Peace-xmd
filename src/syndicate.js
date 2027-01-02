@@ -4,7 +4,7 @@
 // on withdraw/share, so heist/rob tithe money and clan money are the
 // same money. Ranks step one at a time; officer power feeds raid power
 // alongside members' Galaxy realm, level and units.
-import { canonicalJid, identityForms, sameIdentity, ARENA } from './corepack.js';
+import { canonicalJid, identityForms, sameIdentity, ARENA, leftText } from './corepack.js';
 import { militaryHeader } from './brand.js';
 import { syncTreasury } from './coherence.js';
 import { regroupRefusal, recordRegroup, travelPlan } from './regroup.js';
@@ -390,9 +390,9 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    if(kind==='turrets')g.turrets+=200; else if(kind==='armory')g.armory+=200; else { g.fortressTier++; g.bunker.blast=Math.min(blastMax(g),g.bunker.blast+1); }
    log(g,'upgrade',ctx.from,kind);
    return R(`🏛️ *${kind==='fortress'?`Fortress Tier-${g.fortressTier}`:kind==='turrets'?`Turret Defense +${g.turrets} Power`:`Heavy Armory +${g.armory} Power`}* — paid ${fmt(cost)}.\n💪 Syndicate power ${syndicatePower(ctx,g).toLocaleString()} · vault ${g.vaultDiamonds.toLocaleString()}💎`,{buttons:['.clan','.clan upgrade armory']}); }
- if(s==='shield'){ if(rankIdx(myRank.id)>2) return R('🛡️ Shield needs Lieutenant rank or above.');
-   const cost=1000000; if(liveUntil(g.shieldUntil)) return R(`🛡️ Vault shield already ACTIVE (${Math.ceil((g.shieldUntil-Date.now())/3600e3)}h left) — raids bounce off.`);
-   if(g.treasury<cost) return R(`🛡️ 12h vault shield costs ${fmt(cost)} treasury (have ${fmt(g.treasury)}). .clan deposit`);
+ if(s==='shield'){ if(rankIdx(myRank.id)>2) return R(`🛡️ *The shield lever is officer-only.* Raising the 12h vault shield needs Lieutenant rank or above — you are ${myRank.label}. Earn the climb: promotions come from the Boss, and raids/deposits are how officers notice you.`,{buttons:['.clan','.clan roster']});
+   const cost=1000000; if(liveUntil(g.shieldUntil)) return R(`🛡️ Vault shield already ACTIVE (${leftText(g.shieldUntil)} left) — rival raids bounce off the war chest until it drops. Spend the window raiding, not re-buying:`,{buttons:['.gang list','.clan heat']});
+   if(g.treasury<cost) return R(`🛡️ *The war chest cannot cover the shield yet.* 12h vault shield costs ${fmt(cost)} treasury, the chest holds ${fmt(g.treasury)} — exactly ${fmt(cost-g.treasury)} short. Deposit the difference and the shield rises:`,{buttons:[`.clan deposit ${cost-g.treasury}`,'.clan']});
    g.treasury-=cost; syncTreasury(g); g.shieldUntil=Date.now()+12*3600e3; log(g,'shield',ctx.from,'12h');
    treasuryIn(ctx.peace.db,cost,{kind:'sink',from:'treasury:clan',detail:'clan shield'});
    return R(`🛡️ *12h Vault Shield ACTIVE* — rival raids cannot loot the war chest until it drops. Paid ${fmt(cost)}.`,{buttons:['.clan','.clan heat']}); }
@@ -427,7 +427,7 @@ cmd('clan','group','Syndicate dossier: vault diamonds, ranks, fortress, heat, ra
    { const rr=regroupRefusal(ctx.u); if(rr) return R(rr,{buttons:['.clan','.hq','.trainall']});
      if(liveUntil(target.calmUntil)) return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left after being raided (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,{buttons:['.gang list','.clan']}); }
    if(liveUntil(target.shieldUntil)){ g.heat=Math.min(100,g.heat+3);
-     return R(`🛡️ *${target.name} vault shield is ACTIVE* — raid bounced, heat +3 (${g.heat}/100). Wait out the shield or pick another target: .gang list`,{buttons:['.gang list','.clan heat']}); }
+     return R(`🛡️ *${target.name} vault shield is ACTIVE* — ${leftText(target.shieldUntil)} left, raid bounced, heat +3 (${g.heat}/100). Their war chest sleeps behind glass until the clock runs out; wait it out or pick another target: .gang list`,{buttons:['.gang list','.clan heat']}); }
    const pa=syndicatePower(ctx,g)*(0.8+ctx.peace.rng()*0.4);
    const pd=syndicatePower(ctx,target)*(0.8+ctx.peace.rng()*0.4); // turrets already inside syndicatePower — counted once
    g.heat=Math.min(100,g.heat+5);

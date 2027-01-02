@@ -3,6 +3,7 @@
 // personal-deploy onboarding path. Group/channel management is why a bot
 // earns its place in a group — and why someone deploys their own.
 import { warnLimitOf } from './defence.js';
+import { leftText } from './corepack.js';
 import { randomBytes } from 'node:crypto';
 import { antilinkMode } from './groupguards.js';
 import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
@@ -637,7 +638,7 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
       return R(`🕊️ *${target.name} is in a calm window* — ${Math.ceil((target.calmUntil-Date.now())/60000)}m left (ladder 4→5→16, cannot be farmed). Pick another rival: .gang list`,
         { buttons:['.gang list','.gang info'], exactButtons:true });
     if (liveUntil(target.shieldUntil)) { mine.heat=Math.min(100,(mine.heat||0)+3);
-      return R(`🛡️ *${target.name} shield ACTIVE* — ambush bounced, heat +3 (${mine.heat}/100).`,
+      return R(`🛡️ *${target.name} shield ACTIVE* — ${leftText(target.shieldUntil)} left, ambush bounced, heat +3 (${mine.heat}/100). Their vault sleeps behind glass until the clock runs out; wait it out or pick another target: .gang list`,
         { buttons:['.gang list','.clan heat'], exactButtons:true }); }
     const pa = gangPower(ctx,mine)*(0.8+ctx.peace.rng()*0.4);
     const pd = gangPower(ctx,target)*(0.8+ctx.peace.rng()*0.4);
