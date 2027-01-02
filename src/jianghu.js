@@ -164,11 +164,18 @@ function sanitizeJ(j) {
   const BIG = 1e12, now = Date.now();
   j.realm = _num(j.realm, 0, 0, REALMS.length - 1);
   j.stage = _num(j.stage, 1, 1, 9);
-  for (const k of ['qi','stones','cores','contribution','pills','profXp','passXp','passClaimed','duels','aura','deaths','food','sysXp','statPoints','questStreak','questsDone','questsFailed','shifts','bankedQi','bankedSysXp','trialsDone','cells','crystals','shadowPts','bounty','chaos'])
-    if (k in j) j[k] = _num(j[k], 0, 0, BIG);
+  for (const k of ['qi','stones','cores','contribution','pills','profXp','duels','aura','deaths','food','sysXp','statPoints','questStreak','questsDone','questsFailed','shifts','bankedQi','bankedSysXp','trialsDone','cells','crystals','shadowPts','bounty','chaos'])
+    j[k] = _num(j[k], 0, 0, BIG);
+  // Pass xp was BIG-bounded only (next71): junk passXp
+  // 1e9 claimed Lv10000001, minting wallet ~1e18 and
+  // stones 2.5e14 in a quadratic loop. Season envelope:
+  // xp <=10000 (Lv101), claimed never past earned level.
+  j.passXp = _num(j.passXp, 0, 0, 10000);
+  j.passClaimed = Math.min(_num(j.passClaimed, 0, 0, 101),
+    1 + Math.floor(j.passXp / 100));
   if ('rep' in j) j.rep = _num(j.rep, 0, -BIG, BIG);
   if ('energy' in j) j.energy = _num(j.energy, 100, 0, 100000);
-  if ('blood' in j) j.blood = _num(j.blood, 50, 0, 100);
+  j.blood = _num(j.blood, 50, 0, 100);
   if ('injury' in j) j.injury = _num(j.injury, 0, 0, 100000);
   if ('vip' in j) j.vip = _num(j.vip, 0, 0, 100);
   if ('evolution' in j) j.evolution = _num(j.evolution, 0, 0, 3);
@@ -199,7 +206,42 @@ function sanitizeJ(j) {
     if (!_plain(j.stats)) j.stats = {};
     for (const k of ['str','agi','vit','int','luck','per','cha','wil']) j.stats[k] = _num(j.stats[k], 5, 0, 100000);
   }
-  for (const k of ['quests','ach','flags','hidden','daily','jobs']) j[k] = _plain(j[k]) ? _bounded(j[k]) : {};
+  if (!_plain(j.jobs)) j.jobs = {};
+  {
+    // Quests/flags/hidden/daily/ach were bounded
+    // generically (next71): junk quest string NaN-
+    // poisoned passXp, junk flag granted the story
+    // achievement, junk hidden rendered discovered and
+    // blocked phoenix, junk daily blocked the claim.
+    // Only exact generated keys/values survive.
+    const q = {};
+    if (_plain(j.quests))
+      for (const k of ['cultivate','explore','contract',
+          'cook','alchemy','auction','aura','breakthrough',
+          'duel','errand','forge','profession','sect',
+          'skill','story','quest'])
+        if (k in j.quests)
+          q[k] = _num(j.quests[k], 0, 0, 1000000);
+    j.quests = q;
+    const truthy = (src, keys) => {
+      const o = {};
+      if (_plain(src)) for (const k of keys)
+        if (src[k] === true) o[k] = true;
+      return o;
+    };
+    j.flags = truthy(j.flags, ['patient','mother','master',
+      'spy','map','seal','heir','free']);
+    j.hidden = truthy(j.hidden,
+      ['phoenix','demon','chef','house']);
+    j.daily = truthy(j.daily,
+      ['cultivate','explore','contract','cook']);
+    j.ach = truthy(j.ach, ['first_blood','foundation',
+      'golden','rich','sect_elder','heir']);
+    // Mats were floored unbounded (next71): 1e12 ore/
+    // herbs rendered and stored. Exact keys, bounded.
+    j.mats = { ore: _num(j.mats?.ore, 0, 0, 100000),
+      herbs: _num(j.mats?.herbs, 0, 0, 100000) };
+  }
   {
     // Abilities/books were bounded generically (next69):
     // Lv9999.9999 rendered, unknown ids kept, books rendered
@@ -267,8 +309,9 @@ function sanitizeJ(j) {
   }
   if ('talent' in j) j.talent = _plain(j.talent)
     ? { name: _str(j.talent.name, 80) ?? 'Mortal', mult: (typeof j.talent.mult === 'number' && Number.isFinite(j.talent.mult)) ? Math.min(3, Math.max(1, j.talent.mult)) : 1 } : null;
-  if ('contract' in j)
-    j.contract = _plain(j.contract) ? _bounded(j.contract) : null;
+  // Contract is generated null and never set by any
+  // door (next71); junk objects only stored pay/name.
+  j.contract = null;
   // Job/board/trial/promotion were bounded as plain
   // objects only (next68): a REAL job string nulled on
   // every reload (.shift "No job yet" after restart), a
@@ -467,7 +510,7 @@ export function ensureJ(u) {
   // not poison market/supply: mats + numeric stores always exist.
   if (!j.mats || typeof j.mats !== 'object') j.mats = { ore: 0, herbs: 0 };
   for (const k of ['ore', 'herbs'])
-    j.mats[k] = (typeof j.mats[k] === 'number' && Number.isFinite(j.mats[k]) && j.mats[k] > 0) ? Math.floor(j.mats[k]) : 0;
+    j.mats[k] = (typeof j.mats[k] === 'number' && Number.isFinite(j.mats[k]) && j.mats[k] > 0) ? Math.min(100000, Math.floor(j.mats[k])) : 0;
   for (const k of ['cores', 'stones', 'qi', 'energy', 'rep', 'chaos', 'bounty'])
     if (typeof j[k] !== 'number' || !Number.isFinite(j[k])) j[k] = k === 'energy' ? 100 : 0;
   j.cores = Math.max(0, Math.floor(j.cores)); j.stones = Math.max(0, Math.floor(j.stones));
@@ -549,7 +592,7 @@ export function breakthroughChance(u, major) {
 }
 const realmName = j => `${REALMS[j.realm]} · Stage ${j.stage}`;
 function spendEnergy(j, n) { if (j.energy < n) return false; j.energy -= n; return true; }
-function quest(u, key, n = 1) { const j = ensureJ(u); j.quests[key] = (j.quests[key] || 0) + n; j.passXp += n * 10; }
+function quest(u, key, n = 1) { const j = ensureJ(u); j.quests[key] = (Number.isFinite(j.quests[key]) ? j.quests[key] : 0) + n; j.passXp = (Number.isFinite(j.passXp) ? j.passXp : 0) + n * 10; }
 const ACH = [ ['first_blood','Win a duel/contract', j => j.duels >= 1], ['foundation','Reach Foundation Establishment', j => j.realm >= 2],
   ['golden','Forge a Golden Core', j => j.realm >= 3], ['rich','Hold 500 spirit stones', j => j.stones >= 500],
   ['sect_elder','Earn 1000 sect contribution', j => j.contribution >= 1000], ['heir','Finish Season 1 story', j => !!j.flags.heir || !!j.flags.free] ];
