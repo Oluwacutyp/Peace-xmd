@@ -178,6 +178,17 @@ const royaltyGate = (j, need, action, retry) => {
     'do not tick back; earn now:');
   return g;
 };
+// Price gate (scenedelta21): the last flat stone walls — premium,
+// ransom, license, renewal, compulsory, deepening, stamp, buyback,
+// dowry, contribute-amount, syndicate hires, tribute usage — named
+// a price and a holding, no missing count, no why, no earn door.
+// Ride the shared stone gate; each site names its consequence.
+const priceGate = (j, need, action, retry, why) => {
+  const g = stoneGate(j, need, action, retry);
+  g.text = g.text.replace('Stones do not tick back; earn now:',
+    `${why} Stones do not tick back; earn now:`);
+  return g;
+};
 const DAY = 86400e3;
 
 // ── ensureNovel corrupt-state coherence ─────────────────────────────
@@ -31272,7 +31283,11 @@ cmd('factionpact', 'Faction alliances/tribute truces + tree-heart theft', ctx =>
     const other = (ctx.args[1] || '').toLowerCase(), stones = parseInt(ctx.args[2]) || 0;
     const pact = pactActive(w, n.higher.faction, other, 'truce');
     if (!pact) return R(`No live truce with ${other || 'that faction'} to feed. Propose: .factionpact truce <faction> <stones>`);
-    if (stones < 25 || j.stones < stones) return R(`Usage: .factionpact tribute <faction> <stones≥25> (you hold ${j.stones}) — each 25 stones extends the truce a day`);
+    if (stones < 25) return R(`Usage: .factionpact tribute <faction> <stones≥25> — each 25 stones extends the truce a day and pays faction merit`);
+    if (j.stones < stones) return priceGate(j, stones,
+      `Truce tribute to ${factionName(other)} (+${Math.floor(stones / 25)} day${Math.floor(stones / 25) === 1 ? '' : 's'} of truce)`,
+      `.factionpact tribute ${other} ${stones}`,
+      `Each 25 stones buys a day no tree war can cross, and merit +${Math.floor(stones / 5)}.`);
     j.stones -= stones;
     pact.until += Math.floor(stones / 25) * DAY; pact.tribute += stones;
     n.higher.merit += Math.floor(stones / 5);
@@ -31940,7 +31955,10 @@ cmd('betrayal', 'Pact betrayal (seize tribute, earn a vendetta) + tree-heart ran
       const covered = pol && pol.region === ransom.region && pol.until > Date.now()
         ? Math.min(pol.cover, ransom.stones) : 0;
       if (j.stones < ransom.stones - covered)
-        return R(`The ransom is ${ransom.stones} stones${covered ? ` (insurance covers ${covered})` : ''} (you hold ${j.stones}). Explore: .higherworld explore · or war for the tree: .factionwar declare`);
+        return priceGate(j, ransom.stones - covered,
+          `Heart ransom (${ransom.stones} demanded${covered ? `, insurance covers ${covered}` : ''})`,
+          '.betrayal ransom pay',
+          'The thief holds your tree-heart until paid — or war for the tree instead: .factionwar declare.');
       j.stones -= ransom.stones - covered;
       if (covered) { n.heartInsurance = null; n.insurancePayouts++; } // wave 7 fraud evidence
       const net = Math.round(ransom.stones * 0.9);
@@ -32840,7 +32858,9 @@ cmd('vendettaboard', 'Vendetta bounty boards + tree-heart insurance', ctx => {
       return R('Usage: .vendettaboard insure <coverStones 100–2000> — premium 10%, 7 days, pays on theft or covers ransom');
     const premium = heartInsurancePremium(cover);
     if (j.stones < premium)
-      return R(`Premium is ${premium} stones for ${cover} cover (you hold ${j.stones}).`);
+      return priceGate(j, premium, `Heart-insurance premium (${cover} cover)`,
+        `.vendettaboard insure ${cover}`,
+        'Ten percent buys 7 days: theft pays the cover toward ransom, a demand is covered from the policy.');
     const [region] = treeEntry;
     j.stones -= premium;
     n.heartInsurance = { region, cover, premium, until: Date.now() + 7 * DAY };
@@ -34398,7 +34418,10 @@ cmd('petsource', 'Pet seventh-generation source beasts + origin stud syndicates'
       if (!mate)
         return R('🐾 Syndicate breeding needs your own gen5 primordial to mate. Fuse gen4 mythics: .petprimordial fuse <name>');
       if (j.stones < lot.price)
-        return R(`Syndicate hire #${lot.id} costs ${lot.price} stones (pedigree ${lot.stud.pedigree}; you hold ${j.stones}).`);
+        return priceGate(j, lot.price,
+          `Syndicate hire #${lot.id} (${lot.stud.name}, pedigree ${lot.stud.pedigree})`,
+          `.petsource syndicate hire ${lot.id}`,
+          'The fee splits among shareholders; your gen5 mates origin blood and the child carries it.');
       j.stones -= lot.price; lot.hires++;
       const members = Object.keys(lot.members);
       // Wave 11 dividend reinvestment (.petgen10): reinvested shares
@@ -34953,7 +34976,10 @@ cmd('patentmarket', 'Patent licensing markets + vaccine boosters', ctx => {
       return R(`☠️📜🏪 *${listing.patent}* expired — the formula is public and listing #${listing.id} is void. Brew free: .antidote brew cleardew`);
     }
     if (j.stones < listing.price)
-      return R(`License #${listing.id} (${listing.patent}) costs ${listing.price} stones (you hold ${j.stones}).`);
+      return priceGate(j, listing.price,
+        `License #${listing.id} (${listing.patent})`,
+        `.patentmarket buy ${listing.id}`,
+        'Licensed brews under the patent pay no royalty and leave no infringement evidence; the holder nets the price less the market fee.');
     j.stones -= listing.price;
     const holder = ctx.peace.db.users[listing.owner];
     const net = Math.round(listing.price * (1 - LICENSE_MARKET_FEE));
@@ -35103,7 +35129,9 @@ cmd('hunterhall', 'Hunter guild halls + bounty bond underwriting', ctx => {
     if (amount < 100)
       return R('Usage: .hunterhall contribute <stones≥100> — every 1000 stones of hall fund raises the hall a level (max 5), and the hall raises contracted bounty payout');
     if (j.stones < amount)
-      return R(`Contributing ${amount} stones to the hall (you hold ${j.stones}).`);
+      return priceGate(j, amount, `Guild-hall contribution`,
+        `.hunterhall contribute ${amount}`,
+        `Every 1000 stones of fund raises the hall a level (now Lv${hall.level}, fund ${hall.fund}) and contracted bounty payout with it.`);
     j.stones -= amount;
     hall.fund += amount; hall.contributions++;
     const before = hall.level;
@@ -35623,7 +35651,9 @@ cmd('patentterm', 'Patent expiry/renewal + vaccine booster variants per poison',
     if (patent.owner !== ctx.from)
       return R(`☠️📜 *${patent.name}* is ${patent.ownerName}'s patent — only the holder renews it.`);
     if (j.stones < PATENT_RENEW_COST)
-      return R(`Renewing ${patent.name} costs ${PATENT_RENEW_COST} stones (you hold ${j.stones}).`);
+      return priceGate(j, PATENT_RENEW_COST, `Renewing ${patent.name}`,
+        `.patentterm renew ${patent.name}`,
+        `Renewal extends the term ${PATENT_TERM_DAYS} days — royalties and license fees keep flowing to you while it stands.`);
     j.stones -= PATENT_RENEW_COST;
     // Renewal extends a live term, restarts a dead/corrupt one from
     // now, and never stacks past one term + one early renewal.
@@ -35769,7 +35799,9 @@ cmd('hallpool', 'Hunter guild hall upgrades + underwriting pools', ctx => {
       if (amount < 100)
         return R('Usage: .hallpool pool contribute <stones≥100> — fund the mutual cover that underwrites bonded hunts');
       if (j.stones < amount)
-        return R(`Contributing ${amount} stones to the pool (you hold ${j.stones}).`);
+        return priceGate(j, amount, `Underwriting-pool contribution`,
+          `.hallpool pool contribute ${amount}`,
+          'The pool is the mutual cover behind bonded hunts — claims settle from it, contributors carry the guild.');
       j.stones -= amount;
       pool.balance += amount;
       pool.contributors[ctx.from] = (pool.contributors[ctx.from] || 0) + amount;
@@ -36186,7 +36218,10 @@ cmd('leaguedivision', 'Stable league divisions + household marriage dowries', ct
     if (amount < 100)
       return R('Usage: .leaguedivision dowry <stones≥100> — pay a marriage dowry to your spouse house (500 stones a training tier, max 3)');
     if (j.stones < amount)
-      return R(`Dowry pays ${amount} stones to ${n.household.spouse.houseName} (you hold ${j.stones}).`);
+      return priceGate(j, amount,
+        `Marriage dowry to ${n.household.spouse.houseName}`,
+        `.leaguedivision dowry ${amount}`,
+        'Five hundred stones a training tier (max 3): both houses drill servant-form beasts deeper, fame rises on both sides.');
     const spouse = ctx.peace.db.users[n.household.spouse.id];
     if (!spouse) return R('🧎💍 Your spouse house has left the world.');
     j.stones -= amount;
@@ -36227,7 +36262,10 @@ cmd('patentcompulsory', 'Patent compulsory licensing + variant cross-resistance'
     if (listing && listing.price <= COMPULSORY_LICENSE_FEE)
       return R(`☠️📜⚖️ The holder lists *${patent.name}* at ${listing.price} stones — at or under the court fee, so the market answers first: .patentmarket buy ${listing.id}`);
     if (j.stones < COMPULSORY_LICENSE_FEE)
-      return R(`A compulsory license costs ${COMPULSORY_LICENSE_FEE} stones (you hold ${j.stones}).`);
+      return priceGate(j, COMPULSORY_LICENSE_FEE,
+        `Compulsory license under ${patent.name}`,
+        `.patentcompulsory license ${patent.name}`,
+        `The court grants it when the holder lists none at the fee; holder nets ${compulsoryLicenseNet(COMPULSORY_LICENSE_FEE)}, your brews turn royalty-free.`);
     j.stones -= COMPULSORY_LICENSE_FEE;
     const net = compulsoryLicenseNet(COMPULSORY_LICENSE_FEE);
     const holder = ctx.peace.db.users[patent.owner];
@@ -36338,7 +36376,9 @@ cmd('halltier', 'Hunter guild hall upgrade tiers + underwriting pool reinsurance
       return R(`🎯🏛️ ${label} tier 2 needs guild hall Lv${level + 1} (hall is Lv${hall.level}). Raise it: .hunterhall contribute <stones>`);
     const price = hallTierCost(id, tier);
     if (j.stones < price)
-      return R(`Deepening the ${label} to tier 2 costs ${price} stones (you hold ${j.stones}).`);
+      return priceGate(j, price, `Deepening the ${label} to tier 2`,
+        `.halltier upgrade ${id}`,
+        `${desc} — multiplied by tier on every claim it composes into.`);
     j.stones -= price;
     hall.upgrades[id] = tier + 1;
     n.hallTiersBought++; n.hunterPts += 5; w.hunterGuild.pts += 5;
@@ -36481,7 +36521,10 @@ cmd('relicprovenance', 'Regalia relic provenance, set escrows + regency successi
     if ((n.provenanceVerified || []).includes(id))
       return R(`👑🏺📜 The ${piece[1]}'s provenance already stands verified (${(n.relicProvenance[id] || []).join(' → ') || 'unrecorded'}). Regalia power ${regaliaPower(n)}.`);
     if (j.stones < PROVENANCE_STAMP_COST)
-      return R(`Stamping provenance costs ${PROVENANCE_STAMP_COST} stones (you hold ${j.stones}).`);
+      return priceGate(j, PROVENANCE_STAMP_COST,
+        `Stamping the ${piece[1]}'s provenance`,
+        `.relicprovenance stamp ${id}`,
+        'A verified chain no forger can fake: heir power +10 while you wear it.');
     j.stones -= PROVENANCE_STAMP_COST;
     recordProvenance(n, id, ctx.u.name);
     n.provenanceVerified.push(id); n.fame += 3;
@@ -37110,7 +37153,10 @@ cmd('gen10syndicate', 'Pet gen10 origin-void stud syndicates + dividend buybacks
     if (!mate)
       return R('🐾🌌🕳️ Gen10 syndicate breeding needs your own gen9 void beast to mate. Fuse gen8 dao beasts: .petvoid fuse <name>');
     if (j.stones < lot.price)
-      return R(`Gen10 syndicate hire #${lot.id} costs ${lot.price} stones (pedigree ${lot.stud.pedigree}; you hold ${j.stones}).`);
+      return priceGate(j, lot.price,
+        `Gen10 syndicate hire #${lot.id} (${lot.stud.name}, pedigree ${lot.stud.pedigree})`,
+        `.gen10syndicate hire ${lot.id}`,
+        'The fee splits among shareholders by weight; your gen9 mates gen10 blood.');
     j.stones -= lot.price; lot.hires++;
     const members = Object.keys(lot.members);
     const shares = Object.fromEntries(members.map(id =>
@@ -40008,7 +40054,10 @@ cmd('forgerycompound', 'Provenance forgery-royalty compounding + counter-bid auc
       return R('Usage: .forgerycompound buyback [lot#] — the counter-bid auction seller buys the set back at 110%. Auctions: .forgeryroyalty auction <lot>');
     const price = counterBidBuybackPrice(sale.price);
     if (j.stones < price)
-      return R(`The buyback pays ${price} stones (110% of ${sale.price}) to ${sale.winnerName} (you hold ${j.stones}).`);
+      return priceGate(j, price,
+        `Counter-bid buyback (110% of ${sale.price}, to ${sale.winnerName})`,
+        `.forgerycompound buyback ${sale.lot}`,
+        'The whole set returns to you, provenance chains passing back with every piece.');
     const winner = ctx.peace.db.users[sale.winner];
     if (!winner) return R('👑🏺🔨↩️↩️ The auction winner has left Galaxy.');
     const wn = ensureNovel(winner);
