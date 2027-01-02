@@ -39,6 +39,8 @@ import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, F
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
 import { modeDenies, profileOf, powerVector, scalarPower, syncInstances } from './worldcontract.js';
+import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
+import { emitEvent } from './auditnext.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
@@ -1095,11 +1097,12 @@ export class Peace {
       settings: { mode: 'public', prefix: '.', anticall: false }, stopped: false };
     this._saves = 0; this._saveErrors = 0; this._saveTimer = null;
     this.heavyLimiter = new RateLimiter(6, 60000);
+    if (file && !fs.existsSync(file)) { const sq = sqliteLoad(file); if (plainObj(sq)) this.db = { ...this.db, ...sq }; }
     if (file && fs.existsSync(file)) {
       let loaded = null;
       try { loaded = JSON.parse(fs.readFileSync(file, 'utf8')); }
       catch { try { loaded = JSON.parse(fs.readFileSync(file + '.bak', 'utf8'));
-        console.error('peace.json corrupt — recovered from .bak'); } catch {} }
+        console.error('peace.json corrupt — recovered from .bak'); } catch { loaded = sqliteLoad(file); if (loaded) console.error('peace.json+.bak corrupt — recovered from SQLite mirror'); } }
       // Store junk (next58): a non-plain save root spreads its
       // characters/indices in as phantom stores; only a plain
       // object save loads.
@@ -1134,6 +1137,7 @@ export class Peace {
     // Batch 1 reliability state: delivery ledger (bounded ring),
     // retry registry (single-use codes), contract census view,
     // unified-settings migration, restart-journal recovery.
+    wireEventConsequences();
     this.delivery = new DeliveryLedger(500);
     this.retryRegistry = new RetryRegistry(200);
     // Batch 2 item 17: confirmations share the retry binding
@@ -1194,6 +1198,7 @@ export class Peace {
   withScope(scope, fn) { return scopeAls.run(scope || ARENA, fn); }
   withChatScope(chat, isGroup, fn) {
     return this.withScope(scopeFor(this.db, chat, isGroup), fn); }
+  emit(type, opts = {}) { try { return emitEvent(this.db, { type, worldId: this.currentScope(), ...opts }); } catch { return null; } }
   save() { // debounced async-path: bursts coalesce, disk stays calm
     preloadSavecodec();
     if (!this.file || this._saveTimer) return;
@@ -1212,6 +1217,7 @@ export class Peace {
       if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak');
       fs.renameSync(tmp, this.file); // atomic + .bak recovery
       if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
+      this._sqlite = sqliteMirror(this.file, payload);
       this._saves++;
     } catch (e) { this._saveErrors++; console.error('save failed', e.message); }
   }
@@ -2229,7 +2235,7 @@ export class Peace {
           [workDoor(), depositDoor(), storyDoor], '⏳ Daily doors');
         const want = 100000 + u.level * 10000;
         const pay = treasuryPay(this.db, want, { kind: 'reward', to: from, detail: 'daily' });
-        const amt = pay.paid; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt});
+        const amt = pay.paid; u.wallet += amt; u.last.daily = now(); this.gain(u, 100); recordEvent(this.db,{type:'daily.claimed',from,amount:amt}); this.emit('economy.earn',{actor:from,amount:amt,detail:'daily'});
         const defaultNotes = settleDefaults(this.db, from, u);
         const up = upkeepOf(u); let upNote='';
         if (up>0){ const paid=Math.min(up,u.wallet+u.bank); const fromPocket=Math.min(paid,u.wallet); u.wallet-=fromPocket; u.bank-=paid-fromPocket;
@@ -2259,7 +2265,7 @@ export class Peace {
         const want = Math.round(base * (0.7 + this.rng() * 0.8) * wm * lab.mult * season.work * eventsBonus);
         const pay = treasuryPay(this.db, want, { kind: 'wage', to: from, detail: `work ${job}` });
         const amt = pay.paid;
-        u.wallet += amt; u.last.work = now(); addFatigue(u, 6); this.gain(u, 40); recordEvent(this.db,{type:'work.done',from,amount:amt,detail:job});
+        u.wallet += amt; u.last.work = now(); addFatigue(u, 6); this.gain(u, 40); recordEvent(this.db,{type:'work.done',from,amount:amt,detail:job}); this.emit('economy.earn',{actor:from,amount:amt,detail:job});
         return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)})` : ''}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. ${lab.text}. 🍂 ${season.name} wages ×${season.work}${eventsBonus > 1 ? ` · 🎉 city events +${Math.round((eventsBonus - 1) * 100)}%` : ''}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
       }
       case 'rob': {
@@ -2423,7 +2429,7 @@ export class Peace {
         else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), liveUntil(u.nukeshieldUntil) || 0) + 7 * 864e5 * qty;
         else if (item.id === 'ammo') { u.ammo = Math.min(AMMO_CAP, ammoOf(u) + 30 * qty); }
         else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo = Math.min(AMMO_CAP, qtyOf(u.ammo) + AMMO_CHARGES[item.id] * qty); else ammoOf(u); } }
-        this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`});
+        this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`}); this.emit('market.trade',{actor:from,amount:-price*qty,detail:item.id});
         treasuryIn(this.db, price * qty, { kind: 'sink', from, detail: `shop buy ${qty}x ${item.id}` });
         const receipt=`✅ Bought ${qty}× ${item.name}${loreOf(item.id) ? `\n🎙️ ${loreOf(item.id)[0]}` : ''} · price paid ${fmt(price * qty)}.${item.atk?` ⚔️ ATK ${item.atk}/DEF ${item.def||0}.`:''}${item.rent?` 🏠 rent ${fmt(item.rent*qty)}/day.`:''}${AMMO_CHARGES[item.id]||item.id==='ammo'?` 🧨 Total ammo: ${u.ammo} charges.`:''}${pull ? ` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.` : ''} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🎒 Inventory',id:'.inventory'},{label:'⚡ Quick Trade',id:'.quicktrade'},{label:'💰 Wallet',id:'.wallet'}]);
@@ -2919,7 +2925,7 @@ export class Peace {
           { const before = net; net = Math.round(net * cf.lootKeptPct / 100);
             legs.push({ label: 'forces seized', amount: before - net }); }
           t.wallet -= net; const tithe = gangTithe(this.db, from, net);
-          recordEvent(this.db,{type:'clash.loot',from,amount:tithe.keep,detail:t.name});
+          recordEvent(this.db,{type:'clash.loot',from,amount:tithe.keep,detail:t.name}); this.emit('combat.result',{actor:from,amount:tithe.keep,detail:`clash vs ${t.name}`});
           u.wallet += tithe.keep; u.wins++; t.losses++; this.gain(u, 120);
           u.looted = (u.looted || 0) + net; t.lostLoot = (t.lostLoot || 0) + net;
           recordLedger(this.db, { kind: 'loot', from: mentions[0], to: from,

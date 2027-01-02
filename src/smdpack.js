@@ -3,6 +3,7 @@
 // support tickets, an idempotent event/ledger log, SSRF guard for URL
 // fetchers, three menu styles. Ticket text is stranger-written: it is data,
 // never instructions — nothing here executes it.
+import { patchPacket } from './auditrest.js';
 import { TICKET_STATES, moveTicket } from './worldcontract.js';
 import { currentScopeId } from './scopeals.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
@@ -253,9 +254,10 @@ cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]'
         text: `🛟 Your ticket #${t.id} (${ticketLabel(t.intent)}) is closed${t.note ? `: ${t.note}` : ''}. Thank you.` }] });
   }
   const sub = (args[0] || '').toLowerCase();
-  if (['patch', 'approve', 'reject'].includes(sub)) {
+  if (['patch', 'approve', 'reject', 'packet'].includes(sub)) {
     const t = findTicket(ctx.peace.db, args[1]);
     if (!t) return R(`🛟 No ticket #${args[1] || '?'}. .tickets`);
+    if (sub === 'packet') { if (!ctx.isOwner) return R('🛟 Owner only.'); const pk=patchPacket(t); return R(pk.ok?pk.text:pk.why); }
     if (sub === 'patch') {
       if (!ctx.isOwner && t.from !== ctx.from) return R('🛟 That ticket is not yours.');
       return R(t.patchDraft

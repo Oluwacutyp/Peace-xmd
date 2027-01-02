@@ -239,7 +239,7 @@ const supportCmd = (name, forced) => cmd(name,
       role: ctx.isOwner ? 'owner' : ctx.isAdmin ? 'admin' : 'member',
       at: new Date().toISOString() };
     const t = createTicket(ctx.peace.db, { from: ctx.from, intent, grade, text: ctx.arg,
-      lastCmd, context });
+      lastCmd, context }); ctx.peace.emit?.('support.ticket',{actor:ctx.from,detail:`#${t.id} ${intent}`});
     // Embodied diagnosis + patch DRAFT for bugs: file/function,
     // repro, test plan — behind owner approval, never executed.
     let draftNote = '';

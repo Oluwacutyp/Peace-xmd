@@ -2,6 +2,7 @@
 // routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
 import { learnIdentityLink } from './identity.js';
 import { resourceLines } from './worldcontract.js';
+import { persistenceReport, assetLayersText } from './auditrest.js';
 import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor } from './auditnext.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
@@ -727,6 +728,8 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
       (rows.length ? rows.map(e => `• ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n')
         : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.'));
   }
+  if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes}));
+  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup))); }
   if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
     if (sub === 'automation') return R(automationReport(db));
     if (sub === 'facts') { const f = resolveFact(db, ctx.args.slice(1).join(' ')); return R(`🧠 *Fact* (tier ${f.tier})\n${f.text}`); }
