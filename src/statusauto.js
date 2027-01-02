@@ -20,6 +20,7 @@
 // caption/text/media) | 'random' (curated pool) | 'fixed'
 // (settings.statusReactEmoji). Set via .autolike random|content|<emoji>.
 import { isEmojiToken } from './statusreact.js';
+import { recordEvent } from './smdpack.js';
 
 export const STATUS_RANDOM_POOL = ['❤️', '🔥', '😍', '🌌', '✨', '💯',
   '🙌', '😂', '🥰', '👏', '💪', '🎉'];
@@ -82,6 +83,26 @@ export function pickStatusEmoji({ settings = {}, msg, rng = Math.random }) {
 }
 
 const SEEN_CAP = 500;
+// Allow/deny lists (full audit statusAutomation shape): digits
+// only, bounded, deny wins, non-empty allow = only those posters.
+// Both identities (LID + phone alt) are checked by digit tail so
+// a LID-addressed status cannot slip a denied number.
+export const statusDigits = v => String(v || '').split('@')[0]
+  .replace(/\D/g, '').slice(-15);
+export function cleanStatusList(v) {
+  return [...new Set((Array.isArray(v) ? v : [])
+    .map(statusDigits).filter(d => d.length >= 7))].slice(0, 200);
+}
+export function statusListVerdict(settings, ids) {
+  const deny = cleanStatusList(settings?.statusDeny);
+  const allow = cleanStatusList(settings?.statusAllow);
+  const mine = (Array.isArray(ids) ? ids : [ids]).map(statusDigits)
+    .filter(Boolean);
+  if (mine.some(d => deny.includes(d))) return 'denied';
+  if (allow.length && !mine.some(d => allow.includes(d)))
+    return 'not-allowed';
+  return 'ok';
+}
 export async function handleStatusAuto({ sock, db, msg, type,
     log = console.log, rng = Math.random, now = Date.now() }) {
   const st = db?.settings || {};
@@ -98,6 +119,9 @@ export async function handleStatusAuto({ sock, db, msg, type,
   if (ts && ts - now > 5 * 60 * 1000) return { skipped: 'future' };
   const participant = msg.key.participant || msg.key.participantAlt || '';
   if (!participant) return { skipped: 'no-participant' };
+  const verdict = statusListVerdict(st,
+    [participant, msg.key.participantAlt]);
+  if (verdict !== 'ok') return { skipped: verdict };
   // Persisted state is untrusted: a corrupt seen (string/object)
   // threw on push and killed every status; junk entries bloat it.
   if (!db.statusAuto || typeof db.statusAuto !== 'object')
@@ -156,7 +180,9 @@ export async function handleStatusAuto({ sock, db, msg, type,
       } catch (e) { out.errors.push(`react(${target}): ${e.message}`); }
     }
   }
-  if (out.viewed || out.reacted) markSeen();
+  if (out.viewed || out.reacted) { markSeen();
+    try { recordEvent(db, { type: 'automation.status', from: participant,
+      detail: `viewed=${out.viewed} reacted=${out.reacted || '-'}` }); } catch {} }
   db.statusAuto.last = { at: now, from: participant,
     alt: msg.key.participantAlt || null, type: type || 'notify',
     viewed: out.viewed, reacted: out.reacted,
@@ -195,6 +221,7 @@ export function statusAutoReport(db) {
       `reacted=${reacted} (${last.type === 'append' ? 'append' : 'notify'})` +
       (errors.length ? `\n⚠️ ${errors.join('; ')}` : '')
       : 'Last: no status processed yet — post one from another number and check again.') +
+    `\nLists: allow ${cleanStatusList(st.statusAllow).length || 'everyone'} · deny ${cleanStatusList(st.statusDeny).length} (deny wins) — .autostatus allow|deny <number>, .autostatus lists` +
     `\nQueue: depth ${statusQueue.length} · dropped ${Number(db?.statusAuto?.dropped)||0} (bounded, counted — never silent)` +
     `\nSet: .autostatus on|off|status · .autoview on|off|status · ` +
     `.autolike on|off|status|content|random|<emoji>`;

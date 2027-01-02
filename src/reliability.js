@@ -99,7 +99,8 @@ cmd('delivery', 'owner',
         '.delivery queue · .delivery contract · .delivery census',
         { buttons: [{ label: '📬 Delivery', id: '.delivery' }, { label: '🥷 Menu', id: '.menu' }] });
     return R(deliveryView(peace.delivery,
-      { chat: mode === 'all' ? '' : ctx.chat }),
+      { chat: mode === 'all' ? '' : ctx.chat,
+        journal: ensureJournal(peace.db) }),
       { buttons: [{ label: '📓 Journal', id: '.delivery journal' }, { label: '🐢 Queue', id: '.delivery queue' }, { label: '🥷 Menu', id: '.menu' }] });
   }, { ownerOrAdmin: true,
     usage: '.delivery [all|journal|queue|contract|census]' });

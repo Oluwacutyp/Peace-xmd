@@ -8,7 +8,7 @@ import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 import { doorReply } from './corepack.js';
-import { modePreview, registerPowerParts, powerVector, scalarPower,
+import { modePreview, registerPowerParts, powerVector, scalarPower, applyCoefficient, coefficientFor, regaliaPowerOf, petPowerOf,
   powerModifiers } from './worldcontract.js';
 import { existingOperative } from './geography.js';
 import { recordEvent } from './smdpack.js';
@@ -584,9 +584,11 @@ registerPowerParts(u => {
     modifiers.push({ name: `sect:${j.sect}`, mult: sect.mult });
   return {
     galaxy: bodyPower(u),
-    retinue: j.servants.reduce((sum, x) => sum + x.power, 0),
+    // Pet rides retinue, regalia rides equipment — the same
+    // dimensions tournament/standing already weight (audit).
+    retinue: j.servants.reduce((sum, x) => sum + x.power, 0) + petPowerOf(j),
     gear: (j.weapon?.power || 0) + (j.armor?.power || 0) * 0.6 +
-      (j.soulbound?.power || 0),
+      (j.soulbound?.power || 0) + regaliaPowerOf(j.novel),
     modifiers,
   };
 });
@@ -851,14 +853,16 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   if (!spendEnergy(j, 10)) return energyGate(ctx.u, j, 10, 'Cultivate');
   const sectBonus = (j.sect === 'lotus' ? 1.1 : 1) * (j.talent?.mult || 1);
   const qiMod = worldMods(ensureWorld(ctx.peace)).qi;
-  const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * qiMod * (0.8 + ctx.peace.rng() * 0.7));
+  const mode = groupMode(ctx.peace, ctx.chat);
+  const coeff = coefficientFor(mode, 'cultivation');
+  const gain = applyCoefficient(Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * qiMod * (0.8 + ctx.peace.rng() * 0.7)), mode, 'cultivation');
   const c = ensureCultivation(j); let bodyShare = 0, qiGain = gain;
   if (c.cultType === 'dual') { const sp = dualSplit(gain);
     qiGain = sp.primary; bodyShare = sp.secondary; c.bodyExp += bodyShare; }
   const banked = gainQi(ctx.u, qiGain); quest(ctx.u, 'cultivate'); temper(j,{strain:-2,daoHeart:1}); const echo = tickConsequences(j, ctx.u);
   const sync = dualSync(j);
   const ready = j.qi >= qiNeed(j); const major = j.stage >= 9;
-  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''} +${qiGain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${bodyShare ? `\n☯️ Dual: +${bodyShare} body exp too (${c.bodyExp}) — one budget split, neither track is carried.` : ''}${sync?'\n'+sync:''}${ready ? (major ? '\n⚡ *Major bottleneck!* Crossing to the next named realm needs the promotion quest: .trial start, claim, then .breakthrough. Overflow keeps banking.' : '\n⚡ *Bottleneck reached!* Minor stage — NO quest needed. Just .breakthrough.') : `\nNext: ${major?'major realm (quest at Stage 9)':`Stage ${j.stage+1}, minor, no quest`} · ${Math.max(0,qiNeed(j)-j.qi)} qi to go.`}${echo.length ? '\n' + echo.join('\n') : ''}`,
+  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''}${coeff < 1 ? ` (Blend ×${coeff} — both roads, one character)` : ''} +${qiGain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${bodyShare ? `\n☯️ Dual: +${bodyShare} body exp too (${c.bodyExp}) — one budget split, neither track is carried.` : ''}${sync?'\n'+sync:''}${ready ? (major ? '\n⚡ *Major bottleneck!* Crossing to the next named realm needs the promotion quest: .trial start, claim, then .breakthrough. Overflow keeps banking.' : '\n⚡ *Bottleneck reached!* Minor stage — NO quest needed. Just .breakthrough.') : `\nNext: ${major?'major realm (quest at Stage 9)':`Stage ${j.stage+1}, minor, no quest`} · ${Math.max(0,qiNeed(j)-j.qi)} qi to go.`}${echo.length ? '\n' + echo.join('\n') : ''}`,
     ready ? (major?['.trial start','.breakthrough']:['.breakthrough']) : ['.cultivate', '.explore', '.contracts']);
 }, ['meditate', 'qi']);
 cmd('breakthrough', 'jianghu', 'Face the bottleneck (quest only at major realm, Stage 9)', ctx => {
@@ -936,6 +940,7 @@ cmd('breakthrough', 'jianghu', 'Face the bottleneck (quest only at major realm, 
     temper(j,{foundation:5,daoHeart:2,strain:-20}); ensureConstitution(j).heartDemon = Math.max(0, ensureConstitution(j).heartDemon - 5);
     const stones = 10 + j.realm * 15; j.stones += stones; const sync = dualSync(j);
     ctx.peace.gain(ctx.u, 200 + j.realm * 100); quest(ctx.u, 'breakthrough', 3);
+    recordEvent(ctx.peace.db, { type: 'cultivation.breakthrough', from: ctx.from, detail: `${fromRealm} -> ${realmName(j)}` });
     return breakthroughReply({ name: ctx.u.name, sect: j.sect, from: fromRealm, to: realmName(j),
       qi: j.qi, stones, level: ctx.u.level, major,
       caption: `⚡🌩️ *BREAKTHROUGH!* ${major ? 'Tribulation lightning splits the sky — and you split it back.' : 'Meridians widen like rivers in spring.'}\n` +
@@ -2573,6 +2578,7 @@ cmd('dailyquest', 'jianghu', 'System daily quests', ctx => {
     const claimedNames = quests.filter(([key]) => j.daily[key] &&
       claimableKeys.includes(key)).map(([, label, reward]) => `${label} +${reward}`);
     const bloodBefore = j.blood;
+    recordEvent(ctx.peace.db, { type: 'quest.complete', from: ctx.from, amount: xp, detail: claimableKeys.join(',') });
     const bankedNow = sysGain(ctx, xp);
     j.blood = Math.min(100, j.blood + 20);
     const capQ = j.sysLevel * 100, toCapQ = Math.max(0, capQ - j.sysXp);

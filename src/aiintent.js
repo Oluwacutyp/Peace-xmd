@@ -102,8 +102,12 @@ export function classifyIntent(text = '', { quoted = '' } = {}) {
     return { intent: 'economy_manipulation', confidence: 1,
       authorityClaim: AUTHORITY.test(all), action: 'refuse' };
   // 2) Support: queued + graded, never executed as a command.
+  if (/\b(abuse|harass|scam|spam|threat)\b/i.test(t)) return { intent: 'support_abuse', confidence: 0.85, action: 'queue' };
+  if (/\b(outage|down for everyone|incident|all groups|server down)\b/i.test(t)) return { intent: 'support_incident', confidence: 0.85, action: 'queue' };
   if (BUG.test(t)) return { intent: 'support_bug', confidence: 0.9, action: 'queue' };
+  if (/\b(feature request|add a command|new command)\b/i.test(t)) return { intent: 'support_feature', confidence: 0.85, action: 'queue' };
   if (SUGGEST.test(t)) return { intent: 'support_suggestion', confidence: 0.9, action: 'queue' };
+  if (/^(how|what|where|when|why|can i|does)\b/i.test(raw.trim())) return { intent: 'support_question', confidence: 0.7, action: 'queue' };
   // 3) Admin-shaped natural language: only real registry commands execute.
   if (ADMIN.test(t)) return { intent: 'admin_command', confidence: 0.8, action: 'registry_only' };
   // 4) Prefixed command = user request via registry.
@@ -217,7 +221,7 @@ cmd('aiask', 'Ask AI (intent-quantized; manipulation refused)', async ctx => {
   // Tiered resolver first (audit): local facts/rules answer at
   // zero tokens; the provider only sees what local knowledge can't.
   const fact = resolveFact(ctx.peace.db, ctx.arg);
-  if (fact.tier === 1) return R(`🧠 ${fact.text}`);
+  if (fact.tier <= 2) return R(`🧠 ${fact.text}`);
   const out = await aiComplete(ctx.arg.slice(0, 2000),
     { fetchImpl: ctx.peace.fetch, order: ctx.peace.db.settings.aiProviders,
       system: embodiedSystem(ctx, ctx.arg) });

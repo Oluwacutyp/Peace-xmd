@@ -33,7 +33,7 @@ import {
 } from './gamepools.js';
 import { houseReply, parseProductArgs, productReply, productDoorLine } from './house.js';
 import { ANTILINK_MODES, ANTILINK_MODE_DESC, antilinkMode, setAntilinkMode } from './groupguards.js';
-import { bumpWarn, warnCount, clearWarn, warnLimitOf, boundedQueuePush, QUEUE_PER_USER, sanitizeNotes, NOTE_MAX, NOTE_KEY_MAX, NOTE_TEXT_MAX } from './defence.js';
+import { bumpWarn, warnCount, clearWarn, warnLimitOf, ensureModQueue, reviewModEntry, boundedQueuePush, QUEUE_PER_USER, sanitizeNotes, NOTE_MAX, NOTE_KEY_MAX, NOTE_TEXT_MAX } from './defence.js';
 import { FUN_COMMANDS } from './fungames.js';
 import { recordGame } from './gamepools.js';
 import { CORE_COMMANDS, TtlCache, doorReply } from './corepack.js';
@@ -45,7 +45,7 @@ import { INVENT_COMMANDS } from './invent.js';
 import { readBoundedJson, readBoundedText } from './mediaguard.js';
 import { recordStreak } from './gamepools.js';
 import { PACKS, packById, packsCard, userPackRemove, packUser,
-  userPackListCard, searchStickers } from './stickerpacks.js';
+  userPackListCard, searchStickers, STICKER_EVENTS } from './stickerpacks.js';
 import { SMD_COMMANDS } from './smdpack.js';
 import { SYNDICATE_COMMANDS } from './syndicate.js';
 import { NUKE_COMMANDS } from './nuke.js';
@@ -877,11 +877,35 @@ cmd('stickerpack', 'makers', 'Galaxy sticker packs + your own pack', ctx => {
       { id: '.stickerpack list', title: '🔢 My numbers', description: 'Numbered list for remove' }] }] };
   // Extra words never ride a pack door silently: a mistyped door
   // used to send a pack anyway. Name it, send nothing.
-  const arity = sub === 'remove' ? 2 : sub === 'find' ? 7 : 1;
+  const arity = sub === 'remove' ? 2 : sub === 'events' ? 3
+    : (sub === 'find' || sub === 'search') ? 7 : 1;
   if (sub && ctx.args.length > arity)
     return R(`⚠️ Extra words after \`.stickerpack ${sub}\` — nothing sent.\n\n${packsCard()}`,
       { buttons: packBtns, exactButtons: true, list: packList });
   if (!sub) return R(packsCard(), { buttons: packBtns, exactButtons: true, list: packList });
+  if (sub === 'search') {
+    const q = ctx.args.slice(1).join(' ');
+    const hits = searchStickers(q);
+    if (!hits.length) return R(`🔎 No sticker matches “${q.slice(0, 40)}” — try thunder, galaxy, savage, welcome. Packs: .stickerpack`,
+      { buttons: packBtns, exactButtons: true });
+    return R(`🔎 *Sticker search* “${q.slice(0, 40)}”\n` + hits.map(s =>
+      `• ${s.label} — pack .stickerpack ${s.packId} · ${s.tags.join(' ')}`).join('\n'),
+      { buttons: [...new Set(hits.map(s => s.packId))]
+        .map(id => ({ id: `.stickerpack ${id}`, text: `🌌 ${id} pack` })) });
+  }
+  if (sub === 'events') {
+    if (!ctx.isGroup) return R('Group only — sticker events are a group opt-in.');
+    if (!ctx.isAdmin && !ctx.isOwner)
+      return R('Admins only — event stickers are a group decision.');
+    const ev = (ctx.args[1] || '').toLowerCase();
+    const v = (ctx.args[2] || '').toLowerCase();
+    const g = gset(ctx);
+    if (!STICKER_EVENTS[ev] || !['on', 'off'].includes(v))
+      return R(`🎨 Event stickers: ${Object.keys(STICKER_EVENTS).map(e =>
+        `${e} ${g.stickerEvents?.[e] ? 'on' : 'off'}`).join(' · ')}\nUsage: .stickerpack events welcome|goodbye|celebration|helpful|reminder|moderation on|off`);
+    g.stickerEvents = { ...(g.stickerEvents || {}), [ev]: v === 'on' };
+    return R(`🎨 ${ev} sticker ${v} for this group.`);
+  }
   if (sub === 'add') return R('', { action: { type: 'stickerpackAdd' } });
   // Pack record is arena-scoped (adapter add/mine); ctx.u is the
   // realm record — remove/list must read the same record add wrote.
@@ -1343,7 +1367,31 @@ cmd('warn', 'group', 'Warn a member (3 = kick)', ctx => {
     { mentions: targets,
       ...(kicked.length ? { action: act('participants', { op: 'remove', targets: kicked }) } : {}) });
 }, { groupOnly: true, adminOnly: true, usage: '.warn @user [reason]' });
-cmd('warnings', 'group', 'Check warnings', ctx => {
+cmd('warnings', 'group', 'Check warnings · moderation review queue (admin)', ctx => {
+  const sub = (ctx.args[0] || '').toLowerCase();
+  if (['queue', 'approve', 'dismiss'].includes(sub)) {
+    if (!ctx.isAdmin && !ctx.isOwner)
+      return R('🛡️ The moderation review queue is admin-only — it shows what the guards did and why.');
+    const g = gset(ctx);
+    if (sub === 'queue') {
+      const pending = ensureModQueue(g).filter(e => e.status === 'pending');
+      if (!pending.length)
+        return R('🛡️ *Moderation review queue* — nothing pending. Every guard delete/warn/kick lands here for review.');
+      return R('🛡️ *Moderation review queue* — ' + pending.length +
+        ' pending\n' + pending.slice(-10).map(e =>
+          `• ${e.id} · ${e.rule} → ${e.action} · @${String(e.from).split('@')[0]}` +
+          `${e.warns ? ` · warn ${e.warns}` : ''}${e.snippet ? ` · “${e.snippet}”` : ''}`).join('\n') +
+        '\n.warnings approve <id> (stands) · .warnings dismiss <id> (hands one warn back)',
+        { mentions: pending.slice(-10).map(e => e.from) });
+    }
+    const e = reviewModEntry(g, ctx.args[1] || '',
+      sub === 'approve' ? 'approved' : 'dismissed');
+    if (!e) return R(`🛡️ No pending review “${String(ctx.args[1] || '').slice(0, 40)}” — .warnings queue lists ids. Nothing changed.`);
+    return R(sub === 'approve'
+      ? `✅ Review ${e.id} approved — ${e.rule} → ${e.action} stands.`
+      : `↩️ Review ${e.id} dismissed — one warn handed back to @${String(e.from).split('@')[0]} (now ${warnCount(g, e.from)}/${warnLimitOf(g)}).`,
+      { mentions: [e.from] });
+  }
   if (ctx.arg && !ctx.mentions.length)
     return R(`⚠️ Unknown target *${ctx.arg.slice(0, 60)}* — warnings are checked by mention. Usage: .warnings [@user] (bare = yours)`);
   const targets = ctx.mentions.length ? [...new Set(ctx.mentions)] : [ctx.from];

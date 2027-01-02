@@ -93,7 +93,7 @@ cmd('chatbot', 'owner', 'AI chatbot on/off (DM replies + group mentions)', ctx =
   s.chatbotpm = s.autoai = on === 'on';
   return R(`${on === 'on' ? '🤖' : '⚪'} Chatbot ${on} — DMs and group @mentions. Fine-tune: .chatbotpm / .autoai`);
 }, { ownerOnly: true, usage: '.chatbot on|off' });
-import { statusAutoReport } from './statusauto.js';
+import { statusAutoReport, cleanStatusList } from './statusauto.js';
 import { statusAutoMenu } from './auditnext.js';
 cmd('autostatus', 'owner', 'Auto-view + auto-react statuses on/off/status', ctx => {
   const s = settings(ctx);
@@ -101,8 +101,20 @@ cmd('autostatus', 'owner', 'Auto-view + auto-react statuses on/off/status', ctx 
   const on = !!(s.autoview || s.autostatus || s.autolike);
   if (a === 'menu') { const m = statusAutoMenu(ctx.peace.db); return R(m.text, { buttons: m.buttons, exactButtons: true }); }
   if (a === 'fallback') { const v=(ctx.args[1]||'').toLowerCase(); if(!['on','off'].includes(v)) return R('Usage: .autostatus fallback on|off — readMessages fallback is opt-in, never invisible.'); s.statusPrivacyFallback = v==='on' ? 'readMessages' : false; return R(`👁️ Status fallback ${v}.`); }
+  if (['allow','deny','unallow','undeny'].includes(a)) {
+    const digits = String(ctx.args[1] || '').replace(/\D/g, '').slice(-15);
+    if (digits.length < 7) return R(`Usage: .autostatus ${a} <number> — full international digits, e.g. .autostatus deny 2348012345678. Nothing changed.`);
+    const key = a.includes('allow') ? 'statusAllow' : 'statusDeny';
+    const list = cleanStatusList(s[key]);
+    s[key] = a.startsWith('un') ? list.filter(d => d !== digits)
+      : [...new Set([...list, digits])].slice(0, 200);
+    return R(`👁️ Status ${key === 'statusAllow' ? 'allow' : 'deny'} list: ${s[key].length} number(s)${a.startsWith('un') ? ` — ${digits} removed` : ` — ${digits} added`}. Deny wins over allow; empty allow = everyone. .autostatus lists`);
+  }
+  if (a === 'lists') return R(`👁️ *Status lists*\nAllow (${cleanStatusList(s.statusAllow).length || 'everyone'}): ${cleanStatusList(s.statusAllow).join(', ') || '—'}\nDeny (${cleanStatusList(s.statusDeny).length}): ${cleanStatusList(s.statusDeny).join(', ') || '—'}\n.autostatus allow|deny|unallow|undeny <number>`);
+  if (a === 'clearlists') { s.statusAllow = []; s.statusDeny = [];
+    return R('👁️ Status allow/deny lists cleared — everyone allowed again.'); }
   if (ctx.args.length > 1 || (a && !['on', 'off', 'status'].includes(a)))
-    return R(`👁️ Auto-status is ${on ? 'on' : 'off'} (view ${s.autoview || s.autostatus ? 'on' : 'off'} · react ${s.autolike || s.autostatus ? 'on' : 'off'}) — nothing changed. Use .autostatus on, off or status.`,
+    return R(`👁️ Auto-status is ${on ? 'on' : 'off'} (view ${s.autoview || s.autostatus ? 'on' : 'off'} · react ${s.autolike || s.autostatus ? 'on' : 'off'}) — nothing changed. Use .autostatus on, off, status, menu, lists, allow|deny <number>.`,
       { buttons: [`.autostatus ${on ? 'off' : 'on'}`, '.autostatus status'],
         exactButtons: true });
   if (a === 'status' || !a) return R(statusAutoReport(ctx.peace.db),

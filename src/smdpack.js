@@ -41,6 +41,8 @@ export function publicUrlGuard(raw) {
 
 // ---- Support tickets: permanent numbers ----------------------------------
 const LABELS = { support_bug: 'Bug report', support_suggestion: 'Suggestion',
+  support_feature: 'Feature request', support_abuse: 'Abuse report',
+  support_question: 'Question', support_incident: 'Incident',
   economy_manipulation: 'Refused manipulation', support: 'Support' };
 export const ticketLabel = intent => LABELS[intent] || 'Support';
 // Sanitize-on-touch (servercap14): corrupt persisted queues/logs
@@ -102,13 +104,18 @@ export function createTicket(db, { from, intent, grade, text, status = 'open', l
 }
 export const findTicket = (db, id) => cleanSupport(db)
   .find(t => t.id === Number(String(id).replace(/^#?T/i, ''))) || null;
-export function closeTicket(db, id, note = '') {
+export function closeTicket(db, id, note = '', override = false) {
   const t = findTicket(db, id);
   if (!t) return null;
-  // State machine: any live state may close via owner door; history kept.
-  if (t.status !== 'closed') { t.history = [...(Array.isArray(t.history) ? t.history : []),
-    { from: t.status, to: 'closed', at: Date.now() }].slice(-30); }
-  t.status = 'closed'; t.closedAt = Date.now(); if (note) t.note = String(note).slice(0, 300);
+  // State machine respected: illegal jump refused unless the owner
+  // explicitly overrides, and the override is recorded in history.
+  if (t.status !== 'closed' && !moveTicket(t, 'closed', note)) {
+    if (!override) return null;
+    t.history = [...(Array.isArray(t.history) ? t.history : []),
+      { from: t.status, to: 'closed', at: Date.now(), override: true }].slice(-30);
+    t.status = 'closed'; t.closedAt = Date.now();
+  }
+  if (note) t.note = String(note).slice(0, 300);
   return t;
 }
 export { moveTicket };
@@ -144,7 +151,17 @@ export function cleanEvents(db) {
   db.eventLog = rows.slice(-1000);
   return db.eventLog;
 }
-export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '', worldId = '', visibility = 'world', causeEventId = '', costs = null, effects = null }) {
+// Typed-event dispatcher (audit emit coverage): auditnext owns
+// subscribers, smdpack owns the log; registry avoids the import
+// cycle. Before this, recordEvent({type:'favor.grant'}) recorded
+// a typed type that central mapping skipped AND subscribers never
+// fired — typed events only worked through emitEvent call sites.
+let typedDispatcher = null;
+export const registerTypedDispatcher = fn => {
+  if (typeof fn === 'function') typedDispatcher = fn;
+};
+export const TYPED_EVENT_TYPES = new Set(['economy.earn','economy.spend','cultivation.breakthrough','combat.result','clan.war','market.trade','quest.complete','favor.grant','favor.revoke','migration.import','automation.status','support.ticket']);
+export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '', worldId = '', visibility = 'world', causeEventId = '', costs = null, effects = null, locationId = '', preconditions = null, before = null, after = null }) {
   // Event scope (audit): the running command's scope wins over the
   // shared db._worldId stamp — async handlers interleaving across
   // realms must not stamp each other's world. Explicit worldId
@@ -175,15 +192,27 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
     visibility: ['world', 'group', 'private', 'owner'].includes(visibility) ? visibility : 'world',
     causeEventId: eventText(causeEventId, 128),
     costs: Array.isArray(costs) ? costs.slice(0, 6).map(x => eventText(String(x), 80)).filter(Boolean) : [],
-    effects: Array.isArray(effects) ? effects.slice(0, 6).map(x => eventText(String(x), 80)).filter(Boolean) : [] };
+    effects: Array.isArray(effects) ? effects.slice(0, 6).map(x => eventText(String(x), 80)).filter(Boolean) : [],
+    locationId: eventText(locationId, 80),
+    preconditions: Array.isArray(preconditions) ? preconditions.slice(0,6).map(x=>eventText(String(x),80)).filter(Boolean) : [],
+    diff: (before && after && typeof before==='object' && typeof after==='object')
+      ? Object.fromEntries(Object.keys(after).slice(0,12).map(k=>[String(k).slice(0,40),
+          {before: Number.isFinite(before[k])?before[k]:String(before[k]??'').slice(0,60),
+           after: Number.isFinite(after[k])?after[k]:String(after[k]??'').slice(0,60)}])) : null };
   db.eventLog.push(entry);
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
   // Central consequence wiring (audit): every subsystem's
   // recordEvent feeds per-world typed counters + highlights.
   // Typed emitEvent types are counted by subscribers instead —
   // never double-counted here.
-  const TYPED=new Set(['economy.earn','economy.spend','cultivation.breakthrough','combat.result','clan.war','market.trade','quest.complete','favor.grant','favor.revoke','migration.import','automation.status','support.ticket']);
-  if(!TYPED.has(cleanType)){
+  if(TYPED_EVENT_TYPES.has(cleanType)){
+    // Subscribers fire from the ONE log, whichever door recorded
+    // it. Dispatcher failures are contained in auditnext.
+    let consequences = [];
+    try { consequences = typedDispatcher?.(entry, db) || []; } catch {}
+    return { recorded: true, entry, consequences };
+  }
+  {
     const cat=/clash|shoot|joint|raid|nuke|duel/.test(cleanType)?'combat.result'
       :/shop|market|car\.|land\./.test(cleanType)?'market.trade'
       :entry.amount>0?'economy.earn':entry.amount<0?'economy.spend':null;
@@ -256,13 +285,14 @@ const cmd = (name, category, desc, run, opts = {}) => C.push({ name, category, d
   usage: opts.usage || `.${name}`, aliases: opts.aliases || [],
   ownerOnly: !!opts.ownerOnly, groupOnly: false, adminOnly: !!opts.adminOnly });
 
-cmd('tickets', 'owner', 'Support tickets: list open (owner)', ctx => {
-  const open = cleanSupport(ctx.peace.db).filter(t => t.status === 'open');
-  if (!open.length) return R('🛟 No open tickets. Peace reigns.');
-  return R(['🛟 *OPEN TICKETS*', ...open.slice(-15).map(t =>
-    `#${t.id} ${ticketLabel(t.intent)} · ${t.grade} · ${t.text.slice(0, 80)}`)].join('\n') +
-    '\n.ticket <id> · .ticket close <id> [note]');
-}, { ownerOnly: true, usage: '.tickets' });
+cmd('tickets', 'owner', 'Support tickets: list by state (owner)', ctx => {
+  const want = (ctx.args[0]||'open').toLowerCase();
+  const rows = cleanSupport(ctx.peace.db).filter(t => want==='all' ? true : t.status === want);
+  if (!rows.length) return R(`🛟 No ${want} tickets. States: .tickets all|open|triaged|reproducing|owner_review|closed`);
+  return R([`🛟 *${want.toUpperCase()} TICKETS*`, ...rows.slice(-15).map(t =>
+    `#${t.id} ${ticketLabel(t.intent)} · ${t.grade} · ${t.status} · ${t.text.slice(0, 80)}`)].join('\n') +
+    '\n.ticket <id> · .ticket move <id> <state> · .tickets all');
+}, { ownerOnly: true, usage: '.tickets [all|state]' });
 
 cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]', ctx => {
   const args = ctx.args;

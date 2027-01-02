@@ -3,8 +3,9 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { Peace } from '../src/engine.js';
 import { sqliteLoad, assetLayers, patchPacket } from '../src/auditrest.js';
 const tmp=()=>path.join(fs.mkdtempSync(path.join(os.tmpdir(),'peace-')),'peace.json');
-test('sqlite mirror recovers when json+bak corrupt',()=>{
+test('sqlite mirror recovers when json+bak corrupt',async()=>{
   const f=tmp(); const p=new Peace({file:f}); p.db.settings.marker='alive'; p.saveNow();
+  await new Promise(r=>setImmediate(r)); // mirror rides setImmediate off the save path
   assert.equal(p._sqlite.ok,true); assert.equal(sqliteLoad(f).settings.marker,'alive');
   fs.writeFileSync(f,'{corrupt'); fs.writeFileSync(f+'.bak','{corrupt');
   const q=new Peace({file:f}); assert.equal(q.db.settings.marker,'alive'); });
@@ -28,4 +29,7 @@ test('central recordEvent consequence mapping, no double count',async()=>{
   const p=new Peace({}); const {recordEvent}=await import('../src/smdpack.js');
   recordEvent(p.db,{type:'rob.loot',from:'a',amount:100});
   recordEvent(p.db,{type:'economy.earn',from:'a',amount:5});
-  assert.equal(p.db.eventStats.arena['economy.earn'],1); });
+  // Both earns count once each: rob.loot via central mapping,
+  // typed economy.earn via subscribers (auditfinal13 — typed
+  // recordEvent sites previously counted zero).
+  assert.equal(p.db.eventStats.arena['economy.earn'],2); });

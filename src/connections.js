@@ -227,3 +227,18 @@ export function labourMult(u) {
   return { mult, node, fatigue,
     text: `📍 ${node.name} price ×${price.toFixed(2)}${fatigue ? ` · fatigue −${Math.round(fatigue / 2.5)}%` : ''}${careerTier ? ` · career +${Math.min(30, careerTier * 2)}%` : ''}` };
 }
+
+// Runtime dispatcher (audit 6.4): SYSTEMS is not just documentation —
+// an event in one system notifies its declared neighbours through
+// bounded handlers; failures are logged, never swallowed silently.
+const systemHandlers=new Map();
+export function onSystem(system,fn){ if(!SYSTEMS[system])throw new Error(`unknown system ${system}`);
+  if(!systemHandlers.has(system))systemHandlers.set(system,[]);
+  systemHandlers.get(system).push(fn); return ()=>{}; }
+export function dispatchSystem(db,system,ev={}){ const out=[];
+  for(const next of SYSTEMS[system]||[]) for(const fn of systemHandlers.get(next)||[]){
+    try{ const r=fn(ev,db); if(r)out.push(`${next}: ${r}`); }
+    catch(e){ if(!Array.isArray(db.subscriberFailures))db.subscriberFailures=[];
+      db.subscriberFailures.push({type:`system:${system}->${next}`,error:String(e.message||e).slice(0,160),at:Date.now()});
+      if(db.subscriberFailures.length>100)db.subscriberFailures=db.subscriberFailures.slice(-100); } }
+  return out; }

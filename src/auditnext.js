@@ -1,7 +1,7 @@
 // Audit remaining (both files): CommunityWorld entities, typed domain
 // events + subscribers, unified automation registry, local fact layer.
 // Zero-token, bounded, junk-tolerant persisted state.
-import {recordEvent} from './smdpack.js';
+import {recordEvent, registerTypedDispatcher} from './smdpack.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function ensureCommunityWorlds(db){ if(!plain(db.communityWorlds))db.communityWorlds={};
   for(const [id,w] of Object.entries(db.communityWorlds)){ if(!plain(w)){delete db.communityWorlds[id];continue;}
@@ -36,10 +36,12 @@ export const EVENT_TYPES={ 'economy.earn':['amount'],'economy.spend':['amount'],
  'market.trade':['amount'],'quest.complete':[],'favor.grant':[],'favor.revoke':[],
  'migration.import':[],'automation.status':[],'support.ticket':[] };
 const subscribers=new Map();
-export function onEvent(type,fn){ if(!EVENT_TYPES[type])throw new Error(`unknown event ${type}`);
+export function onEvent(type,fn){ registerTypedDispatcher(dispatchTyped);
+  if(!EVENT_TYPES[type])throw new Error(`unknown event ${type}`);
   if(!subscribers.has(type))subscribers.set(type,[]); subscribers.get(type).push(fn);
   return ()=>{const a=subscribers.get(type);const i=a.indexOf(fn);if(i>=0)a.splice(i,1);}; }
 export function emitEvent(db,{type,worldId='arena',actor='',character='',group='',amount=null,detail='',correlationId=''}={}){
+  registerTypedDispatcher(dispatchTyped);
   if(!EVENT_TYPES[type]) return {ok:false,why:`Unknown event type ${type}`};
   // Typed events ride the ONE canonical log (audit event-scope):
   // same shape/cap/cleaning as recordEvent, so journal + ledger see
@@ -53,8 +55,24 @@ export function emitEvent(db,{type,worldId='arena',actor='',character='',group='
     actorId:actor,characterId:character||actor,groupId:group,worldId:String(worldId||'arena'),
     correlationId:corr||`${Date.now().toString(36)}-${Array.isArray(db.eventLog)?db.eventLog.length:0}`});
   const ev=r.entry; ev.actor=ev.actorId; ev.character=ev.characterId; ev.group=ev.groupId;
-  const consequences=[]; for(const fn of subscribers.get(type)||[]){ try{const c=fn(ev,db); if(c)consequences.push(c);}catch{} }
-  return {ok:true,event:ev,consequences}; }
+  // Subscribers already fired inside recordEvent (one dispatch
+  // path for every door); consequences ride back on the record.
+  return {ok:true,event:ev,consequences:r.consequences||[]}; }
+// The one subscriber dispatch: registered into smdpack so typed
+// recordEvent call sites (favor, breakthrough, migration…)
+// fire consequences exactly like emitEvent sites. Failures are
+// recorded bounded, never thrown into the command path.
+export function dispatchTyped(ev,db){
+  ev.actor=ev.actorId; ev.character=ev.characterId; ev.group=ev.groupId;
+  const consequences=[];
+  for(const fn of subscribers.get(ev.type)||[]){ try{const c=fn(ev,db); if(c)consequences.push(c);}catch(e){
+    if(!Array.isArray(db.subscriberFailures))db.subscriberFailures=[];
+    db.subscriberFailures.push({type:ev.type,worldId:ev.worldId,error:String(e.message||e).slice(0,160),at:Date.now(),correlationId:ev.correlationId,retries:0});
+    if(db.subscriberFailures.length>100)db.subscriberFailures=db.subscriberFailures.slice(-100); } }
+  return consequences; }
+// Registered lazily (onEvent/emitEvent): top-level registration
+// hits TDZ when the entry module reaches auditnext through the
+// smdpack->auditrest cycle before smdpack finishes loading.
 export const eventsFor=(db,worldId,limit=12)=>(Array.isArray(db.eventLog)?db.eventLog:[])
   .filter(e=>e&&e.worldId===worldId).slice(-limit).reverse();
 
@@ -108,15 +126,38 @@ export const LOCAL_FACTS={
  'money':'Wallet/bank/safe/clan vault are ledger-backed; .mint records issuance with supply/inflation consequences.',
  'status':'Status automation is owner-only, queued off the message loop, fallback opt-in: .autostatus menu.',
  'support':'Bug reports become tickets with diagnosis + patch draft; generated code never auto-deploys: .support <bug>.'};
-export function resolveFact(db,query='',registry=[]){ const q=String(query).toLowerCase().trim();
+// Tier2 registry provider: callers never passed a registry, so
+// tier2 was dead code. Engine registers the live census once;
+// resolveFact scores exact name > alias > description words and
+// returns the top doors, zero tokens.
+let factRegistryFn=null;
+export const registerFactRegistry=fn=>{ if(typeof fn==='function') factRegistryFn=fn; };
+export function resolveFact(db,query='',registry=null,worldId='arena'){
+  const q=String(query).toLowerCase().trim();
   if(!q) return {tier:0,text:'Ask a fact: .realm facts cultivation|realms|money|status|support|commands'};
   for(const [k,v] of Object.entries(LOCAL_FACTS)) if(q.includes(k)) return {tier:1,key:k,text:v};
-  const words=q.split(/\s+/).filter(w=>w.length>2);
-  const hit=(Array.isArray(registry)?registry:[]).find(c=>c&&words.some(w=>
-    String(c.name||'').toLowerCase()===w||String(c.desc||'').toLowerCase().includes(w)));
-  if(hit)return {tier:2,key:hit.name,text:`.${hit.name} — ${hit.desc||''}${hit.usage?` · ${hit.usage}`:''}`};
-  const ev=eventsFor(db,'arena',3);
-  if(q.includes('event')||q.includes('journal')) return {tier:2,text:ev.length?ev.map(e=>`${e.type} ${e.detail}`).join('\n'):'No committed Arena events yet.'};
+  const words=q.split(/[^a-z0-9]+/).filter(w=>w.length>2);
+  let reg=Array.isArray(registry)?registry:null;
+  if(!reg){ try{ reg=factRegistryFn?.()||[]; }catch{ reg=[]; } }
+  const scored=[];
+  for(const c of reg){ if(!c||!c.name) continue;
+    const name=String(c.name).toLowerCase();
+    const aliases=(Array.isArray(c.aliases)?c.aliases:[]).map(a=>String(a).toLowerCase());
+    const desc=String(c.desc||'').toLowerCase();
+    let score=0;
+    for(const w of words){ if(name===w)score+=10;
+      else if(aliases.includes(w))score+=8;
+      else if(name.includes(w))score+=4;
+      else if(desc.includes(w))score+=1; }
+    if(score>0) scored.push({c,score}); }
+  scored.sort((a,b)=>b.score-a.score);
+  if(scored.length && scored[0].score>=4){
+    const top=scored.slice(0,3).map(({c})=>
+      `.${c.name} — ${c.desc||''}${c.usage?` · ${c.usage}`:''}`);
+    return {tier:2,key:scored[0].c.name,
+      text:top.join('\n')}; }
+  const ev=eventsFor(db,worldId||'arena',3);
+  if(q.includes('event')||q.includes('journal')) return {tier:2,text:ev.length?ev.map(e=>`${e.type} ${e.detail}`).join('\n'):`No committed events in this world yet.`};
   return {tier:3,text:`No local fact for "${q.slice(0,60)}" — try .find ${q.slice(0,40)} or .assistant ${q.slice(0,60)}`}; }
 
 // Delayed consequences (audit): persisted dueAt + worldId + cause +

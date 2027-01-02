@@ -11,6 +11,7 @@ import { ensureJ, jPower, SECTS, REGIONS } from './jianghu.js';
 import { energyGate, burnForEnergy, tiredScale, maxEnergy } from './energy.js';
 import { momentReply } from './momentcard.js';
 import { rankCompare } from './coherence.js';
+import { recordEvent } from './smdpack.js';
 import { recordLedger, econSeasonOf, washFeePct, recordMarketTrade }
   from './groupfocus.js';
 import { locationOf, existingOperative } from './geography.js';
@@ -397,6 +398,7 @@ cmd('gm', 'AI GM: dynamic quest from live world state', ctx => {
     factionRemember(w, q.faction, ctx.u.name, `delivered ${q.qty} ${q.good} in the shortage`, 10);
     chronicle(w, `🎲 ${ctx.u.name} answered the GM call: ${q.title}`);
     j.rep += repGain;
+    recordEvent(ctx.peace.db, { type: 'quest.complete', from: ctx.from, amount: q.pay, detail: q.title });
     return R(`🎲✅ *GM quest complete:* +${fmt(q.pay)}, rep +${repGain}${w.event === 'festival' ? ' (festival bonus)' : ''}. ${FACTIONS[q.faction].name} remembers. The world shifts — new shortage, new quest: .gm`, ['.gm', '.world']);
   }
   return R(`🎲 *THE GM SPEAKS* (reading live world state)\n*${quest.title}*\n${quest.desc}\nPay ${fmt(quest.pay)} · tap or .gm accept`,
@@ -491,6 +493,16 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
     try {
       const data = JSON.parse(Buffer.from(m[1], 'base64url').toString());
       if (![1, 2].includes(data.v) || !data.jianghu) return R('❌ Unknown character format.');
+      if (typeof data.nonce !== 'string' || !data.nonce || data.nonce.length > 128)
+        return R('🛡️ Charsave code has no nonce — legacy no-nonce codes are refused (anti-replay). Re-export on the source surface.');
+      if (ctx.isGroup && polObj.sourceFilter?.length && !polObj.sourceFilter.includes(data.originRealm))
+        return R('🚫 That origin realm is not in this group\'s import filter — charsave obeys the same filter.');
+      if (ctx.u.last?.clash && Date.now() - ctx.u.last.clash < 3600e3 && !ctx.isTrueOwner)
+        return R('🔒 Combat lock — recent clash here; charsave import waits 1h (same law as move import).');
+      { const pend = ctx.peace.db.importApprovals?.[ctx.chat]?.[ctx.from];
+        if (ctx.isGroup && pol === 'approval' && pend?.approved &&
+            ((pend.source && pend.source !== 'charsave') || (pend.nonce && pend.nonce !== data.nonce)))
+          return R('🛂 Approval was bound to another source/code — re-request approval for this code.'); }
       const db = ctx.peace.db;
       // servercap13: anti-replay nonces prune stale/corrupt and
       // cap newest 1000 so imports cannot grow db forever.
@@ -569,6 +581,12 @@ cmd('charsave', 'Cross-surface character export/import code (WA/TG/Canary)', ctx
         ctx.u.wins = Math.max(finNonNeg(ctx.u.wins), finNonNeg(data.wins));
         ctx.u.losses = Math.max(finNonNeg(ctx.u.losses), finNonNeg(data.losses));
       }
+      if (ctx.isGroup && pol === 'cap' && polObj.cap > 0) {
+        const cash = finNonNeg(ctx.u.wallet)+finNonNeg(ctx.u.bank)+finNonNeg(ctx.u.safe);
+        if (cash > polObj.cap) { const k = polObj.cap/cash;
+          ctx.u.wallet=Math.floor(finNonNeg(ctx.u.wallet)*k);
+          ctx.u.bank=Math.floor(finNonNeg(ctx.u.bank)*k);
+          ctx.u.safe=Math.floor(finNonNeg(ctx.u.safe)*k); } }
       return R(`🎒 Character imported: ${data.name}, realm index ${data.jianghu.realm} stage ${data.jianghu.stage}${data.v === 2 ? ` · Lv ${ctx.u.level} · bank ${fmt(ctx.u.bank)} · gear/garage/shards restored` : ''}. Welcome to this surface.`, ['.galaxy', '.wallet']);
     } catch { return R('❌ Could not decode character code.'); }
   }

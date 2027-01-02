@@ -1,8 +1,10 @@
 // Core pack — realm scoping, identity, send queue, cache, fuzzy/natural
 // routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
 import { learnIdentityLink } from './identity.js';
-import { resourceLines } from './worldcontract.js';
-import { persistenceReport, assetLayersText, assetDoors } from './auditrest.js';
+import { recordEvent } from './smdpack.js';
+import { resourceLines, synergyLines } from './worldcontract.js';
+import { persistenceReport, assetLayersText, assetLayers, assetDoors } from './auditrest.js';
+import { attachComposed } from './cardart.js';
 import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor,pendingFor,isolateCommunityGroup,setCommunityShared,addCommunityZone,pruneCommunityGroup,membershipsFor,GLOBAL_BY_DESIGN } from './auditnext.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
@@ -744,7 +746,7 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
         || (ctx.args.length === 2 && ctx.args[1].toLowerCase() === ARENA))))
     return R('⚠️ Usage: .realm info|link arena|unlink — extra or unknown target, nothing changed.');
   if (sub === 'journal' || sub === 'resources') {
-    if (sub === 'resources') return R(`🧭 *Resource map* — earn · spend · scope · tradeable\n${resourceLines()}`);
+    if (sub === 'resources') return R(`🧭 *Resource map* — earn · spend · scope · tradeable\n${resourceLines()}\n\n🔗 *Declared synergies*\n${synergyLines()}`);
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
     const rows = (Array.isArray(db.eventLog) ? db.eventLog : [])
       .filter(e => e && (e.worldId === scope || (!e.worldId && scope === ARENA)))
@@ -792,7 +794,16 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
       `Global by design: ${GLOBAL_BY_DESIGN.map(([k,v])=>`${k} (${v})`).join(' · ')}`,
       {buttons:realmDoors}); }
   if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes},!!(ctx.isOwner||ctx.isTrueOwner)),{buttons:realmDoors});
-  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup)),{exactButtons:true,exactOnly:true,buttons:assetDoors(u)}); }
+  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name);
+    const scope=scopeFor(db,ctx.chat,ctx.isGroup);
+    const out=R(assetLayersText(u,scope),{exactButtons:true,exactOnly:true,buttons:assetDoors(u)});
+    // Card art from the layer composition itself: seed = instance
+    // visualSeeds + title/patron/realm, so condition/title/realm
+    // change re-seeds the card; identity layer stays the name.
+    const layers=assetLayers(u,scope);
+    const seed=layers.map(l=>`${l.layer}:${l.label}:${l.condition??''}:${l.seed??0}`).join('|');
+    return attachComposed(out, seed, `${u.name||'Player'} — layered assets`,
+      layers.slice(1,5).map(l=>`${l.layer} ${l.label}`).join(' · ')); }
   if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
     if (sub === 'automation') {
       const act2 = (ctx.args[1] || '').toLowerCase();
@@ -962,6 +973,27 @@ cmd('importpolicy', 'group', 'Admin: account import policy fresh|allowed|cap <am
   return R(`🌌 Import policy: *${mode}*${cap ? ` cap ₦${cap.toLocaleString()}` : ''} · transfer ${transfer}. ` +
     'Existing imports stay; new imports follow this.');
 }, { groupOnly: true });
+export function importPowerValue(u={}){ const n=v=>Number.isFinite(v)?Math.max(0,v):0;
+  const bag=k=>Object.values(u[k]&&typeof u[k]==='object'?u[k]:{}).reduce((a,q)=>a+n(q)*5000,0);
+  return Math.round(n(u.wallet)+n(u.bank)+n(u.safe)+bag('items')+bag('cars')+bag('shards')+bag('units')+bag('land')
+    +(Array.isArray(u.businesses)?u.businesses.length:0)*50000+(Array.isArray(u.biz)?u.biz.length:0)*50000
+    +n(u.ammo)*100+n(u.gold?.qty||u.goldQty)*10000+n(u.career?.level||u.career?.tier)*20000
+    +n(u.jianghu?.realm)*100000+n(u.jianghu?.stage)*10000+n(u.jianghu?.sysLevel)*5000); }
+export function applyImportCap(copy,cap){ if(!(cap>0))return copy;
+  for(let pass=0;pass<3;pass++){ const total=importPowerValue(copy);
+    if(total<=cap)break; const k=cap/total;
+    for(const f of ['wallet','bank','safe'])copy[f]=Math.floor((Number(copy[f])||0)*k);
+    for(const key of ['items','cars','shards','units','land'])
+      for(const iid of Object.keys(copy[key]||{}))copy[key][iid]=Math.floor((Number(copy[key][iid])||0)*k);
+    for(const key of ['businesses','biz'])if(Array.isArray(copy[key]))copy[key]=copy[key].slice(0,Math.floor(copy[key].length*k));
+    copy.ammo=Math.floor((Number(copy.ammo)||0)*k);
+    copy.level=Math.min(copy.level||1,10); copy.galaxyPass=false;
+    if(copy.jianghu){copy.jianghu.realm=Math.floor((copy.jianghu.realm||0)*k);
+      copy.jianghu.stage=Math.max(1,Math.floor((copy.jianghu.stage||1)*k));
+      copy.jianghu.sysLevel=Math.floor((copy.jianghu.sysLevel||0)*k);} }
+  return copy; }
+export const importFingerprint=u=>JSON.stringify([u?.wallet||0,u?.bank||0,u?.safe||0,u?.level||1,
+  Object.keys(u?.items||{}).length,Object.keys(u?.cars||{}).length,u?.jianghu?.realm||0,u?.debt||0]);
 cmd('importaccount', 'group', 'Account picker: list realms, import with confirm, revert', ctx => {
   const db = ctx.peace.db, id = ctx.from;
   const sub = (ctx.args[0] || 'list').toLowerCase();
@@ -990,9 +1022,12 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     if (!rec || Date.now() - rec.at > 24 * 3600e3)
       return R('No revert available (24h window after import).');
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
+    if (rec.sourcePrev && rec.source && db.scopes?.[rec.source]?.users?.[id])
+      return R('🛡️ Revert refused — the source slot was reoccupied within 24h; reverting would overwrite that new account. Nothing changed.');
     if (plainObj(db.userLinks) && plainObj(db.userLinks[scope]))
       delete db.userLinks[scope][id];
-    scopeUsers(db, scope)[id] = rec.prev;
+    if (rec.prevExists === false) delete scopeUsers(db, scope)[id];
+    else scopeUsers(db, scope)[id] = rec.prev;
     // Both-sides rollback (full audit): move/merge consumed the
     // source — revert recreates it exactly as it was.
     if (rec.sourcePrev && rec.source && db.scopes?.[rec.source])
@@ -1057,10 +1092,14 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
       return R('🛂 Import needs admin approval — request queued. Admin: .importaccount approve @you');
     }
   }
+  if (merging && pol.transfer === 'link')
+    return R('🛡️ Merge under a link policy refused — a live link is not a merge and will not be reported as one. Admin: .importpolicy allowed copy, then merge. Nothing imported.');
   if (!confirmed) {
     const n = listAccounts(db, id).findIndex(r => r.scope === source) + 1;
+    const sim = applyImportCap(structuredClone(srcUser), pol.mode==='cap'?pol.cap:0);
     return R(`🌌 Import *${realmName(db, source)}* account (wallet ₦${(srcUser.wallet||0).toLocaleString()}, Lv ${srcUser.level||1}) ` +
       `into this realm via ${pol.transfer}${pol.cap ? `, capped ₦${pol.cap.toLocaleString()}` : ''}?\n` +
+      `Computed result: wallet ₦${(sim.wallet||0).toLocaleString()} · bank ₦${(sim.bank||0).toLocaleString()} · safe ₦${(sim.safe||0).toLocaleString()} · Lv ${sim.level||1} · power value ₦${importPowerValue(sim).toLocaleString()}${pol.cap?` / cap ₦${pol.cap.toLocaleString()}`:''}. Galaxy/business/debt previewed, never silently overwritten.\n` +
       `This replaces your account here (24h revert). Tap confirm to move it.`,
       { buttons: [{ label: '✅ Confirm import', id: `.importaccount from ${n} confirm` },
                   { label: '🪪 My accounts', id: '.myaccounts' }] });
@@ -1069,10 +1108,11 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     return R('🛡️ Link transfer cannot honour a cap — a live linked account would bypass it. Admin: .importpolicy cap copy (capped snapshot) or remove the cap for link. Nothing imported.');
   // Execute
   db.importRevert ??= {}; db.importRevert[ctx.chat] ??= {};
-  const prev = structuredClone(scopeUsers(db, targetScope)[id] || ctx.u);
+  const prevRaw = scopeUsers(db, targetScope)[id];
+  const prev = structuredClone(prevRaw || ctx.u);
   const sourcePrev = (pol.transfer === 'move' || merging)
     ? structuredClone(srcUser) : null;
-  db.importRevert[ctx.chat][id] = { prev, sourcePrev, at: Date.now(), source };
+  db.importRevert[ctx.chat][id] = { prev, prevExists: !!prevRaw, sourcePrev, at: Date.now(), source };
   if (pol.transfer === 'link') {
     if (!plainObj(db.userLinks)) db.userLinks = {};
     if (!plainObj(db.userLinks[targetScope]))
@@ -1123,36 +1163,19 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
         for (const [iid, q] of Object.entries(copy[k] === dest[k] ? {} : (srcUser[k] || {})))
           copy[k][iid] = (copy[k][iid] || 0) + (Number(q) || 0);
       }
+      copy.businesses = [...(dest.businesses||[]), ...(srcUser.businesses||[])].slice(0,50);
+      copy.biz = [...(dest.biz||[]), ...(srcUser.biz||[])].slice(0,50);
+      copy.debt = (dest.debt||0) + (srcUser.debt||0);
+      if ((dest.jianghu?.realm||0) > (srcUser.jianghu?.realm||0)) copy.jianghu = structuredClone(dest.jianghu);
       copy.mergedFrom = source;
     }
-    if (pol.mode === 'cap' && pol.cap > 0) {
-      // Total-power cap (full audit): cash + safe + asset estimate,
-      // not wallet alone. Assets valued conservatively per unit.
-      const assetValue = ['items','cars','shards'].reduce((a,k) =>
-        a + Object.values(copy[k] || {}).reduce((x,q) =>
-          x + Math.max(0, Number(q)||0) * 5000, 0), 0) // uncapped: per-entry cap let qty whales trim too little
-        + (copy.businesses?.length || 0) * 50000;
-      const cash = (copy.wallet || 0) + (copy.bank || 0) + (copy.safe || 0);
-      const total = cash + assetValue;
-      if (total > pol.cap) {
-        const cashBudget = Math.max(0, pol.cap - assetValue);
-        const k = cash > 0 ? cashBudget / cash : 0;
-        copy.wallet = Math.floor((copy.wallet || 0) * k);
-        copy.bank = Math.floor((copy.bank || 0) * k);
-        copy.safe = Math.floor((copy.safe || 0) * k);
-        if (assetValue > pol.cap) // trim holdings to fit the budget
-          for (const key of ['items','cars','shards'])
-            for (const iid of Object.keys(copy[key] || {}))
-              copy[key][iid] = Math.floor((Number(copy[key][iid])||0) * pol.cap / assetValue);
-        copy.level = Math.min(copy.level || 1, 10);
-      }
-    }
+    if (pol.mode === 'cap' && pol.cap > 0) applyImportCap(copy, pol.cap);
     if (pol.mode === 'cap' && pol.cap > 0)
       copy.nonExportable = Math.min(pol.cap, (copy.wallet || 0) + (copy.bank || 0));
     if (pol.transfer === 'move' || merging) {
       // Escrow: revalidate source unchanged, atomic transfer.
       const srcNow = db.scopes?.[source]?.users?.[id];
-      if (!srcNow || (srcNow.wallet || 0) !== (srcUser.wallet || 0))
+      if (!srcNow || importFingerprint(srcNow) !== importFingerprint(srcUser))
         return R('🛡️ Escrow revalidation failed — source changed, import aborted.');
       scopeUsers(db, targetScope)[id] = copy;
       delete db.scopes[source].users[id];
@@ -1160,8 +1183,11 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   }
   db.imports[ctx.chat][id] = Date.now();
   if (db.importApprovals?.[ctx.chat]) delete db.importApprovals[ctx.chat][id];
-  audit(db, { chat: ctx.chat, by: id, action: 'import', source,
+  const opId = `imp${Date.now().toString(36)}${(db.importLog?.length||0)}`;
+  audit(db, { chat: ctx.chat, by: id, action: 'import', source, opId,
     transfer: pol.transfer, mode: pol.mode });
+  recordEvent(db, { type: 'migration.import', from: id,
+    detail: `${merging ? 'merge' : pol.transfer} from ${source}`, correlationId: opId });
   return R(`🌌 ${merging ? 'Merged' : 'Imported'} from *${realmName(db, source)}* (${merging ? 'merge — source consumed' : pol.transfer}). Welcome — 24h revert restores both sides: .importaccount revert`,
     { buttons: ['.wallet', '.profile', '.myaccounts'] });
 });

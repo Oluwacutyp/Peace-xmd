@@ -10,6 +10,7 @@ import { breachPersonalVaults, ensureSyndicate } from './syndicate.js';
 import { militaryHeader } from './brand.js';
 import { starterQuest, exportSettings, importSettings, syncTreasury } from './coherence.js';
 import { recordLedger, treasuryIn } from './groupfocus.js';
+import { recordEvent } from './smdpack.js';
 import { travelPlan, recordRegroup, regroupRefusal, waitText } from './regroup.js';
 import { resolveForces } from './forces.js';
 
@@ -674,6 +675,7 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
     if (pa<=pd) {
       const dead = casualties(mine, Math.min(5, Math.ceil(troopsOfG(mine)*0.1)));
       mine.losses++; target.wins++;
+      recordEvent(db, { type: 'clan.war', from: ctx.from, detail: `${mine.name} ambush repelled by ${target.name}` });
       return R(`⚔️ *Ambush on ${target.name} repelled* (power ${Math.round(pa)} vs ${Math.round(pd)}) — ${dead} troop(s) lost, heat ${mine.heat}/100.\n${forces.text}\n${plan.text} · ${regroup.text}`,
         { buttons:['.gangwar intel '+target.id,'.hq'], exactButtons:true });
     }
@@ -688,6 +690,7 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
     mine.rep=(mine.rep||0)+5;
     syncTreasury(mine); syncTreasury(target);
     recordLedger(db,{kind:'loot',from:'treasury:clan:'+target.id,to:'treasury:clan:'+mine.id,amount:loot,detail:'clan war ambush loot'});
+    recordEvent(db, { type: 'clan.war', from: ctx.from, amount: loot, detail: `${mine.name} ambushed ${target.name}` });
     return R(`🏴‍☠️ *${mine.name} ambushes ${target.name}!* (power ${Math.round(pa)} vs ${Math.round(pd)}, troops ${troopsOfG(mine)} vs ${troopsOfG(target)})\n💎 Loot ${fmtG(loot)} treasury→treasury · ${dead} enemy troop(s) down, ${captured} prisoner(s) held (.gangwar prisoners) · territory ${mine.territoryPts}pts · heat ${mine.heat}/100\n${forces.text}\n${plan.text} · ${regroup.text}\n🕊️ ${target.name} calm ${[4,5,16][Math.min(target.calmStreak-1,2)]}m — cannot be farmed. They may surrender: .gangwar surrender ${mine.id}`,
       { buttons:['.gangwar prisoners','.clan share 100k'], exactButtons:true });
   }

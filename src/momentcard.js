@@ -264,3 +264,19 @@ export function earnedTitles(u, worth, { firstForbes = false, richest = false } 
 export const displayTitle = (assigned, earned) =>
   clean(typeof assigned === 'string' ? assigned : '', 60)
   || clean(earned?.[0]?.[0], 60) || '';
+
+export function contributionCardSvg(card = {}) {
+  const name = clean(card.name, 40) || 'Traveller';
+  const amount = Math.floor(fin(card.contribution));
+  const sect = clean(card.sect, 40);
+  const events = Math.floor(fin(card.events));
+  return momentCardSvg({ kicker: 'SECT CONTRIBUTION', title: `${amount}`,
+    name, sect: card.sectKey,
+    lines: [sect ? `Sect: ${sect}` : 'No sect yet — .sect',
+      `Verified contribution events: ${events}`,
+      'Standing only — never converts to qi/body/cash'] });
+}
+export function contributionReply(reply = {}) {
+  const { caption, buttons, ...card } = reply ?? {};
+  return cardReply(contributionCardSvg(card), caption, buttons);
+}

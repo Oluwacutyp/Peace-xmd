@@ -220,6 +220,45 @@ export function warnCount(g, from) {
   const v = isObj(g?.warns) ? g.warns[from] : 0;
   return Number.isFinite(v) && v > 0 ? Math.min(Math.floor(v), 1e6) : 0;
 }
+// Moderation review queue (audit): every automatic guard action
+// (delete/warn/kick) lands here bounded, so admins review what
+// the bot did in their name — approve (stands) or dismiss
+// (one warn handed back). Snippet bounded; queue per group.
+export const MOD_QUEUE_CAP = 100;
+export function ensureModQueue(g) {
+  if (!g || typeof g !== 'object') return [];
+  if (!Array.isArray(g.modQueue)) g.modQueue = [];
+  g.modQueue = g.modQueue.filter(e => e && typeof e === 'object' &&
+    typeof e.id === 'string').slice(-MOD_QUEUE_CAP);
+  return g.modQueue;
+}
+export function enqueueModReview(g, { from, rule, action, snippet = '',
+    warns = null } = {}) {
+  const q = ensureModQueue(g);
+  const entry = { id: `mq${Date.now().toString(36)}${q.length}`,
+    at: Date.now(), from: String(from || '').slice(0, 80),
+    rule: String(rule || 'guard').slice(0, 32),
+    action: String(action || 'delete').slice(0, 32),
+    snippet: String(snippet || '').replace(/\s+/g, ' ').slice(0, 80),
+    warns: Number.isFinite(warns) ? warns : null,
+    status: 'pending' };
+  q.push(entry);
+  if (q.length > MOD_QUEUE_CAP) q.splice(0, q.length - MOD_QUEUE_CAP);
+  return entry;
+}
+export function reviewModEntry(g, id, verdict) {
+  const q = ensureModQueue(g);
+  const e = q.find(x => x.id === id && x.status === 'pending');
+  if (!e || !['approved', 'dismissed'].includes(verdict)) return null;
+  e.status = verdict; e.reviewedAt = Date.now();
+  // Dismiss hands one warn back — the review actually undoes.
+  if (verdict === 'dismissed' && isObj(g.warns) && validKey(e.from) &&
+      Number.isFinite(g.warns[e.from])) {
+    g.warns[e.from] = Math.max(0, Math.floor(g.warns[e.from]) - 1);
+    if (!g.warns[e.from]) delete g.warns[e.from];
+  }
+  return e;
+}
 export function clearWarn(g, from) {
   if (isObj(g?.warns) && validKey(from)) delete g.warns[from];
 }

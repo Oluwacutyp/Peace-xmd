@@ -101,7 +101,8 @@ import { callTarget, placeFakeCall, stopFakeCall, fakeCallState,
   fcDir, probeMedia, prepareFakeCallMedia, fakeCallHelp, fakeCallListCard,
   FC_MAX_BYTES } from './fakecall.js';
 import { packById, packCard, buildWastickers, userPackAdd, userPackFiles,
-  packUser, stickerExif, sendNativeStickerPack } from './stickerpacks.js';
+  packUser, stickerExif, sendNativeStickerPack, stickerForEvent,
+  stickerById } from './stickerpacks.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 // Sends issued from inside a send-queue task (action follow-ups like
 // .listonline) must bypass the queue — re-entering the serial queue
@@ -525,13 +526,13 @@ async function runAction(action, msg, chat, replyText = '') {
         } catch (e) { console.error('individual tag fallback:', e.message); }
       }
       if (!done)
-        await sock.sendMessage(chat, { text: action.type === 'tagall'
+        await sendBounded(chat, { text: action.type === 'tagall'
           ? `📣 ${action.text || 'Attention everyone!'}\n${all.map(a => tagOf(a)).join(' ')}`
           : (action.text || '👀'), mentions: all });
       break; }
     case 'deleteQuoted': { const q = quotedOf(msg);
       if (!q) throw friendlyError('Reply to the message you want deleted with bare .delete — nothing was deleted.');
-      await sock.sendMessage(chat, { delete: q.key }); break; }
+      await sendBounded(chat, { delete: q.key }); break; }
     case 'deleteCurrent': {
       // Belt to the engine law: a command bubble is never
       // deleted, whatever guard asked (retap vanishing bubble).
@@ -539,11 +540,11 @@ async function runAction(action, msg, chat, replyText = '') {
         || msg.message?.extendedTextMessage?.text || '';
       if (/^[.!/#]\w+/.test(b.trim()))
         console.log('deleteCurrent refused: command bubble');
-      else await sock.sendMessage(chat, { delete: msg.key });
+      else await sendBounded(chat, { delete: msg.key });
       break; }
     case 'poll': {
       const poll = action.poll || { question: action.question, options: action.options, selectable: 1 };
-      const pr = await sendPollV6({ sock, chat, poll, prepareImage: async () => {
+      const pr = await sendPollV6({ sock, send: sendBounded, chat, poll, prepareImage: async () => {
         const img = houseCardArt('assets/cards/breakthrough-lotus.jpg');
         const media = await prepareWAMessageMedia(
           { image: img, caption: '🌌 Peace-xmd — Think Creativity · Think Peace 🥷🏼' },
@@ -561,7 +562,7 @@ async function runAction(action, msg, chat, replyText = '') {
       const messageId = '3EB0' + inventRandom(18).toString('hex').toUpperCase();
       let r;
       try {
-        r = await sendPollV6({ sock, chat, poll: action.poll, messageId });
+        r = await sendPollV6({ sock, send: sendBounded, chat, poll: action.poll, messageId });
       } catch (e) {
         // No poll, no record: no closing card for a ghost that
         // never existed. Confirm-after keeps the claim unsent.
@@ -576,11 +577,11 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'broadcast': {
       const groups = await sock.groupFetchAllParticipating();
       for (const jid of Object.keys(groups))
-        await sock.sendMessage(jid, { text: `📢 ${action.text}` }).catch(() => {});
+        await sendBounded(jid, { text: `📢 ${action.text}` }).catch(() => {});
       break; }
     case 'block': await sock.updateBlockStatus(action.target, action.op); break;
     case 'dmNotice':
-      await sock.sendMessage(action.target, { text: action.text }).catch(() => {}); break;
+      await sendBounded(action.target, { text: action.text }).catch(() => {}); break;
     case 'communityList': {
       // Baileys exposes only groups the bot participates in; metadata
       // linkedParent = community JID. Invite code needs bot admin there.
@@ -978,13 +979,13 @@ async function runAction(action, msg, chat, replyText = '') {
       else still = houseCardArt('assets/cards/breakthrough-lotus.jpg');
       const clip = await makeZoomClip(still);
       const assoc = proto.MessageAssociation?.AssociationType?.MOTION_PHOTO;
-      await sendLivePhoto({ sock, chat, stillBuf: still, clipBuf: clip,
+      await sendLivePhoto({ sock, send: sendBounded, chat, stillBuf: still, clipBuf: clip,
         caption: action.caption || '🌌 Peace-xmd live photo — long-press 🥷🏼',
         prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent, assoc });
       break; }
     case 'products': {
       const headerImage = houseCardArt('assets/cards/breakthrough-lotus.jpg');
-      await sendProductList({ sock, chat, headerImage,
+      await sendProductList({ sock, send: sendBounded, chat, headerImage,
         prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent });
       break; }
     case 'voalbum': {
@@ -1007,7 +1008,7 @@ async function runAction(action, msg, chat, replyText = '') {
           { quoted: msg });
         break;
       }
-      await sendVoAlbum({ sock, chat, items,
+      await sendVoAlbum({ sock, send: sendBounded, chat, items,
         prepare: prepareWAMessageMedia, generate: generateWAMessageFromContent });
       if (failed) await sock.sendMessage(chat, { text:
         `⚠️ Album sent with ${items.length}; ${failed} download(s) failed.` },
@@ -2106,8 +2107,13 @@ async function start() {
       if (trackSelf(chat)) selfGuard.noteSent(sent?.key?.id, isSelfChat(chat));
       // Delivery ledger (item 3): every real send recorded.
       const kind = contentKind(content);
+      const dctx = peace._deliveryCtx?.chat === chat &&
+        Date.now() - peace._deliveryCtx.at < 120000
+        ? peace._deliveryCtx : {};
       if (kind && sent?.key?.id) peace.delivery.record(
-        { id: sent.key.id, chat, kind, state: 'sent' });
+        { id: sent.key.id, chat, kind, state: 'sent',
+          cmd: dctx.cmd, worldId: dctx.worldId,
+          correlationId: dctx.correlationId });
       return sent;
     } catch (e) {
       const kind = contentKind(content);
@@ -2132,8 +2138,13 @@ async function start() {
     if (trackSelf(chat)) selfGuard.noteSent(opts?.messageId, isSelfChat(chat));
     try {
       const out = await origRelay(chat, message, opts);
+      const dctx = peace._deliveryCtx?.chat === chat &&
+        Date.now() - peace._deliveryCtx.at < 120000
+        ? peace._deliveryCtx : {};
       if (opts?.messageId) peace.delivery.record(
-        { id: opts.messageId, chat, kind: 'card', state: 'sent' });
+        { id: opts.messageId, chat, kind: 'card', state: 'sent',
+          cmd: dctx.cmd, worldId: dctx.worldId,
+          correlationId: dctx.correlationId });
       return out;
     } catch (e) {
       if (opts?.messageId) peace.delivery.record(
@@ -2360,6 +2371,18 @@ async function start() {
         await sendBounded(id, { text: (typeof g.goodbyeText === 'string' && g.goodbyeText ? g.goodbyeText : '👋 @user left.')
           .replaceAll('@user', tag), mentions: [p] },
           undefined, 'goodbye', 15000).catch(() => {});
+      // Event stickers (audit): admin opt-in per category
+      // (.stickerpack events welcome on), house art only,
+      // flood-paused like welcome text, failure never blocks.
+      const evName = action === 'add' ? 'welcome'
+        : action === 'remove' ? 'goodbye' : null;
+      const evSticker = evName && !joinFlood
+        ? stickerById(stickerForEvent(g, evName)) : null;
+      if (evSticker) {
+        try { await sendBounded(id,
+          { sticker: await toSticker(houseCardArt(evSticker.file)) },
+          undefined, 'sticker-event', 15000); } catch {}
+      }
     }
   });
 
@@ -2420,19 +2443,22 @@ async function start() {
           // — src/statusauto.js. Never silent again.
           enqueueStatusAuto({ sock, db: peace.db, msg, type },
             auto => { if (auto?.viewed || auto?.reacted) peace.save?.(); });
-          if (st.statussaver && !(type === 'append' && lowMem()) && peace.owner && msg.key.participant &&
+          { const saverWho = msg.key.participantAlt || msg.key.participant;
+          if (st.statussaver && !(type === 'append' && lowMem()) && peace.owner && saverWho &&
               (msg.message?.imageMessage || msg.message?.videoMessage ||
                msg.message?.audioMessage)) {
             const kind = msg.message.imageMessage ? 'image'
               : msg.message.videoMessage ? 'video' : 'audio';
-            const buf = await dlMedia(msg, 64).catch(() => null);
-            if (buf) await sendBounded(peace.owner, { [kind]: buf,
-              caption: `💾 Status from ${tagOf(msg.key.participant)}` +
-                `${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption
-                  ? `: ${msg.message.imageMessage?.caption || msg.message.videoMessage?.caption}` : ''}`,
-              mentions: [msg.key.participant] }, undefined,
-              'status saver', 30000, 'owner').catch(() => {});
-          }
+            const cap = msg.message.imageMessage?.caption || msg.message.videoMessage?.caption || '';
+            // Off the message loop: download+send never blocks commands.
+            setImmediate(async () => {
+              const buf = await dlMedia(msg, 64).catch(() => null);
+              if (buf) await sendBounded(peace.owner, { [kind]: buf,
+                caption: `💾 Status from ${tagOf(saverWho)}${cap ? `: ${cap}` : ''}`,
+                mentions: [saverWho] }, undefined,
+                'status saver', 30000, 'owner').catch(() => {});
+            });
+          } }
           const r = parseStatusReaction(msg);
           if (r) {
             recordStatusReaction(peace.db, r);

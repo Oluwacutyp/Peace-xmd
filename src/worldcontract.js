@@ -37,7 +37,7 @@ export const WORLD_PROFILES = {
     blurb: 'Sects, realms, cultivation, story and Galaxy economy open; street crime/clash locked. Nothing resets.' },
   blend: { name: 'Blend', grants: ['cultivation', 'crime', 'economy',
       'social', 'group', 'tools', 'games', 'trading'], denies: [],
-    blurb: 'Both worlds on one character and one wallet: Galaxy rewards and street money share one ledger, one heat, one net worth — no double-dip realms. Nothing resets.' },
+    blurb: 'Both worlds on one character and one wallet: Galaxy rewards and street money share one ledger, one heat, one net worth — no double-dip realms. Both roads run at 85% reward (Blend coefficient) because one character eats from both tables. Nothing resets.' },
 };
 export const profileOf = mode =>
   WORLD_PROFILES[mode === 'galaxy' ? 'cultivation' : mode] ||
@@ -62,10 +62,34 @@ export function modeDenies(mode, name = '', category = '', sub = '',
     ? declared : capabilityOf(name, category, sub);
   return profileOf(mode).denies.includes(capName) ? capName : null;
 }
+// Reward coefficients (full audit 6): Blend is a balancing
+// ruleset, not both feature sets left open. One character eating
+// from both tables earns cultivation and crime rewards at 85%;
+// shared economy/social/tools stay 100% in every mode. Pure modes
+// earn their own road at 100% (the other road is locked, coeff 0
+// is never reached because modeDenies fires first). Applied at
+// the faucets: .cultivate qi (jianghu) and clash loot (engine),
+// named in both receipts — never a silent tax.
+export const MODE_COEFFICIENTS = {
+  real: { crime: 1, cultivation: 0, economy: 1, social: 1 },
+  cultivation: { crime: 0, cultivation: 1, economy: 1, social: 1 },
+  blend: { crime: 0.85, cultivation: 0.85, economy: 1, social: 1 },
+};
+export const coefficientFor = (mode, capability) => {
+  const table = MODE_COEFFICIENTS[mode === 'galaxy' ? 'cultivation' : mode]
+    || MODE_COEFFICIENTS.blend;
+  const v = table[capability];
+  return Number.isFinite(v) ? v : 1;
+};
+export const applyCoefficient = (amount, mode, capability) =>
+  Math.round(num(amount) * coefficientFor(mode, capability));
 export const modePreview = mode => {
   const p = profileOf(mode);
+  const key = mode === 'galaxy' ? 'cultivation' : mode;
+  const c = MODE_COEFFICIENTS[key] || MODE_COEFFICIENTS.blend;
   return `${p.blurb}\nOpen: ${p.grants.join(', ')}` +
-    (p.denies.length ? `\nLocked: ${p.denies.join(', ')}` : '\nLocked: nothing');
+    (p.denies.length ? `\nLocked: ${p.denies.join(', ')}` : '\nLocked: nothing') +
+    `\nReward coefficients: cultivation ×${c.cultivation} · crime ×${c.crime} · economy ×${c.economy}`;
 };
 
 // ── Canonical power vector ──────────────────────────────────────────
@@ -159,6 +183,34 @@ export const scalarPower = (vector, profile = 'combat') => {
 };
 export const powerLines = vector =>
   Object.entries(vector).map(([k, v]) => `${k} ${v}`).join(' · ');
+
+// Pet + regalia power (audit residue): both were real power on
+// novel surfaces (heirDuelPower counted regalia, pet fought beside
+// you) yet absent from the one vector, so tournament/standing
+// disagreed with the duel card. Constants live HERE; novelsystems
+// delegates regaliaPower to this so the tables cannot drift.
+export const REGALIA_POWER = { crown: 60, robe: 40, seal: 40, scepter: 80 };
+export const REGALIA_SET_BONUSES = { 2: 20, 3: 50, 4: 120 };
+export function regaliaPowerOf(novel) {
+  const n = plain(novel) ? novel : {};
+  const pieces = (Array.isArray(n.regalia) ? n.regalia : [])
+    .filter(id => Object.hasOwn(REGALIA_POWER, id));
+  const provenance = (Array.isArray(n.provenanceVerified)
+    ? n.provenanceVerified : []).filter(id => pieces.includes(id)).length * 10;
+  return pieces.reduce((sum, id) => sum + REGALIA_POWER[id], 0) +
+    (REGALIA_SET_BONUSES[pieces.length] || 0) + provenance;
+}
+// Pet power not already riding in retinue: adopt pushes the pet
+// into servants on one path only, so count the novel pet exactly
+// when no pet servant carries it — never twice, never zero.
+export function petPowerOf(j) {
+  const jj = plain(j) ? j : {};
+  const pet = plain(jj.novel) ? jj.novel.pet : null;
+  if (!plain(pet) || !Number.isFinite(pet.power)) return 0;
+  const carried = (Array.isArray(jj.servants) ? jj.servants : [])
+    .some(s => plain(s) && s.pet);
+  return carried ? 0 : cap(pet.power, 0, 1e9);
+}
 
 // ── Resource registry ───────────────────────────────────────────────
 // Every counter declares earn/spend/scope/tradeable. `.realm
@@ -277,6 +329,15 @@ function healInstance(x, kind, taken) {
       x.acquiredAt >= 946684800000 &&
       x.acquiredAt <= Date.now() + 86400000
     ? Math.floor(x.acquiredAt) : Date.now();
+  x.owner = typeof x.owner === 'string' ? x.owner.slice(0,80) : '';
+  x.location = typeof x.location === 'string' ? x.location.slice(0,80) : '';
+  if (!Array.isArray(x.history)) x.history = [];
+  x.history = x.history.filter(h=>plain(h)).slice(-20);
+  // Condition decay from age: 1pt/week since acquisition, floor 20
+  // unless serviced (state.servicedAt resets the clock).
+  const ageBase = Number.isFinite(x.state?.servicedAt) ? x.state.servicedAt : x.acquiredAt;
+  if (Number.isFinite(ageBase)) { const weeks = Math.floor((Date.now()-ageBase)/6048e5);
+    if (weeks > 0) x.condition = Math.max(20, x.condition - Math.min(30, weeks)); }
   x.visualSeed = Number.isFinite(x.visualSeed)
     ? Math.abs(Math.floor(x.visualSeed)) % 1000000000
     : Math.floor(Math.random() * 1e9);
@@ -284,7 +345,7 @@ function healInstance(x, kind, taken) {
 }
 export function syncInstances(u, kind, counts) {
   if (!plain(u)) return [];
-  const key = kind === 'car' ? 'carInstances' : 'landInstances';
+  const key = kind === 'car' ? 'carInstances' : kind === 'building' ? 'buildingInstances' : 'landInstances';
   if (!Array.isArray(u[key])) u[key] = [];
   u[key] = u[key].filter(x => plain(x) && typeof x.catalogId === 'string')
     .slice(0, 500);
@@ -317,6 +378,30 @@ export function syncInstances(u, kind, counts) {
 export function instanceFor(u, kind, counts, catalogId) {
   return syncInstances(u, kind, counts)
     .find(x => x.catalogId === catalogId) || null;
+}
+// Persist instances for every character before a save (audit):
+// instances minted only on garage/land reads meant a restart
+// could lose condition/identity for owners who never looked.
+// Bounded scan; only characters holding counts/instances sync.
+export function syncAllInstances(db, capUsers = 5000) {
+  let users = 0, synced = 0;
+  const scopes = plain(db?.scopes) ? Object.values(db.scopes) : [];
+  for (const scope of scopes) {
+    const map = plain(scope?.users) ? scope.users : {};
+    for (const u of Object.values(map)) {
+      if (++users > capUsers) return { users, synced };
+      if (!plain(u)) continue;
+      let touched = false;
+      if (plain(u.cars) && Object.keys(u.cars).length) {
+        syncInstances(u, 'car', u.cars); touched = true; }
+      if (plain(u.land) && Object.keys(u.land).length) {
+        syncInstances(u, 'land', u.land); touched = true; }
+      if (plain(u.buildings) && Object.keys(u.buildings).length) {
+        syncInstances(u, 'building', u.buildings); touched = true; }
+      if (touched) synced++;
+    }
+  }
+  return { users, synced };
 }
 // Display/inspection lines for owned instances (audit residue:
 // instances were minted but never shown). Reading heals legacy
@@ -380,3 +465,13 @@ export function moveTicket(t, to, note = '') {
   if (to === 'closed') t.closedAt = Date.now();
   return t;
 }
+
+// Declared cross-track synergies (audit 4.2): every injection of one
+// track into another is named here with its rate — no silent feeds.
+export const SYNERGIES=[
+ ['sect errand','contribution + qi','errand pays contribution, stones and +15 qi (declared)'],
+ ['cores absorb','qi + system XP','1 core = 15 qi + 8 system XP'],
+ ['donate/tribute','contribution','donation buys sect standing only, never qi/body/cash'],
+ ['dual session','qi + body','one budget split 65/35, no backfill'],
+ ['decision/consolidate','insight','insight unsticks gates, never converts to power']];
+export const synergyLines=()=>SYNERGIES.map(([a,b,c])=>`• ${a} → ${b}: ${c}`).join('\n');

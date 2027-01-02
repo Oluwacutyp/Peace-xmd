@@ -12,6 +12,9 @@ import { attachComposed } from './cardart.js';
 import { existingOperative } from './geography.js';
 import { waitText, doorReply } from './corepack.js';
 import { energyGate } from './energy.js';
+import { regaliaPowerOf } from './worldcontract.js';
+import { NOVEL_CARD_FAMILIES, novelCardFile, novelSysLore } from './novelcards.js';
+export { NOVEL_CARD_FAMILIES, novelCardFile } from './novelcards.js';
 import { novelPlain, novelInt, novelStr, novelCleanPools,
   novelCleanBondPools, novelWorldClean, novelCounter,
   HALL_UPGRADES } from './novelworld.js';
@@ -15342,50 +15345,6 @@ const novelDoor = (ctx, usage, subs) => {
 // tools/generate-novelsystems-art.py under assets/cards/novelsystems/.
 // Caption keeps the command's own title/story; missing asset leaves
 // the reply unchanged; existing media never displaced; 🎨 door kept.
-export const NOVEL_CARD_FAMILIES = ['forgery', 'dissent', 'lock',
-  'forfeit', 'reprieve', 'royalty', 'reunion', 'resonance', 'sunset',
-  'claim', 'ultimate', 'endowment', 'release', 'graduation',
-  'dividend', 'yield', 'panel', 'buyback', 'sect', 'mission',
-  'enlighten', 'fame', 'hunger', 'moon', 'vault', 'blood', 'qi',
-  'pack', 'pet', 'pill', 'guild', 'heir', 'regent', 'stable',
-  'patent', 'hunter', 'treaty', 'regalia', 'jianghu'];
-const NOVEL_ROOTS = NOVEL_CARD_FAMILIES.slice(0, 18);
-const NOVEL_THEMES = [
-  [/pet|beast|companion/, 'pet'],
-  [/pill|poison|antidote|recipe/, 'pill'],
-  [/stable|mount|league|household/, 'stable'],
-  [/patent|vaccine/, 'patent'],
-  [/hunter|bounty/, 'hunter'],
-  [/treaty/, 'treaty'],
-  [/regalia|provenance|relic/, 'regalia'],
-  [/heir|reincarnat|pastlife|rival/, 'heir'],
-  [/mayor|regent|decree|tax|settlement|citizen/, 'regent'],
-  [/guild|raid|faction/, 'guild'],
-  [/precedent|dissent/, 'dissent'],
-  [/auction|consignment/, 'buyback'],
-  [/trait|death/, 'blood'],
-  [/sect|disciple|exam|elder|knight/, 'sect'],
-  [/mission|quest/, 'mission'],
-  [/enlighten|comprehension/, 'enlighten'],
-  [/manual|merit|vault|library/, 'vault'],
-  [/fame|ladder|rating|title/, 'fame'],
-  [/hunger/, 'hunger'], [/moon/, 'moon'],
-  [/blood|soul/, 'blood'],
-  [/pack|chess/, 'pack'],
-  [/qi|core|absorb|stage|evol|ascension|spirittree|tide|mutation|curse|world/, 'qi']];
-export const novelCardFile = input => {
-  const t = String(input || '').toLowerCase().slice(0, 200);
-  const first = t.split(/[^a-z]+/).filter(Boolean)[0] || '';
-  let fam = NOVEL_ROOTS.find(r => first === r || first.startsWith(r));
-  if (!fam) for (const [re, id] of NOVEL_THEMES)
-    if (re.test(first)) { fam = id; break; }
-  if (!fam) for (const [re, id] of NOVEL_THEMES)
-    if (re.test(t)) { fam = id; break; }
-  if (!fam) fam = NOVEL_ROOTS.find(r => t.includes(r)) || 'jianghu';
-  return `novelsystems/${fam}.jpg`;
-};
-// Per-command composed card (own name + seeded scene, family
-// palette); the family-hall JPEG is only the fallback now.
 const attachNovelCard = (out, input, display) => {
   const file = novelCardFile(input);
   const fam = file.split('/')[1].replace('.jpg', '');
@@ -15394,20 +15353,6 @@ const attachNovelCard = (out, input, display) => {
     .trim().slice(0, 60) || fam;
   return attachComposed(out, `${fam}|${name.toLowerCase()}`, `📖 ${name}`,
     `${fam.replace(/^./, c => c.toUpperCase())} Hall`, file);
-};
-const novelSysLore = o => {
-  const name = String(o.cmdName || 'novel').slice(0, 40);
-  const title = String(o.title || name).toLowerCase().slice(0, 90);
-  let h = 0; for (const c of name) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  const tales = [
-    `Old clerks still whisper of the ${title} — every stone that moves here leaves a name in the ledger.`,
-    `The ${title} began as a dare between rival halls; now the whole jianghu watches its pools.`,
-    `Lanterns burn late over the ${title}, where precedents are cited like swords are drawn.`,
-    `They say the ${title} remembers every holder — compound wisely, and it remembers you kindly.`,
-    `In the ${title}, royalties flow to the patient and precedents crown the bold.`,
-    `A single close in the ${title} can echo for a season; the skim always tells the story.`];
-  return { story: tales[h % tales.length].slice(0, 180),
-    art: `.imagine photorealistic ${title} scene, ancient sect auction hall, glowing spirit stones, cinematic lantern light`.slice(0, 200) };
 };
 // Compound/royalty receipt narration: the shared deed helpers
 // (compoundSkimPool / citeClaimPrecedent / claimRoyaltyPools /
@@ -15979,10 +15924,11 @@ export const REGALIA = {
 export const REGALIA_SET_BONUSES = { 2: 20, 3: 50, 4: 120 };
 export const regaliaSetBonus = n =>
   REGALIA_SET_BONUSES[(n.regalia || []).filter(id => REGALIA[id]).length] || 0;
-export const regaliaPower = n =>
-  (n.regalia || []).reduce((sum, id) => sum + (REGALIA[id]?.[3] || 0), 0)
-  + regaliaSetBonus(n) // wave 9 set bonuses (.heirset)
-  + provenancePowerBonus(n); // wave 12 verified provenance (.relicprovenance)
+// One regalia arithmetic (worldcontract): duel card and the
+// canonical PowerVector read the same number, set bonus +
+// provenance included. REGALIA above stays the name/cost table;
+// its power column is pinned equal to REGALIA_POWER by test.
+export const regaliaPower = n => regaliaPowerOf(n);
 export const SECT_DECREES = {
   tribute: ['🧾', 'Tribute Decree', 'Native tribute merit +25% for the sect'],
   martial: ['⚔️', 'Martial Decree', 'Heir-duel merit +50% for the sect'],

@@ -34,14 +34,14 @@ import { recordRecent, personalMenu, onboardingReply, contextualHelp,
   accessPrefsOf, applyAccess, invalidateHome, recordUndo,
   CONFIRM_THRESHOLD, favsOf, bestNext } from './discovery.js';
 import { antilinkMode } from './groupguards.js';
-import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue, cleanGameChat, filterMap, touchLastCmd } from './defence.js';
+import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLimitOf, sanitizeQueue, cleanGameChat, filterMap, touchLastCmd, enqueueModReview } from './defence.js';
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
-import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanceLines, outcomeText } from './worldcontract.js';
+import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, syncAllInstances, instanceLines, outcomeText, applyCoefficient, coefficientFor } from './worldcontract.js';
 import { marketHeatMult, communityModeForChat } from './auditnext.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
-import { emitEvent } from './auditnext.js';
+import { emitEvent, registerFactRegistry } from './auditnext.js';
 import { takeTextFormAnswer } from './nativeform.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
@@ -1098,6 +1098,7 @@ export function sanitizeUserState(u) {
   return u;
 }
 
+registerFactRegistry(() => ALL_COMMANDS);
 export class Peace {
   constructor({ file = null, rng = Math.random, owner = '', ownerName = '', fetchImpl = null, downloader = null, maker = null, searcher = null } = {}) {
     this._ownerNameOpt = ownerName;
@@ -1229,6 +1230,7 @@ export class Peace {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = this.file + '.tmp';
       const t0 = Date.now();
+      try { syncAllInstances(this.db); } catch {}
       const payload = JSON.stringify(this.db, compactReplacer);
       fs.writeFileSync(tmp, payload);
       this._saveMs = Date.now() - t0; this._saveBytes = payload.length;
@@ -1475,6 +1477,10 @@ export class Peace {
       jkey = journalKey({ chat, from, text: namedText,
         msgId: opts.msgId || randomBytes(6).toString('hex') });
       opts._jkey = jkey;
+      // Delivery join context: adapter sends during this command
+      // stamp cmd/world/correlation onto ledger rows.
+      this._deliveryCtx = { cmd: tcmd, chat, worldId: scope,
+        correlationId: jkey, at: Date.now() };
       const begun = journalBegin(this.db,
         { key: jkey, chat, from, text: namedText, kind: jkind });
       if (begun.duplicate)
@@ -1579,6 +1585,11 @@ export class Peace {
   }
   _handle({ from, name = '', chat = '', text = '', mentions = [], isGroup = false, isAdmin = false, botAdmin = false, botJid = '', msgKind = '', statusMention = false, quotedFrom = '', selfCmd = false, meta = null, _confirmed = '' }) {
     const raw = String(text).trim();
+    // Every auto-guard action queues for admin review (.warnings queue).
+    const modQ = (rule, action, warns = null) => { try {
+      const g = this.db.groups?.[chat];
+      if (g) enqueueModReview(g, { from, rule, action,
+        snippet: raw, warns }); } catch {} };
     if (!plainObj(this.db.settings))
       this.db.settings = { mode: 'public', prefix: '.', anticall: false };
     if (!plainObj(this.db.groups)) this.db.groups = {};
@@ -1624,12 +1635,12 @@ export class Peace {
       // vanished). Flood/raid still warns/kicks; only plain
       // spam messages are deleted.
       const isCmd = /^[.!/#]\w+/.test(raw);
-      if (hit.kind === 'raid') { this.save();
+      if (hit.kind === 'raid') { modQ('antispam-raid', 'delete'); this.save();
         const r = defenceReply('raid', hit);
         return { text: r.text, buttons: r.buttons, mentions: [from],
           ...(isCmd ? {} : { action: { type: 'deleteCurrent' } }) }; }
       if (hit.kind === 'flood') {
-        const n = bumpWarn(g, from);
+        const n = bumpWarn(g, from); modQ('antispam-flood', n >= warnLimitOf(g) ? 'kick' : 'warn+delete', n);
         const limit = warnLimitOf(g);
         const r = defenceReply('flood', { name, warns: n, limit });
         if (n >= limit) { clearWarn(g, from); this.save();
@@ -1648,7 +1659,7 @@ export class Peace {
       const linkMode = isGroup && g && !isAdmin && /(chat\.whatsapp\.com|https?:\/\/)/i.test(raw)
         ? antilinkMode(g) : 'off';
       if (linkMode === 'kick') {
-        const n = bumpWarn(g, from);
+        const n = bumpWarn(g, from); modQ('antilink', n >= warnLimitOf(g) ? 'kick' : 'warn+delete', n);
         const limit = warnLimitOf(g); this.save();
         if (n >= limit) { clearWarn(g, from); this.save();
           return { text: `🚫 @${from.split('@')[0]} link-posting — kicked at ${limit} warnings.`,
@@ -1657,16 +1668,16 @@ export class Peace {
         return { text: `🚫 @${from.split('@')[0]} links are not allowed here. Warning ${n}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
-      if (linkMode === 'delete')
-        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
-      if (linkMode === 'warn')
+      if (linkMode === 'delete') { modQ('antilink', 'delete');
+        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } }; }
+      if (linkMode === 'warn') { modQ('antilink', 'warn+delete');
         return { text: `🚫 @${from.split('@')[0]} links are not allowed here.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antibadword === true && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw))
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
+      if (isGroup && g?.antibadword === true && !isAdmin && /\b(fuck|shit|bitch)\b/i.test(raw)) { modQ('antibadword', 'delete');
         return { text: `🤬 @${from.split('@')[0]} mind your language.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
       if (isGroup && g?.antitag === true && !isAdmin && mentions.length >= 5) {
-        const n = bumpWarn(g, from);
+        const n = bumpWarn(g, from); modQ('antitag', n >= warnLimitOf(g) ? 'kick' : 'warn+delete', n);
         const limit = warnLimitOf(g); this.save();
         if (n >= limit) { clearWarn(g, from); this.save();
           return { text: `🚫 @${from.split('@')[0]} mass-tagging — kicked at ${limit} warnings.`,
@@ -1675,26 +1686,26 @@ export class Peace {
         return { text: `🏷️ @${from.split('@')[0]} mass-tagging is not allowed. Warning ${n}/${limit}.`,
           buttons: [], mentions: [from], action: { type: 'deleteCurrent' } };
       }
-      if (isGroup && g?.antigm === true && !isAdmin && (mentions.length >= 10 || /@(everyone|all|group)\b/i.test(raw)))
+      if (isGroup && g?.antigm === true && !isAdmin && (mentions.length >= 10 || /@(everyone|all|group)\b/i.test(raw))) { modQ('antigm', 'delete');
         return { text: `🚫 @${from.split('@')[0]} group-mention spam is not allowed here.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antigst === true && !isAdmin && msgKind === 'groupstatus')
-        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antistatusmention === true && !isAdmin && statusMention)
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
+      if (isGroup && g?.antigst === true && !isAdmin && msgKind === 'groupstatus') { modQ('antigst', 'delete');
+        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } }; }
+      if (isGroup && g?.antistatusmention === true && !isAdmin && statusMention) { modQ('antistatusmention', 'delete');
         return { text: `🚫 @${from.split('@')[0]} status mentions are not allowed here.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antiviewonce === true && !isAdmin && msgKind === 'viewonce')
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
+      if (isGroup && g?.antiviewonce === true && !isAdmin && msgKind === 'viewonce') { modQ('antiviewonce', 'delete');
         return { text: `👁️ @${from.split('@')[0]} view-once media is not allowed here.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antisticker === true && !isAdmin && msgKind === 'sticker')
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
+      if (isGroup && g?.antisticker === true && !isAdmin && msgKind === 'sticker') { modQ('antisticker', 'delete');
         return { text: `🚫 @${from.split('@')[0]} stickers are not allowed here.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
-      if (isGroup && g?.antibot === true && msgKind === 'bot')
-        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } };
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
+      if (isGroup && g?.antibot === true && msgKind === 'bot') { modQ('antibot', 'delete');
+        return { text: '', buttons: [], mentions: [], action: { type: 'deleteCurrent' } }; }
       if (isGroup && g?.antitagadmin === true && !isAdmin && mentions.length &&
-          (g.admins || []).some(id => mentions.includes(id)))
+          (g.admins || []).some(id => mentions.includes(id))) { modQ('antitagadmin', 'delete');
         return { text: `🚫 @${from.split('@')[0]} do not tag admins.`, buttons: [],
-          mentions: [from], action: { type: 'deleteCurrent' } };
+          mentions: [from], action: { type: 'deleteCurrent' } }; }
       const fmap = { ...filterMap(this.db, isGroup ? 'group' : 'dm'),
         ...filterMap(this.db, 'chat', chat) };
       if (msgKind === 'image' && resolveSetting(this.db, 'autosticker', { chat: isGroup ? chat : '' }).value)
@@ -2322,7 +2333,10 @@ export class Peace {
         if (up>0){ const paid=Math.min(up,u.wallet+u.bank); const fromPocket=Math.min(paid,u.wallet); u.wallet-=fromPocket; u.bank-=paid-fromPocket;
           upNote=` 🚗 Car upkeep ${fmt(up)} — paid ${fmt(paid)}${paid<up?` · unpaid ${fmt(up-paid)} (clout at risk, sell a car: .sellcar)`:''}.`; }
         const prof = PROFILES[emphasisOf(this.db, chat, from)];
-        return R(`🎁 Daily ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)} — reserve solvency, no phantom pay)` : ''}.${upNote} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}${defaultNotes.length ? '\n' + defaultNotes.join('\n') : ''}\n${prof.icon} ${prof.label} focus — ${prof.home}`, prof.doors.map(([label,id])=>({label,id})));
+        return R(outcomeText({ title: `🎁 Daily ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)} — reserve solvency, no phantom pay)` : ''}`,
+          changes: [{label:'Wallet',after:u.wallet},{label:'Bank',after:u.bank}],
+          consequences: [upNote.trim(), ...defaultNotes].filter(Boolean),
+          next: [`${prof.icon} ${prof.label} focus — ${prof.home}`] }), prof.doors.map(([label,id])=>({label,id})));
       }
       case 'weekly': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing claimed. Bare .${cmd} to proceed.`);
@@ -2331,8 +2345,9 @@ export class Peace {
           [dailyDoor(), workDoor(), depositDoor()], '⏳ Weekly doors');
         const want = 750000 + u.level * 50000;
         const pay = treasuryPay(this.db, want, { kind: 'reward', to: from, detail: 'weekly' });
-        u.wallet += pay.paid; u.last.weekly = now(); this.gain(u, 500); recordEvent(this.db,{type:'weekly.claimed',from,amount:pay.paid});
-        return R(`🎁 Weekly ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(want)})` : ''}. Wallet: ${fmt(u.wallet)}`);
+        u.wallet += pay.paid; u.last.weekly = now(); this.gain(u, 500); recordEvent(this.db,{type:'weekly.claimed',from,amount:pay.paid}); this.emit('economy.earn',{actor:from,amount:pay.paid,detail:'weekly'});
+        return R(outcomeText({ title: `🎁 Weekly ${fmt(pay.paid)}${pay.reduced ? ` (treasury reduced from ${fmt(want)} — reserve solvency)` : ''}`,
+          changes: [{label:'Wallet',after:u.wallet}], next: ['.daily', '.wallet'] }), ['.daily', '.wallet']);
       }
       case 'work': {
         if (args.length) return R(`⚠️ .${cmd} takes no argument — “${args.join(' ').slice(0, 40)}” named, nothing earned. Bare .${cmd} to proceed.`);
@@ -2347,7 +2362,9 @@ export class Peace {
         const pay = treasuryPay(this.db, want, { kind: 'wage', to: from, detail: `work ${job}` });
         const amt = pay.paid;
         u.wallet += amt; u.last.work = now(); addFatigue(u, 6); this.gain(u, 40); recordEvent(this.db,{type:'work.done',from,amount:amt,detail:job}); this.emit('economy.earn',{actor:from,amount:amt,detail:job});
-        return R(`🧑‍💼 ${job}: earned ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)})` : ''}${wm > 1 ? ` (cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay)` : ''}. ${lab.text}. 🍂 ${season.name} wages ×${season.work}${eventsBonus > 1 ? ` · 🎉 city events +${Math.round((eventsBonus - 1) * 100)}%` : ''}. Wallet: ${fmt(u.wallet)}`, ['.work', '.daily', '.shop']);
+        return R(outcomeText({ title: `🧑‍💼 ${job}: earned ${fmt(amt)}${pay.reduced ? ` (treasury reduced from ${fmt(want)})` : ''}`,
+          why: `${lab.text}. 🍂 ${season.name} wages ×${season.work}${wm > 1 ? ` · cultivation realm ${u.jianghu.realm} +${Math.round((wm-1)*100)}% pay` : ''}${eventsBonus > 1 ? ` · 🎉 city events +${Math.round((eventsBonus - 1) * 100)}%` : ''}`,
+          changes: [{label:'Wallet',after:u.wallet}], next: ['.daily', '.shop'] }), ['.daily', '.shop']);
       }
       case 'rob': {
         const robRest = args.filter(a => !/^@/.test(a));
@@ -2605,8 +2622,11 @@ export class Peace {
         const soldWeapons = sold.some(x => /Pistol|Rifle|ODM|Nichirin|Shadow|Plasma|Sarmat|Tsar/.test(x));
         if (soldWeapons && !hasWeapon(u)) u.ammo = 0;
         const paidTotal = treasuryPay(this.db, total, { kind: 'sink', to: from, detail: 'sellall buyback' }).paid;
-        u.wallet += paidTotal; recordEvent(this.db,{type:'shop.sell',from,amount:paidTotal,detail:sold.join(',')});
-        return R(`💸 Sold ${sold.join(', ')} for ${fmt(paidTotal)} (60% market${paidTotal < total ? ', treasury reduced' : ''}).${corruptNote} Wallet: ${fmt(u.wallet)}`, ['.quicktrade', '.wallet']);
+        u.wallet += paidTotal; recordEvent(this.db,{type:'shop.sell',from,amount:paidTotal,detail:sold.join(',')}); this.emit('market.trade',{actor:from,amount:paidTotal,detail:'sellall'});
+        return R(outcomeText({ title: `💸 Sold ${sold.join(', ')} for ${fmt(paidTotal)} (60% market${paidTotal < total ? ', treasury reduced' : ''})`,
+          changes: [{label:'Wallet',after:u.wallet}],
+          consequences: [corruptNote.trim()].filter(Boolean),
+          next: ['.quicktrade', '.wallet'] }), ['.quicktrade', '.wallet']);
       }
       case 'inventory': case 'inv': {
         const rowOf = ([id, rawQ]) => { const q = qtyOf(rawQ), i = findItem(id);
@@ -2701,10 +2721,14 @@ export class Peace {
         qty = Math.min(qty, unit.cap - owned, Math.floor((u.wallet + u.bank) / unit.price));
         if (qty <= 0) return R(owned >= unit.cap ? `${unit.name} at cap ${unit.cap}.` : `Need ${fmt(unit.price)} each, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
         const pay = payFrom(u, unit.price * qty); u.units[unitId] = owned + qty;
-        recordEvent(this.db,{type:'hire',from,amount:-unit.price*qty,detail:`${qty}x ${unitId}`});
+        recordEvent(this.db,{type:'hire',from,amount:-unit.price*qty,detail:`${qty}x ${unitId}`}); this.emit('economy.spend',{actor:from,amount:-unit.price*qty,detail:`hire ${unitId}`});
         treasuryIn(this.db, unit.price * qty, { kind: 'sink', from, detail: `hire ${qty}x ${unitId}` });
         const p = this.power(u);
-        return attachItemArt(R(`⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap}).\n🎙️ ${unitLoreOf(unitId)[0]}\nPower ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.trainall', '.hq', '.clash']), unitId, `⚔️ ${unit.name}`);
+        return attachItemArt(R(outcomeText({ title: `⚔️ Hired ${qty}× ${unit.name} (${owned + qty}/${unit.cap})`,
+          summary: `🎙️ ${unitLoreOf(unitId)[0]}`,
+          changes: [{label:'Wallet',after:u.wallet},{label:'Bank',after:u.bank}],
+          consequences: [`Power ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)}`],
+          next: ['.trainall', '.hq', '.clash'] }), ['.trainall', '.hq', '.clash']), unitId, `⚔️ ${unit.name}`);
       }
       case 'trainall': case 'hireall': {
         if (args[0] !== undefined) return R(`⚠️ .${cmd} takes no argument (“${args[0]}”) — nothing trained. Bare .${cmd} cap-fills.`);
@@ -2716,9 +2740,12 @@ export class Peace {
         }
         if (!hired.length) return R('Nothing to train — caps full or wallet empty. .daily · .work earn first.', ['.daily', '.work', '.hq']);
         const p = this.power(u);
-        recordEvent(this.db,{type:'hire.all',from,amount:-spent,detail:hired.join(',')});
+        recordEvent(this.db,{type:'hire.all',from,amount:-spent,detail:hired.join(',')}); this.emit('economy.spend',{actor:from,amount:-spent,detail:'trainall'});
         treasuryIn(this.db, spent, { kind: 'sink', from, detail: 'trainall' });
-        return R(`⚔️ Trained ${hired.join(', ')} for ${fmt(spent)} (pocket+bank). Power ATK ${p.atk} DEF ${p.def}. Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`, ['.hq', '.clash', '.quicktrade']);
+        return R(outcomeText({ title: `⚔️ Trained ${hired.join(', ')} for ${fmt(spent)} (pocket+bank)`,
+          changes: [{label:'Wallet',after:u.wallet},{label:'Bank',after:u.bank}],
+          consequences: [`Power ATK ${p.atk} DEF ${p.def}`],
+          next: ['.hq', '.clash', '.quicktrade'] }), ['.hq', '.clash', '.quicktrade']);
       }
       case 'armoury': case 'sf': {
         const isSf = cmd === 'sf';
@@ -2733,10 +2760,13 @@ export class Peace {
           const cost = ladderCost(lv);
           if (u.wallet + u.bank < cost) return R(`Need ${fmt(cost)} to upgrade ${label} to Lv ${lv + 1}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`);
           const pay = payFrom(u, cost); u[key] = lv + 1;
-          recordEvent(this.db,{type:'upgrade',from,amount:-cost,detail:`${cmd} lv${lv+1}`});
+          recordEvent(this.db,{type:'upgrade',from,amount:-cost,detail:`${cmd} lv${lv+1}`}); this.emit('economy.spend',{actor:from,amount:-cost,detail:`${cmd} upgrade`});
           treasuryIn(this.db, cost, { kind: 'sink', from, detail: `${cmd} upgrade lv${lv+1}` });
           const p = this.power(u);
-          return R(`⬆️ *${label} Lv ${lv + 1} — ${tiers[lv + 1]}* · power ×${p.mult.toFixed(2)} · ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)} Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`,
+          return R(outcomeText({ title: `⬆️ *${label} Lv ${lv + 1} — ${tiers[lv + 1]}* · power ×${p.mult.toFixed(2)}`,
+            changes: [{label:'Wallet',after:u.wallet},{label:'Bank',after:u.bank}],
+            consequences: [`ATK ${p.atk} DEF ${p.def}.${pullNote(pay, fmt)}`],
+            next: ['.hq', isSf ? '.armoury' : '.sf', '.clash'] }),
             ['.hq', isSf ? '.armoury' : '.sf', '.clash']);
         }
         const rows = tiers.map((t, i) => `│ ${i === lv ? '▶' : i < lv ? '✅' : '🔒'} Lv ${i} *${t}* · ×${(1 + i * (isSf ? 0.15 : 0.1)).toFixed(2)}${i > lv ? ` · upgrade ${fmt(ladderCost(i - 1))}` : ''}`);
@@ -3025,6 +3055,14 @@ export class Peace {
           if (cf.heatAfter != null) u.heat = cf.heatAfter;
           { const before = net; net = Math.round(net * cf.lootKeptPct / 100);
             legs.push({ label: 'forces seized', amount: before - net }); }
+          // Blend coefficient (audit): both roads on one character
+          // earn crime at 85%; the held-back share stays with the
+          // victim, named as a leg — never burned, never silent.
+          { const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
+            const coeff = coefficientFor(wmode, 'crime');
+            if (coeff < 1) { const before = net;
+              net = applyCoefficient(net, wmode, 'crime');
+              legs.push({ label: `Blend ×${coeff} held back for victim`, amount: before - net }); } }
           t.wallet -= net; const tithe = gangTithe(this.db, from, net);
           recordEvent(this.db,{type:'clash.loot',from,amount:tithe.keep,detail:t.name}); this.emit('combat.result',{actor:from,amount:tithe.keep,detail:`clash vs ${t.name}`});
           u.wallet += tithe.keep; u.wins++; t.losses++; this.gain(u, 120);

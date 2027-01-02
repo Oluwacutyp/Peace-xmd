@@ -34,14 +34,20 @@ export class DeliveryLedger {
   }
   get size() { return this.ring.length; }
   get(id) { return this.byId.get(boundStr(id, 128)) || null; }
-  record({ id, chat = '', kind = 'text', state = 'sent' } = {}) {
+  record({ id, chat = '', kind = 'text', state = 'sent',
+      cmd = '', worldId = '', correlationId = '' } = {}) {
     const key = boundStr(id, 128);
     if (!key) return null;
     const existing = this.byId.get(key);
     if (existing) { this.update(key, state); return existing; }
+    // Join keys (audit): the command/world/journal correlation
+    // that produced this send, so .delivery joins ledger ↔
+    // restart journal ↔ event log instead of orphan rows.
     const entry = { id: key, chat: boundStr(chat, 128),
       kind: boundStr(kind, 32) || 'text',
       state: validState(state) ? state : 'sent',
+      cmd: boundStr(cmd, 48), worldId: boundStr(worldId, 80),
+      correlationId: boundStr(correlationId, 128),
       at: Date.now() };
     this.ring.push(entry);
     this.byId.set(entry.id, entry);
@@ -89,7 +95,8 @@ export const ledgerStateForStatus = status =>
 const ICON = { queued: '⏳', sent: '📤', delivered: '✅',
   read: '👁️', failed: '❌' };
 
-export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
+export function deliveryView(ledger, { chat = '', limit = 15,
+    journal = null } = {}) {
   if (!ledger || typeof ledger.stats !== 'function' ||
       typeof ledger.recent !== 'function')
     return '📬 *Delivery ledger* unavailable this session.';
@@ -115,9 +122,13 @@ export function deliveryView(ledger, { chat = '', limit = 15 } = {}) {
   if (!rows.length) lines.push('Nothing sent yet this boot.');
   // No raw message ids / chat digits in the view — kind, state and
   // age are what an admin acts on.
+  const jPending = new Set((journal?.pending || []).map(p => p?.key));
+  const jDone = new Set((journal?.done || []).map(p => p?.key));
   for (const e of rows)
     lines.push(`${ICON[e.state] || '•'} ${boundStr(e.kind, 32) || 'text'} ` +
+      `${e.cmd ? '.' + boundStr(e.cmd, 48) + ' · ' : ''}` +
       `${validState(e.state) ? e.state : 'sent'} · ` +
+      `${e.correlationId && jPending.has(e.correlationId) ? 'journal:pending · ' : e.correlationId && jDone.has(e.correlationId) ? 'journal:done · ' : ''}` +
       `${Math.max(0, Math.round((Date.now() -
         (Number.isFinite(e.at) ? e.at : Date.now())) / 1000))}s ago`);
   lines.push('Modes: .delivery all · .delivery journal · ' +

@@ -7,6 +7,7 @@
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 import { maxEnergy, energyGate } from './energy.js';
 import { existingOperative } from './geography.js';
+import { recordEvent } from './smdpack.js';
 
 export const PHYSIQUES = {
   vampire:   { name:'Bloodmoon Physique', desc:'Blood answers before thought. Hunger is a clock, not a mood.' },
@@ -345,6 +346,20 @@ export function trackLines(j, qiNeed, realmName) {
     `☯️ Type: ${CULT_TYPES[c.cultType].name}${c.cultType==='dual'?' — .cultivate and .bodytrain each feed BOTH tracks at a split budget; one budget split 65/35, stages never align, no backfill at any price.':''}`;
 }
 export const trialDoneBody = j => !!j.trial && (j.quests?.[j.trial.kind]||0) - (j.trial.at||0) >= (j.trial.need||1);
+export function expireFavorGrants(tc, now = Date.now()) {
+  if (!Array.isArray(tc?.favorGrants)) return [];
+  const expired = [];
+  for (const g of tc.favorGrants) {
+    if (g?.status === 'active' && g.expiresAt && g.expiresAt <= now) {
+      g.status = 'expired'; g.expiredAt = now; expired.push(g);
+      if (g.type === 'blessing' && tc.blessedSource === 'favor') { tc.blessed = false; tc.blessedSource = null; }
+      if (g.type === 'dual' && tc.cultType === 'dual') { tc.cultType = 'qi'; tc.dualAttuned = false; }
+      if (g.type === 'insight') tc.insight = Math.max(0, (tc.insight || 0) - (g.remaining ?? g.charges ?? 0));
+    } }
+  if (expired.length && !tc.favorGrants.some(g => g?.status === 'active' && g.type === tc.favor))
+    tc.favor = null;
+  return expired;
+}
 export const isFavored = j => { const c = ensureCultivation(j); return c.blessed || !!c.favor; };
 export function stuckPenalty(j) {
   const c = ensureCultivation(j);
@@ -431,10 +446,12 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
       ['.bodytrain', '.consolidate', '.decision']);
   }, ['bodybreak']);
   cmd('blessing', 'jianghu', 'Heaven blessing / favor status', ctx => {
-    const j = ensureJ(ctx.u), c = ensureCultivation(j);
-    return R(c.blessed ? '🌟 *HEAVEN-BLESSED.* Born exception: no stuck gates, breakthroughs favour you, heaven looks the other way.'
+    const j = ensureJ(ctx.u), c = ensureCultivation(j); expireFavorGrants(c);
+    const grants=(c.favorGrants||[]).filter(g=>g.status==='active');
+    return R((c.blessed ? '🌟 *HEAVEN-BLESSED.* Born exception: no stuck gates, breakthroughs favour you, heaven looks the other way.'
       : c.favor ? `👑 *Favored (${c.favor}).* An admin/owner bent the rules for you. Exceptions are a feature of every heaven.`
-      : 'No blessing, no favor. Heaven-blessed are born (~1%, more with Ancient Bloodline at .awaken). Favor is admin/owner-granted: .favor @user blessing|unstuck|dual.',
+      : 'No blessing, no favor. Heaven-blessed are born (~1%, more with Ancient Bloodline at .awaken). Favor is admin/owner-granted: .favor @user blessing|unstuck|dual.')
+      + (grants.length?`\nGrants: ${grants.map(g=>`${g.id} ${g.type}${g.type==='insight'?` (${g.remaining??g.charges} left)`:''}`).join(' · ')}`:''),
       ['.awaken', '.constitution']);
   }, ['heavenblessed', 'favored']);
   cmd('favor', 'jianghu', 'Admin/owner: grant favor exception @user blessing|unstuck|dual|insight|revoke', ctx => {
@@ -449,31 +466,47 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
     // Favor Ledger (full audit): every grant is a record; revoke
     // reverses ONLY grant effects — innate blessing survives,
     // dual permission actually ends, unspent insight is recalled.
-    if (!Array.isArray(tc.favorGrants)) tc.favorGrants = [];
+    if (!Array.isArray(tc.favorGrants)) tc.favorGrants = []; expireFavorGrants(tc);
     if (kind === 'revoke') {
-      const active = tc.favorGrants.filter(g => g && g.status === 'active');
+      const pickId = ctx.args.find(a => /^fg[0-9a-z]+$/i.test(a));
+      const active = tc.favorGrants.filter(g => g && g.status === 'active' && (!pickId || g.id === pickId));
+      if (pickId && !active.length) return R(`👑 No active grant ${pickId} on that cultivator — nothing revoked.`);
       const reversed = [];
       for (const g of active) {
-        g.status = 'revoked'; g.revokedAt = Date.now();
+        g.status = 'revoked'; g.revokedAt = Date.now(); g.revokedBy = ctx.from;
         if (g.type === 'blessing' && tc.blessedSource === 'favor') { tc.blessed = false; tc.blessedSource = null; reversed.push('blessing'); }
         if (g.type === 'dual') { if (tc.cultType === 'dual') tc.cultType = 'qi'; tc.dualAttuned = false; reversed.push('dual'); }
-        if (g.type === 'insight') { tc.insight = Math.max(0, (tc.insight || 0) - (g.charges || 5)); reversed.push('insight'); }
+        if (g.type === 'insight') { tc.insight = Math.max(0, (tc.insight || 0) - (g.remaining ?? g.charges ?? 5)); reversed.push('insight'); }
         if (g.type === 'unstuck') reversed.push('unstuck');
       }
+      try { recordEvent(ctx.peace.db, { type: 'favor.revoke', from: ctx.from,
+        detail: `${active.map(g=>g.id).join(',')||'legacy'} -> ${target}`,
+        worldId: ctx.peace.currentScope ? ctx.peace.currentScope() : ctx.chat }); } catch {}
       if (!active.length && tc.favor === 'dual' && tc.cultType === 'dual') { tc.cultType = 'qi'; tc.dualAttuned = false; reversed.push('dual (legacy)'); }
-      tc.favor = null;
+      if (!tc.favorGrants.some(g=>g.status==='active')) tc.favor = null;
       return { text: `👑 Favor revoked from @${target.split('@')[0]}${reversed.length ? ` — reversed: ${reversed.join(', ')}` : ''}${tc.blessed ? ' · 🌟 innate blessing untouched' : ''}. Rules apply again.`, buttons: [], mentions: [target] };
     }
     const grant = { id: `fg${Date.now().toString(36)}${tc.favorGrants.length}`,
       type: kind, grantedBy: ctx.from, grantedAt: Date.now(),
-      charges: kind === 'insight' ? 5 : null, status: 'active',
-      worldId: ctx.chat };
+      targetIdentity: target, characterId: target,
+      reason: ctx.args.filter(a=>!a.startsWith('@')&&a.toLowerCase()!==kind).join(' ').slice(0,120),
+      expiresAt: Date.now() + 30*864e5,
+      effectSnapshot: { blessed: !!tc.blessed, favor: tc.favor||null,
+        insight: tc.insight||0, stuck: !!tc.stuck },
+      charges: kind === 'insight' ? 5 : null,
+      remaining: kind === 'insight' ? 5 : null, useLog: [], status: 'active',
+      worldId: ctx.peace.currentScope ? ctx.peace.currentScope() : ctx.chat };
     tc.favorGrants.push(grant);
     if (tc.favorGrants.length > 50) tc.favorGrants = tc.favorGrants.slice(-50);
     if (kind === 'blessing') { if (!tc.blessed) tc.blessedSource = 'favor'; tc.blessed = true; tc.stuck = null; }
     else if (kind === 'unstuck') { tc.favor = 'unstuck'; tc.stuck = null; }
     else if (kind === 'dual') { tc.favor = 'dual'; tc.cultType = 'dual'; tc.dualAttuned = true; dualSync(tj, { attune: true }); }
-    else if (kind === 'insight') { tc.insight += 5; if (tc.stuck && tc.insight >= tc.stuck.need) tc.stuck = null; }
-    return { text: `👑 *FAVOR GRANTED (${kind})* to @${target.split('@')[0]}. The rules bend — openly, by authority.`, buttons: [], mentions: [target] };
+    else if (kind === 'insight') { tc.insight += 5;
+      if (tc.stuck && tc.insight >= tc.stuck.need) { const spent=Math.min(5,tc.stuck.need);
+        grant.remaining=5-spent; grant.useLog.push({at:Date.now(),spent,why:'unstuck gate'});
+        tc.stuck = null; } }
+    try { recordEvent(ctx.peace.db, { type: 'favor.grant', from: ctx.from,
+      detail: `${grant.id} ${kind} -> ${target}`, worldId: grant.worldId }); } catch {}
+    return { text: `👑 *FAVOR GRANTED (${kind})* to @${target.split('@')[0]} · grant ${grant.id} · expires in 30d. The rules bend — openly, by authority.`, buttons: [], mentions: [target] };
   }, [], { groupOnly: true, adminOnly: true });
 }

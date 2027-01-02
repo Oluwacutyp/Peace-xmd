@@ -122,6 +122,8 @@ export function searchStickers(query, { group = false, limit = 8 } = {}) {
     .sort((a, b) => a.stickerId.localeCompare(b.stickerId))
     .slice(0, cap);
 }
+export const stickerById = id =>
+  STICKER_MANIFEST.find(s => s.stickerId === id) || null;
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)
   || (['xmd', 'bot'].includes(String(id).toLowerCase()) ? PACKS[1] : null);

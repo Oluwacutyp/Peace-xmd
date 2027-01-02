@@ -3,8 +3,8 @@
 // Zero new deps: node:sqlite (Node 22+) when present, JSON stays
 // canonical fallback — 256MB host never carries a native module.
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { onEvent, scheduleConsequence, worldFx } from './auditnext.js';
 const plain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 let DatabaseSync=null;
@@ -29,19 +29,30 @@ export function sqliteMirror(file,payload){
     db.exec('PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT,at INTEGER);CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT)');
     const at=Date.now(); const manifest={};
     const put=db.prepare('INSERT INTO kv(k,v,at) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,at=excluded.at');
+    // Incremental mirror (audit): per-key digest in meta; only
+    // changed top-level stores are rewritten. A wallet tick no
+    // longer rewrites every store on the 256MB host. Manifest +
+    // recovery semantics unchanged (sqliteLoad verifies manifest).
+    let prevHashes={};
+    try{ prevHashes=JSON.parse(db.prepare("SELECT v FROM meta WHERE k='hashes'").get()?.v||'{}'); }catch{}
+    if(!plain(prevHashes)) prevHashes={};
+    const hashes={}; let changed=0, skipped=0;
     db.exec('BEGIN');
     const keep=new Set();
     for(const [k,v] of Object.entries(parsed)){ if(JUNK_KEY(k))continue;
       const text=JSON.stringify(v); if(text===undefined)continue;
-      keep.add(k); manifest[k]=sha256(text); put.run(k,text,at); }
+      keep.add(k); manifest[k]=sha256(text); hashes[k]=manifest[k];
+      if(prevHashes[k]===manifest[k]){ skipped++; continue; }
+      put.run(k,text,at); changed++; }
     for(const r of db.prepare('SELECT k FROM kv').all())
       if(!keep.has(r.k))db.prepare('DELETE FROM kv WHERE k=?').run(r.k);
     const meta=db.prepare('INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v');
+    meta.run('hashes',JSON.stringify(hashes));
     meta.run('savedAt',String(at)); meta.run('bytes',String(payload.length));
     meta.run('manifest',JSON.stringify(manifest));
     meta.run('payloadSha256',sha256(payload));
     db.exec('COMMIT'); db.close();
-    return {ok:true,at,bytes:payload.length,keys:keep.size};
+    return {ok:true,at,bytes:payload.length,keys:keep.size,changed,skipped};
   }catch(e){ try{db?.exec('ROLLBACK');db?.close();}catch{} return {ok:false,why:e.message}; }
 }
 export function sqliteLoad(file){
@@ -104,6 +115,17 @@ export function wireEventConsequences(){
   // Domain consequence, not just counters: a trade heats THIS
   // world's market (shop prices read it, +10% cap) and schedules
   // its own decay as a delayed consequence in the same world.
+  // Quest/faction/supply consequences (auditfinal13, restored in
+  // push-retry reconcile — auto-merge dropped it): bounded world
+  // counters other systems read, never duplicate rewards.
+  const domain=(kind,fn)=>onEvent(kind,(ev,db)=>{ const fx=worldFx(db,ev.worldId||'arena');
+    if(!fx)return null; return fn(fx,ev,db); });
+  domain('quest.complete',(fx,ev)=>{ fx.factionTrust=Math.min(1e6,(fx.factionTrust||0)+1);
+    return `faction trust +1 in ${ev.worldId}`; });
+  domain('combat.result',(fx,ev)=>{ fx.factionTrust=Math.max(0,(fx.factionTrust||0)-1);
+    return `faction trust -1 in ${ev.worldId}`; });
+  domain('economy.spend',(fx,ev)=>{ fx.districtSupply=Math.max(0,(fx.districtSupply||0)-Math.min(100,Math.abs(ev.amount||0)/10000));
+    return `district supply shifts in ${ev.worldId}`; });
   onEvent('market.trade', (ev, db) => {
     const heat = Math.min(5000, Math.abs(ev.amount || 0) / 100);
     if (!heat) return null;
@@ -208,3 +230,8 @@ export function layeredAssetSvg(u, scope = 'arena') {
 }
 export const layerCacheStats = () =>
   ({ size: layerCache.size, cap: LAYER_CACHE_CAP });
+
+export const BASELINE = { census: 3698, heapMb: 96, nodeForSqlite: '22+',
+  save: 'JSON canonical, sqlite mirror off-path hash-skip',
+  archive: 'eventLog 1000, highlights 50, importLog 500, grants 50' };
+export function baselineReport(){ return `📐 Baseline — census ${BASELINE.census} primaries · heap ${BASELINE.heapMb}MB · sqlite needs Node ${BASELINE.nodeForSqlite} (JSON fallback below) · ${BASELINE.save} · archive caps: ${BASELINE.archive}`; }
