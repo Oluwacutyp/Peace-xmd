@@ -41,11 +41,32 @@ export async function coinPrices(ctx, ids) {
     ids.join(',') + '&vs_currencies=usd,ngn&include_24hr_change=true');
   return j;
 }
+// Sensible decimals (retap: SOL printed 4dp, XRP 6dp — noise,
+// not precision). >=$10: cents. $0.01-$10: 4dp. Sub-cent: 6-8dp.
+// Trailing zeros trim to at least cents: $2.50, $87.12, $0.5235.
 export const fmtUsd = n => { const v = Number(n);
-  const dp = !Number.isFinite(v) ? 2 : Math.abs(v) >= 100 ? 2
-    : Math.abs(v) >= 1 ? 4 : 6;
-  return '$' + v.toLocaleString('en-US',
-    { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
+  if (!Number.isFinite(v)) return '$0.00';
+  const a = Math.abs(v);
+  const dp = a >= 10 ? 2 : a >= 0.01 ? 4 : a >= 0.0001 ? 6 : 8;
+  let out = v.toLocaleString('en-US',
+    { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  if (dp > 2) out = out.replace(/0+$/, '').replace(/\.$/, '.00');
+  if (/\.\d$/.test(out)) out += '0';
+  return '$' + out; };
+// Quantities never print float dust (0.30000000000000004).
+export const fmtQty = n => { const v = Number(n);
+  if (!Number.isFinite(v)) return '0';
+  return String(Math.round(v * 1e8) / 1e8); };
+// Example amounts scale with price (retap: .crypto xrp suggested
+// buying 0.01 XRP ≈ 2 cents; 0.01 BTC ≈ $1,000). ~$100 worth,
+// rounded to a clean 1/2/5 step.
+export const exampleQty = price => { const p = Number(price);
+  if (!(p > 0)) return '0.01';
+  const raw = 100 / p;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * mag)
+    .sort((x, y) => Math.abs(x - raw) - Math.abs(y - raw))[0];
+  return fmtQty(step); };
 const usd = fmtUsd;
 const ngn = n => '₦' + Math.round(Number(n)).toLocaleString('en-NG');
 const chg = n => Number.isFinite(n)
@@ -166,13 +187,13 @@ export const TRADING_COMMANDS = [
               { buttons: doors });
             const qty = qtyRaw === 'all' ? held.qty : parseFloat(qtyRaw);
             if (!(qty > 0) || qty > held.qty + 1e-12)
-              return R(`💼 You hold ${held.qty} ${SYM[id] || id.toUpperCase()} — sell that or less, or .portfolio sell ${ctx.args[1]} all`,
+              return R(`💼 You hold ${fmtQty(held.qty)} ${SYM[id] || id.toUpperCase()} — sell that or less, or .portfolio sell ${ctx.args[1]} all`,
                 { buttons: doors });
             const proceeds = qty * p.usd, cost = qty * held.avg;
             held.qty -= qty;
             if (held.qty <= 1e-12) delete u.folio[id];
             const pnl = proceeds - cost;
-            return R(`💼 *Sold ${qty} ${SYM[id] || id.toUpperCase()}* @ ${usd(p.usd)} = ${usd(proceeds)} (${ngn(qty * p.ngn)})\n` +
+            return R(`💼 *Sold ${fmtQty(qty)} ${SYM[id] || id.toUpperCase()}* @ ${usd(p.usd)} = ${usd(proceeds)} (${ngn(qty * p.ngn)})\n` +
               `Realised PnL: ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)} vs avg entry ${usd(held.avg)}`,
               { buttons: doors });
           }
@@ -184,15 +205,15 @@ export const TRADING_COMMANDS = [
           const cur = held || { qty: 0, avg: 0 };
           cur.avg = (cur.qty * cur.avg + qty * p.usd) / (cur.qty + qty);
           cur.qty += qty; u.folio[id] = cur;
-          return R(`💼 *Added ${qty} ${SYM[id] || id.toUpperCase()}* @ ${usd(p.usd)} (${ngn(qty * p.ngn)})\n` +
-            `Now holding ${cur.qty} · avg entry ${usd(cur.avg)} · .portfolio for live PnL`,
+          return R(`💼 *Added ${fmtQty(qty)} ${SYM[id] || id.toUpperCase()}* @ ${usd(p.usd)} (${ngn(qty * p.ngn)})\n` +
+            `Now holding ${fmtQty(cur.qty)} · avg entry ${usd(cur.avg)} · .portfolio for live PnL`,
             { buttons: doors });
         } catch (e) { return fail(e); }
       }
       const ids = Object.keys(u.folio);
       if (!ids.length) return R(
         '💼 *Your portfolio is empty* — paper desk, live prices, no real money.\n' +
-        'Start: .portfolio add btc 0.01 · .portfolio add eth 0.5\n' +
+        'Start: .portfolio add btc 0.001 · .portfolio add eth 0.05 · .portfolio add xrp 50\n' +
         'Then .portfolio shows live value + PnL in $ and ₦.',
         { buttons: [{ label: '📈 See live desk', id: '.desk' },
           { label: '🪙 BTC price', id: '.crypto btc' }, ...doors.slice(2)] });
@@ -201,10 +222,10 @@ export const TRADING_COMMANDS = [
         let totUsd = 0, totCost = 0, totNgn = 0;
         const rows = ids.map(id => {
           const h = u.folio[id], p = prices[id];
-          if (!p) return `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${h.qty} · price source missed it`;
+          if (!p) return `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${fmtQty(h.qty)} · price source missed it`;
           const val = h.qty * p.usd, pnl = val - h.qty * h.avg;
           totUsd += val; totCost += h.qty * h.avg; totNgn += h.qty * p.ngn;
-          return `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${h.qty} @ ${usd(p.usd)} = *${usd(val)}* (${ngn(h.qty * p.ngn)})\n` +
+          return `│ 🪙 *${SYM[id] || id.toUpperCase()}* ${fmtQty(h.qty)} @ ${usd(p.usd)} = *${usd(val)}* (${ngn(h.qty * p.ngn)})\n` +
             `│    avg ${usd(h.avg)} · PnL ${pnl >= 0 ? '🟢 +' : '🔴 '}${usd(pnl)}${chg(p.usd_24h_change)}`;
         });
         const pnl = totUsd - totCost;

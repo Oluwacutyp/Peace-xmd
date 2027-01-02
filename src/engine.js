@@ -42,6 +42,7 @@ import { modeDenies, profileOf, powerVector, scalarPower, syncInstances, instanc
 import { marketHeatMult, communityModeForChat } from './auditnext.js';
 import { sqliteMirror, sqliteLoad, wireEventConsequences } from './auditrest.js';
 import { emitEvent } from './auditnext.js';
+import { takeTextFormAnswer } from './nativeform.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
@@ -1618,21 +1619,26 @@ export class Peace {
         this.db.groups[chat]?.antispam === true) {
       const g = this.db.groups[chat];
       const hit = trackDefence(g, from);
+      // A command bubble is never deleted (retap: rapid retap
+      // testing crossed the flood line and the command itself
+      // vanished). Flood/raid still warns/kicks; only plain
+      // spam messages are deleted.
+      const isCmd = /^[.!/#]\w+/.test(raw);
       if (hit.kind === 'raid') { this.save();
         const r = defenceReply('raid', hit);
         return { text: r.text, buttons: r.buttons, mentions: [from],
-          action: { type: 'deleteCurrent' } }; }
+          ...(isCmd ? {} : { action: { type: 'deleteCurrent' } }) }; }
       if (hit.kind === 'flood') {
         const n = bumpWarn(g, from);
         const limit = warnLimitOf(g);
         const r = defenceReply('flood', { name, warns: n, limit });
         if (n >= limit) { clearWarn(g, from); this.save();
           return { text: r.text, buttons: r.buttons, mentions: [from],
-            actions: [{ type: 'deleteCurrent' },
+            actions: [...(isCmd ? [] : [{ type: 'deleteCurrent' }]),
               { type: 'participants', op: 'remove', targets: [from] }] }; }
         this.save();
         return { text: r.text, buttons: r.buttons, mentions: [from],
-          action: { type: 'deleteCurrent' } }; }
+          ...(isCmd ? {} : { action: { type: 'deleteCurrent' } }) }; }
     }
     const prefix = prefixOf(this.db);
     const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1699,6 +1705,12 @@ export class Peace {
       if (fhit && !isOwnerEarly) return { text: fhit[1], buttons: [], mentions: [] };
       const afkHit = mentions.map(id => this.db.users[id]).find(u => u?.afk);
       if (afkHit) return { text: `💤 ${afkHit.name} is AFK: ${String(afkHit.afk).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').slice(0, 200)}`, buttons: [], mentions };
+      // Typed form answers (retap: plain answers were ignored —
+      // only button payloads advanced .nativeform). An open
+      // form for THIS person in THIS chat claims their plain
+      // text before games/natural routing; cancel stops it.
+      const formReply = takeTextFormAnswer(chat, from, raw);
+      if (formReply) return formReply;
       // No-prefix game answers: active scramble/maths/trivia in this chat.
       cleanGameChat(this.db, chat, from);
       const gstate = this.db.games[chat] || {};

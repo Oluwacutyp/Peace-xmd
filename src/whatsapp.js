@@ -532,7 +532,15 @@ async function runAction(action, msg, chat, replyText = '') {
     case 'deleteQuoted': { const q = quotedOf(msg);
       if (!q) throw friendlyError('Reply to the message you want deleted with bare .delete — nothing was deleted.');
       await sock.sendMessage(chat, { delete: q.key }); break; }
-    case 'deleteCurrent': await sock.sendMessage(chat, { delete: msg.key }); break;
+    case 'deleteCurrent': {
+      // Belt to the engine law: a command bubble is never
+      // deleted, whatever guard asked (retap vanishing bubble).
+      const b = msg.message?.conversation
+        || msg.message?.extendedTextMessage?.text || '';
+      if (/^[.!/#]\w+/.test(b.trim()))
+        console.log('deleteCurrent refused: command bubble');
+      else await sock.sendMessage(chat, { delete: msg.key });
+      break; }
     case 'poll': {
       const poll = action.poll || { question: action.question, options: action.options, selectable: 1 };
       const pr = await sendPollV6({ sock, chat, poll, prepareImage: async () => {

@@ -20,7 +20,7 @@ test('nativeform Sending carries text steps + option buttons, no filler',()=>{
 });
 test('fill chain walks steps to receipt',()=>{
   assert.match(fillReply('feedback',['Great']).text,/step 2\/3/);
-  assert.match(fillReply('feedback',['Great','Speed']).text,/Reply:/);
+  assert.match(fillReply('feedback',['Great','Speed']).text,/Type your answer/);
   const done=NATIVEFORM_COMMANDS[0].run(
     {arg:'fill feedback|Great|Speed|more cards'});
   assert.match(done.text,/received ✅[\s\S]*more cards/);
@@ -32,8 +32,8 @@ test('box header closed, no stray glyph, overflow drops a line',()=>{
 });
 test('money format one desk: BTC/XRP/sub-dollar decimals',()=>{
   assert.equal(fmtUsd(100000),'$100,000.00');
-  assert.equal(fmtUsd(2),'$2.0000');
-  assert.equal(fmtUsd(0.0000123),'$0.000012');
+  assert.equal(fmtUsd(2),'$2.00'); assert.equal(fmtUsd(87.1234),'$87.12');
+  assert.equal(fmtUsd(0.0000123),'$0.0000123');
 });
 test('crypto ticker + format, gold single space',async()=>{
   const fetchMock=async url=>new Response(JSON.stringify(
@@ -42,13 +42,13 @@ test('crypto ticker + format, gold single space',async()=>{
     :{ripple:{usd:2.5,ngn:3750,usd_24h_change:1}}),
     {status:200,headers:{'content-type':'application/json'}});
   const ctx=a=>({args:a,arg:a.join(' '),u:{},peace:{fetch:fetchMock,db:{}}});
-  assert.match((await cmd('crypto').run(ctx(['xrp']))).text,/\*XRP\* \$2\.5000/);
+  assert.match((await cmd('crypto').run(ctx(['xrp']))).text,/\*XRP\* \$2\.50/);
   const g=await cmd('goldprice').run(ctx([]));
   assert.ok(!/ {2}/.test(g.text),g.text); assert.ok(!g.text.includes('ム'));
 });
 test('assets missing layers say none with doors',()=>{
   const t=assetLayersText({name:'Peace'},'arena');
-  for(const l of ['asset: none','equipment: none','title: none','patron: none'])
+  for(const l of ['Asset: none','Equipment: none','Title: none','Patron: none'])
     assert.ok(t.includes(l),l);
 });
 test('persistence human + non-owner no internals',()=>{

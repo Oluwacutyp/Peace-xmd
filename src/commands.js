@@ -65,7 +65,7 @@ import { WORLDSIM_COMMANDS } from './worldsim.js';
 import { BATCH5_COMMANDS } from './batch5.js';
 import { OUTFIT_COMMANDS } from './outfit.js';
 import { NATIVEFORM_COMMANDS } from './nativeform.js';
-import { TRADING_COMMANDS, coinId, fmtUsd, SYM } from './tradingdesk.js';
+import { TRADING_COMMANDS, coinId, fmtUsd, SYM, exampleQty } from './tradingdesk.js';
 import { validateCommands, contractReport } from './contract.js';
 import { cleanBizName } from './vcard.js';
 import { parseFakeCallArgs } from './fakecall.js';
@@ -1029,7 +1029,7 @@ cmd('crypto', 'trading', 'Live crypto price $/₦ + 24h — .crypto btc · desk:
     { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '🪙 BTC price', id: '.crypto btc' }] });
   const c = j[id].usd_24h_change;
   const tick = SYM[id] || id.toUpperCase();
-  return R(`🪙 *${tick}* ${fmtUsd(j[id].usd)} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${c >= 0 ? '🟢 +' : '🔴 '}${Number.isFinite(c) ? c.toFixed(2) : '0.00'}%\nPaper-trade it: .portfolio add ${tick.toLowerCase()} 0.01 · board: .desk`,
+  return R(`🪙 *${tick}* ${fmtUsd(j[id].usd)} · ₦${Math.round(j[id].ngn).toLocaleString()} · 24h ${c >= 0 ? '🟢 +' : '🔴 '}${Number.isFinite(c) ? c.toFixed(2) : '0.00'}%\nPaper-trade it: .portfolio add ${tick.toLowerCase()} ${exampleQty(j[id].usd)} (≈$100) · board: .desk`,
     { buttons: [{ label: '📈 Trading desk', id: '.desk' }, { label: '💼 My portfolio', id: '.portfolio' },
       { label: '💱 FX rates', id: '.forex' }, { label: '🥇 Gold', id: '.goldprice' }] });
 }), { usage: '.crypto <coin> — btc/eth/sol…', aliases: ['coin', 'coins', 'cryptoprice'] });

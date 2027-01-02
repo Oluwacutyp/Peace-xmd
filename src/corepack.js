@@ -2,7 +2,7 @@
 // routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
 import { learnIdentityLink } from './identity.js';
 import { resourceLines } from './worldcontract.js';
-import { persistenceReport, assetLayersText } from './auditrest.js';
+import { persistenceReport, assetLayersText, assetDoors } from './auditrest.js';
 import { ensureCommunityWorlds,createCommunityWorld,linkCommunityGroup,communityForChat,automationReport,resolveFact,eventsFor,pendingFor,isolateCommunityGroup,setCommunityShared,addCommunityZone,pruneCommunityGroup,membershipsFor,GLOBAL_BY_DESIGN } from './auditnext.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
@@ -792,7 +792,7 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (
       `Global by design: ${GLOBAL_BY_DESIGN.map(([k,v])=>`${k} (${v})`).join(' · ')}`,
       {buttons:realmDoors}); }
   if (sub === 'persistence') return R(persistenceReport(ctx.peace.file,{saves:ctx.peace._saves,errors:ctx.peace._saveErrors,ms:ctx.peace._saveMs,bytes:ctx.peace._saveBytes},!!(ctx.isOwner||ctx.isTrueOwner)),{buttons:realmDoors});
-  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup)),{buttons:[{label:'🚗 Cars',id:'.cars'},{label:'🏝️ Land',id:'.land'},{label:'🌌 Menu',id:'.menu'}]}); }
+  if (sub === 'assets') { const u=ctx.peace.user(ctx.from,ctx.name); return R(assetLayersText(u,scopeFor(db,ctx.chat,ctx.isGroup)),{exactButtons:true,exactOnly:true,buttons:assetDoors(u)}); }
   if (sub === 'community' || sub === 'automation' || sub === 'facts' || sub === 'events') {
     if (sub === 'automation') {
       const act2 = (ctx.args[1] || '').toLowerCase();

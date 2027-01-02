@@ -188,14 +188,18 @@ export async function sendNativeForm({ chat, spec, creator, headerImage,
         hasMediaAttachment: true, imageMessage: media.imageMessage };
     } catch { /* text header fallback, form still sends */ }
   }
+  // Title lives ONCE, in the text bubble above this card
+  // (retap: header subtitle + fallback title stacked duplicate,
+  // and WhatsApp Web renders this card with NO Open-form CTA —
+  // so the card is opt-in only and never claims a button Web
+  // users cannot see; the text chain is the form).
+  header = { ...header, subtitle: `${spec.fields.length} step` +
+    `${spec.fields.length > 1 ? 's' : ''} · answers post here` };
   const content = { interactiveMessage: {
     header,
-    // Title lives once, in the header subtitle (tapfix3: Web
-    // rendered header+body titles stacked, CTA missing).
-    body: { text: `${spec.fields.length} step` +
-      `${spec.fields.length > 1 ? 's' : ''} — tap Open form below, ` +
-      'answers post back here openly. No button on your client? ' +
-      'Use the text steps in the message above this card.' },
+    body: { text: 'Phone clients may show an Open form button ' +
+      'below. No button? The text steps above this card are the ' +
+      'same form — tap an option or just type your answer.' },
     footer: { text: 'Peace-xmd · peacethefirst' },
     nativeFlowMessage: { messageVersion: 1,
       messageParamsJson: JSON.stringify(payload),
@@ -247,81 +251,187 @@ export function webviewContent({ url, label }) {
         webview_interaction: true, in_app_webview: true }) }] } } };
 }
 
-const FORM_USAGE = '📋 *Native forms* — multi-step WhatsApp form card ' +
-  '(choices + text fields), answers post back here.\n' +
+const FORM_USAGE = '📋 *Native forms* — answer step by step right ' +
+  'here: tap an option button or just type your answer.\n' +
   '• `.nativeform feedback` · `.nativeform order` · `.nativeform apply`\n' +
   '• `.nativeform custom <title> | <field> | <field:opt1/opt2> | <optional?>` ' +
-  `(max ${MAX_FIELDS} fields)`;
+  `(max ${MAX_FIELDS} fields)\n` +
+  '• `.nativeform card feedback` also sends the phone form card ' +
+  '(WhatsApp Web shows no button on it — text steps always work)';
 
-
-// Text fallback (tapfix3): WhatsApp Web renders the form card
-// with NO call-to-action, so the Sending bubble itself must carry
-// the whole form — numbered steps + tappable first-step options,
-// then a stateless fill chain (answers ride the button payload,
-// no session to lose on restart). Custom forms list their fields
-// and take one pipe-separated text answer.
+// Text-first form (retap 2027-01-02): WhatsApp Web renders the
+// form card with NO call-to-action, so claiming "tap Open form"
+// was a lie on Web and the card is now opt-in. The text bubble
+// IS the form: numbered steps, tappable option buttons, AND
+// plain typed answers (option name, its number, or free text)
+// through a bounded per-person session — typing "Great" used to
+// be ignored because only button payloads advanced the chain.
 export function formFallbackText(spec) {
   const steps = spec.fields.map((f, i) =>
     `${i + 1}. ${f.label}${f.options ? ' — ' + f.options.join(' / ') : ''}` +
     `${f.required === false ? ' (optional)' : ''}`);
-  return `📋 *${spec.title}* form\n` + steps.join('\n') +
-    '\nTap Open form on the card, or answer here step by step:';
+  const first = spec.fields[0];
+  return `📋 *${spec.title}*\n` + steps.join('\n') +
+    `\nStep 1/${spec.fields.length}: ${first.label}` +
+    (first.options
+      ? ` — tap below, or type ${first.options.map((o, i) =>
+          `${i + 1} (${o})`).join(' · ')}`
+      : ' — type your answer') +
+    '\nType cancel to stop.';
 }
-export function fillReply(key, answers) {
-  const spec = FORM_TEMPLATES[key];
+
+// Bounded typed-answer sessions, keyed chat|person. In-memory by
+// design: a restart forgets an open form and the next typed
+// answer is ordinary chat again, never a silent swallow.
+export class TextFormSessions {
+  constructor({ max = 200, ttlMs = 15 * 60e3 } = {}) {
+    this.max = max; this.ttlMs = ttlMs; this.map = new Map();
+  }
+  key(chat, from) { return `${chat}|${from}`; }
+  arm(chat, from, spec, key, answers = [], now = Date.now()) {
+    if (!chat || !from || !spec?.fields?.length) return;
+    const k = this.key(chat, from);
+    this.map.delete(k);
+    this.map.set(k, { spec, key: key || 'custom',
+      answers: [...answers], at: now });
+    while (this.map.size > this.max)
+      this.map.delete(this.map.keys().next().value);
+  }
+  get(chat, from, now = Date.now()) {
+    const k = this.key(chat, from);
+    const s = this.map.get(k);
+    if (!s) return null;
+    if (now - s.at > this.ttlMs) { this.map.delete(k); return null; }
+    return s;
+  }
+  clear(chat, from) { this.map.delete(this.key(chat, from)); }
+}
+export const textFormSessions = new TextFormSessions();
+
+// One step reply for a spec + answers-so-far. exactOnly: the
+// option buttons ARE the reply — decorator door filler
+// (Makers/House/Menu) must never replace or pad them (retap:
+// step-2 options vanished behind the nav trio).
+export function fillReply(keyOrSpec, answers, keyHint) {
+  const spec = typeof keyOrSpec === 'string'
+    ? FORM_TEMPLATES[keyOrSpec] : keyOrSpec;
   if (!spec) return null;
+  const key = keyHint || (typeof keyOrSpec === 'string'
+    ? keyOrSpec : 'custom');
   const done = answers.filter(a => a !== '');
   if (done.length >= spec.fields.length) {
     const rows = spec.fields.map((f, i) =>
       `• ${f.label}: ${done[i] || '—'}`);
     return R(`📋 *${spec.title}* received ✅\n${rows.join('\n')}`,
-      { exactButtons: true, buttons: [
-        { id: `.nativeform ${key}`, text: '📋 Send another' },
+      { exactButtons: true, exactOnly: true, buttons: [
+        { id: `.nativeform ${key === 'custom' ? 'feedback' : key}`,
+          text: '📋 Send another' },
         { id: '.menu', text: '🌌 Menu' }] });
   }
   const f = spec.fields[done.length];
   const base = `.nativeform fill ${key}` +
     (done.length ? '|' + done.join('|') : '');
   if (f.options) return R(
-    `📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}`,
-    { exactButtons: true, buttons: f.options.slice(0, 4).map(o =>
-      ({ id: `${base}|${o}`, text: o })) });
+    `📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}\n` +
+    `Tap below, or type ${f.options.map((o, i) =>
+      `${i + 1} (${o})`).join(' · ')}`,
+    { exactButtons: true, exactOnly: true,
+      buttons: f.options.slice(0, 4).map(o =>
+        ({ id: `${base}|${o}`, text: o })) });
   return R(`📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}` +
-    `${f.required === false ? ' (optional — send - to skip)' : ''}\n` +
-    `Reply: \`${base}|<your answer>\``,
-    { exactButtons: true, buttons: [
-      { id: `.nativeform ${key}`, text: '📋 Restart form' },
+    `${f.required === false ? ' (optional — type - to skip)' : ''}\n` +
+    'Type your answer here.',
+    { exactButtons: true, exactOnly: true, buttons: [
+      { id: `.nativeform ${key === 'custom' ? 'feedback' : key}`,
+        text: '📋 Restart form' },
       { id: '.menu', text: '🌌 Menu' }] });
+}
+
+// A plain typed message from someone mid-form. Returns a reply
+// or null when no form is open for them in this chat (ordinary
+// chat stays ordinary). Invalid option = re-prompt with the
+// choices, never silence; cancel stops; a command never lands
+// here (engine only routes non-command text).
+export function takeTextFormAnswer(chat, from, raw,
+  sessions = textFormSessions) {
+  const s = sessions.get(chat, from);
+  if (!s) return null;
+  const text = clean(raw, 300);
+  if (!text) return null;
+  if (/^cancel$/i.test(text)) {
+    sessions.clear(chat, from);
+    return R(`📋 *${s.spec.title}* cancelled — nothing was sent.`,
+      { exactButtons: true, exactOnly: true, buttons: [
+        { id: '.nativeform feedback', text: '📋 Feedback form' },
+        { id: '.menu', text: '🌌 Menu' }] });
+  }
+  const f = s.spec.fields[s.answers.length];
+  if (!f) { sessions.clear(chat, from); return null; }
+  let answer = text;
+  if (f.options) {
+    const byNum = /^\d+$/.test(text)
+      ? f.options[Number(text) - 1] : null;
+    const byName = f.options.find(o =>
+      o.toLowerCase() === text.toLowerCase());
+    answer = byNum || byName || null;
+    if (!answer) return R(
+      `📋 *${s.spec.title}* — step ${s.answers.length + 1}/${s.spec.fields.length}: ${f.label}\n` +
+      `“${text.slice(0, 40)}” is not one of: ` +
+      f.options.map((o, i) => `${i + 1} (${o})`).join(' · ') +
+      ' — tap below or type the number.',
+      { exactButtons: true, exactOnly: true,
+        buttons: f.options.slice(0, 4).map(o => ({
+          id: `.nativeform fill ${s.key}` +
+            (s.answers.length ? '|' + s.answers.join('|') : '') +
+            `|${o}`, text: o })) });
+  } else if (text === '-' && f.required === false) answer = '—';
+  const answers = [...s.answers, answer];
+  if (answers.length >= s.spec.fields.length)
+    sessions.clear(chat, from);
+  else sessions.arm(chat, from, s.spec, s.key, answers);
+  return fillReply(s.spec, answers, s.key);
 }
 
 export const NATIVEFORM_COMMANDS = [
   { name: 'nativeform', category: 'makers', aliases: ['waform', 'survey'],
-    desc: 'Native multi-step WhatsApp form card (choices + fields), answers in-chat',
-    usage: '.nativeform feedback|order|apply · .nativeform custom <title> | <field> | <field:a/b>',
+    desc: 'Step-by-step form in chat (tap or type answers), optional phone card',
+    usage: '.nativeform feedback|order|apply · .nativeform custom <title> | <field> | <field:a/b> · .nativeform card feedback',
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: ctx => {
       const fill = String(ctx.arg || '').match(/^fill\s+(\w+)((?:\|[^|]*)*)$/);
       if (fill) {
-        const answers = fill[2] ? fill[2].slice(1).split('|')
-          .map(a => clean(a === '-' ? '' : a, 120)) : [];
-        // A skipped optional keeps its slot so later answers align.
+        const key = fill[1].toLowerCase();
         const raw = fill[2] ? fill[2].slice(1).split('|') : [];
+        // A skipped optional keeps its slot so later answers align.
         const aligned = raw.map(a => a === '-' ? '—' : clean(a, 120));
-        return fillReply(fill[1].toLowerCase(), aligned) ||
-          R('📋 That form expired — .nativeform feedback starts again.',
-            { exactButtons: true, buttons: [
-              { id: '.nativeform feedback', text: '📋 Feedback form' }] });
+        const session = textFormSessions.get(ctx.chat, ctx.from);
+        const spec = FORM_TEMPLATES[key]
+          || (session && session.key === key ? session.spec : null);
+        if (!spec) return R(
+          '📋 That form expired — .nativeform feedback starts again.',
+          { exactButtons: true, exactOnly: true, buttons: [
+            { id: '.nativeform feedback', text: '📋 Feedback form' }] });
+        if (aligned.length >= spec.fields.length)
+          textFormSessions.clear(ctx.chat, ctx.from);
+        else textFormSessions.arm(ctx.chat, ctx.from, spec, key, aligned);
+        return fillReply(spec, aligned, key);
       }
-      const spec = parseFormSpec(ctx.arg);
+      // Card is opt-in: Web renders it buttonless, so the text
+      // chain above it must stand alone either way.
+      const cardArg = String(ctx.arg || '').match(/^card\s+([\s\S]+)$/i);
+      const spec = parseFormSpec(cardArg ? cardArg[1] : ctx.arg);
       if (spec.error) return R(`${FORM_USAGE}\n⚠️ ${spec.error}`,
-        { buttons: [{ id: '.nativeform feedback', text: '📋 Feedback form' },
-          { id: '.nativeform apply', text: '🥷🏼 Clan application' }] });
+        { exactButtons: true, exactOnly: true,
+          buttons: [{ id: '.nativeform feedback', text: '📋 Feedback form' },
+            { id: '.nativeform apply', text: '🥷🏼 Clan application' }] });
       const key = Object.keys(FORM_TEMPLATES)
-        .find(k => FORM_TEMPLATES[k].title === spec.title);
+        .find(k => FORM_TEMPLATES[k].title === spec.title) || 'custom';
+      textFormSessions.arm(ctx.chat, ctx.from, spec, key, []);
       const first = spec.fields[0];
       return R(formFallbackText(spec),
-        { action: { type: 'nativeForm', spec }, exactButtons: true,
-          buttons: key && first?.options
+        { ...(cardArg ? { action: { type: 'nativeForm', spec } } : {}),
+          exactButtons: true, exactOnly: true,
+          buttons: first?.options
             ? first.options.slice(0, 4).map(o =>
               ({ id: `.nativeform fill ${key}|${o}`, text: o }))
             : [{ id: '.menu', text: '🌌 Menu' }] });

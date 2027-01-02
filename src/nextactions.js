@@ -223,14 +223,31 @@ const GRID=new Set(['ttt','connect4']);
 // normalise once: ╭─ TITLE ─╮ closed header, overflow detail
 // drops to its own │ line instead of wrapping the border.
 export function normalizeBox(text){
-  return String(text).split('\n').map(line=>{
+  const lines=String(text).split('\n').map(line=>{
     let l=line.replace(/^┌─ム\s*/,'╭─ ').replace(/^├─ム\s*/,'├─ ');
     if(l.startsWith('╭─ ')&&!l.endsWith('╮')){
-      if(l.length<=40)return l+' ─╮';
-      let cut=-1; for(let i=l.indexOf(' · ');i>8&&i<=40;i=l.indexOf(' · ',i+1))cut=i;
-      if(cut>8&&cut<=40)return l.slice(0,cut)+' ─╮\n│ '+l.slice(cut+3);
-      return l.slice(0,38).trimEnd()+' ─╮';
+      if(l.length<=40)l=l+' ─╮';
+      else{
+        let cut=-1; for(let i=l.indexOf(' · ');i>8&&i<=40;i=l.indexOf(' · ',i+1))cut=i;
+        if(cut>8&&cut<=40)l=l.slice(0,cut)+' ─╮\n│ '+l.slice(cut+3);
+        else l=l.slice(0,38).trimEnd()+' ─╮';
+      }
     }
+    return l;
+  }).join('\n').split('\n');
+  // Right border (retap: desk rows opened │ and never closed,
+  // footer a stub under long rows). Every body row closes;
+  // header/footer dashes stretch to the widest row (capped —
+  // WhatsApp is proportional, character width is the best box).
+  if(!lines.some(l=>l.startsWith('│')))return lines.join('\n');
+  const closed=lines.map(l=>l.startsWith('│')&&!l.endsWith('│')
+    ?l+' │':l);
+  const width=Math.min(48,Math.max(20,
+    ...closed.map(l=>l.length)));
+  return closed.map(l=>{
+    if(/^╰─+╯$/.test(l))return '╰'+'─'.repeat(width-2)+'╯';
+    if(l.startsWith('╭─ ')&&l.endsWith('─╮')&&l.length<width)
+      return l.slice(0,-2)+'─'.repeat(width-l.length)+'─╮';
     return l;
   }).join('\n');
 }
@@ -302,7 +319,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  const seen=new Set(),btns=[];
  const current='.'+name+(arg?' '+String(arg).trim().toLowerCase():'');
  const add=(b,allowSelf=true)=>{const id=typeof b==='string'?b:b?.id;
-  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!/^\.(poll|exif|readmore|enccomment)\b/.test(id)))return;
+  if(!id||btns.length>=cap||/[<>[\]@]/.test(id)||(id.includes('|')&&!reply.exactButtons&&!/^\.(poll|exif|readmore|enccomment|nativeform)\b/.test(id)))return; // exact payloads carry state (.nativeform fill feedback|Great) — rejecting them replaced step options with nav doors (retap)
   if(!allowSelf&&id==='.'+name)return;
   if(id.toLowerCase()===current&&!GRID.has(name)&&!reply.exactButtons)return; // already here (exact = retry intended)
   // Bare self WITH an arg is the parent door (.menu galaxy -> .menu).
@@ -322,7 +339,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
   for(const d of [B('🥷 Menu','.menu'),B('🏠 House','.house'),...(DOORS[category]||[])])
    if(btns.length<3)add(d,false);}
  else if(reply.exactButtons&&(reply.buttons||[]).length){(reply.buttons||[]).forEach(b=>add(b));
-  if(btns.length<3)for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}}
+  if(!reply.exactOnly&&btns.length<3)for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}}
  else{
   // Choices first: they carry the meaning label for the same payload
   // (story choice text beats the raw '.story 1' string button).
@@ -364,7 +381,7 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
    if(door){btns.pop();btns.push(door);}}}
  // Floor of three doors on every surface (census: 120 one-button
  // replies) — confirm pairs stay pure, gates already capped at 3.
- if(btns.length<3&&!isError&&!GATE.test(text.trim())
+ if(btns.length<3&&!reply.exactOnly&&!isError&&!GATE.test(text.trim())
    &&!btns.some(b=>/accept|decline|confirm/i.test(typeof b==='string'?b:(b.label||b.text||''))))
   for(const d of [...(DOORS[category]||[]),'.menu','.house']){if(btns.length>=3)break;add(d,false);}
  if(!btns.length){reply.buttons=[];reply.choices=[];return reply;}

@@ -136,11 +136,38 @@ export function assetLayers(u,scope='arena'){
   layers.push({layer:'realm',label:scope});
   return layers;
 }
+// Realm label human, never a raw scope/JID (retap header/body
+// mismatch: header omitted equipment, body rows were raw
+// lowercase layer names under a different chain).
+export const realmLabel = scope => scope === 'arena' ? 'Arena'
+  : String(scope || '').startsWith('community:')
+    ? 'Community ' + String(scope).slice(10)
+    : 'this group realm';
+const LAYER_LABEL = { base: '🧬 Base', asset: '🚗 Asset',
+  equipment: '🛡️ Equipment', title: '👑 Title',
+  patron: '🪘 Patron', realm: '🌌 Realm' };
 export function assetLayersText(u,scope){
   const ls=assetLayers(u,scope);
-  return '🧩 *Layered assets* (base → asset/condition → title/patron → realm)\n'+
-    ls.map(l=>`• ${l.layer}: ${l.label}${l.condition!==undefined?` · condition ${l.condition}%`:''}`).join('\n')+
+  return '🧩 *Layered assets* — base → asset → equipment → title → patron → realm\n'+
+    ls.map(l=>`• ${LAYER_LABEL[l.layer]||l.layer}: `+
+      `${l.layer==='realm'?realmLabel(l.label):l.label}`+
+      `${l.condition!==undefined?` · condition ${l.condition}%`:''}`).join('\n')+
     '\nEach layer renders independently — condition/title/realm change without touching identity.';
+}
+// Doors match the missing layers the body names, not a fixed
+// Cars/Land/Menu trio regardless of state (retap buttons).
+export function assetDoors(u){
+  const ls=assetLayers(u);
+  const missing=layer=>ls.some(l=>l.layer===layer&&
+    String(l.label).startsWith('none yet'));
+  const doors=[];
+  if(missing('asset'))doors.push({label:'🚗 Cars',id:'.cars'},
+    {label:'🏝️ Land',id:'.land'});
+  if(missing('equipment'))doors.push({label:'🛡️ Armoury',id:'.armoury'});
+  if(missing('title'))doors.push({label:'👑 Titles',id:'.titles'});
+  if(missing('patron'))doors.push({label:'🪘 Orisha',id:'.orisha'});
+  doors.push({label:'🌌 Menu',id:'.menu'});
+  return doors.slice(0,4);
 }
 // AI patch pipeline: draft → owner approve → branch-ready packet.
 // Generated code is NEVER executed/deployed by Peace; packet is
@@ -173,7 +200,7 @@ export function layeredAssetSvg(u, scope = 'arena') {
   }).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${110 + Math.min(12, layers.length) * 34}">` +
     `<rect width="100%" height="100%" fill="#1b1035"/>` +
-    `<text x="24" y="40" fill="#c4b5fd" font-size="22" font-family="sans-serif">Layered assets — ${esc(scope)}</text>${rows}</svg>`;
+    `<text x="24" y="40" fill="#c4b5fd" font-size="22" font-family="sans-serif">Layered assets — ${esc(realmLabel(scope))}</text>${rows}</svg>`;
   layerCache.set(key, svg);
   while (layerCache.size > LAYER_CACHE_CAP)
     layerCache.delete(layerCache.keys().next().value);
