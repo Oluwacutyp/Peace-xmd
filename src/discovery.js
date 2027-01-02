@@ -415,6 +415,18 @@ export function contextualHelp(db, u, from, chat) {
     '',
     '🎮 .menu games · .menu all — everything else',
     '❓ .help <command> explains one · .find <words> finds doors',
+    '',
+    '🎯 *Aim at a person* — three ways, same target:',
+    '│ Tag: .rob @name — pick them from the @ list',
+    '│ Reply: reply to their message with .clash',
+    '│ Name: .clash Ada — a known name works too',
+    '│ Media: reply to an image with .sticker',
+    '',
+    '🌱 *Grow* — .daily claims a refill reward,',
+    '│ .work earns wages, .shop turns cash into power.',
+    (u.wallet || 0) > 0
+      ? '│ .deposit all banks pocket cash — safe from robbers.'
+      : '│ Bank pocket cash early — pocket is robbable.',
   ];
   const buttons = [{ label: next.label, id: next.id },
     { label: '🥷 Menu', id: '.menu' },
@@ -422,16 +434,23 @@ export function contextualHelp(db, u, from, chat) {
     .filter((b, i, a) => a.findIndex(x => x.id === b.id) === i)
     .slice(0, 3);
   const out = R(lines.join('\n'), { buttons, exactButtons: true });
+  // Quick-menu select-and-apply beyond shop: grow rows commit at
+  // once (claim/earn/bank), each row says why. Anti-mix law:
+  // buttons ride, list mirrors — never a mixed payload.
   out.list = { title: '📋 Quick doors', sections: [
-    ...(states.length ? [{ title: 'Your state', rows: states.slice(0, 3).map(([, b]) => ({ id: b.id, title: b.label })) }] : []),
-    { title: 'Economy', rows: [
-      { id: '.wallet', title: '💰 Wallet', description: 'Pocket, bank, net worth' },
-      { id: '.daily', title: '🎁 Daily', description: 'Claim today\'s reward' },
-      { id: '.work', title: '💼 Work', description: 'Earn wages' } ] },
-    { title: 'Shop & menu', rows: [
+    ...(states.length ? [{ title: 'Your state', rows: states.slice(0, 3)
+      .filter(([, b]) => !['.daily', '.work', '.deposit all', '.quicktrade'].includes(b.id))
+      .map(([, b]) => ({ id: b.id, title: b.label, description: 'Your next door, tuned to your state' })) }] : []),
+    { title: 'Grow — applied at once', rows: [
+      { id: '.daily', title: '🎁 Claim daily', description: 'Refill reward straight into pocket' },
+      { id: '.work', title: '💼 Work a shift', description: 'Earn wages now' },
+      ...((u.wallet || 0) > 0
+        ? [{ id: '.deposit all', title: '🏦 Deposit all', description: 'Bank pocket cash — safe from robbers' }]
+        : [{ id: '.wallet', title: '💰 Wallet', description: 'Pocket, bank, net worth' }]),
+      { id: '.quicktrade', title: '⚡ Quick Trade', description: 'Buy what you can afford now' } ] },
+    { title: 'Explore', rows: [
       { id: '.shop', title: '🛒 Shop', description: 'Weapons, defence, tools, land' },
-      { id: '.quicktrade', title: '⚡ Quick Trade', description: 'Affordable now' },
-      { id: '.menu', title: '🥷 Menu', description: 'Every category' } ] } ] };
+      { id: '.menu all', title: '📋 All commands', description: 'Every door, listed' } ] } ] };
   return out;
 }
 

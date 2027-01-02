@@ -1551,12 +1551,76 @@ export class Peace {
     if (cmd === 'help' && arg) {
       const want = arg.trim().toLowerCase().replace(/^\./, '').split(/\s+/)[0];
       const meta = META_ALL.get(want);
-      if (meta) return R([`❓ *.${meta.name}* — ${meta.desc}`,
-        `Usage: ${meta.usage || '.' + meta.name}`,
-        `Example: ${meta.usage || '.' + meta.name}`,
-        `Category: ${meta.category}${meta.aliases?.length ? ' · also: ' + meta.aliases.map(a => '.' + a).join(' ') : ''}`,
-        'Cooldown/cost: shown in the reply when one applies. .menu for categories.'].join('\n'),
-        [{ label: '🥷 Menu', id: '.menu' }]);
+      if (meta) {
+        // Scenedelta4 help family: a command card teaches how to
+        // AIM it (tag / reply / name — universal targeting seam)
+        // and ends with growth doors explaining why, not a flat
+        // usage receipt with a duplicated example line.
+        const usage = meta.usage || '.' + meta.name;
+        const lines = [`❓ *.${meta.name}* — ${meta.desc}`,
+          `Usage: ${usage}`,
+          `Category: ${meta.category}${meta.aliases?.length ? ' · also: ' + meta.aliases.map(a => '.' + a).join(' ') : ''}`];
+        if (isTargetCommand(want, meta)) {
+          // Prefix before the @ in usage carries subcommand doors
+          // (.clan invite @member -> .clan invite Ada), never a
+          // bare .clan @name that would bounce.
+          const at = usage.match(/^(\.[a-z0-9_]+(?:\s+[a-z0-9_-]+)*)\s+@\w+/i);
+          const base = at ? at[1] : '.' + meta.name;
+          lines.push('🎯 *Aim it three ways:*',
+            `│ Tag: ${base} @name — pick them from the @ list`,
+            `│ Reply: reply to their message with ${base}`,
+            `│ Name: ${base} Ada — a known name works too`);
+        }
+        if (/reply to (an? )?(image|photo|video|media|sticker|audio)/i
+            .test(`${meta.desc} ${usage}`))
+          lines.push('🖼️ *Aim it at media:* reply to an image, ' +
+            `video or sticker with .${meta.name} — ` +
+            'the replied media is the input, no link needed.');
+        const grow = meta.name === 'wallet' || meta.name === 'balance'
+          ? ['💰 Pocket cash is robbable; banked cash is not.',
+             '│ .deposit all protects it in the vault — ' +
+             'withdraw when you are ready to spend.']
+          : ['rob', 'clash', 'shoot', 'joint'].includes(meta.name)
+          ? ['⚔️ Before you risk it: bank pocket cash first ' +
+             '(.deposit all) to protect savings from robbers,',
+             '│ and .topmembers shows rivals worth your size.']
+          : meta.name === 'sticker'
+          ? ['🎒 Save the good ones: reply to an image with ' +
+             '.stickerpack add to collect it in your pack.']
+          : meta.category === 'economy'
+          ? ['🌱 Grow first: .daily claims a refill reward, ' +
+             '.work earns wages, .shop turns cash into power.']
+          : meta.category === 'jianghu'
+          ? ['🌌 Grow first: .cultivate gathers qi toward ' +
+             'the next gate; .galaxy shows the whole world.']
+          : meta.category === 'group'
+          ? ['🛡️ Run the room: .gcsettings shows every ' +
+             'protection toggle and what each one guards.']
+          : [`🧭 More like this: .menu ${meta.category} lists ` +
+             'the family; .find <words> finds a door by intent.'];
+        lines.push(...grow);
+        const applyRows = [
+          ...(u.wallet > 0
+            ? [{ id: '.deposit all', title: '🏦 Deposit all',
+                 description: 'Bank pocket cash — safe from robbers' }]
+            : [{ id: '.daily', title: '🎁 Claim daily',
+                 description: 'Refill reward straight into pocket' }]),
+          { id: '.work', title: '💼 Work a shift',
+            description: 'Earn wages now' },
+          ...(meta.name === 'sticker'
+            ? [{ id: '.stickerpack mine', title: '🎒 My pack',
+                 description: 'Stickers you have collected' }]
+            : [{ id: '.quicktrade', title: '⚡ Quick Trade',
+                 description: 'Buy what you can afford now' }]),
+          { id: `.menu ${meta.category}`, title: '🥷 Category',
+            description: `Every ${meta.category} door` }];
+        const out = R(lines.join('\n'),
+          applyRows.slice(0, 3).map(r => ({ label: r.title, id: r.id })));
+        out.exactButtons = true;
+        out.list = { title: '📋 Quick doors', sections: [
+          { title: 'Grow — applied at once', rows: applyRows }] };
+        return out;
+      }
       if (!CATEGORIES.includes(want) && want !== 'galaxy' && want !== 'all')
         return R(`⚠️ No command “${want}” — .menu all lists every command, .help <command> explains one.`,
           [{ label: '📋 All commands', id: '.menu all' }, { label: '🥷 Menu', id: '.menu' }]);
