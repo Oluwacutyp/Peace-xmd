@@ -1029,45 +1029,102 @@ cmd('skills', 'jianghu', 'Martial arts, inner ways, mystic skills', ctx => {
 }, ['skill', 'martial']);
 
 // ── Story game ───────────────────────────────────────────────────────────
-cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
-  const j = ensureJ(ctx.u);
-  // Profession-door coherence: bogus words fell through to the
-  // chapter unnamed, partial numbers (1abc/1.9/01/+1) acted as
-  // pick 1, and extra words were ignored while choosing/restarting.
-  if (ctx.args.length > 1)
-    return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .story [1-${storyNode(j.story).choices.length}|restart]`);
-  if ((ctx.args[0] || '').toLowerCase() === 'restart') { j.story = 'prologue'; j.flags = {}; return R('📖 Story restarted. .story'); }
+// Scene-delta37: story/duel/pass walls exact — choice
+// consequences previewed, landing totals named, finale farm
+// closed, duel roll/stake math, pass xp distance/reward.
+// Zero-token, no reference wording.
+const fxWhy = (j, fx = {}) => {
+  const bits = [];
+  if (fx.qi) bits.push(`+${fx.qi} qi`);
+  if (fx.stones) bits.push(fx.stones > 0 ? `+${fx.stones} stones`
+    : `pays ${Math.min(j.stones, -fx.stones)} of ${-fx.stones} stones (you hold ${j.stones})`);
+  if (fx.rep) bits.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep}`);
+  if (fx.chaos) bits.push(`chaos +${fx.chaos} · bounty on you +${fmt(fx.chaos * 50000)}`);
+  if (fx.loot) bits.push(`+${fmt(fx.loot)} loot`);
+  if (fx.heat) bits.push(`heat +${fx.heat}`);
+  if (fx.gangRep) bits.push(`gang rep +${fx.gangRep} if you ride with a gang`);
+  if (fx.injury) bits.push(`injury +${fx.injury} · energy -${fx.injury * 10}`);
+  if (fx.item) bits.push(`item: ${fx.item}`);
+  if (fx.flag) bits.push('a lasting mark on your road');
+  return bits.join(' · ') || 'the road itself';
+};
+const chapterReply = (ctx, j, headline = '') => {
   const node = storyNode(j.story);
-  if (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
-    return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. Usage: .story [1-${node.choices.length}|restart]`);
-  const pickN = parseInt(ctx.args[0]);
-  if (!pickN) return R(`📖 *${node.title}*\n${node.text}\n\n` +
-    node.choices.map((c, i) => `${i + 1}. ${c.label}`).join('\n') + `\n\nTap, react 1️⃣-${['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'][node.choices.length-1] || node.choices.length}, or .story <1-${node.choices.length}>`,
+  const idx = STORY.indexOf(node) + 1;
+  const out = R(`${headline}📖 *${node.title}* (chapter ${idx}/${STORY.length})\n${node.text}\n\n` +
+    node.choices.map((c, i) => `${i + 1}. ${c.label} — ${fxWhy(j, c.fx)}`).join('\n') +
+    `\n\nEach choice pays +10 season-pass xp. Tap, react 1️⃣-${['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'][node.choices.length-1] || node.choices.length}, or .story <1-${node.choices.length}> · .story restart begins again (marks wiped)`,
     node.choices.map((_, i) => `.story ${i + 1}`),
     { choices: node.choices.map((c, i) => ({ label: c.label.slice(0, 40), cmd: `.story ${i + 1}` })),
-      choiceOwner: ctx.from });
+      choiceOwner: ctx.from, exactButtons: true,
+      list: { title: '📖 Story — choice applied at once', sections: [{ title: 'Select — applied at once',
+        rows: [...node.choices.map((c, i) => ({ id: `.story ${i + 1}`, title: `${i + 1}. ${c.label}`,
+          description: fxWhy(j, c.fx) })),
+          { id: '.story restart', title: '↩️ Restart Season 1', description: 'chapter 1 again · every mark wiped' }] }] } });
+  return out;
+};
+cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
+  const j = ensureJ(ctx.u);
+  if (ctx.args.length > 1)
+    return chapterReply(ctx, j, `⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done, chapter unchanged:\n`);
+  if ((ctx.args[0] || '').toLowerCase() === 'restart') {
+    const marks = Object.keys(j.flags || {}).length;
+    j.story = 'prologue'; j.flags = {};
+    return chapterReply(ctx, j, `📖 *Story restarted* — back to Chapter 1, ${marks} mark${marks === 1 ? '' : 's'} wiped, nothing else touched (qi/stones/wallet kept):\n`);
+  }
+  const node = storyNode(j.story);
+  if (ctx.args[0] && !/^[1-9]\d*$/.test(ctx.args[0]))
+    return chapterReply(ctx, j, `⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. The chapter stands:\n`);
+  const pickN = parseInt(ctx.args[0]);
+  if (!pickN) return chapterReply(ctx, j);
   const choice = node.choices[pickN - 1];
-  if (!choice) return R(`Pick 1-${node.choices.length}.`);
+  if (!choice)
+    return chapterReply(ctx, j, `⚠️ Pick 1-${node.choices.length} — nothing done, chapter unchanged:\n`);
+  if (node.id === 'end1' && j.flags.winds) {
+    const doors = [
+      ...(j.energy >= 10 ? [{ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward Foundation Establishment, Season 2 gate' }]
+        : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${Math.floor(j.energy)} energy left` }]),
+      ...(j.energy >= 20 ? [{ label: '📋 Escort contract', id: '.mercenary escort', why: '20 energy · pay ₦120,000, rep +2' }] : []),
+      { label: '🌌 Galaxy', id: '.galaxy', why: 'cultivator, sect, roads' }];
+    return doorReply(`🌬️ *The winds already know your name* — Season 1 is finished, so facing them again pays nothing more (no qi, no pass xp farmed). Season 2 opens at Foundation Establishment; grow toward it:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\\w]+/, '')} — ${d.why}`).join('\n'),
+      doors, 'Season 1 done — doors that work now');
+  }
   const fx = choice.fx || {}, gains = [];
-  if (fx.qi) { gainQi(ctx.u, fx.qi); gains.push(`+${fx.qi} qi`); }
-  if (fx.stones) { j.stones = Math.max(0, j.stones + fx.stones); gains.push(`${fx.stones > 0 ? '+' : ''}${fx.stones} stones`); }
-  if (fx.rep) { j.rep += fx.rep; gains.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep}`); }
-  if (fx.chaos) { j.chaos += fx.chaos; j.bounty += fx.chaos * 50000; gains.push(`chaos +${fx.chaos}, bounty grows`); }
+  if (fx.qi) { const banked = gainQi(ctx.u, fx.qi);
+    gains.push(`+${fx.qi} qi (${Math.round(j.qi)}/${qiNeed(j)}${banked ? ` · ${banked} banked past the gate` : ''})`); }
+  if (fx.stones) { const paid = fx.stones < 0 ? -Math.min(j.stones, -fx.stones) : fx.stones;
+    j.stones = Math.max(0, j.stones + fx.stones);
+    gains.push(`${paid > 0 ? '+' : ''}${paid} stones (now ${j.stones})`); }
+  if (fx.rep) { j.rep += fx.rep; gains.push(`rep ${fx.rep > 0 ? '+' : ''}${fx.rep} (now ${j.rep})`); }
+  if (fx.chaos) { j.chaos += fx.chaos; j.bounty += fx.chaos * 50000;
+    gains.push(`chaos +${fx.chaos} (now ${j.chaos}) · bounty on you +${fmt(fx.chaos * 50000)} (now ${fmt(j.bounty)})`); }
   if (fx.flag) j.flags[fx.flag] = true;
-  // Story feeds the one economy (owner audit): loot/heat/gang/injury/item.
-  if (fx.loot) { ctx.u.wallet += fx.loot; gains.push(`+${fmt(fx.loot)} loot`); }
+  if (node.id === 'end1') j.flags.winds = true;
+  if (fx.loot) { ctx.u.wallet += fx.loot; gains.push(`+${fmt(fx.loot)} loot (wallet ${fmt(ctx.u.wallet)})`); }
   if (fx.heat) { const g = Object.values(ctx.peace.db.gangs || {}).find(x => x.members?.includes(ctx.from));
     const box = g || ctx.u; box.heat = Math.min(100, (box.heat || 0) + fx.heat);
     gains.push(`🔥 ${g ? 'gang' : 'your'} heat ${box.heat}/100`); }
   if (fx.gangRep) { const g = Object.values(ctx.peace.db.gangs || {}).find(x => x.members?.includes(ctx.from));
     if (g) { g.rep = (g.rep || 0) + fx.gangRep; g.territoryPts = (g.territoryPts || 0) + fx.gangRep;
-      gains.push(`🏴 ${g.name} rep +${fx.gangRep}`); } else gains.push('🏴 gang rep waiting — join a gang (.gang)'); }
+      gains.push(`🏴 ${g.name} rep +${fx.gangRep} (now ${g.rep})`); } else gains.push('🏴 gang rep waiting — join a gang (.gang)'); }
   if (fx.injury) { j.injury = (j.injury || 0) + fx.injury; j.energy = Math.max(0, j.energy - fx.injury * 10);
-    gains.push(`🩹 injury +${fx.injury}, energy ${j.energy}/100`); }
-  if (fx.item) { ctx.u.items[fx.item] = (ctx.u.items[fx.item] || 0) + 1; gains.push(`🎒 item: ${fx.item}`); }
+    gains.push(`🩹 injury +${fx.injury} (now ${j.injury}) · energy ${Math.floor(j.energy)}/100`); }
+  if (fx.item) { ctx.u.items[fx.item] = (ctx.u.items[fx.item] || 0) + 1; gains.push(`🎒 item: ${fx.item} (held ${ctx.u.items[fx.item]})`); }
   j.story = choice.next; quest(ctx.u, 'story'); ctx.peace.gain(ctx.u, 60);
   const next = storyNode(j.story);
-  return R(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}\n➡️ Next: *${next.title}* — .story`, ['.story', '.cultivate', '.galaxy']);
+  const passLv = 1 + Math.floor(j.passXp / 100);
+  const lore = jReceiptLore('story', 'Story game: chapters & choices', node.id);
+  const doors = [
+    { label: `📖 ${next.title}`, id: '.story', why: `${next.choices.length} choice${next.choices.length === 1 ? '' : 's'} · +10 pass xp each` },
+    ...(j.energy >= 10 ? [{ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' }]
+      : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${Math.floor(j.energy)} energy left` }]),
+    { label: '🎨 Photoreal art', id: lore.art, why: 'the chapter, painted' }];
+  return doorReply(`📖 ${choice.out}\n${gains.length ? '✨ ' + gains.join(' · ') + '\n' : ''}` +
+    `🎟️ Season pass +10 xp (now ${j.passXp} · Lv${passLv}, ${passLv * 100 - j.passXp} xp to Lv${passLv + 1}) · energy ${Math.floor(j.energy)} left.\n` +
+    `➡️ Next: *${next.title}* — ${next.choices.length} choice${next.choices.length === 1 ? '' : 's'} waiting:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\\w]+/, '')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`,
+    doors, 'Story — doors that work now');
 }, ['chapter']);
 
 // ── Open world ───────────────────────────────────────────────────────────
@@ -1506,50 +1563,92 @@ cmd('profession', 'jianghu', 'Professions: healer/scholar/merchant/assassin/blac
 }, ['job2', 'prof']);
 
 // ── PvP duel ─────────────────────────────────────────────────────────────
+const duelWall = (ctx, j, headline) => {
+  const doors = [
+    ...(j.energy >= 20 ? [{ label: '📋 Escort contract', id: '.mercenary escort', why: '20 energy · pay ₦120,000, rep +2' }] : []),
+    { label: '📋 Contract board', id: '.contracts', why: 'paid danger, no rival needed' },
+    { label: '🧘 Cultivator card', id: '.cultivator', why: `your power ${jPower(ctx.u)} · realm, qi, doors` }];
+  return doorReply(`${headline}⚔️ *DUEL* — tag a cultivator who has played: .duel @user (or reply to their message with .duel). It costs 15 energy (you have ${Math.floor(j.energy)}${j.energy < 15 ? ` — ${15 - Math.floor(j.energy)} more before a duel opens` : ''}); both roll power ×0.7–1.4, winner takes 5% of the loser's wallet (max ₦200,000) and +1 rep. Your power ${jPower(ctx.u)} · wallet ${fmt(ctx.u.wallet)} · rep ${j.rep}:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Duel — doors that work now');
+};
 cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
-  const tr = trailing(ctx, 1, 'fought', '.duel @user'); if (tr) return tr;
   const j = ensureJ(ctx.u);
-  // Self/Peace are not opponents: .duel @self farmed +1 rep and
-  // quest credit per 15 energy while claiming a ₦5,000 win that
-  // netted ₦0, and .duel @bot created a seeded Player account
-  // that took the stake. Refuse before energy/stake move.
+  if (ctx.args.length > 1)
+    return duelWall(ctx, j, `⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing fought, no energy or stake spent:\n`);
   if (ctx.mentions[0] === ctx.from)
-    return R('⚔️ You cannot duel yourself — nothing fought, no energy or stake spent. Name another cultivator: .duel @user');
+    return duelWall(ctx, j, '⚔️ You cannot duel yourself — nothing fought, no energy or stake spent:\n');
   if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
-    return R('⚔️ Peace itself cannot be dueled — nothing fought, no energy or stake spent. Name another cultivator: .duel @user');
-  // UX37: a stranger is not an opponent. peace.user() seeded a
-  // fresh 100k wallet the duel then looted 5% from (or paid into).
+    return duelWall(ctx, j, '⚔️ Peace itself cannot be dueled — nothing fought, no energy or stake spent:\n');
   const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
-  if (ctx.mentions[0] && !t) return R('⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account. Name another cultivator: .duel @user');
-  if (!t) return R('Usage: .duel @user — stakes honour, winner takes 5% of loser wallet (max ₦200k).');
+  if (ctx.mentions[0] && !t)
+    return duelWall(ctx, j, '⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account:\n');
+  if (!t) return duelWall(ctx, j, '');
   const tj = ensureJ(t);
   if (!spendEnergy(j, 15)) return energyGate(ctx.u, j, 15, 'Duel');
-  const a = jPower(ctx.u) * (0.7 + ctx.peace.rng() * 0.7), b = jPower(t) * (0.7 + ctx.peace.rng() * 0.7);
+  const myPow = jPower(ctx.u), theirPow = jPower(t);
+  const a = myPow * (0.7 + ctx.peace.rng() * 0.7), b = theirPow * (0.7 + ctx.peace.rng() * 0.7);
   j.duels++; tj.duels++; quest(ctx.u, 'duel');
   const [winner, loser] = a > b ? [ctx.u, t] : [t, ctx.u];
-  const stake = Math.min(200000, Math.round(loser.wallet * 0.05));
+  const rawStake = Math.round(loser.wallet * 0.05);
+  const stake = Math.min(200000, rawStake);
   loser.wallet -= stake; winner.wallet += stake;
-  ensureJ(winner).rep += 1;
-  return R(`⚔️ *DUEL* ${ctx.u.name} (${realmName(j)}, pow ${jPower(ctx.u)}) vs ${t.name} (${realmName(tj)}, pow ${jPower(t)})\n` +
-    `🏆 *${winner.name}* wins ${fmt(stake)} and +1 reputation.`, ['.duel', '.cultivator']);
+  const wj = ensureJ(winner); wj.rep += 1;
+  const lore = jReceiptLore('duel', 'Duel another cultivator @user', '');
+  const doors = [
+    ...(j.energy >= 20 ? [{ label: '📋 Escort contract', id: '.mercenary escort', why: '20 energy · pay ₦120,000, rep +2' }] : []),
+    ...(j.energy >= 10 ? [{ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' }]
+      : [{ label: '😴 Rest (recover energy)', id: '.rest', why: `${Math.floor(j.energy)} energy left` }]),
+    { label: '🎨 Photoreal art', id: lore.art, why: 'the duel, painted' }];
+  return doorReply(`⚔️ *DUEL* ${ctx.u.name} (${realmName(j)}, pow ${myPow}, roll ${Math.round(a)}) vs ${t.name} (${realmName(tj)}, pow ${theirPow}, roll ${Math.round(b)}) — ${winner === ctx.u ? 'won' : 'lost'} by ${Math.abs(Math.round(a) - Math.round(b))} on the roll.\n` +
+    `🏆 *${winner.name}* takes ${fmt(stake)} (5% of ${loser.name}'s wallet${rawStake > 200000 ? ', capped at ₦200,000' : ''}) and +1 rep (now ${wj.rep}). ` +
+    `Wallets: ${ctx.u.name} ${fmt(ctx.u.wallet)} · ${t.name} ${fmt(t.wallet)}. Energy ${Math.floor(j.energy)} left; tag ${t.name} again (.duel @${t.name}, 15 energy) for a rematch:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\\w]+/, '')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`,
+    doors, 'Duel — doors that work now');
 }, ['pvp', 'challenge']);
 
 // ── Season pass & VIP ────────────────────────────────────────────────────
+const passReward = (fromLv, toLv) => {
+  let stones = 0, cash = 0;
+  for (let lv = fromLv + 1; lv <= toLv; lv++) { stones += lv * 5; cash += lv * 20000; }
+  return { stones, cash };
+};
+const passReply = (ctx, j, headline = '') => {
+  const level = 1 + Math.floor(j.passXp / 100);
+  const toNext = level * 100 - j.passXp;
+  const wait = passReward(j.passClaimed, level);
+  const nextR = passReward(level, level + 1);
+  const q = Object.entries(j.quests).map(([k, v]) => `${k} ×${v}`).join(' · ') || 'none yet';
+  const doors = [
+    ...(j.passClaimed < level ? [{ label: `🎟️ Claim +${wait.stones} stones + ${fmt(wait.cash)}`, id: '.pass claim',
+      why: `free rewards to Lv${level}, applied at once` }] : []),
+    { label: '📖 Story', id: '.story', why: '+10 pass xp a choice' },
+    ...(j.energy >= 20 ? [{ label: '📋 Escort contract', id: '.mercenary escort', why: '20 energy · +10 pass xp' }]
+      : [{ label: '🌌 Galaxy', id: '.galaxy', why: 'cultivator, sect, roads' }])];
+  return doorReply(`${headline}🎟️ *SEASON 1 PASS (free)* Lv${level} · xp ${j.passXp} · ${toNext} xp to Lv${level + 1} (next reward +${nextR.stones} stones, +${fmt(nextR.cash)}) · claimed to Lv${j.passClaimed}` +
+    `${j.passClaimed < level ? `\n💰 Waiting now: +${wait.stones} stones and +${fmt(wait.cash)} — .pass claim takes it.` : '\nNothing waiting — every earned level is claimed.'}` +
+    `\nQuests done: ${q} (each quest pays +10 pass xp) · stones ${j.stones} · wallet ${fmt(ctx.u.wallet)} · 👑 VIP dormant, not for sale (status/convenience later, never power):\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Season pass — applied at once');
+};
 cmd('pass', 'jianghu', 'Free season pass & quests (VIP dormant)', ctx => {
   const j = ensureJ(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   const level = 1 + Math.floor(j.passXp / 100);
-  if (['claim', 'vip', 'chest'].includes(sub) && ctx.args.length > 1) return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing claimed. Usage: .pass ${sub}`);
+  if (['claim', 'vip', 'chest', 'status'].includes(sub) && ctx.args.length > 1)
+    return passReply(ctx, j, `⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing claimed:\n`);
   if (sub === 'claim') {
-    if (j.passClaimed >= level) return R(`Nothing to claim. Pass Lv${level}, xp ${j.passXp}. Play: .story .contracts .explore .cultivate`);
-    let stones = 0, cash = 0;
-    for (let lv = j.passClaimed + 1; lv <= level; lv++) { stones += lv * 5; cash += lv * 20000; } // VIP cosmetic/convenience only
+    if (j.passClaimed >= level)
+      return passReply(ctx, j, `🎟️ Nothing to claim yet — Lv${level} is fully claimed:\n`);
+    const { stones, cash } = passReward(j.passClaimed, level);
+    const fromLv = j.passClaimed;
     j.passClaimed = level; j.stones += stones; ctx.u.wallet += cash;
-    return R(`🎟️ Pass rewards claimed to Lv${level}: +${stones} stones, +${fmt(cash)}.`, ['.pass', '.galaxy']);
+    return passReply(ctx, j, `🎟️ *Pass rewards claimed* Lv${fromLv + 1}–${level}: +${stones} stones (now ${j.stones}), +${fmt(cash)} (wallet ${fmt(ctx.u.wallet)}):\n`);
   }
-  if (sub === 'vip' || sub === 'chest') return R('👑 VIP is dormant — not for sale. Play, love the world first; VIP comes later as status/convenience, never power. Free rewards: .pass claim');
-  const q = Object.entries(j.quests).map(([k, v]) => `${k} ×${v}`).join(' · ') || 'none yet';
-  return R(`🎟️ *SEASON 1 PASS (free)* Lv${level} · xp ${j.passXp} · claimed to Lv${j.passClaimed}\nQuests done: ${q}\n.pass claim — free rewards · 👑 VIP dormant, not for sale yet`,
-    ['.pass claim', '.story']);
+  if (sub === 'vip' || sub === 'chest')
+    return passReply(ctx, j, '👑 VIP is dormant — not for sale, nothing spent. Play, love the world first; VIP comes later as status/convenience, never power. The free pass meanwhile:\n');
+  if (sub && sub !== 'status')
+    return passReply(ctx, j, `⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing done. The free season pass:\n`);
+  return passReply(ctx, j);
 }, ['vip', 'seasonpass']);
 
 // ── Arcade ───────────────────────────────────────────────────────────────

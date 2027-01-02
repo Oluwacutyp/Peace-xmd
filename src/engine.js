@@ -1820,7 +1820,7 @@ export class Peace {
     const entry = findCommand(cmd);
     const sub0 = (args[0] || '').toLowerCase();
     const seasonOwned = entry && ((entry.name === 'season' && cmd === 'season' && sub0 !== 'advance') ||
-      (entry.name === 'pass' && cmd === 'pass' && !['claim', 'vip', 'chest'].includes(sub0)));
+      (entry.name === 'pass' && cmd === 'pass' && !['claim', 'vip', 'chest', 'status'].includes(sub0)));
     if (seasonOwned) cmd = entry.name;
     if (entry && !seasonOwned) {
       if (entry.ownerOnly && !isOwner) return R('Owner only.');
@@ -2948,7 +2948,8 @@ export class Peace {
           { label: '💥 Heist Lagos', id: '.heist lagos' }, { label: '🎟️ Galaxy Pass', id: '.pass' }]);
       }
       case 'pass': {
-        if (args.length && sub0 !== 'buy') return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .pass — nothing bought. Bare .pass to view, .pass buy for the Galaxy Pass, .pass claim for free rewards.`);
+        if (args.length && sub0 !== 'buy') return R(`⚠️ Unknown “${args.join(' ').slice(0, 40)}” for .pass — nothing bought or claimed. Bare .pass views the Galaxy Pass, .pass buy takes it (${fmt(PASS_PRICE)} in-game), .pass status shows the free Season 1 pass, .pass claim takes free rewards waiting.`,
+          [{ label: '🎟️ Free pass status', id: '.pass status' }, { label: '🗺️ Season Map', id: '.season' }]);
         { const tr = trailing(1, 'bought', '.pass buy'); if (tr) return tr; }
         if (sub0 === 'buy') {
           if (u.galaxyPass) return R('🎟️ You already hold the Galaxy Pass this season. Abuja +25% and locker breach are yours — .heist abuja', ['.heist abuja', '.season']);
@@ -2960,11 +2961,22 @@ export class Peace {
           return R(`🎟️🌌 *Galaxy Pass held!* Paid ${fmt(PASS_PRICE)}${fromBank ? ` (incl. ${fmt(fromBank)} auto-pulled from bank)` : ''}. Abuja raids +25% loot + Evidence Locker breach, Dubai vault open. Wallet: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`,
             [{ label: '💥 Heist Abuja', id: '.heist abuja' }, { label: '🗺️ Season Map', id: '.season' }]);
         }
+        // Scene-delta37: bare .pass hid the free season pass behind
+        // claim — name its exact level/xp distance/reward waiting,
+        // and never offer a dead claim door.
+        const sj = (u.jianghu && typeof u.jianghu === 'object') ? u.jianghu : {};
+        const sXp = Number.isFinite(sj.passXp) ? Math.max(0, Math.floor(sj.passXp)) : 0;
+        const sLv = 1 + Math.floor(sXp / 100);
+        const sClaimed = Number.isFinite(sj.passClaimed) ? Math.min(Math.max(0, Math.floor(sj.passClaimed)), sLv) : 0;
+        let sStones = 0, sCash = 0;
+        for (let lv = sClaimed + 1; lv <= sLv; lv++) { sStones += lv * 5; sCash += lv * 20000; }
         return R(`🎟️🌌 *Galaxy Pass* — ${u.galaxyPass ? 'held ✅' : `${fmt(PASS_PRICE)} in-game, never real money`}\n` +
           '│ Abuja heists +25% loot · Evidence Locker breach (5% of pool)\n│ Dubai Palm Star Tower access\n' +
           `│ Pocket ${fmt(u.wallet)} · Bank ${fmt(u.bank)}\n` +
-          'Free season pass rewards stay free: .pass claim · VIP dormant, not for sale.',
-          u.galaxyPass ? ['.heist abuja', '.season', '.pass claim'] : ['.pass buy', '.season', '.pass claim']);
+          `🎟️ Free Season 1 pass Lv${sLv} · xp ${sXp} · ${sLv * 100 - sXp} xp to Lv${sLv + 1}` +
+          `${sClaimed < sLv ? ` · waiting: +${sStones} stones and +${fmt(sCash)} (.pass claim)` : ' · nothing waiting to claim'} · .pass status for quests · VIP dormant, not for sale.`,
+          [...(u.galaxyPass ? ['.heist abuja', '.season'] : ['.pass buy', '.season']),
+           ...(sClaimed < sLv ? ['.pass claim'] : ['.pass status'])]);
       }
       case 'heist': {
         const vault = findVault(args[0]);
