@@ -121,7 +121,7 @@ export const cleanWatch = u => {
 
 const doors = [
   { label: '📈 Trading desk', id: '.desk' },
-  { label: '💼 My portfolio', id: '.portfolio' },
+  { label: '💼 Portfolio', id: '.portfolio' },
   { label: '💱 FX rates', id: '.forex' },
   { label: '🥇 Gold XAUUSD', id: '.goldprice' }];
 const fail = e => R(`📈 *Desk source hiccup* — ${String(e.message || e).slice(0, 80)}.\n` +
@@ -162,12 +162,13 @@ export const TRADING_COMMANDS = [
         cleanFolio(u);
         const folio = Object.keys(u.folio).length
           ? `💼 ${Object.keys(u.folio).length} holding(s) — tap Portfolio`
-          : '💼 Empty — .portfolio add btc 0.01';
+          : '💼 Portfolio empty — .portfolio add btc 0.01';
         // No box frame / long rules: proportional font wrapped
         // them and the interactive bubble vanished on Web.
         // Short rows + exact 3 doors = renders everywhere.
-        return R(['📈 *TRADING DESK* · live', ...rows,
+        return R(['📈 *TRADING DESK* · live (% = 24h)', ...rows,
           fx?.rates?.NGN ? `💱 $1 = *${ngn(fx.rates.NGN)}* · €1 = ${ngn(fx.rates.NGN / fx.rates.EUR)}` : '💱 FX down — .forex retries',
+          fx?.rates?.NGN && fx.rates.GBP ? `💱 £1 = *${ngn(fx.rates.NGN / fx.rates.GBP)}*` : '💱 GBP down — .forex retries',
           gold?.price ? `🥇 XAUUSD *${usd(gold.price)}*/oz` : '🥇 Gold down — .goldprice retries',
           folio].join('\n'),
           { exactButtons: true, buttons: doors.slice(1) });

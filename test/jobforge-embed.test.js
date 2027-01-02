@@ -115,7 +115,8 @@ test('embedded lifecycle: onboard -> list -> show -> save -> draft -> digest', a
   assert.match(r.text, /Top matches/);
   r = await embeddedJobForge(ctx, '.jobs sources', 'owner',
     { fetchImpl: fakeFetch });
-  assert.match(r.text, /embedded rung/);
+  assert.match(r.text, /boards & your matches/);
+  assert.ok(!/rung|JOBFORGE_URL/.test(r.text), r.text);
   assert.match(r.text, /jobberman/);
 });
 

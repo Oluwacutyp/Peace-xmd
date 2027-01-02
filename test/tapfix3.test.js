@@ -10,12 +10,12 @@ const cmd=n=>ALL_COMMANDS.find(c=>c.name===n);
 
 test('nativeform Sending carries text steps + option buttons, no filler',()=>{
   const r=NATIVEFORM_COMMANDS[0].run({arg:'feedback'});
-  assert.match(r.text,/1\. Rate Peace-xmd — Great \/ Okay \/ Bad/);
-  assert.deepEqual(r.buttons.map(b=>b.text),['Great','Okay','Bad']);
+  assert.match(r.text,/Step 1\/3: Rate Peace-xmd/); assert.ok(!/What should improve/.test(r.text),'no duplicate overview'); assert.match(r.text,/Type cancel to stop/);
+  assert.deepEqual(r.buttons.map(b=>b.text),['Great','Okay','Bad','✖️ Cancel form']);
   const d=decorateReply({...r},{cmd:'nativeform',category:'makers'});
   assert.deepEqual(d.buttons.map(b=>b.id),
     ['.nativeform fill feedback|Great','.nativeform fill feedback|Okay',
-     '.nativeform fill feedback|Bad']);
+     '.nativeform fill feedback|Bad','.nativeform cancel']);
   assert.ok(!/Sending/.test(r.text));
 });
 test('fill chain walks steps to receipt',()=>{

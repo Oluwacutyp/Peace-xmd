@@ -16,9 +16,10 @@ test('step2 option buttons survive decorator, no nav trio', () => {
   const d = decorateReply({ ...step2 },
     { cmd: 'nativeform', category: 'makers' });
   assert.deepEqual(d.buttons.map(b => b.label),
-    ['Speed', 'Games', 'Music', 'Cards']);
+    ['Speed', 'Games', 'Music', 'Cards', '✖️ Cancel form']);
   assert.ok(d.buttons.every(b =>
-    b.id.startsWith('.nativeform fill feedback|Great|')));
+    b.id.startsWith('.nativeform fill feedback|Great|') ||
+    b.id === '.nativeform cancel'));
   assert.ok(!d.buttons.some(b => /Makers|House|Menu/.test(b.label)));
 });
 
@@ -64,7 +65,7 @@ test('invalid option re-prompts, cancel stops, custom typed chain', () => {
   const bad = takeTextFormAnswer('8@g.us', '4@s.whatsapp.net', 'purple');
   assert.match(bad.text, /not one of/);
   assert.deepEqual(bad.buttons.map(b => b.text),
-    ['Great', 'Okay', 'Bad']);
+    ['Great', 'Okay', 'Bad', '✖️ Cancel form']);
   assert.match(takeTextFormAnswer('8@g.us', '4@s.whatsapp.net',
     'cancel').text, /cancelled/);
   run('custom Tryout | Role:Striker/Healer | Your name',
@@ -143,7 +144,7 @@ test('engine routes typed form answers end to end', async () => {
   const step2 = await h('Great');
   assert.match(step2.text, /step 2\/3/);
   assert.deepEqual(step2.buttons.map(b => b.label || b.text),
-    ['Speed', 'Games', 'Music', 'Cards']);
+    ['Speed', 'Games', 'Music', 'Cards', '✖️ Cancel form']);
   assert.match((await h('music')).text, /step 3\/3/);
   assert.match((await h('more songs')).text,
     /received ✅[\s\S]*Music[\s\S]*more songs/);

@@ -267,16 +267,18 @@ const FORM_USAGE = '📋 *Native forms* — answer step by step right ' +
 // through a bounded per-person session — typing "Great" used to
 // be ignored because only button payloads advanced the chain.
 export function formFallbackText(spec) {
-  const steps = spec.fields.map((f, i) =>
-    `${i + 1}. ${f.label}${f.options ? ' — ' + f.options.join(' / ') : ''}` +
-    `${f.required === false ? ' (optional)' : ''}`);
+  // Step 1 IS the start (live defect: full overview list, then
+  // step 1 repeated the first field — duplicate). One step at a
+  // time, cancel hint from the first bubble.
   const first = spec.fields[0];
-  return `📋 *${spec.title}*\n` + steps.join('\n') +
-    `\nStep 1/${spec.fields.length}: ${first.label}` +
+  return `📋 *${spec.title}* — ${spec.fields.length} step` +
+    `${spec.fields.length > 1 ? 's' : ''}, tap or type.\n` +
+    `Step 1/${spec.fields.length}: ${first.label}` +
+    `${first.required === false ? ' (optional)' : ''}` +
     (first.options
       ? ` — tap below, or type ${first.options.map((o, i) =>
           `${i + 1} (${o})`).join(' · ')}`
-      : ' — type your answer') +
+      : ' — type your answer here') +
     '\nType cancel to stop.';
 }
 
@@ -334,14 +336,16 @@ export function fillReply(keyOrSpec, answers, keyHint) {
   if (f.options) return R(
     `📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}\n` +
     `Tap below, or type ${f.options.map((o, i) =>
-      `${i + 1} (${o})`).join(' · ')}`,
+      `${i + 1} (${o})`).join(' · ')}\nType cancel to stop.`,
     { exactButtons: true, exactOnly: true,
-      buttons: f.options.slice(0, 4).map(o =>
-        ({ id: `${base}|${o}`, text: o })) });
+      buttons: [...f.options.slice(0, 4).map(o =>
+        ({ id: `${base}|${o}`, text: o })),
+        { id: '.nativeform cancel', text: '✖️ Cancel form' }] });
   return R(`📋 *${spec.title}* — step ${done.length + 1}/${spec.fields.length}: ${f.label}` +
     `${f.required === false ? ' (optional)' : ''}\n` +
     'Type your answer here' +
-    `${f.required === false ? ', or tap Skip note' : ''}.`,
+    `${f.required === false ? ', or tap Skip note' : ''}.` +
+    '\nType cancel to stop.',
     { exactButtons: true, exactOnly: true, buttons: [
       ...(f.required === false
         ? [{ id: `${base}|—`, text: '⏭️ Skip note' }] : []),
@@ -381,12 +385,13 @@ export function takeTextFormAnswer(chat, from, raw,
       `📋 *${s.spec.title}* — step ${s.answers.length + 1}/${s.spec.fields.length}: ${f.label}\n` +
       `“${text.slice(0, 40)}” is not one of: ` +
       f.options.map((o, i) => `${i + 1} (${o})`).join(' · ') +
-      ' — tap below or type the number.',
+      ' — tap below or type the number. Type cancel to stop.',
       { exactButtons: true, exactOnly: true,
-        buttons: f.options.slice(0, 4).map(o => ({
+        buttons: [...f.options.slice(0, 4).map(o => ({
           id: `.nativeform fill ${s.key}` +
             (s.answers.length ? '|' + s.answers.join('|') : '') +
-            `|${o}`, text: o })) });
+            `|${o}`, text: o })),
+          { id: '.nativeform cancel', text: '✖️ Cancel form' }] });
   } else if (text === '-' && f.required === false) answer = '—';
   const answers = [...s.answers, answer];
   if (answers.length >= s.spec.fields.length)
@@ -463,8 +468,9 @@ export const NATIVEFORM_COMMANDS = [
         { ...(cardArg ? { action: { type: 'nativeForm', spec } } : {}),
           exactButtons: true, exactOnly: true,
           buttons: first?.options
-            ? first.options.slice(0, 4).map(o =>
-              ({ id: `.nativeform fill ${key}|${o}`, text: o }))
+            ? [...first.options.slice(0, 4).map(o =>
+              ({ id: `.nativeform fill ${key}|${o}`, text: o })),
+              { id: '.nativeform cancel', text: '✖️ Cancel form' }]
             : [...(first?.required === false
                 ? [{ id: `.nativeform fill ${key}|—`, text: '⏭️ Skip note' }] : []),
               { id: '.nativeform cancel', text: '✖️ Cancel form' }] });

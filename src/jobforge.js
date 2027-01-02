@@ -150,7 +150,7 @@ export async function jobforgeReply(ctx, arg) {
 export const JOBFORGE_COMMANDS = [
   { name: 'jobforge', category: 'tools',
     aliases: ['jobsearch', 'findjobs'],
-    desc: 'JobForge — real job search (embedded, no host needed), ranked matches, draft applications you send yourself',
+    desc: 'JobForge — real job search, ranked matches, draft applications you send yourself',
     usage: '.jobforge search <words> · .jobforge list · .jobforge onboard · .jobs draft <id>',
     ownerOnly: false, groupOnly: false, adminOnly: false,
     run: async ctx => jobforgeReply(ctx, ctx.arg) },

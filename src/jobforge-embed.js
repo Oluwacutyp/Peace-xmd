@@ -102,13 +102,61 @@ export function fingerprint(j) {
 const salary = (j, text) => { j.salaryText = String(text || '').trim();
   [j.salaryMin, j.salaryMax, j.salaryCurrency] = parseSalary(j.salaryText);
   return j; };
+export const cleanWs = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+// Salary display (live defect: "NGN 1800000-3000000", no commas,
+// no period). Stored min/max are annualised by parseSalary, so
+// NGN renders back per month, other currencies per year; a
+// stated period in the raw text wins and just gains commas.
+export function formatSalary(j) {
+  const raw = cleanWs(j?.salaryText);
+  const comma = n => Math.round(n).toLocaleString('en-US');
+  if (/\/(month|mo|hr|hour|week|day|yr|year)|per (month|hour|week|day|year)|monthly|hourly|weekly|daily|annual/i.test(raw))
+    return raw.replace(/\d[\d,]*(\.\d+)?/g, m =>
+      comma(parseFloat(m.replace(/,/g, ''))));
+  const lo = j?.salaryMin, hi = j?.salaryMax;
+  if (!lo && !hi) return raw.replace(/\d[\d,]*(\.\d+)?/g, m =>
+    comma(parseFloat(m.replace(/,/g, ''))));
+  const sym = { NGN: '₦', USD: '$', GBP: '£', EUR: '€' }[j.salaryCurrency]
+    || (j.salaryCurrency ? j.salaryCurrency + ' ' : '');
+  const monthly = j.salaryCurrency === 'NGN';
+  const div = monthly ? 12 : 1;
+  const a = lo ? sym + comma(lo / div) : '';
+  const b = hi && hi !== lo ? sym + comma(hi / div) : '';
+  return cleanWs([a, b].filter(Boolean).join('–') +
+    (monthly ? '/month' : '/yr'));
+}
+// Query fit (live defect: search "accountant" with no profile
+// scored every posting [18] — remote+location+pay+fresh, query
+// never entered ranking, off-target equal to on-target). The
+// search term itself must discriminate: title hits dominate,
+// tags/company/description support, no hit = off-target cap.
+export function queryFit(j, query) {
+  const q = cleanWs(query);
+  if (!q) return { points: 0, hits: 0, terms: 0 };
+  let terms = [...tokens(q)];
+  if (!terms.length)
+    terms = norm(q).split(' ').filter(w => w.length >= 2);
+  if (!terms.length) return { points: 0, hits: 0, terms: 0 };
+  const inField = s => { const n = ' ' + norm(s) + ' ';
+    return terms.filter(t => n.includes(' ' + t) ||
+      n.includes(t)).length; };
+  const titleHits = inField(j.title);
+  const tagHits = inField(`${j.company} ${(j.tags || []).join(' ')}`);
+  const descHits = inField((j.description || '').slice(0, 2000));
+  let points = 40 * titleHits / terms.length +
+    10 * tagHits / terms.length + 8 * descHits / terms.length;
+  if (terms.length > 1 && norm(j.title).includes(norm(q)))
+    points += 10;
+  return { points: Math.round(points * 10) / 10,
+    hits: titleHits + tagHits + descHits, terms: terms.length };
+}
 
 // ── ranking port (same weights/reasons as Python) ──────────────
 export function matchedSkills(j, p) {
   const hay = norm(`${j.title} ${(j.tags || []).join(' ')} ${j.description}`);
   return (p.skills || []).filter(s => norm(s) && hay.includes(norm(s)));
 }
-export function scoreJob(j, p, today = new Date()) {
+export function scoreJob(j, p, today = new Date(), query = '') {
   const reasons = [];
   const titleN = norm(j.title), companyN = norm(j.company);
   const hay = norm(`${j.title} ${j.company} ${(j.tags || []).join(' ')} ${(j.description || '').slice(0, 2000)}`);
@@ -156,12 +204,12 @@ export function scoreJob(j, p, today = new Date()) {
   if (p.salary_floor && j.salaryMin) {
     if (j.salaryCurrency && p.salary_currency &&
         j.salaryCurrency !== p.salary_currency)
-      reasons.push(`salary ${j.salaryText} (different currency, not compared)`);
+      reasons.push(`salary ${formatSalary(j)} (different currency, not compared)`);
     else if ((j.salaryMax || j.salaryMin) >= p.salary_floor) {
-      score += 10; reasons.push(`pay meets floor: ${j.salaryText} +10`);
-    } else reasons.push(`pay below floor: ${j.salaryText}`);
+      score += 10; reasons.push(`pay meets floor: ${formatSalary(j)} +10`);
+    } else reasons.push(`pay below floor: ${formatSalary(j)}`);
   } else if (j.salaryMin) { score += 4;
-    reasons.push(`pay stated: ${j.salaryText} +4`); }
+    reasons.push(`pay stated: ${formatSalary(j)} +4`); }
   const age = daysOld(j.postedAt, today);
   if (age != null) {
     if (age <= 3) { score += 8; reasons.push(`fresh (${age}d old) +8`); }
@@ -173,6 +221,13 @@ export function scoreJob(j, p, today = new Date()) {
     if (left != null && left > 0) {
       reasons.push(`deadline passed ${left}d ago`);
       score = Math.min(score, 5); } }
+  const qf = queryFit(j, query);
+  if (qf.terms) {
+    if (qf.hits) { score += qf.points;
+      reasons.push(`matches "${cleanWs(query)}" +${qf.points.toFixed(0)}`); }
+    else { reasons.push(`off-target for "${cleanWs(query)}"`);
+      score = Math.min(score, 12); }
+  }
   return [Math.round(Math.max(0, Math.min(100, score)) * 10) / 10, reasons];
 }
 
@@ -675,11 +730,19 @@ function upsert(store, j) {
   store.jobs[j.id] = j;
   return [j, true];
 }
-const ranked = (store, p) => Object.values(store.jobs)
-  .map(j => { const [score, reasons] = scoreJob(j, p);
-    return { ...j, score, scoreReasons: reasons }; })
-  .sort((a, b) => b.score - a.score ||
+const ranked = (store, p, query = '') => Object.values(store.jobs)
+  .map(j => { const [score, reasons] = scoreJob(j, p, new Date(), query);
+    return { ...j, score, scoreReasons: reasons,
+      queryHits: queryFit(j, query).hits }; })
+  .sort((a, b) => b.score - a.score || b.queryHits - a.queryHits ||
+    String(b.postedAt || '').localeCompare(String(a.postedAt || '')) ||
+    (b.salaryMin || 0) - (a.salaryMin || 0) ||
     a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
+// List/digest keep discriminating on the last search term while
+// the profile is empty; a real profile ranks on its own targets.
+const rankQuery = (store, p) =>
+  (!(p.target_titles || []).length && !(p.skills || []).length)
+    ? (store.lastSearch?.query || '') : '';
 
 // ── search pipeline ────────────────────────────────────────────
 const inflight = new Map();
@@ -725,7 +788,7 @@ export async function embeddedSearch(ctx, store, key, query, fetchImpl) {
 }
 
 // ── bridge-shaped handler (same intents/buttons as Python) ─────
-const HELP = '🧭 *JOBFORGE — embedded in Peace* (no external host)\n' +
+const HELP = '🧭 *JOBFORGE — real jobs, ranked for you*\n' +
   'Jobs found, ranked, drafted. You always send applications yourself.\n' +
   '│ .jobforge search <words> — search every board now\n' +
   '│ .jobforge list — your top matches\n' +
@@ -738,18 +801,30 @@ const HELP = '🧭 *JOBFORGE — embedded in Peace* (no external host)\n' +
   '│ .jobforge onboard — answer questions so ranking knows you\n' +
   '│ .jobforge sources — boards + rung status\n' +
   '│ Boards: Jobberman 🇳🇬 · RemoteOK · Remotive · Arbeitnow · Jobicy · Hacker News';
-const jobButtons = j => [btn('👀 View posting', `.jobs show ${j.id}`),
-  btn('⭐ Save it', `.jobs save ${j.id}`),
-  btn('✍️ Draft application', `.jobs draft ${j.id}`),
-  btn('🚫 Not for me', `.jobs dismiss ${j.id}`)];
-const jobText = j => {
-  const bits = [`[${Math.round(j.score ?? 0)}] *${j.title}*`];
-  if (j.company) bits.push(`@ ${j.company}`);
-  if (j.location) bits.push(`(${j.location})`);
-  if (j.salaryText) bits.push(j.salaryText);
+const shortTitle = j => { const t = cleanWs(j.title);
+  return t.length > 26 ? t.slice(0, 25).trimEnd() + '…' : t; };
+// Buttons say WHICH posting (live defect: generic "View posting"
+// for posting #1 only, no door to the other shown postings).
+const jobButtons = (j, rank) => {
+  const tag = rank ? `${rank}. ` : '';
+  return [btn(`👀 ${tag}${shortTitle(j)}`, `.jobs show ${j.id}`),
+    btn(`⭐ Save ${tag}${shortTitle(j)}`, `.jobs save ${j.id}`),
+    btn(`✍️ Draft ${tag}${shortTitle(j)}`, `.jobs draft ${j.id}`),
+    btn(`🚫 Not ${tag}${shortTitle(j)}`, `.jobs dismiss ${j.id}`)]; };
+const postingDoors = jobs => jobs.map((j, i) =>
+  btn(`👀 ${i + 1}. ${shortTitle(j)}`, `.jobs show ${j.id}`));
+// Sequential rank first (live defect: five equal [18] with no
+// order); score stays as the why, rank is the reading order.
+const jobText = (j, rank) => {
+  const bits = [`${rank ? rank + '. ' : ''}[${Math.round(j.score ?? 0)}] *${cleanWs(j.title)}*`];
+  if (cleanWs(j.company)) bits.push(`@ ${cleanWs(j.company)}`);
+  if (cleanWs(j.location)) bits.push(`(${cleanWs(j.location)})`);
+  const sal = formatSalary(j);
+  if (sal) bits.push(sal);
   bits.push(`via ${j.source}${j.sources?.length ? ' +' + j.sources.join(', ') : ''}`);
-  return bits.join(' ') + `\n#${j.id} ${j.url}`;
+  return cleanWs(bits.join(' ')) + `\n#${j.id} ${j.url}`;
 };
+const jobList = jobs => jobs.map((j, i) => jobText(j, i + 1));
 export function parseEmbedded(text) {
   const t = String(text || '').trim()
     .replace(/^[./!]jobs?\b/i, '').trim();
@@ -784,14 +859,14 @@ export async function embeddedJobForge(ctx, text, key,
     for (const j of Object.values(store.jobs))
       counts[j.status] = (counts[j.status] || 0) + 1;
     const last = store.lastSearch;
-    return R('🧭 *JOBFORGE — embedded rung*\n' +
+    return R('🧭 *JOBFORGE — boards & your matches*\n' +
       `│ Boards: ${DEFAULT_EMBED_SOURCES.join(' · ')}\n` +
       `│ Stored: ${Object.keys(store.jobs).length} jobs ` +
       `(${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ') || 'none yet'}) · ${store.drafts.length} drafts\n` +
       (last ? `│ Last search: "${last.query || 'all'}" — ${last.fetched} fetched, ${last.fresh} new` +
         (last.failed.length ? `, down: ${last.failed.join(', ')}` : '') + '\n'
         : '│ No search yet this install.\n') +
-      '│ External JOBFORGE_URL, when set, is preferred; this rung answers otherwise (and if it is down).',
+      '│ Search any time: .jobforge search <words> — you always send applications yourself.',
       { buttons: [btn('🔎 Search jobs', '.jobs search'),
         btn('🏆 My top matches', '.jobs list')] });
   }
@@ -805,30 +880,38 @@ export async function embeddedJobForge(ctx, text, key,
           btn('🔁 Try again', '.jobs search')] });
     }
     const failed = report.perSource.filter(s => !s.ok);
-    const jobs = ranked(store, p).filter(j => j.status !== 'dismissed')
-      .slice(0, 5);
-    const lines = [`🧭 *JOBFORGE* — found ${report.fetched} postings ` +
-      `(${report.fresh} new, ${report.merged} duplicates merged)` +
+    const all = ranked(store, p, report.query)
+      .filter(j => j.status !== 'dismissed');
+    const jobs = all.slice(0, 5);
+    const lines = [`🧭 *JOBFORGE* — showing ${jobs.length} of ` +
+      `${all.length} postings for "${cleanWs(report.query) || 'you'}" ` +
+      `(${report.fetched} fetched, ${report.fresh} new, ` +
+      `${report.merged} duplicates merged)` +
       (failed.length ? `. Boards down: ${failed.map(s => s.source).join(', ')}` : '') +
-      ` — ranked for '${key}'.`];
-    lines.push(...jobs.map(jobText));
+      ' — best first, ranked for you.'];
+    lines.push(...jobList(jobs));
     if (!completeness(p).ready)
-      lines.push('Ranking is weak until your profile has target titles + skills: .jobforge onboard');
-    return R(lines.join('\n\n'), { buttons: jobs.length
-      ? [...jobButtons(jobs[0]).slice(0, 2),
+      lines.push('Ranking sharpens with your profile (target titles + skills): .jobforge onboard');
+    return R(lines.join('\n\n'), { exactButtons: true, buttons: jobs.length
+      ? [...postingDoors(jobs),
          btn('🏆 More matches', '.jobs list'),
          btn('📰 Digest', '.jobs digest')]
       : [btn('🧭 Set up my profile', '.jobs onboard')] });
   }
 
   if (intent === 'list') {
-    const jobs = ranked(store, p).filter(j => j.status !== 'dismissed')
-      .slice(0, 10);
+    const all = ranked(store, p, rankQuery(store, p))
+      .filter(j => j.status !== 'dismissed');
+    const jobs = all.slice(0, 8);
     if (!jobs.length)
       return R('No jobs stored yet. Search first — e.g. .jobforge search accountant',
         { buttons: [btn('🔎 Search now', '.jobs search')] });
-    return R(jobs.map(jobText).join('\n\n'),
-      { buttons: jobButtons(jobs[0]) });
+    return R(`🧭 *Your matches* — showing ${jobs.length} of ` +
+      `${all.length} postings, best first.\n\n` +
+      jobList(jobs).join('\n\n'),
+      { exactButtons: true, buttons: [...postingDoors(jobs),
+        btn('🔎 Search fresh jobs', '.jobs search'),
+        btn('📰 Digest', '.jobs digest')] });
   }
 
   if (['show', 'save', 'dismiss', 'draft'].includes(intent)) {
@@ -837,7 +920,7 @@ export async function embeddedJobForge(ctx, text, key,
     if (!stored)
       return R(`Which job? Send .jobforge list, then .jobforge ${intent} <id>.`,
         { buttons: [btn('🏆 My top matches', '.jobs list')] });
-    const [score, reasons] = scoreJob(stored, p);
+    const [score, reasons] = scoreJob(stored, p, new Date(), rankQuery(store, p));
     const j = { ...stored, score, scoreReasons: reasons };
     if (intent === 'show') {
       const hits = matchedSkills(stored, p);
@@ -851,7 +934,7 @@ export async function embeddedJobForge(ctx, text, key,
     }
     if (intent === 'save' || intent === 'dismiss') {
       stored.status = intent === 'save' ? 'saved' : 'dismissed';
-      return R(`${intent === 'save' ? '⭐ Saved' : '🚫 Dismissed'}: ${j.title} @ ${j.company || '?'}`,
+      return R(cleanWs(`${intent === 'save' ? '⭐ Saved' : '🚫 Dismissed'}: ${j.title} @ ${j.company || '?'}`),
         { buttons: [btn('🏆 More matches', '.jobs list')] });
     }
     const draft = draftApplication(stored, p);
@@ -860,7 +943,7 @@ export async function embeddedJobForge(ctx, text, key,
     store.drafts.push(rec2);
     if (store.drafts.length > 100) store.drafts = store.drafts.slice(-100);
     stored.status = 'drafted';
-    return R(`✍️ Draft #${rec2.id} queued for ${j.title} @ ${j.company || '?'}.` +
+    return R(cleanWs(`✍️ Draft #${rec2.id} queued for ${j.title} @ ${j.company || '?'}.`) +
       (draft.missingInfo.length
         ? `\nFill before sending: ${draft.missingInfo.join(', ')}` : '') +
       `\n\n${draft.coverLetter}\n\nReview it, then apply yourself at the posting link — JobForge never submits for you.`,
@@ -881,7 +964,7 @@ export async function embeddedJobForge(ctx, text, key,
 
   if (intent === 'digest') {
     const seen = new Set(rec.seen || []);
-    const all = ranked(store, p);
+    const all = ranked(store, p, rankQuery(store, p));
     const fresh = all.filter(j => !seen.has(j.id) &&
       j.status === 'new' && j.score >= 25).slice(0, 10);
     const freshTotal = all.filter(j => !seen.has(j.id) &&
@@ -893,27 +976,28 @@ export async function embeddedJobForge(ctx, text, key,
       daysOld(j.deadline) != null &&
       daysOld(j.deadline) >= -7 && daysOld(j.deadline) <= 0);
     const comp = completeness(p);
-    const out = [`📰 *JobForge digest — ${key}*`];
+    const out = ['📰 *JobForge digest — your matches*'];
     if (!comp.ready)
       out.push(`Profile ${comp.percent}% complete — ranking is weak until target titles + skills are set. Missing: ${comp.missing.slice(0, 6).join(', ')}`);
-    out.push(`*New for you (${freshTotal})*`,
-      ...(fresh.length ? fresh.map(jobText)
+    out.push(`*New for you — showing ${fresh.length} of ${freshTotal}*`,
+      ...(fresh.length ? jobList(fresh)
         : ['Nothing new above your score bar.']));
-    if (soon.length) out.push('*Closing within 7 days*', ...soon.map(jobText));
+    if (soon.length) out.push('*Closing within 7 days*', ...jobList(soon));
     out.push('*Top matches overall*',
-      ...(top.length ? top.map(jobText)
+      ...(top.length ? jobList(top)
         : ['No jobs stored yet — run a search.']));
     const waiting = store.drafts.filter(d => d.status === 'draft').length;
     if (waiting) out.push(`${waiting} draft(s) waiting for your review. Nothing is ever submitted for you.`);
     rec.seen = [...seen, ...fresh.map(j => j.id)].slice(-500);
-    return R(out.join('\n\n'), { buttons: [
+    return R(out.join('\n\n'), { exactButtons: true, buttons: [
+      ...postingDoors((fresh.length ? fresh : top).slice(0, 3)),
       btn('🔎 Search fresh jobs', '.jobs search'),
       btn('🏆 My top matches', '.jobs list')] });
   }
 
   if (intent === 'profile') {
     const comp = completeness(p);
-    return R(`🧭 Profile '${key}' (${p.name || key}): ${comp.percent}% complete.\n` +
+    return R(`🧭 Your profile${p.name ? ' (' + cleanWs(p.name) + ')' : ''}: ${comp.percent}% complete.\n` +
       `Targets: ${(p.target_titles || []).join(', ') || 'not set'}\n` +
       `Skills: ${(p.skills || []).join(', ') || 'not set'}\n` +
       (comp.missing.length
@@ -940,12 +1024,12 @@ export async function embeddedJobForge(ctx, text, key,
     const q = nextQuestion(p, rec.skipped);
     const comp = completeness(p);
     if (!q)
-      return R(`✅ Profile '${key}' setup done (${comp.percent}% answered` +
+      return R(`✅ Profile setup done (${comp.percent}% answered` +
         (rec.skipped.length ? `, skipped: ${rec.skipped.join(', ')}` : '') +
         '). Ranking and drafts use what you gave; skipped facts stay blank, never invented.',
         { buttons: [btn('🔎 Search jobs', '.jobs search'),
           btn('🏆 My top matches', '.jobs list')] });
-    return R(`🧭 Setting up profile '${key}' (${comp.percent}% done). ${q.prompt}\nReply: .jobs answer <your answer> — or tap Skip. Blank facts are never invented.`,
+    return R(`🧭 Setting up your profile (${comp.percent}% done). ${q.prompt}\nReply: .jobs answer <your answer> — or tap Skip. Blank facts are never invented.`, 
       { buttons: [btn('⏭️ Skip this one', '.jobs skip')] });
   }
 
