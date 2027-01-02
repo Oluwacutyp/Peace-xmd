@@ -32,7 +32,13 @@ export const REALMS = ['Body Tempering','Qi Condensation','Foundation Establishm
   'Immortal Emperor','Dao Ancestor'];
 export const VIP_LIVE = false; // dormant until players love the world; no selling now
 export const WORLD_MODES = { real:'🌆 Real World (universal regions/countries, gang/crime/clash)', cultivation:'🌌 Galaxy (sects/realms/cultivation)', blend:'☯️ Blend (both worlds, one character/wallet/ledger)' };
-export const groupMode = (peace, chat) => peace?.db?.groups?.[chat]?.worldMode || 'blend';
+// Exact reader (next92): junk worldMode resolved raw and
+// .worldmode rendered "this group: undefined"; writers only
+// store real|cultivation|blend, anything else reads blend.
+export const groupMode = (peace, chat) => {
+  const m = peace?.db?.groups?.[chat]?.worldMode;
+  return Object.hasOwn(WORLD_MODES, m) ? m : 'blend';
+};
 export const SECTS = {
   azure:  { name:'Azure Sword Sect', icon:'🗡️', bonus:'sword +15% power', stat:'atk', mult:1.15, desc:'Orthodox sword path. Honour, discipline, duels at dawn.' },
   lotus:  { name:'White Lotus Pavilion', icon:'🪷', bonus:'healing +25%, qi +10%', stat:'qi', mult:1.10, desc:'Healers and fan dancers. Mercy with teeth.' },

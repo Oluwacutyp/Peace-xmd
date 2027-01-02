@@ -410,8 +410,19 @@ export const ARMOURY_TIERS = ['Street Armoury','Iron Armoury','Steel Armoury','G
 export const SF_TIERS = ['Recruit','Operator','Ghost Unit','Galaxy Special Force','Void Squadron'];
 export const ladderCost = lv => 250000 * (lv + 1) * (lv + 1);
 
+// Display-name exact shape (next92): a junk/push name with a
+// newline or bidi controls survived the 64-char slice and
+// forged owner/system lines in every door rendering u.name
+// raw (jianghu headers, popbottle). One line, controls/bidi
+// stripped, whitespace collapsed, <=64; empty heals to Player.
+export const cleanUserName = name => {
+  const v = typeof name === 'string'
+    ? name.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+      .replace(/\s+/g, ' ').trim().slice(0, 64).trim() : '';
+  return v || 'Player';
+};
 function freshUser(name) {
-  return { name: (typeof name === 'string' && name ? name.slice(0, 64) : 'Player'), wallet: 100000, bank: 0, safe: 0, xp: 0, level: 1,
+  return { name: cleanUserName(name), wallet: 100000, bank: 0, safe: 0, xp: 0, level: 1,
     items: {}, units: {}, land: {}, cars: {}, insured: false, last: {}, wins: 0, losses: 0, created: now() };
 }
 
@@ -720,8 +731,7 @@ export function sanitizeDoorStores(db) {
 }
 export function sanitizeUserState(u) {
   if (!plainObj(u)) return u;
-  if (typeof u.name !== 'string' || !u.name) u.name = 'Player';
-  else if (u.name.length > 64) u.name = u.name.slice(0, 64);
+  u.name = cleanUserName(u.name);
   const repaired = [];
   // Core scalar envelopes (next86): junk wallet/bank/safe
   // 1e18 rendered/spent past the 1e15 wallet bound every
@@ -1218,7 +1228,7 @@ export class Peace {
       users[id] = { ...freshUser(name), wallet: 0,
         _stateRepaired: ['record'] };
     }
-    if (typeof name === 'string' && name) users[id].name = name.slice(0, 64);
+    if (typeof name === 'string' && name) users[id].name = cleanUserName(name);
     return sanitizeUserState(users[id]);
   }
   power(u) {
