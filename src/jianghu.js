@@ -182,7 +182,10 @@ function sanitizeJ(j) {
   if ('profession' in j && j.profession !== null && !Object.hasOwn(PROFS, j.profession)) j.profession = null;
   if ('system' in j && j.system !== null && !['vampire','werewolf','dragon','warlock'].includes(j.system)) j.system = null;
   if ('path' in j && j.path !== null && !Object.hasOwn(PATHS, j.path)) j.path = null;
-  if ('form' in j) j.form = _str(j.form, 80);
+  // Junk form rendered as current form (next70); only
+  // the three generated form labels survive.
+  if ('form' in j) j.form = ['🐺 True Alpha', '✨ Golden Form',
+    '🌑 Shadow Ash Form'].includes(j.form) ? j.form : null;
   if ('family' in j) j.family = _str(j.family, 80);
   if ('knightOf' in j) j.knightOf = _str(j.knightOf, 80);
   if ('dailyDay' in j) j.dailyDay = _str(j.dailyDay, 20) ?? '';
@@ -216,8 +219,13 @@ function sanitizeJ(j) {
     j.abilities = ab; j.books = bk;
   }
   {
+    // Shadow kept unknown ids at Lv1e12 (next70), each
+    // worth x15 power. Only real SHADOW_TREE ids at
+    // bounded levels survive.
     const sh = {};
-    if (_plain(j.shadow)) for (const k of Object.keys(j.shadow).slice(0, 200)) sh[k.slice(0, 80)] = _num(j.shadow[k], 0, 0, BIG);
+    if (_plain(j.shadow))
+      for (const k of ['cloak', 'step', 'drain', 'domain', 'ash'])
+        if (k in j.shadow) sh[k] = _num(j.shadow[k], 0, 0, 10000);
     j.shadow = sh;
   }
    // Servants kept junk name/level (next69): undefined/
@@ -241,8 +249,22 @@ function sanitizeJ(j) {
          title: e.title.slice(0, 200), rank: e.rank.slice(0, 10),
          chance: Math.max(0, Math.min(100, Math.round(e.chance))) }))
      : [];
-  for (const k of ['weapon','armor','soulbound']) if (k in j)
-    j[k] = _plain(j[k]) ? { ..._bounded(j[k]), name: _str(j[k].name, 80) ?? 'Gear', power: _num(j[k].power, 0, 0, BIG) } : null;
+  // Gear/soulbound power was bounded only at 1e12
+  // (next70): soul strike dealt 3.1e12 damage. Real
+  // forge/beast/celestial power plus refine headroom
+  // caps at 100000; tier/refine/grade exact shapes.
+  for (const k of ['weapon','armor','soulbound']) if (k in j) {
+    if (!_plain(j[k])) { j[k] = null; continue; }
+    const g = { ..._bounded(j[k]),
+      name: _str(j[k].name, 80) ?? 'Gear',
+      power: _num(j[k].power, 0, 0, 100000) };
+    if ('tier' in g) g.tier = _num(g.tier, 1, 0, 6);
+    if ('refine' in g) g.refine = _num(g.refine, 0, 0, 100);
+    if ('grade' in g && !['celestial', 'mortal'].includes(g.grade))
+      delete g.grade;
+    if (k === 'soulbound') g.skill = 'Soul Strike';
+    j[k] = g;
+  }
   if ('talent' in j) j.talent = _plain(j.talent)
     ? { name: _str(j.talent.name, 80) ?? 'Mortal', mult: (typeof j.talent.mult === 'number' && Number.isFinite(j.talent.mult)) ? Math.min(3, Math.max(1, j.talent.mult)) : 1 } : null;
   if ('contract' in j)
@@ -327,14 +349,104 @@ function sanitizeJ(j) {
   if ('constitution' in j) {
     if (!_plain(j.constitution)) j.constitution = {};
     const c = j.constitution;
-    for (const k of ['foundation','strain','heartDemon','daoHeart','soul']) if (k in c) c[k] = _num(c[k], 50, 0, 200);
+    for (const k of ['foundation','strain','heartDemon','daoHeart'])
+      if (k in c) c[k] = _num(c[k], 50, 0, 100);
+    if ('soul' in c) c.soul = _num(c.soul, 50, 0, 200);
     if ('karma' in c) c.karma = _num(c.karma, 0, -100, 100);
-    for (const k of ['bodyRealm','bodyExp','insight','clock']) if (k in c) c[k] = _num(c[k], 0, 0, BIG);
+    for (const k of ['bodyExp','clock'])
+      if (k in c) c[k] = _num(c[k], 0, 0, BIG);
+    // bodyRealm 999 rendered BODY_REALMS[undefined];
+    // insight was unbounded (next70).
+    if ('bodyRealm' in c) c.bodyRealm = _num(c.bodyRealm, 0, 0, 9);
+    if ('insight' in c) c.insight = _num(c.insight, 0, 0, 10000);
     if ('bodyStage' in c) c.bodyStage = _num(c.bodyStage, 1, 1, 9);
     if ('cultType' in c && !['qi','body','dual'].includes(c.cultType)) c.cultType = 'qi';
     if ('blessed' in c) c.blessed = c.blessed === true;
-    for (const k of ['decisions','pending']) if (k in c) c[k] = Array.isArray(c[k]) ? c[k].slice(0, 200).map(x => _bounded(x)) : [];
-    for (const k of ['stuck','favor','dilemma']) if (k in c && c[k] !== null && !_plain(c[k]) && typeof c[k] !== 'string') c[k] = null;
+    // Pending/decisions/dilemma were bounded generically
+    // (next70): junk pending fx minted wallet/stones/qi/
+    // rep 1e12 on tick, null pending internal'd
+    // .cultivate, junk dilemma/decisions internal'd
+    // .decision. Only exact generated shapes survive;
+    // fx clamps to the dilemma envelope.
+    const _fx = fx => {
+      if (!_plain(fx)) return {};
+      const o = {};
+      const cap = { rep: 10, chaos: 10, stones: 1000, qi: 1000,
+        cash: 100000, bounty: 100000, strain: 30 };
+      for (const k of Object.keys(cap)) if (k in fx)
+        o[k] = _num(fx[k], 0, k === 'strain' ? 0 : -cap[k], cap[k]);
+      if (_plain(fx.temper)) {
+        o.temper = {};
+        for (const k of ['foundation','daoHeart','karma','soul',
+            'strain','heartDemon'])
+          if (k in fx.temper)
+            o.temper[k] = _num(fx.temper[k], 0, -20, 20);
+      }
+      return o;
+    };
+    const _later = l => _plain(l)
+      && typeof l.title === 'string' && l.title
+      && typeof l.text === 'string' && l.text
+      ? { after: _num(l.after, 3, 1, 30),
+          title: l.title.slice(0, 200),
+          text: l.text.slice(0, 500), fx: _fx(l.fx) } : null;
+    if ('pending' in c) c.pending = Array.isArray(c.pending)
+      ? c.pending.filter(p => _plain(p)
+          && Number.isFinite(p.at)
+          && typeof p.title === 'string' && p.title
+          && typeof p.text === 'string' && p.text)
+        .slice(0, 50).map(p => ({
+          at: _num(p.at, 0, 0, BIG),
+          title: p.title.slice(0, 200),
+          text: p.text.slice(0, 500), fx: _fx(p.fx) })) : [];
+    if ('decisions' in c) c.decisions = Array.isArray(c.decisions)
+      ? c.decisions.filter(d => _plain(d)
+          && typeof d.title === 'string' && d.title
+          && typeof d.choice === 'string' && d.choice)
+        .slice(0, 20).map(d => ({
+          title: d.title.slice(0, 200),
+          choice: d.choice.slice(0, 200),
+          karma: _num(d.karma, 0, -100, 100),
+          at: _num(d.at, 0, 0, BIG) })) : [];
+    if ('dilemma' in c) {
+      const d = c.dilemma;
+      const ok = _plain(d)
+        && typeof d.title === 'string' && d.title
+        && typeof d.text === 'string' && d.text
+        && Array.isArray(d.choices) && d.choices.length
+        && d.choices.length <= 5
+        && d.choices.every(ch => _plain(ch)
+          && typeof ch.label === 'string' && ch.label
+          && typeof ch.out === 'string' && ch.out);
+      c.dilemma = ok ? {
+        id: _str(d.id, 40) ?? 'dilemma',
+        title: d.title.slice(0, 200),
+        text: d.text.slice(0, 500),
+        choices: d.choices.map(ch => ({
+          label: ch.label.slice(0, 200),
+          out: ch.out.slice(0, 500),
+          fx: _fx(ch.fx),
+          temper: _fx({ temper: ch.temper }).temper ?? {},
+          strain: _num(ch.strain, 0, 0, 30),
+          ...(Number.isFinite(ch.blood)
+            ? { blood: _num(ch.blood, 0, 0, 100) } : {}),
+          ...(_later(ch.later)
+            ? { later: _later(ch.later) } : {}) })) } : null;
+    }
+    // Junk favor granted favored status and bypassed
+    // stuck gates; junk stuck rendered need undefined.
+    if ('favor' in c)
+      c.favor = ['unstuck', 'dual'].includes(c.favor)
+        ? c.favor : null;
+    if ('stuck' in c) {
+      const s = c.stuck;
+      c.stuck = _plain(s) && Number.isFinite(s.realm)
+        && Number.isFinite(s.stage) && Number.isFinite(s.need)
+        ? { realm: _num(s.realm, 0, 0, REALMS.length - 1),
+            stage: _num(s.stage, 1, 1, 9),
+            need: _num(s.need, 3, 1, 10),
+            since: _num(s.since, 0, 0, BIG) } : null;
+    }
     if ('restedDay' in c) c.restedDay = _str(c.restedDay, 20) ?? '';
   }
 }
