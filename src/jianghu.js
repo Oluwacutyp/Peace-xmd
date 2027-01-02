@@ -229,35 +229,85 @@ function sanitizeJ(j) {
     j[k] = _plain(j[k]) ? { ..._bounded(j[k]), name: _str(j[k].name, 80) ?? 'Gear', power: _num(j[k].power, 0, 0, BIG) } : null;
   if ('talent' in j) j.talent = _plain(j.talent)
     ? { name: _str(j.talent.name, 80) ?? 'Mortal', mult: (typeof j.talent.mult === 'number' && Number.isFinite(j.talent.mult)) ? Math.min(3, Math.max(1, j.talent.mult)) : 1 } : null;
-  for (const k of ['contract','board','job','promotion','trial']) if (k in j)
-    j[k] = _plain(j[k]) ? _bounded(j[k]) : null;
+  if ('contract' in j)
+    j.contract = _plain(j.contract) ? _bounded(j.contract) : null;
+  // Job/board/trial/promotion were bounded as plain
+  // objects only (next68): a REAL job string nulled on
+  // every reload (.shift "No job yet" after restart), a
+  // job object internal'd .jobs, junk trial rendered
+  // undefined/NaN and negative-need claimed free
+  // promotion, junk promotion trapped .trial start
+  // forever. Only exact generated shapes survive.
+  if ('job' in j)
+    j.job = (typeof j.job === 'string' && Object.hasOwn(JOBS, j.job))
+      ? j.job : null;
+  {
+    const jb = {};
+    if (_plain(j.jobs)) for (const k of Object.keys(j.jobs))
+      if (Object.hasOwn(JOBS, k)) jb[k] = _num(j.jobs[k], 0, 0, BIG);
+    j.jobs = jb;
+  }
+  if ('trial' in j) {
+    const t = j.trial;
+    const ok = _plain(t)
+      && TRIAL_KINDS.some(([kind]) => kind === t.kind)
+      && typeof t.label === 'string' && t.label
+      && Number.isFinite(t.need) && t.need >= 1 && t.need <= 30
+      && Number.isFinite(t.at) && t.at >= 0 && t.at <= BIG
+      && Number.isFinite(t.level) && t.level >= 1 && t.level <= 9999
+      && RANKS.includes(t.rank)
+      && Number.isFinite(t.forRealm)
+      && t.forRealm >= 0 && t.forRealm < REALMS.length
+      && (t.forStage === undefined
+        || (Number.isFinite(t.forStage)
+          && t.forStage >= 1 && t.forStage <= 9))
+      && (t.gate === undefined || ['realm', 'system'].includes(t.gate));
+    j.trial = ok ? { ..._bounded(t), label: t.label.slice(0, 80),
+      need: Math.floor(t.need), at: Math.floor(t.at),
+      level: Math.floor(t.level) } : null;
+  }
+  if ('promotion' in j) {
+    const p = j.promotion;
+    const ok = _plain(p) && ((p.gate === 'realm'
+        && Number.isFinite(p.realm)
+        && p.realm >= 0 && p.realm < REALMS.length
+        && Number.isFinite(p.stage) && p.stage >= 1 && p.stage <= 9)
+      || (p.gate === 'system'
+        && Number.isFinite(p.level) && p.level >= 1 && p.level <= 9999));
+    j.promotion = ok ? _bounded(p) : null;
+  }
   // Junk activeQuest rendered "[undefined] undefined"
   // (next66); title-only internal'd attempt and junk
   // fields NaN-poisoned the wallet (next67). Only the
-  // full questBoard shape survives; junk nulls.
-  if ('activeQuest' in j) {
-    const q = j.activeQuest;
-    const ok = _plain(q)
-      && typeof q.title === 'string' && q.title
-      && typeof q.icon === 'string' && q.icon
-      && typeof q.type === 'string' && q.type
-      && RANKS.includes(q.rank)
-      && Number.isFinite(q.foe) && q.foe > 0
-      && Number.isFinite(q.energy) && q.energy >= 0
-      && Number.isFinite(q.mult) && q.mult > 0
-      && Number.isFinite(q.repFx)
-      && Array.isArray(q.paths)
-      && q.paths.every(x => typeof x === 'string')
-      && Array.isArray(q.checks) && q.checks.length
-      && q.checks.every(c => _plain(c)
-        && ['str', 'agi', 'vit', 'int', 'luck', 'per', 'cha', 'wil']
-          .includes(c.attr)
-        && Number.isFinite(c.w) && c.w > 0)
-      && _plain(q.reward)
-      && ['cash', 'stones', 'qi', 'cores', 'xp'].every(k =>
-        Number.isFinite(q.reward[k]) && q.reward[k] >= 0);
-    j.activeQuest = ok ? _bounded(q) : null;
-  }
+  // full questBoard shape survives; junk nulls. The
+  // persisted board shares the same shape (next68):
+  // a real board survives reload, junk regenerates.
+  const _questOk = q => _plain(q)
+    && typeof q.title === 'string' && q.title
+    && typeof q.icon === 'string' && q.icon
+    && typeof q.type === 'string' && q.type
+    && RANKS.includes(q.rank)
+    && Number.isFinite(q.foe) && q.foe > 0
+    && Number.isFinite(q.energy) && q.energy >= 0
+    && Number.isFinite(q.mult) && q.mult > 0
+    && Number.isFinite(q.repFx)
+    && Array.isArray(q.paths)
+    && q.paths.every(x => typeof x === 'string')
+    && Array.isArray(q.checks) && q.checks.length
+    && q.checks.every(c => _plain(c)
+      && ['str', 'agi', 'vit', 'int', 'luck', 'per', 'cha', 'wil']
+        .includes(c.attr)
+      && Number.isFinite(c.w) && c.w > 0)
+    && _plain(q.reward)
+    && ['cash', 'stones', 'qi', 'cores', 'xp'].every(k =>
+      Number.isFinite(q.reward[k]) && q.reward[k] >= 0);
+  if ('activeQuest' in j)
+    j.activeQuest = _questOk(j.activeQuest)
+      ? _bounded(j.activeQuest) : null;
+  if ('board' in j)
+    j.board = (Array.isArray(j.board) && j.board.length
+        && j.board.every(_questOk))
+      ? j.board.slice(0, 5).map(q => _bounded(q)) : null;
   if ('constitution' in j) {
     if (!_plain(j.constitution)) j.constitution = {};
     const c = j.constitution;

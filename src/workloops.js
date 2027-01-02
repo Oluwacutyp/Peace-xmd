@@ -149,12 +149,22 @@ function table(headers, rows) {
   return [line('╔', '╦', '╗'), row(headers), line('╠', '╬', '╣'),
     ...rows.map(row), line('╚', '╩', '╝')].join('\n');
 }
-const holdOf = (j, good) => good === 'cores' ? j.cores : good === 'stones' ? j.stones
-  : good === 'pills' ? j.pills : good === 'food' ? j.food : j.mats[good];
+// Partial jianghu records may lack pills/food stores:
+// hold rendered "undefined" and addGood NaN'd (next68).
+const _hold = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
+  ? Math.floor(v) : 0;
+const holdOf = (j, good) => _hold(good === 'cores' ? j.cores
+  : good === 'stones' ? j.stones : good === 'pills' ? j.pills
+  : good === 'food' ? j.food : j.mats?.[good]);
 function addGood(j, good, qty) {
-  if (good === 'cores') j.cores += qty; else if (good === 'stones') j.stones += qty;
-  else if (good === 'pills') j.pills += qty; else if (good === 'food') j.food += qty;
-  else j.mats[good] += qty;
+  const amt = (typeof qty === 'number' && Number.isFinite(qty))
+    ? Math.trunc(qty) : 0;
+  const next = Math.max(0, holdOf(j, good) + amt);
+  if (good === 'cores') j.cores = next;
+  else if (good === 'stones') j.stones = next;
+  else if (good === 'pills') j.pills = next;
+  else if (good === 'food') j.food = next;
+  else { j.mats ??= {}; j.mats[good] = next; }
 }
 function qualityChance(u, prof, rankIdx) {
   const j = ensureJ(u), a = attributes(u), c = CRAFTS[prof], m = mastery(j, prof);
@@ -250,7 +260,7 @@ cmd('jobs', 'Cultivation jobs + generated board + commissions', ctx => {
     `c${i + 1}. ${c.employer} wants ${c.qty} ${GOOD_NAME[c.good]} — pays ${fmt(c.pay)} (you hold ${holdOf(j, c.good)})`);
   return R(`🧭 *CULTIVATION JOBS* — stations: ` +
     Object.entries(JOBS).map(([id, job]) => `${job.icon}.jobs ${id}`).join(' ') +
-    `\nYours: ${j.job ? JOBS[j.job].name : 'none'} · shifts ${j.shifts || 0} · .shift works it · .scene <place> · .worktable\n\n` +
+    `\nYours: ${j.job && Object.hasOwn(JOBS, j.job) ? JOBS[j.job].name : 'none'} · shifts ${j.shifts || 0} · .shift works it · .scene <place> · .worktable\n\n` +
     `📋 *JOB BOARD* — ${REGIONS[j.region].name}, generated for your hands\n` +
     table(['#', 'RANK', 'CRAFT', 'PAY', 'QUALITY'], rows) + '\n' +
     board.map((b, i) => `${i + 1}. ${CRAFTS[b.prof].icon} ${b.title} — for ${b.employer} · ⚡${b.energy} · yields ${b.produce[1]} ${GOOD_NAME[b.produce[0]]}`).join('\n') +
