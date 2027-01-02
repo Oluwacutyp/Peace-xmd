@@ -57,8 +57,9 @@ export const novelCleanBondPools = v => {
         if (novelStr(ck, 120) && novelInt(cv)) contributors[ck] = novelInt(cv);
     const total = novelInt(bp.total);
     if (!total && !Object.keys(contributors).length) continue;
-    out[k] = { ...bp, total, contributors,
-      riderName: novelStr(bp.riderName) || 'Someone' };
+    bp.total = total; bp.contributors = contributors;
+    bp.riderName = novelStr(bp.riderName) || 'Someone';
+    out[k] = bp; // in place: captured pool refs stay live
   }
   return out;
 };
@@ -125,11 +126,15 @@ export const novelWorldClean = (w, scope = 'arena') => {
     if (!novelPlain(w[k])) w[k] = {};
     for (const [region, rec] of Object.entries(w[k])) {
       if (!Object.hasOwn(REGIONS, region)) { delete w[k][region]; continue; }
+      // Mutate in place: replacing the record every world() call
+      // detached captured treasury/budget refs — deposits credited
+      // a copy while holders read the stale original (money split).
       if (k === 'treasuries') {
         const t = novelPlain(rec) ? rec : {};
-        w[k][region] = { ...t, balance: novelCap(t.balance, 10000000),
-          ledger: (Array.isArray(t.ledger) ? t.ledger : [])
-            .filter(x => typeof x === 'string').slice(0, 50) };
+        t.balance = novelCap(t.balance, 10000000);
+        t.ledger = (Array.isArray(t.ledger) ? t.ledger : [])
+          .filter(x => typeof x === 'string').slice(0, 50);
+        w[k][region] = t;
       } else {
         const b = novelPlain(rec) ? rec : {};
         const envelopes = {};
@@ -137,9 +142,10 @@ export const novelWorldClean = (w, scope = 'arena') => {
           for (const [name, v] of Object.entries(b.envelopes).slice(0, 50))
             if (novelStr(name, 40) && Number.isFinite(v) && v >= 0)
               envelopes[name] = novelCap(v, 10000000);
-        w[k][region] = { ...b, envelopes,
-          auditAt: Number.isFinite(b.auditAt) && b.auditAt > 0
-            && b.auditAt <= Date.now() + 60000 ? b.auditAt : 0 };
+        b.envelopes = envelopes;
+        b.auditAt = Number.isFinite(b.auditAt) && b.auditAt > 0
+          && b.auditAt <= Date.now() + 60000 ? b.auditAt : 0;
+        w[k][region] = b;
       }
     }
   }
