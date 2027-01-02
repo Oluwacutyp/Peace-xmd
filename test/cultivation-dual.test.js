@@ -17,11 +17,12 @@ test('minor breakthrough needs no quest; major Stage9 does', async()=>{
   await say(p,'.trial claim');
   assert.match((await say(p,'.breakthrough')).text,/BREAKTHROUGH/); assert.equal(j.realm,1); assert.equal(j.stage,1);
 });
-test('dual backfills qi lvl1 to body stage3 and both feed both', async()=>{
+test('dual attunes once paid, both feed both, never backfills again', async()=>{
   const p=mk(),u=p.user('u@s.whatsapp.net'),j=ensureJ(u),c=ensureCultivation(j);
-  c.bodyStage=3;j.stage=1;
+  c.bodyStage=3;j.stage=1;j.stones=100;
   const r=await say(p,'.culttype dual');
-  assert.equal(c.cultType,'dual'); assert.equal(j.stage,3); assert.match(r.text,/Dual sync|both tracks|Qi track/);
+  assert.equal(c.cultType,'dual'); assert.equal(j.stage,3); assert.equal(j.stones,60); assert.match(r.text,/attunement|Qi track/);
+  c.bodyStage=5; assert.equal(dualSync(j),null); assert.equal(j.stage,3); c.bodyStage=3;
   const qi0=j.qi,be0=c.bodyExp;
   const r2=await say(p,'.cultivate'); assert.ok(j.qi>qi0); assert.ok(c.bodyExp>be0); assert.match(r2.text,/Dual:/);
   const qi1=j.qi,be1=c.bodyExp;

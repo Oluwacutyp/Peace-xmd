@@ -1,6 +1,7 @@
 // Core pack — realm scoping, identity, send queue, cache, fuzzy/natural
 // routing, rate limits, metrics, webhook. Zero deps, free-deploy sized.
 import { learnIdentityLink } from './identity.js';
+import { resourceLines } from './worldcontract.js';
 // Realm law (owner 2026-12-31): each group its own economy/character/world
 // by default; owner-linked community/Arena groups share the arena realm;
 // DMs read/write arena only. Rich players cannot bully newbie groups.
@@ -665,6 +666,7 @@ export function metricsSnapshot(peace, extra = {}) {
     groups: Object.keys(db.groups || {}).length,
     supportOpen: (db.supportQueue || []).filter(x => x.status === 'open').length,
     saves: peace._saves || 0, saveErrors: peace._saveErrors || 0,
+    saveMs: peace._saveMs || 0, saveBytes: peace._saveBytes || 0,
     commandsRun: peace._cmdStats?.run || 0,
     slowCommands: peace._cmdStats?.slow || [],
     reconnects: db.pulse?.reconnects || 0,
@@ -701,15 +703,25 @@ const cmd = (name, category, desc, run, opts = {}) =>
     groupOnly: !!opts.groupOnly, adminOnly: !!opts.adminOnly });
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
-cmd('realm', 'owner', 'Realm: link arena / unlink / info (per-group economy isolation)', ctx => {
+cmd('realm', 'owner', 'Realm: link arena / unlink / info / journal / resources (per-group economy isolation)', ctx => {
   const db = ctx.peace.db, sub = (ctx.args[0] || 'info').toLowerCase();
   // Exact doors only: `.realm link banana` used to link the group
   // to an invented "banana" realm scope; trailing words executed.
-  if ((sub === 'info' && ctx.args.length > 1)
+  if (((sub === 'info' || sub === 'journal' || sub === 'resources') && ctx.args.length > 1)
       || (sub === 'unlink' && ctx.args.length > 1)
       || (sub === 'link' && !(ctx.args.length === 1
         || (ctx.args.length === 2 && ctx.args[1].toLowerCase() === ARENA))))
     return R('⚠️ Usage: .realm info|link arena|unlink — extra or unknown target, nothing changed.');
+  if (sub === 'journal' || sub === 'resources') {
+    if (sub === 'resources') return R(`🧭 *Resource map* — earn · spend · scope · tradeable\n${resourceLines()}`);
+    const scope = scopeFor(db, ctx.chat, ctx.isGroup);
+    const rows = (Array.isArray(db.eventLog) ? db.eventLog : [])
+      .filter(e => e && (e.worldId === scope || (!e.worldId && scope === ARENA)))
+      .slice(-12).reverse();
+    return R(`📜 *World journal* (${scope === ARENA ? 'Arena' : 'this group realm'}) — committed events only\n` +
+      (rows.length ? rows.map(e => `• ${e.type}${e.amount ? ` ${e.amount > 0 ? '+' : ''}${e.amount}` : ''}${e.detail ? ` — ${e.detail}` : ''}`).join('\n')
+        : 'No committed events yet in this world. Act — .work, .daily, .cultivate — and the journal records what actually changed.'));
+  }
   if (sub === 'info') {
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
     return R(`🌌 *Realm* ${scope === ARENA ? 'Arena (shared community)' : 'isolated group realm'}\n` +
@@ -732,7 +744,7 @@ cmd('realm', 'owner', 'Realm: link arena / unlink / info (per-group economy isol
 cmd('pulse', 'owner', 'Bot pulse: realms, saves, RSS, support queue', ctx => {
   if (!ctx.isOwner) return R('Owner only.');
   const m = metricsSnapshot(ctx.peace);
-  return R(`💓 *Pulse*\nUptime ${m.uptimeSec}s · RSS ${m.rssMb}MB · saves ${m.saves} (errors ${m.saveErrors})\n` +
+  return R(`💓 *Pulse*\nUptime ${m.uptimeSec}s · RSS ${m.rssMb}MB · saves ${m.saves} (errors ${m.saveErrors}, last ${m.saveMs}ms/${Math.round(m.saveBytes/1024)}KB)\n` +
     `Realms ${m.realmCount} · linked groups ${m.linkedGroups} · groups ${m.groups} · support open ${m.supportOpen}\n` +
     m.realms.slice(0, 8).map(r => `• ${r.id}: ${r.users} user${r.users===1?'':'s'}`).join('\n'));
 }, { ownerOnly: true, aliases: ['metrics'] });

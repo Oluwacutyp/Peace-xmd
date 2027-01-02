@@ -83,6 +83,12 @@ export const PACKS = [
       ['cards/cars-dealership.jpg', ['🏎️', '💨'], 'savage galaxy ride out'],
     ].map(([f, emojis, label]) => ({ file: A + f, emojis, label })) },
 ];
+// Manifest (audit): every sticker declares pack/tags/rights/safety.
+// House art only — original/owner assets, no third-party packs.
+export const STICKER_MANIFEST = PACKS.flatMap(p => p.stickers.map((s, i) => ({
+  stickerId: `${p.id}-${i + 1}`, packId: p.id, tags: s.emojis,
+  label: s.label, file: s.file, attribution: p.publisher,
+  rights: 'house-original', safeForGroups: true, enabled: true })));
 export const packById = id => PACKS.find(p => p.id === String(id || '').toLowerCase())
   || (['peace', 'ptf', 'first'].includes(String(id).toLowerCase()) ? PACKS[0] : null)
   || (['xmd', 'bot'].includes(String(id).toLowerCase()) ? PACKS[1] : null);

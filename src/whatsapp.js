@@ -1791,8 +1791,22 @@ const snagReply = (raw, from = '', chat = '', err = null) =>
 const timeoutReply = (raw, from = '', chat = '') =>
   errorReply({ cmdText: raw, error: new Error('command timed out'),
     from, chat, registry: peace.retryRegistry });
-const sendBounded = (chat, payload, opts, label, ms = 30000) =>
-  withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
+// One outbound pipeline (audit): EVERY send rides the bounded queue
+// with lane/backpressure — direct helpers included. Inside a queued
+// reply (sendContext) it sends directly to avoid queue deadlock.
+// Anti-ban gate law stays owner-set: delay, never drop/silence.
+const sendBounded = (chat, payload, opts, label, ms = 30000) => {
+  const direct = () => withTimeout(sock.sendMessage(chat, payload, opts), ms, { label });
+  if (sendContext.getStore()?.inside || !chat) return direct();
+  return sendQueue.enqueue(() => sendContext.run({ inside: true }, async () => {
+    const gate = await antiBanGateP;
+    const decision = await gate.beforeSend(chat, payload?.text || payload?.caption || '');
+    if (decision.delayMs) await new Promise(r => setTimeout(r, decision.delayMs));
+    const out = await direct();
+    gate.afterSend(chat, payload?.text || payload?.caption || '');
+    return out;
+  }), chat, { timeoutMs: ms + 15000, lane: 'background' });
+};
 
 // Actions whose reply text CLAIMS a completed change ("✅ @x
 // promoted.", "🔇 Group muted"). Those run BEFORE the text is

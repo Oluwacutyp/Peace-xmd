@@ -9,6 +9,7 @@ import { recordLedger, treasuryIn, treasuryPay, econSeasonOf }
 import { locationOf, existingOperative } from './geography.js';
 import { syncTreasury } from './coherence.js';
 import { sameIdentity, waitText, doorReply } from './corepack.js';
+import { powerVector, scalarPower } from './worldcontract.js';
 
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + (typeof n === 'number' && Number.isFinite(n) && n > 0
@@ -89,9 +90,8 @@ const expireEscrows = (ctx, store, windowMs, kind) => {
     }
   return refunded;
 };
-const powerOf = u => 10 + intOf(u?.level, 1) * 5 +
-  intOf(u?.jianghu?.realm) * 25 + intOf(u?.jianghu?.stage) * 2 +
-  Object.values(u?.units || {}).reduce((a, n) => a + intOf(n), 0);
+// Canonical power (audit): one PowerVector, tournament weighting.
+const powerOf = u => scalarPower(powerVector(u || {}), 'tournament');
 
 const C = [];
 const cmd = (name, cat, desc, run, opts = {}) => C.push({

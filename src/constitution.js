@@ -297,23 +297,31 @@ export function ensureCultivation(j) {
   c.stuck ??= null; c.insight ??= 0; c.blessed ??= false; c.favor ??= null;
   return c;
 }
-// Dual law: both tracks advance together. Lagging track backfills to
-// the leading track's minor stage (same realm tier only — crossing a
-// named realm still needs its major quest/tribulation).
-export function dualSync(j) {
+// Dual law (audit P0 + owner case): choosing dual attunes ONCE —
+// lagging minor stage aligns to the leading track, paid in spirit
+// stones (20/stage) so it is earned, not manufactured. After that
+// tracks are independent: each session feeds both at a split budget
+// (60% share), neither ever backfills the other again, and each
+// breakthrough checks its own gate. Major realms never attune free.
+export function dualSync(j, { attune = false } = {}) {
   const c = ensureCultivation(j);
-  if (c.cultType !== 'dual') return null;
+  if (c.cultType !== 'dual' || !attune || c.dualAttuned) return null;
+  c.dualAttuned = true;
   const qiLv = (j.realm||0)*9 + (j.stage||1), bodyLv = (c.bodyRealm||0)*9 + (c.bodyStage||1);
   if (qiLv === bodyLv) return null;
-  if (bodyLv > qiLv) { const target = Math.min(9, (j.stage||1) + (bodyLv-qiLv)); const from=j.stage; j.stage=target; j.qi=0; return `☯️ Dual sync: qi track backfilled Stage ${from} → ${target} to match your body — both roads move together now.`; }
-  const target = Math.min(9, (c.bodyStage||1) + (qiLv-bodyLv)); const from=c.bodyStage; c.bodyStage=target; c.bodyExp=0; return `☯️ Dual sync: body track backfilled Stage ${from} → ${target} to match your qi — both roads move together now.`;
+  const stages = Math.abs(bodyLv - qiLv), cost = stages * 20;
+  if ((j.stones || 0) < cost) { c.dualAttuned = false;
+    return `☯️ Dual attunement pending: aligning ${stages} stage(s) costs ${cost} spirit stones (have ${j.stones || 0}). Earn stones, then .culttype dual again — tracks stay independent until paid.`; }
+  j.stones -= cost;
+  if (bodyLv > qiLv) { const target = Math.min(9, (j.stage||1) + (bodyLv-qiLv)); const from=j.stage; j.stage=target; j.qi=0; return `☯️ Dual attunement (−${cost} stones): qi Stage ${from} → ${target} aligned with your body, once. From here both tracks earn their own way.`; }
+  const target = Math.min(9, (c.bodyStage||1) + (qiLv-bodyLv)); const from=c.bodyStage; c.bodyStage=target; c.bodyExp=0; return `☯️ Dual attunement (−${cost} stones): body Stage ${from} → ${target} aligned with your qi, once. From here both tracks earn their own way.`;
 }
 export function trackLines(j, qiNeed, realmName) {
   const c = ensureCultivation(j);
   const qiMajor = (j.stage||1) >= 9, bodyMajor = (c.bodyStage||1) >= 9;
   return `🧘 Qi track: ${realmName(j)} · qi ${j.qi}/${qiNeed(j)}${j.bankedQi?` (+${j.bankedQi} banked)`:''} — next: ${qiMajor?'MAJOR realm crossing (promotion quest .trial start, then .breakthrough)':`Stage ${(j.stage||1)+1} (minor — no quest, just .breakthrough when qi is full)`}\n`+
     `🥋 Body track: ${BODY_REALMS[c.bodyRealm||0]} Stage ${c.bodyStage||1} · body exp ${c.bodyExp||0}/${bodyNeed(c)} — next: ${bodyMajor?'MAJOR body realm (promotion quest .trial start, then .bodybreakthrough)':`Stage ${(c.bodyStage||1)+1} (minor — no quest, just .bodybreakthrough when exp is full)`}\n`+
-    `☯️ Type: ${CULT_TYPES[c.cultType].name}${c.cultType==='dual'?' — .cultivate and .bodytrain each feed BOTH tracks, and the lagging track syncs up.':''}`;
+    `☯️ Type: ${CULT_TYPES[c.cultType].name}${c.cultType==='dual'?' — .cultivate and .bodytrain each feed BOTH tracks at a split budget; stages never sync free after attunement.':''}`;
 }
 export const trialDoneBody = j => !!j.trial && (j.quests?.[j.trial.kind]||0) - (j.trial.at||0) >= (j.trial.need||1);
 export const isFavored = j => { const c = ensureCultivation(j); return c.blessed || !!c.favor; };
@@ -346,7 +354,7 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
       if (sub === 'dual' && !(c.bodyStage >= 3 || c.bodyRealm >= 1 || c.blessed || c.favor === 'dual'))
         return R('☯️ Dual cultivation needs a forged body first: Body Stage 3+ (.bodytrain), heaven blessing, or admin favor (.favor). Qi and body both — earn the second road.');
       c.cultType = sub;
-      const sync = dualSync(j);
+      const sync = dualSync(j, { attune: sub === 'dual' });
       return R(`☯️ *${CULT_TYPES[sub].name}* — ${CULT_TYPES[sub].desc}${sync?'\n'+sync:''}\n${qiNeed&&realmName?trackLines(j,qiNeed,realmName):`Body: ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}`}`,
         ['.cultivate', '.bodytrain', '.constitution']);
     }
@@ -418,7 +426,7 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
     if (kind === 'revoke') { tc.favor = null; return R(`👑 Favor revoked from @${target.split('@')[0]}. Rules apply again.`, [], ); }
     if (kind === 'blessing') { tc.blessed = true; tc.stuck = null; }
     else if (kind === 'unstuck') { tc.favor = 'unstuck'; tc.stuck = null; }
-    else if (kind === 'dual') { tc.favor = 'dual'; tc.cultType = 'dual'; }
+    else if (kind === 'dual') { tc.favor = 'dual'; tc.cultType = 'dual'; tc.dualAttuned = true; dualSync(tj, { attune: true }); }
     else if (kind === 'insight') { tc.insight += 5; if (tc.stuck && tc.insight >= tc.stuck.need) tc.stuck = null; }
     return { text: `👑 *FAVOR GRANTED (${kind})* to @${target.split('@')[0]}. The rules bend — openly, by authority.`, buttons: [], mentions: [target] };
   }, [], { groupOnly: true, adminOnly: true });

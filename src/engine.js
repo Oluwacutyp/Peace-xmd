@@ -37,6 +37,7 @@ import { trackDefence, defenceReply, touchActivity, bumpWarn, clearWarn, warnLim
 import { ranksReply, momentReply, tierOf, titleOf, earnedTitles, displayTitle, FORBES_THRESHOLD, SOVEREIGN_WORTH } from './momentcard.js';
 import { powerBreakdown, arsenalLine, blockMath, applyLosses, battleReport } from './battlereport.js';
 import { cultPower, workMult, gangTithe, titheNote } from './wiring.js';
+import { modeDenies, profileOf, powerVector, scalarPower, syncInstances } from './worldcontract.js';
 import { seasonMap, loreText, shardsText, heistAttempt, findVault, PASS_PRICE, SHARD_SET_BONUS, CITIES } from './season.js';
 const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
   [c.name, ...(c.aliases || [])].map(n => [n, c])));
@@ -1132,6 +1133,15 @@ export class Peace {
     this.queueStats = null; // adapter attaches live lane counts
     migrateSettings(this.db);
     this.recovery = this.recoverJournal();
+    // Audit P0 migration: legacy root-global novelWorld belongs to
+    // Arena (its historical shared home); group realms start their
+    // own board. Original records preserved, never merged silently.
+    if (plainObj(this.db.novelWorld)) { scopeUsers(this.db, ARENA);
+      const aw = (this.db.scopes[ARENA].world ??= {});
+      if (!plainObj(aw.novelWorld)) aw.novelWorld = this.db.novelWorld;
+      this.db.novelWorldMigration = { at: Date.now(), to: ARENA,
+        missions: Array.isArray(this.db.novelWorld.missions) ? this.db.novelWorld.missions.length : 0 };
+      delete this.db.novelWorld; }
     const legacyWorld = this.db.world; delete this.db.world;
     if (plainObj(legacyWorld)) {
       scopeUsers(this.db, ARENA);
@@ -1184,7 +1194,10 @@ export class Peace {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = this.file + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(this.db, compactReplacer));
+      const t0 = Date.now();
+      const payload = JSON.stringify(this.db, compactReplacer);
+      fs.writeFileSync(tmp, payload);
+      this._saveMs = Date.now() - t0; this._saveBytes = payload.length;
       if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.file + '.bak');
       fs.renameSync(tmp, this.file); // atomic + .bak recovery
       if (!fs.existsSync(this.file + '.bak')) fs.copyFileSync(this.file, this.file + '.bak');
@@ -1214,7 +1227,9 @@ export class Peace {
     const cult = cultPower(u);
     const mult = (1 + qtyOf(u.armouryLv) * 0.1) * (1 + qtyOf(u.sfLv) * 0.15) * cult.mult;
     atk = Math.ceil(atk * mult) + cult.flat; def = Math.ceil(def * mult) + cult.flat;
-    return { atk, def, total: atk + def, mult, cult };
+    const vector = powerVector(u, { atk, def });
+    return { atk, def, total: atk + def, mult, cult, vector,
+      scalar: scalarPower(vector, 'combat') };
   }
   gain(u, xp) { // next86: junk xp/level set mid-handle
     // (charsave import) must never run the loop unbounded.
@@ -1437,6 +1452,8 @@ export class Peace {
     };
     let rawOut;
     try {
+      Object.defineProperty(this.db, '_worldId', { value: scope,
+        enumerable: false, configurable: true, writable: true });
       rawOut = scopeAls.run(scope, () =>
         this._handle({ ...opts, text: namedText, from,
           mentions: namedMentions, quotedFrom }));
@@ -1843,6 +1860,14 @@ export class Peace {
     }
     if (cmd === 'menu' && !arg) {
       const style = menuStyleOf(u, this.db.groups[chat] || {});
+      if (style === 4) { // Browse: native single-select ALONE (anti-mix law), categories paginated by the 10-row cap
+        const rows = CATEGORIES.slice(0, 10).map(c => ({ id: `.menu ${c === 'jianghu' ? 'galaxy' : c}`,
+          title: c === 'jianghu' ? '🌌 galaxy' : c,
+          description: `${ALL_COMMANDS.filter(x => x.category === c).length} commands — tap to open` }));
+        return { text: '🥷 *Peace-xmd — Browse*\nPick a category from the list. Full index: .menu all · styles: .menustyle 1|2|3|4',
+          buttons: [], exactButtons: true,
+          list: { title: '📋 Categories', sections: [{ title: 'Browse — tap a category', rows }] } };
+      }
       if (style === 1) return R(['🎛️ *Peace-xmd — Compact*',
         ...CATEGORIES.map(c => `${c === 'jianghu' ? '🌌 galaxy' : c} (${ALL_COMMANDS.filter(x => x.category === c).length}) — .menu ${c === 'jianghu' ? 'galaxy' : c}`),
         '.menustyle 2 full · 3 card'].join('\n'), ['.menu economy', '.menu galaxy', '.menustyle 3']);
@@ -1926,10 +1951,8 @@ export class Peace {
           [{ label: `▶️ .${entry.name}`, id: `.${entry.name}`, why: 'Bare command, applied at once' },
            { label: '📖 Help', id: `.help ${entry.name}`, why: 'What this door does' }], '▶️ Bare door — applied at once');
       const wmode = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
-      if (wmode === 'real' && entry.category === 'jianghu')
-        return R('🌆 This group is Real World mode — Galaxy locked. Admin: .worldmode blend|galaxy');
-      if (wmode === 'cultivation' && ['rob','clash','heist'].includes(cmd))
-        return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
+      const denied = modeDenies(wmode, entry.name, entry.category);
+      if (denied) return R(`🌍 This group is *${profileOf(wmode).name}* mode — ${denied} capability locked here, nothing done. Admin preview/change: .worldmode blend|real|galaxy`);
       // ONE AI gate (whole-system audit): every AI-category command
       // is intent-classified before any provider call — .ai/.gemini/
       // .blackbox etc. cannot bypass manipulation refusal/support
@@ -1957,8 +1980,8 @@ export class Peace {
     }
 
     const wmode2 = isGroup ? (this.db.groups[chat]?.worldMode || 'blend') : 'blend';
-    if (wmode2 === 'cultivation' && ['rob','clash','heist'].includes(cmd))
-      return R('🌌 This group is Galaxy mode — crime/clash locked. Admin: .worldmode blend|real');
+    const denied2 = modeDenies(wmode2, cmd, 'economy');
+    if (denied2) return R(`🌍 This group is *${profileOf(wmode2).name}* mode — ${denied2} capability locked here, nothing done. Admin: .worldmode blend|real|galaxy`);
     if (['ping','stop','register','wallet','balance','bal','bank','inventory','inv','land','garage','quicktrade','hq','military'].includes(cmd) && args.length)
       return R(`⚠️ Extra “${args.join(' ').slice(0, 40)}” — .${cmd} takes no argument, nothing changed or shown. Usage: .${cmd}`);
     switch (cmd) {
@@ -2384,7 +2407,7 @@ export class Peace {
         const pull = Math.max(0, price * qty - u.wallet);
         if (pull > 0) { u.bank -= pull; u.wallet += pull; }
         u.wallet -= price * qty;
-        if (item.cat === 'land') u.land[item.id] = owned + qty;
+        if (item.cat === 'land') { u.land[item.id] = owned + qty; syncInstances(u,'land',u.land); }
         else if (item.id === 'insurance') u.insured = true;
         else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), liveUntil(u.nukeshieldUntil) || 0) + 7 * 864e5 * qty;
         else if (item.id === 'ammo') { u.ammo = Math.min(AMMO_CAP, ammoOf(u) + 30 * qty); }
@@ -2436,7 +2459,7 @@ export class Peace {
         const price=priceOf(car);
         if(price>u.wallet+u.bank) return R(`Need ${fmt(price)}, pocket ${fmt(u.wallet)} + bank ${fmt(u.bank)}.`,['.cars','.daily','.wallet']);
         const pull=Math.max(0,price-u.wallet); if(pull>0){u.bank-=pull;u.wallet+=pull;} u.wallet-=price;
-        u.cars[car.id]=(u.cars[car.id]||0)+1; this.gain(u,50); recordEvent(this.db,{type:'car.buy',from,amount:-price,detail:car.id});
+        u.cars[car.id]=(u.cars[car.id]||0)+1; syncInstances(u,'car',u.cars); this.gain(u,50); recordEvent(this.db,{type:'car.buy',from,amount:-price,detail:car.id});
         treasuryIn(this.db, price, { kind: 'sink', from, detail: `car buy ${car.id}` });
         const receipt=`🚗 *${car.name}* is yours for ${fmt(price)}!${loreOf(car.id) ? `\n🎙️ ${loreOf(car.id)[0]}` : ''} Clout +${car.clout} (total ${cloutOf(u)}) · upkeep ${fmt(car.upkeep)}/day drains on .daily.${pull?` 🏦 Auto Bank Vault Fallback pulled ${fmt(pull)} from bank.`:''} Pocket: ${fmt(u.wallet)} · Bank: ${fmt(u.bank)}`;
         const out=R(receipt,[{label:'🏎️ Garage',id:'.garage'},{label:'🚗 Dealership',id:'.cars'},{label:'💰 Wallet',id:'.wallet'}]);
@@ -2449,7 +2472,7 @@ export class Peace {
         { const tr = trailing(1, 'sold', '.sellcar <id|number>'); if (tr) return tr; }
         u.cars ??= {}; const car=findCar(args[0])||(/^[1-9]\d*$/.test(args[0]||'')?CARS[parseInt(args[0])-1]:undefined);
         if(!car||!u.cars[car.id]) return R('No such car in your garage. .garage to see owned.',['.garage','.cars']);
-        const want=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id];
+        const want=Math.round(priceOf(car)*0.6); u.cars[car.id]--; if(!u.cars[car.id])delete u.cars[car.id]; syncInstances(u,'car',u.cars);
         const val=treasuryPay(this.db,want,{kind:'sink',to:from,detail:`car sellback ${car.id}`}).paid;
         u.wallet+=val; recordEvent(this.db,{type:'car.sell',from,amount:val,detail:car.id});
         return R(`💸 Sold ${car.name} for ${fmt(val)} (60% market). Clout now ${cloutOf(u)} · upkeep ${fmt(upkeepOf(u))}/day. Wallet: ${fmt(u.wallet)}`,['.garage','.cars','.wallet']);

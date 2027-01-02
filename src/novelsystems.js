@@ -15660,8 +15660,12 @@ const novelWorldClean = w => {
   return w;
 };
 const world = ctx => {
-  let w = (ctx.peace.db.novelWorld ??= { missions: [], lots: [], library: {}, seq: 1 });
-  if (!novelPlain(w)) w = ctx.peace.db.novelWorld = { missions: [], lots: [], library: {}, seq: 1 };
+  // Audit P0: novel world is THIS realm's world (db.world is the
+  // scoped accessor), never a root-global board mixed with local
+  // wallets. Legacy root novelWorld migrates to Arena at boot.
+  const host = (ctx.peace.db.world ??= {});
+  let w = (host.novelWorld ??= { missions: [], lots: [], library: {}, seq: 1 });
+  if (!novelPlain(w)) w = host.novelWorld = { missions: [], lots: [], library: {}, seq: 1 };
   const ww = w;
   for (const k of Object.keys(ww))
     if (k === 'reprieveBondPools') ww[k] = novelCleanBondPools(ww[k]);

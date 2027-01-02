@@ -1,0 +1,192 @@
+// World contract (architecture audit 2027-01-02): ONE authoritative
+// model for world identity, mode capabilities, power, resources,
+// outcomes and owned-asset instances. Pure + zero-dep so every organ
+// (engine, jianghu, novelsystems, worldsim, adapter) can share it
+// without import cycles. Rules live here; handlers render outcomes.
+const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v, d = 0) => Number.isFinite(v) ? v : d;
+const cap = (v, lo, hi) => Math.max(lo, Math.min(hi, num(v)));
+
+// ── World identity ──────────────────────────────────────────────────
+// A scope IS a world: 'arena' (DM + owner-linked groups) or
+// 'group:<jid>' (isolated). worldId is the scope, stated explicitly
+// on every event/asset so nothing inherits "last chat that ran".
+export const worldIdOf = scope =>
+  typeof scope === 'string' && scope ? scope : 'arena';
+
+// ── Mode capability profiles ────────────────────────────────────────
+// Modes are compositions of capabilities, not command-name lists.
+// Every command declares (by category/name) the capability it needs;
+// the group profile grants or denies it. Blend = both capability
+// sets on ONE character/wallet with shared heat/ledger — that shared
+// contract is the balancing rule, stated where players can read it.
+export const CRIME_CMDS = new Set(['rob', 'clash', 'heist', 'shoot',
+  'joint', 'nuke', 'raid', 'gangwar', 'vaultrob']);
+export const WORLD_PROFILES = {
+  real: { name: 'Real World', grants: ['economy', 'crime', 'social',
+      'group', 'tools', 'games', 'trading'],
+    denies: ['cultivation'],
+    blurb: 'Everyday economy, gang, crime, trade and group life open; Galaxy cultivation/story locked. Nothing resets.' },
+  cultivation: { name: 'Galaxy', grants: ['cultivation', 'economy',
+      'social', 'group', 'tools', 'games', 'trading'],
+    denies: ['crime'],
+    blurb: 'Sects, realms, cultivation, story and Galaxy economy open; street crime/clash locked. Nothing resets.' },
+  blend: { name: 'Blend', grants: ['cultivation', 'crime', 'economy',
+      'social', 'group', 'tools', 'games', 'trading'], denies: [],
+    blurb: 'Both worlds on one character and one wallet: Galaxy rewards and street money share one ledger, one heat, one net worth — no double-dip realms. Nothing resets.' },
+};
+export const profileOf = mode =>
+  WORLD_PROFILES[mode === 'galaxy' ? 'cultivation' : mode] ||
+  WORLD_PROFILES.blend;
+export function capabilityOf(name = '', category = '') {
+  if (CRIME_CMDS.has(name)) return 'crime';
+  if (category === 'jianghu') return 'cultivation';
+  if (category === 'economy' || category === 'trading') return 'economy';
+  if (category === 'group') return 'group';
+  if (category === 'games' || category === 'arcade') return 'games';
+  return 'social';
+}
+// Returns null when allowed, else the denied capability.
+export function modeDenies(mode, name = '', category = '') {
+  const capName = capabilityOf(name, category);
+  return profileOf(mode).denies.includes(capName) ? capName : null;
+}
+export const modePreview = mode => {
+  const p = profileOf(mode);
+  return `${p.blurb}\nOpen: ${p.grants.join(', ')}` +
+    (p.denies.length ? `\nLocked: ${p.denies.join(', ')}` : '\nLocked: nothing');
+};
+
+// ── Canonical power vector ──────────────────────────────────────────
+// One source vector from source stats; each surface applies a named
+// weighting. No module invents its own "power" arithmetic again.
+export function powerVector(u = {}, parts = {}) {
+  const j = plain(u.jianghu) ? u.jianghu : {};
+  const units = plain(u.units)
+    ? Object.values(u.units).reduce((a, n) => a + cap(n, 0, 100000), 0) : 0;
+  return {
+    physical: Math.round(10 + cap(u.level, 1, 10000) * 2 + units +
+      cap(j.stats?.str, 0, 100000)),
+    qi: Math.round(cap(j.realm, 0, 100) * 25 + cap(j.stage, 1, 99) * 2 +
+      Math.min(50, Math.floor(cap(j.qi, 0, 1e9) / 100))),
+    body: Math.round(cap(j.constitution?.bodyRealm, 0, 100) * 25 +
+      cap(j.constitution?.bodyStage, 1, 99) * 2),
+    equipment: Math.round(cap(parts.atk, 0, 1e9) + cap(parts.def, 0, 1e9)),
+    influence: Math.round(cap(u.rep, 0, 1e9) / 10 +
+      cap(u.followers, 0, 1e9) / 100),
+    resilience: Math.round(10 + cap(j.stats?.vit, 0, 100000) +
+      cap(parts.def, 0, 1e9) / 2),
+  };
+}
+export const POWER_PROFILES = {
+  combat: { physical: 1, qi: 1, body: 1, equipment: 1, influence: 0, resilience: 0.5 },
+  tournament: { physical: 1, qi: 1, body: 0.5, equipment: 0.25, influence: 0, resilience: 0.25 },
+  standing: { physical: 0.25, qi: 0.5, body: 0.25, equipment: 0.25, influence: 1, resilience: 0 },
+};
+export const scalarPower = (vector, profile = 'combat') => {
+  const w = POWER_PROFILES[profile] || POWER_PROFILES.combat;
+  return Math.round(Object.entries(w)
+    .reduce((a, [k, weight]) => a + num(vector?.[k]) * weight, 0));
+};
+export const powerLines = vector =>
+  Object.entries(vector).map(([k, v]) => `${k} ${v}`).join(' · ');
+
+// ── Resource registry ───────────────────────────────────────────────
+// Every counter declares earn/spend/scope/tradeable. `.realm
+// resources` renders this; a resource not listed here is a defect.
+export const RESOURCES = [
+  ['₦ wallet/bank', 'work, daily, trade, loot', 'shop, cars, land, fees', 'character (this world)', 'yes — .give'],
+  ['Energy', 'rest, food, time', 'cultivate, bodytrain, work, fights', 'character', 'no'],
+  ['Qi / banked qi', '.cultivate, quests, dual share', 'breakthrough gates', 'character', 'no'],
+  ['Body exp', '.bodytrain, dual share', 'body breakthrough gates', 'character', 'no'],
+  ['Spirit stones', 'Galaxy quests, exchange, loot', 'sect/system shops, dual attunement', 'character', 'yes — Galaxy trade'],
+  ['Contribution/merit', 'sect errands, deeds, tribute', 'sect ranks, halls, licenses', 'character in this world', 'no'],
+  ['Reputation/chaos/bounty', 'deeds, crime, fights', 'standing, forces heat, prices', 'character in this world', 'no'],
+  ['System XP', 'system quests, story', 'system promotion', 'character', 'no'],
+  ['Heat', 'crime, nukes, raids', 'decays; forces/courts react', 'character in this world', 'no'],
+];
+export const resourceLines = () => RESOURCES
+  .map(([n, earn, spend, scope, trade]) =>
+    `• *${n}* — earn: ${earn} · spend: ${spend} · scope: ${scope} · tradeable: ${trade}`)
+  .join('\n');
+
+// ── Outcome renderer ────────────────────────────────────────────────
+// One shape for a committed result: what happened, why, the actual
+// deltas, world consequences, next doors. Numbers come from the
+// committed event, never invented by the reply.
+export function outcomeText({ title, summary = '', changes = [],
+    costs = [], consequences = [], next = [] } = {}) {
+  const lines = [`*${title}*`];
+  if (summary) lines.push(summary);
+  for (const c of changes) lines.push(`• ${c}`);
+  for (const c of costs) lines.push(`• Cost: ${c}`);
+  for (const c of consequences) lines.push(`🌍 ${c}`);
+  if (next.length) lines.push(`Next: ${next.join(' · ')}`);
+  return lines.join('\n');
+}
+
+// ── Owned-asset instances ───────────────────────────────────────────
+// Quantity maps stay the compat truth for counts/prices; instances
+// give each car/parcel its own identity, condition and visual seed.
+// Sync is idempotent: instances are minted/retired to match counts,
+// never duplicated on re-read.
+export function syncInstances(u, kind, counts) {
+  if (!plain(u)) return [];
+  const key = kind === 'car' ? 'carInstances' : 'landInstances';
+  if (!Array.isArray(u[key])) u[key] = [];
+  u[key] = u[key].filter(x => plain(x) && typeof x.catalogId === 'string')
+    .slice(0, 500);
+  const want = plain(counts) ? counts : {};
+  for (const [catalogId, q] of Object.entries(want)) {
+    const n = Math.max(0, Math.min(100, Math.floor(num(q))));
+    let have = u[key].filter(x => x.catalogId === catalogId);
+    while (have.length < n) {
+      const inst = { instanceId: `${kind}-${catalogId}-${u[key].length + 1}-${Math.floor(Math.random() * 1e6)}`,
+        catalogId, acquiredAt: Date.now(), condition: 100,
+        visualSeed: Math.floor(Math.random() * 1e9) };
+      u[key].push(inst); have.push(inst);
+    }
+    while (have.length > n) {
+      const drop = have.pop();
+      u[key].splice(u[key].indexOf(drop), 1);
+    }
+  }
+  // Retire instances whose catalog count vanished entirely.
+  u[key] = u[key].filter(x => num(want[x.catalogId]) > 0);
+  return u[key];
+}
+
+// ── Ticket state machine ────────────────────────────────────────────
+export const TICKET_STATES = ['open', 'triaged', 'reproducing',
+  'patch_drafted', 'tested', 'owner_review', 'approved', 'merged',
+  'deployed', 'verified', 'closed', 'needs_info', 'duplicate',
+  'declined', 'rolled_back', 'refused'];
+const TICKET_FLOW = {
+  open: ['triaged', 'needs_info', 'duplicate', 'declined', 'closed', 'refused'],
+  triaged: ['reproducing', 'needs_info', 'duplicate', 'declined', 'closed'],
+  reproducing: ['patch_drafted', 'needs_info', 'declined', 'closed'],
+  patch_drafted: ['tested', 'owner_review', 'declined'],
+  tested: ['owner_review', 'patch_drafted'],
+  owner_review: ['approved', 'declined', 'patch_drafted'],
+  approved: ['merged', 'declined'],
+  merged: ['deployed', 'rolled_back'],
+  deployed: ['verified', 'rolled_back'],
+  verified: ['closed'],
+  needs_info: ['open', 'triaged', 'closed', 'declined'],
+  duplicate: ['closed'], declined: ['closed'], refused: ['closed'],
+  rolled_back: ['reproducing', 'closed'], closed: [],
+};
+export const ticketCanMove = (from, to) =>
+  (TICKET_FLOW[from] || []).includes(to);
+export function moveTicket(t, to, note = '') {
+  if (!plain(t) || !TICKET_STATES.includes(to)) return null;
+  const from = TICKET_STATES.includes(t.status) ? t.status : 'open';
+  if (from !== to && !ticketCanMove(from, to)) return null;
+  t.status = to;
+  if (!Array.isArray(t.history)) t.history = [];
+  t.history.push({ from, to, at: Date.now(),
+    ...(note ? { note: String(note).slice(0, 200) } : {}) });
+  t.history = t.history.slice(-30);
+  if (to === 'closed') t.closedAt = Date.now();
+  return t;
+}

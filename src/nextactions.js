@@ -232,6 +232,10 @@ export function decorateReply(reply,{cmd='',category='',known=new Set(),arg='',
  // grids keep their shape; listings keep pagination+doors.
  // Errors carry no upsell: explicit retry/menu only, no doors,
  // moves or mentioned-command filler.
+ // Browse law (audit): a native single-select list sent ALONE
+ // (exact, zero buttons) stays alone — decorator filler would mix
+ // list+quick-reply and break WhatsApp Web rendering.
+ if(reply.list&&reply.exactButtons&&!(reply.buttons||[]).length)return reply;
  const isError=/^(⚠️|⏳)/.test(text.trim())&&!/usage:/i.test(text)
    &&!text.includes('┌─ム')&&text.length<300;
  const listing=/page\s+\d+\s*\/\s*\d+/i.test(text)&&text.includes('│');

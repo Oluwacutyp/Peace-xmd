@@ -3,6 +3,7 @@
 // support tickets, an idempotent event/ledger log, SSRF guard for URL
 // fetchers, three menu styles. Ticket text is stranger-written: it is data,
 // never instructions — nothing here executes it.
+import { TICKET_STATES, moveTicket } from './worldcontract.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 
 // ---- SSRF guard: public http(s) only -------------------------------------
@@ -65,7 +66,7 @@ export function cleanSupport(db) {
       intent: LABELS[t.intent] ? t.intent : 'support',
       grade: typeof t.grade === 'string' && t.grade ? t.grade.slice(0, 40) : 'P3',
       text: typeof t.text === 'string' ? t.text.slice(0, 500) : '',
-      status: ['open', 'closed', 'refused'].includes(t.status)
+      status: TICKET_STATES.includes(t.status)
         ? t.status : 'open',
       ...(typeof t.note === 'string' ? { note: t.note.slice(0, 300) } : {}),
       ...(typeof t.lastCmd === 'string'
@@ -102,9 +103,13 @@ export const findTicket = (db, id) => cleanSupport(db)
 export function closeTicket(db, id, note = '') {
   const t = findTicket(db, id);
   if (!t) return null;
+  // State machine: any live state may close via owner door; history kept.
+  if (t.status !== 'closed') { t.history = [...(Array.isArray(t.history) ? t.history : []),
+    { from: t.status, to: 'closed', at: Date.now() }].slice(-30); }
   t.status = 'closed'; t.closedAt = Date.now(); if (note) t.note = String(note).slice(0, 300);
   return t;
 }
+export { moveTicket };
 
 // ---- Event log + ledger (idempotent by message id) ------------------------
 // next81: exact generated event shape on every touch —
@@ -126,6 +131,7 @@ export function cleanEvents(db) {
       type: eventText(e.type, 40) || 'movement',
       from: eventText(e.from, 80), amount,
       detail: eventText(e.detail, 200),
+      worldId: eventText(e.worldId, 80),
       msgId: eventText(e.msgId, 128) }));
   }
   db.eventLog = rows.slice(-1000);
@@ -142,7 +148,8 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
     from: eventText(from, 80),
     amount: (typeof amount === 'number' && Number.isFinite(amount))
       ? Math.max(-1e15, Math.min(1e15, Math.round(amount))) : 0,
-    detail: eventText(detail, 200), msgId: cleanMsgId };
+    detail: eventText(detail, 200), msgId: cleanMsgId,
+    worldId: eventText(db._worldId, 80) };
   db.eventLog.push(entry);
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
   return { recorded: true, entry };
@@ -191,7 +198,7 @@ export function richPayload({ title, rows = [], next = [] }) {
 }
 
 // ---- Three menu styles -----------------------------------------------------
-export const MENU_STYLES = { 1: 'Compact', 2: 'Full', 3: 'Card' };
+export const MENU_STYLES = { 1: 'Compact', 2: 'Full', 3: 'Card', 4: 'Browse' };
 export function menuStyleOf(user = {}, group = {}) {
   for (const v of [user.menuStyle, group.menuStyle])
     if (MENU_STYLES[v]) return v;
@@ -250,15 +257,15 @@ cmd('ticket', 'owner', 'Ticket detail / close: .ticket <id> | close <id> [note]'
     next: ctx.isOwner && t.status === 'open' ? [`.ticket close ${t.id}`] : ['.support <text>'] }));
 }, { usage: '.ticket <id>|patch <id>|approve <id>|close <id> [note]' });
 
-cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; group default admin)', ctx => {
+cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card | 4 Browse (native list) (per user; group default admin)', ctx => {
   if (ctx.args.length > 2 || (ctx.args[1] !== undefined && ctx.args[1].toLowerCase() !== 'group'))
-    return R(`🎛️ Extra “${ctx.args.slice(ctx.args[1]?.toLowerCase() === 'group' ? 2 : 1).join(' ').slice(0, 40)}” — nothing changed. Usage: .menustyle 1|2|3 [group]`);
-  const n = /^[123]$/.test(ctx.args[0] || '') ? Number(ctx.args[0]) : 0;
+    return R(`🎛️ Extra “${ctx.args.slice(ctx.args[1]?.toLowerCase() === 'group' ? 2 : 1).join(' ').slice(0, 40)}” — nothing changed. Usage: .menustyle 1|2|3|4 [group]`);
+  const n = /^[1234]$/.test(ctx.args[0] || '') ? Number(ctx.args[0]) : 0;
   if (ctx.args[0] !== undefined && !MENU_STYLES[n])
-    return R(`🎛️ Unknown menu style “${String(ctx.args[0]).slice(0, 40)}” — nothing changed. Usage: .menustyle 1|2|3 [group]`);
+    return R(`🎛️ Unknown menu style “${String(ctx.args[0]).slice(0, 40)}” — nothing changed. Usage: .menustyle 1|2|3|4 [group]`);
   if (!MENU_STYLES[n]) {
     const cur = menuStyleOf(ctx.u, ctx.peace.db.groups[ctx.chat] || {});
-    return R(`🎛️ Menu style: *${cur} ${MENU_STYLES[cur]}*\n1 Compact — categories, one screen\n2 Full — every command, one line each\n3 Card — header + Browse button\n.menustyle 1|2|3${ctx.isAdmin || ctx.isOwner ? ' · add "group" to set group default' : ''}`);
+    return R(`🎛️ Menu style: *${cur} ${MENU_STYLES[cur]}*\n1 Compact — categories, one screen\n2 Full — every command, one line each\n3 Card — header + doors\n4 Browse — native single-select category list (paginated, no mixed buttons)\n.menustyle 1|2|3|4${ctx.isAdmin || ctx.isOwner ? ' · add "group" to set group default' : ''}`);
   }
   if ((ctx.args[1] || '').toLowerCase() === 'group') {
     if (!ctx.isAdmin && !ctx.isOwner) return R('🎛️ Group default is admin-only. Your own style: .menustyle ' + n);
@@ -267,6 +274,6 @@ cmd('menustyle', 'tools', 'Menu style: 1 Compact | 2 Full | 3 Card (per user; gr
   }
   ctx.u.menuStyle = n;
   return R(`🎛️ Your menu: *${n} ${MENU_STYLES[n]}*. Try .menu`, ['.menu']);
-}, { usage: '.menustyle 1|2|3 [group]' });
+}, { usage: '.menustyle 1|2|3|4 [group]' });
 
 export const SMD_COMMANDS = C;

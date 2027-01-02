@@ -8,6 +8,7 @@ import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 import { doorReply } from './corepack.js';
+import { modePreview } from './worldcontract.js';
 import { existingOperative } from './geography.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
@@ -30,7 +31,7 @@ export const REALMS = ['Body Tempering','Qi Condensation','Foundation Establishm
   'Immortal Ascension','Earth Immortal','Heavenly Immortal','Golden Immortal','Immortal King',
   'Immortal Emperor','Dao Ancestor'];
 export const VIP_LIVE = false; // dormant until players love the world; no selling now
-export const WORLD_MODES = { real:'🌆 Real World (universal regions/countries, gang/crime/clash)', cultivation:'🌌 Galaxy (sects/realms/cultivation)', blend:'☯️ Blend (both worlds, balanced)' };
+export const WORLD_MODES = { real:'🌆 Real World (universal regions/countries, gang/crime/clash)', cultivation:'🌌 Galaxy (sects/realms/cultivation)', blend:'☯️ Blend (both worlds, one character/wallet/ledger)' };
 export const groupMode = (peace, chat) => peace?.db?.groups?.[chat]?.worldMode || 'blend';
 export const SECTS = {
   azure:  { name:'Azure Sword Sect', icon:'🗡️', bonus:'sword +15% power', stat:'atk', mult:1.15, desc:'Orthodox sword path. Honour, discipline, duels at dawn.' },
@@ -637,18 +638,22 @@ const jDeedOk = (name, sub, text) => {
   if (/\bfirst[:.]/i.test(head)) return false;
   return true;
 };
-const jReceiptLore = (name, desc, sub) => {
+const jReceiptLore = (name, desc, sub, u = null) => {
+  // Audit: narration from the committed state, not a command hash.
+  // Realm/stage/sect/stones/energy in the line are the player's real
+  // post-action state; the deed word only names what they did.
   const deed = String(sub || name).replace(/[^a-z0-9-]/gi, '').slice(0, 30) || name;
   const topic = String(desc || name).split(':')[0].toLowerCase().slice(0, 60);
-  let h = 0; for (const c of name + deed) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  const j = u?.jianghu || {};
+  const where = j.sect ? `the ${String(j.sect).slice(0, 24)} halls` : 'the Galaxy roads';
+  const standing = `realm ${j.realm || 0} stage ${j.stage || 1}, ${j.stones || 0} stones, energy ${j.energy ?? '—'}`;
   const tales = [
-    `The mountain clerks enter this ${deed} in the ${topic} ledger — the jianghu takes note.`,
-    `Lanterns sway over the road; this ${deed} is another name the sects will remember.`,
-    `They say the ${topic} tells its own story — today it reads: ${deed}, sealed in qi.`,
-    `In the Galaxy, patience compounds and the bold are crowned: ${deed} done.`,
-    `A bell rings somewhere beyond the ridge — ${deed}, witnessed in spirit stones.`,
-    `Old hands nod at the teahouse board: ${deed}, and the living world keeps flowing.`];
-  return { story: tales[h % tales.length].slice(0, 180),
+    `At ${where} the clerks enter this ${deed} beside your name — ${standing}.`,
+    `Word of the ${deed} travels from ${where}; your standing now: ${standing}.`,
+    `The ${topic} ledger closes on this ${deed} — ${standing}, and the road remembers.`,
+    `Lanterns sway over ${where}: ${deed} done, ${standing}.`];
+  let h = 0; for (const c of name + deed + standing) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return { story: tales[h % tales.length].slice(0, 200),
     art: `.imagine photorealistic wuxia cultivator, ${deed} scene, ${topic}, misty jianghu mountains, cinematic light`.slice(0, 200) };
 };
 const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
@@ -658,7 +663,7 @@ const cmd = (name, category, desc, run, aliases = [], opts = {}) =>
       const sub = ((ctx.args || [])[0] || '').toLowerCase();
       if (out && typeof out.text === 'string' && !out.media && !out.list
         && !out.nativeCard && jDeedOk(name, sub, out.text)) {
-        const lore = jReceiptLore(name, desc, sub);
+        const lore = jReceiptLore(name, desc, sub, ctx.u);
         const buttons = Array.isArray(out.buttons) ? [...out.buttons] : [];
         if (!buttons.some(b => b && typeof b === 'object'
           && b.label === '🎨 Photoreal art'))
@@ -1114,7 +1119,7 @@ cmd('story', 'jianghu', 'Story game: chapters & choices', ctx => {
   j.story = choice.next; quest(ctx.u, 'story'); ctx.peace.gain(ctx.u, 60);
   const next = storyNode(j.story);
   const passLv = 1 + Math.floor(j.passXp / 100);
-  const lore = jReceiptLore('story', 'Story game: chapters & choices', node.id);
+  const lore = jReceiptLore('story', 'Story game: chapters & choices', node.id, ctx.u);
   const doors = [
     { label: `📖 ${next.title}`, id: '.story', why: `${next.choices.length} choice${next.choices.length === 1 ? '' : 's'} · +10 pass xp each` },
     ...(j.energy >= 10 ? [{ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' }]
@@ -1228,7 +1233,7 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     if (mine > foe) { const stones = r.danger * 6, cash = r.danger * 25000;
       const qiGain = expYield(j, r.danger - 1, r.danger * 8); // weak prey: no EXP after breakthrough
       j.stones += stones; ctx.u.wallet += cash; const banked = gainQi(ctx.u, qiGain); j.duels++; j.cores += r.danger;
-      const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '');
+      const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '', ctx.u);
       const doors = workDoors(ctx, j, [{ label: '🎨 Photoreal art', id: lore.art, why: 'the road, painted' }]);
       return doorReply(`⚔️ Ambush in ${r.name}! Your power ${jPower(ctx.u)} vs ${foe} — *victory* by ${Math.round(mine) - foe} on the roll. +${stones} stones (now ${j.stones}), +${r.danger} monster cores (now ${j.cores}), +${fmt(cash)} (wallet ${fmt(ctx.u.wallet)}), +${qiGain} qi — ${qiLanding(j, qiGain, banked)}. Energy ${Math.floor(j.energy)} left:\n` +
         doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Explore — applied at once');
@@ -1240,7 +1245,7 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
     else if (roll >= 0.90) { if (j.stage > 1) j.stage--; fate = `Stage loss — now ${realmName(j)}.`; }
     else if (roll >= 0.70) { const qiLost = Math.round(j.qi * 0.25); j.qi -= qiLost; fate = `Qi scattered -${qiLost}, qi now ${Math.round(j.qi)}/${qiNeed(j)}.`; }
     j.energy = Math.max(0, j.energy - 20);
-    const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '');
+    const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '', ctx.u);
     const doors = workDoors(ctx, j, [
       { label: '🎨 Photoreal art', id: lore.art, why: 'the road, painted' },
       { label: '🎲 Death odds + cure', id: '.deathodds', why: '70% nothing · 20% qi · 8% stage · 2% cripple' },
@@ -1258,7 +1263,7 @@ cmd('explore', 'jianghu', 'Roam your region: encounters & loot', ctx => {
   const bonus = [wMods.loot > 1 ? `season loot +${Math.round((wMods.loot-1)*100)}%` : '',
     wanderer > 1 ? 'wanderer loot +20%' : '', territory > 1 ? 'sect territory loot +10%' : ''].filter(Boolean).join(' · ');
   const held = r.loot === 'stones' ? `stones now ${j.stones}` : `${r.loot} now ${j.mats[r.loot]}`;
-  const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '');
+  const lore = jReceiptLore('explore', 'Roam your region: encounters & loot', '', ctx.u);
   const doors = workDoors(ctx, j, [
     { label: '🎨 Photoreal art', id: lore.art, why: 'the road, painted' },
     ...(j.mats.ore >= 3 + j.realm * 2 && ctx.u.wallet >= 50000 + j.realm * 60000
@@ -1317,13 +1322,13 @@ cmd('mercenary', 'jianghu', 'Take a mercenary contract', ctx => {
     ctx.u.wallet += pay; j.rep += c.rep; const banked = gainQi(ctx.u, qiGain); j.duels++;
     if (c.rep < 0) { j.chaos += 2; j.bounty += 100000; }
     ctx.peace.gain(ctx.u, 100);
-    const lore = jReceiptLore('mercenary', 'Take a mercenary contract', c.id);
+    const lore = jReceiptLore('mercenary', 'Take a mercenary contract', c.id, ctx.u);
     const doors = workDoors(ctx, j, [{ label: '🎨 Photoreal art', id: lore.art, why: 'the contract, painted' }]);
     return doorReply(`⚔️ *Contract complete:* ${c.name}\nPower ${jPower(ctx.u)} vs ${foe} — won by ${Math.round(mine) - foe} on the roll. Pay ${fmt(pay)}${mod > 1 ? ` (season contracts +${Math.round((mod-1)*100)}%)` : ''}${j.sect === 'shadow' && c.rep < 0 ? ' (shadow bounty pay +20%)' : ''} — wallet ${fmt(ctx.u.wallet)} · +${qiGain} qi, ${qiLanding(j, qiGain, banked)} · rep ${c.rep > 0 ? '+' : ''}${c.rep} (now ${j.rep})${c.rep < 0 ? ` · chaos +2 (now ${j.chaos}) · bounty on you +₦100,000 (now ${fmt(j.bounty)})` : j.bounty ? ` · ⚠️ bounty on you ${fmt(j.bounty)}` : ''}. Energy ${Math.floor(j.energy)} left:\n` +
       doors.slice(0, 3).map(d => `• ${d.label.replace(/^[^\w]+/,'')} — ${d.why}`).join('\n') + `\n🎙️ ${lore.story}`, doors, 'Contract — doors that work now');
   }
   const lost = Math.min(ctx.u.wallet, 40000); ctx.u.wallet -= lost;
-  const lore = jReceiptLore('mercenary', 'Take a mercenary contract', c.id);
+  const lore = jReceiptLore('mercenary', 'Take a mercenary contract', c.id, ctx.u);
   const doors = workDoors(ctx, j, [
     { label: '🎨 Photoreal art', id: lore.art, why: 'the contract, painted' },
     { label: '🥋 Skills', id: '.skills', why: 'learn/train power before the next contract' }]);
@@ -1594,7 +1599,7 @@ cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
   const stake = Math.min(200000, rawStake);
   loser.wallet -= stake; winner.wallet += stake;
   const wj = ensureJ(winner); wj.rep += 1;
-  const lore = jReceiptLore('duel', 'Duel another cultivator @user', '');
+  const lore = jReceiptLore('duel', 'Duel another cultivator @user', '', ctx.u);
   const doors = [
     ...(j.energy >= 20 ? [{ label: '📋 Escort contract', id: '.mercenary escort', why: '20 energy · pay ₦120,000, rep +2' }] : []),
     ...(j.energy >= 10 ? [{ label: '🧘 Cultivate', id: '.cultivate', why: '10 energy · qi toward the gate' }]
@@ -2908,13 +2913,16 @@ cmd('systemshop', 'jianghu', 'System shop: buy with cores/stones', ctx => {
 cmd('worldmode', 'group', 'Admin: group world mode real|galaxy|blend', ctx => {
   const g = ctx.peace.db.groups[ctx.chat] ??= {};
   let sub = (ctx.args[0] || '').toLowerCase(); if (sub === 'galaxy') sub = 'cultivation';
-  if (ctx.args.length > 1)
+  if (ctx.args.length > (sub === 'preview' ? 2 : 1))
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — world mode unchanged. Usage: .worldmode real|galaxy|blend`);
-  if (sub && !WORLD_MODES[sub])
+  if (sub && sub !== 'preview' && !WORLD_MODES[sub])
     return R(`⚠️ Unknown mode *${sub.slice(0, 40)}* — world mode unchanged. Usage: .worldmode real|galaxy|blend`);
+  if (sub === 'preview') { const want = (ctx.args[1] || '').toLowerCase() === 'galaxy' ? 'cultivation' : (ctx.args[1] || '').toLowerCase();
+    if (!WORLD_MODES[want]) return R('🌍 Preview which? .worldmode preview real|galaxy|blend — nothing changed.');
+    return R(`🌍 *Preview ${WORLD_MODES[want]}* (not applied)\n${modePreview(want)}`); }
   if (WORLD_MODES[sub]) { g.worldMode = sub;
-    return R(`🌍 Group world mode: *${WORLD_MODES[sub]}*\n${sub==='real'?'Galaxy locked here; real-world economy/gang/crime/clash open in any region/country.':sub==='cultivation'?'Crime/clash locked here; Galaxy open.':'Both worlds open, balanced rewards.'}`); }
-  return R(`🌍 *WORLD MODE* — this group: ${WORLD_MODES[groupMode(ctx.peace, ctx.chat)]}\nAdmin set: .worldmode real|galaxy|blend\nReal = universal real world (any region/country; Lagos is home field, not the limit) · Galaxy = sects/realms/cultivation · Blend = both, balanced (default)`,
+    return R(`🌍 Group world mode: *${WORLD_MODES[sub]}*\n${sub==='real'?'Galaxy locked here; real-world economy/gang/crime/clash open in any region/country.':sub==='cultivation'?'Crime/clash locked here; Galaxy open.':'Both worlds open on one character/wallet — shared ledger, heat and net worth, no double-dip.'}`); }
+  return R(`🌍 *WORLD MODE* — this group: ${WORLD_MODES[groupMode(ctx.peace, ctx.chat)]}\nAdmin set: .worldmode real|galaxy|blend\nReal = universal real world (any region/country; Lagos is home field, not the limit) · Galaxy = sects/realms/cultivation · Blend = both on one character/wallet/ledger (default). Preview: .worldmode preview real|galaxy|blend — switching never resets anything`,
     ['.worldmode blend','.worldmode real','.worldmode galaxy']);
 }, ['gmode'], { groupOnly:true, adminOnly:true });
 
