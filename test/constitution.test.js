@@ -94,6 +94,8 @@ test('qi/body/dual cultivation, stuck gate, blessing, favor exceptions', async (
   const p2 = mk(() => 0.5);
   const denied = await p2.handle({ from:'x@s.whatsapp.net', name:'X', chat:'g@g.us', text:'.favor @u@s.whatsapp.net unstuck', isGroup:true, mentions:['u@s.whatsapp.net'] });
   assert.match(denied.text, /Admins only|admin/i);
+  // UX37: favor never seeds a stranger; the target plays first.
+  await p2.handle({ from:'u@s.whatsapp.net', name:'U', chat:'g@g.us', text:'.wallet', isGroup:true, mentions:[] });
   const granted = await p2.handle({ from:'a@s.whatsapp.net', name:'A', chat:'g@g.us', text:'.favor @u@s.whatsapp.net dual', isGroup:true, isAdmin:true, botAdmin:true, mentions:['u@s.whatsapp.net'] });
   assert.match(granted.text, /FAVOR GRANTED/);
   const tj = ensureJ(p2.user('u@s.whatsapp.net'));

@@ -6,6 +6,7 @@
 // foundation breaks easier; a consolidated one carries breakthroughs.
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 import { maxEnergy, energyGate } from './energy.js';
+import { existingOperative } from './geography.js';
 
 export const PHYSIQUES = {
   vampire:   { name:'Bloodmoon Physique', desc:'Blood answers before thought. Hunger is a clock, not a mood.' },
@@ -381,7 +382,11 @@ export function registerCultivation(cmd, R, ensureJ, fmt) {
     const target = ctx.mentions[0];
     const kind = (ctx.args.find(a => ['blessing','unstuck','dual','insight','revoke'].includes(a.toLowerCase())) || '').toLowerCase();
     if (!target || !kind) return R('Usage: .favor @user blessing|unstuck|dual|insight|revoke');
-    const tu = ctx.peace.user(target), tj = ensureJ(tu), tc = ensureCultivation(tj);
+    // UX37: favor never seeds Peace or a stranger into existence.
+    if (ctx.botJid && target === ctx.botJid) return R('👑 Peace itself cannot receive favor — nothing granted.');
+    const tu = existingOperative(ctx.peace, target);
+    if (!tu) return R('👑 That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
+    const tj = ensureJ(tu), tc = ensureCultivation(tj);
     if (kind === 'revoke') { tc.favor = null; return R(`👑 Favor revoked from @${target.split('@')[0]}. Rules apply again.`, [], ); }
     if (kind === 'blessing') { tc.blessed = true; tc.stuck = null; }
     else if (kind === 'unstuck') { tc.favor = 'unstuck'; tc.stuck = null; }

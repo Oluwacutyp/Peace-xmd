@@ -9,6 +9,7 @@
 // Original text/world; genre mechanics. VIP dormant, gear combat-only.
 import { ensureJ, gainQi, qiNeed, jPower, bodyPower, attributes, REALMS, SECTS, REGIONS, SYSTEMS, statCapFor, expYield } from './jianghu.js';
 import { attachComposed } from './cardart.js';
+import { existingOperative } from './geography.js';
 
 const R = (text, buttons = []) => ({ text, buttons });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
@@ -28427,7 +28428,8 @@ cmd('fame', 'Fame, bond and titles — three separate progression currencies', c
       return R('🤝 You cannot bond with yourself — nothing gained. Name another cultivator: .fame bond @user');
     if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
       return R('🤝 Peace itself cannot be bonded — nothing gained. Name another cultivator: .fame bond @user');
-    const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+    const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+    if (ctx.mentions[0] && !t) return R('🤝 That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
     if (!t) return R('Usage: .fame bond @user — spar, eat, mission together; bond is its own currency');
     const key = ctx.mentions[0];
     n.bond[key] = (n.bond[key] || 0) + 1;
@@ -28435,7 +28437,7 @@ cmd('fame', 'Fame, bond and titles — three separate progression currencies', c
     return R(`🤝 Bond with ${t.name}: Lv${n.bond[key]}. ${n.bond[key] >= 5 ? 'Sworn siblings in all but blood — companion contract unlocked (.companion).' : 'Bond 5 unlocks companion contracts.'}`,
       ['.companion', '.fame']);
   }
-  const bonds = Object.entries(n.bond).map(([id, lv]) => `${ctx.peace.user(id)?.name || id} Lv${lv}`).join(' · ') || 'none';
+  const bonds = Object.entries(n.bond).map(([id, lv]) => `${existingOperative(ctx.peace, id)?.name || id} Lv${lv}`).join(' · ') || 'none';
   return R(`🌟 *FAME ${n.fame}* ${n.activeTitle ? `· *${n.activeTitle}*` : ''} · rep ${j.rep} · chaos ${j.chaos}\nTitles: ${TITLES.map(([need, t]) => `${t} (${need})`).join(' · ')}\n🤝 Bonds: ${bonds}\n.fame title · .fame bond @user`,
     ['.fame title', '.missionhall']);
 }, ['famebond']);
@@ -28573,7 +28575,12 @@ cmd('soulhunt', 'Soul essence: typed stat gains, same-prey resistance, orbs/scro
 // ── Elder non-intervention law ───────────────────────────────────────────
 cmd('elderlaw', 'Non-intervention: elders may not strike juniors — scheme via proxies', ctx => {
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
-  const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+  if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
+    return R('⚖️ Peace itself is beyond elder law — nothing done, no fee taken.');
+  if (ctx.mentions[0] === ctx.from && sub === 'proxy')
+    return R('♟️ You cannot scheme against yourself — nothing done, no fee taken.');
+  const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+  if (ctx.mentions[0] && !t) return R('⚖️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
   if (sub === 'proxy') {
     if (!t) return R('Usage: .elderlaw proxy @user — elders scheme through juniors, never strike directly');
     if (ctx.u.wallet < 100000) return R('Proxy schemes cost ₦100,000 in intermediaries.');
@@ -28666,7 +28673,12 @@ cmd('packrules', 'Five pack rules, supernaturally enforced; bond marks for promi
     return R(`🐺📜 Pack rule ${n.packRules.length}/5 carved: *${rule}*. Break it and the bond knows.`, ['.packrules']);
   }
   if (sub === 'promise') {
-    const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+    if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
+      return R('🐺 Peace itself cannot hold a bond mark — nothing promised.');
+    if (ctx.mentions[0] === ctx.from)
+      return R('🐺 You cannot promise yourself a bond mark — nothing promised.');
+    const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+    if (ctx.mentions[0] && !t) return R('🐺 That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
     const text = ctx.args.filter(a => !a.startsWith('@')).slice(1).join(' ');
     if (!t || !text) return R('Usage: .packrules promise @user <promise> — sincere promises leave a bond mark');
     n.bondMarks.push({ to: ctx.mentions[0], toName: t.name, text, broken: false });
@@ -28709,14 +28721,15 @@ cmd('companion', 'Companion contracts: bond 5, never eats a party slot', ctx => 
       return R('🤝🐾 You cannot sign a companion contract with yourself — nothing sealed. Name another cultivator: .companion contract @user');
     if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
       return R('🤝🐾 Peace itself cannot be contracted — nothing sealed. Name another cultivator: .companion contract @user');
-    const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+    const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+    if (ctx.mentions[0] && !t) return R('🤝🐾 That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
     if (!t) return R('Usage: .companion contract @user (bond Lv5: .fame bond @user)');
     if ((n.bond[ctx.mentions[0]] || 0) < 5) return R(`Bond with ${t.name} is Lv${n.bond[ctx.mentions[0]] || 0}/5. Grow it: .fame bond @user`);
     if (n.companions.includes(ctx.mentions[0])) return R(`${t.name} already rides with you.`);
     n.companions.push(ctx.mentions[0]);
     return R(`🤝🐾 *Companion contract sealed with ${t.name}.* They fight beside you and never eat a party slot. Companions: ${n.companions.length}`, ['.companion']);
   }
-  return R(`🐾 *COMPANIONS* (${n.companions.length}) — contract at bond Lv5, no party slot used\n${n.companions.map(id => ctx.peace.user(id)?.name || id).join(' · ') || 'None yet.'}\n.companion contract @user`, ['.fame bond']);
+  return R(`🐾 *COMPANIONS* (${n.companions.length}) — contract at bond Lv5, no party slot used\n${n.companions.map(id => existingOperative(ctx.peace, id)?.name || id).join(' · ') || 'None yet.'}\n.companion contract @user`, ['.fame bond']);
 });
 const RECIPES = {
   fangblade: ['Fang Blade (beast weapon)', 15, j => { j.weapon = { name: 'Fang Blade', power: 140 + j.realm * 40, tier: 3, beast: true }; }],
@@ -28741,7 +28754,8 @@ cmd('knights', 'Two knights per leader, capped by rank (families)', ctx => {
       return R('⚔️ You cannot appoint yourself your own knight — nothing done. Name another cultivator: .knights appoint @user');
     if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
       return R('⚔️ Peace itself cannot be appointed — nothing done. Name another cultivator: .knights appoint @user');
-    const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+    const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+    if (ctx.mentions[0] && !t) return R('⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
     if (!t) return R('Usage: .knights appoint @user');
     if (n.knights.length >= 2) return R('⚔️ Two knights per leader — the old families allow no third. Dismiss one first: .knights dismiss @user');
     if (n.knights.includes(ctx.mentions[0])) return R(`${t.name} already kneels as your knight.`);
@@ -28757,7 +28771,7 @@ cmd('knights', 'Two knights per leader, capped by rank (families)', ctx => {
     n.knights = n.knights.filter(id => id !== ctx.mentions[0]);
     return R(`⚔️ Knight dismissed. (${n.knights.length}/2)`);
   }
-  return R(`⚔️ *KNIGHTS* (${n.knights.length}/2)${j.family ? ` of ${j.family}` : ''}\n${n.knights.map(id => ctx.peace.user(id)?.name || id).join(' · ') || 'None appointed.'}\n.knights appoint @user · dismiss @user`, ['.family']);
+  return R(`⚔️ *KNIGHTS* (${n.knights.length}/2)${j.family ? ` of ${j.family}` : ''}\n${n.knights.map(id => existingOperative(ctx.peace, id)?.name || id).join(' · ') || 'None appointed.'}\n.knights appoint @user · dismiss @user`, ['.family']);
 });
 
 // ── Death odds table, softened: cripple → constitution damage + cure ─────
@@ -29324,11 +29338,16 @@ cmd('traitsteal', 'Trait-stealing physique: imprint foe traits into your body (s
   const j = ensureJ(ctx.u), n = ensureNovel(ctx.u), sub = (ctx.args[0] || '').toLowerCase();
   const slots = 2 + Math.floor(j.realm / 2);
   if (TRAIT_FOES[sub] || sub === 'player') {
-    if (!spendEnergy(j, 18)) return R(`⚡ Need 18 energy (have ${j.energy}).`);
     let stat, label;
     if (sub === 'player') {
-      const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
-      if (!t) return R('Usage: .traitsteal player @user — imprint their strongest trait (they keep theirs)');
+      // UX37: validate the target before energy moves — usage,
+      // Peace, self and stranger doors burned 18 energy and/or
+      // seeded a fresh account to imprint from.
+      if (!ctx.mentions[0]) return R('Usage: .traitsteal player @user — imprint their strongest trait (they keep theirs)');
+      if (ctx.mentions[0] === ctx.from) return R('🧬 You cannot imprint your own trait — nothing stolen, no energy spent.');
+      if (ctx.botJid && ctx.mentions[0] === ctx.botJid) return R('🧬 Peace itself has no trait to imprint — nothing stolen, no energy spent.');
+      const t = existingOperative(ctx.peace, ctx.mentions[0]);
+      if (!t) return R('🧬 That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
       const tj = ensureJ(t);
       stat = Object.entries(tj.stats).sort((a, b) => b[1] - a[1])[0][0];
       label = `${t.name}'s ${stat.toUpperCase()} trait`;
@@ -29337,6 +29356,7 @@ cmd('traitsteal', 'Trait-stealing physique: imprint foe traits into your body (s
     if (steals >= 3) return R(`🧬 ${label} is fully imprinted (×3). The physique learns nothing more from it — steal variety.`);
     if (n.traits.length >= slots && !n.traits.includes(label))
       return R(`🧬 Physique slots full (${n.traits.length}/${slots} at ${REALMS[j.realm]}). Break through for more slots, or deepen held traits. Held: ${n.traits.join(' · ')}`);
+    if (!spendEnergy(j, 18)) return R(`⚡ Need 18 energy (have ${j.energy}).`);
     n.traitSteals[label] = steals + 1;
     if (!n.traits.includes(label)) n.traits.push(label);
     const got = capStat(j, stat, steals === 0 ? 2 : 1);

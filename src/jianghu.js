@@ -7,6 +7,7 @@
 import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
+import { existingOperative } from './geography.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
 import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
@@ -843,7 +844,10 @@ cmd('duel', 'jianghu', 'Duel another cultivator @user', ctx => {
     return R('⚔️ You cannot duel yourself — nothing fought, no energy or stake spent. Name another cultivator: .duel @user');
   if (ctx.botJid && ctx.mentions[0] === ctx.botJid)
     return R('⚔️ Peace itself cannot be dueled — nothing fought, no energy or stake spent. Name another cultivator: .duel @user');
-  const t = ctx.mentions[0] ? ctx.peace.user(ctx.mentions[0]) : null;
+  // UX37: a stranger is not an opponent. peace.user() seeded a
+  // fresh 100k wallet the duel then looted 5% from (or paid into).
+  const t = ctx.mentions[0] ? existingOperative(ctx.peace, ctx.mentions[0]) : null;
+  if (ctx.mentions[0] && !t) return R('⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account. Name another cultivator: .duel @user');
   if (!t) return R('Usage: .duel @user — stakes honour, winner takes 5% of loser wallet (max ₦200k).');
   const tj = ensureJ(t);
   if (!spendEnergy(j, 15)) return R(`⚡ Need 15 energy (have ${j.energy}).`);
@@ -1512,7 +1516,8 @@ cmd('family', 'jianghu', 'Families & knights: found, join, swear', ctx => {
       return R('⚔️ You cannot knight yourself — nothing done. Name another cultivator: .family knight @user');
     if (ctx.botJid && ctx.mentions[0]===ctx.botJid)
       return R('⚔️ Peace itself cannot be knighted — nothing done. Name another cultivator: .family knight @user');
-    const t=ctx.mentions[0]?ctx.peace.user(ctx.mentions[0]):null;
+    const t=ctx.mentions[0]?existingOperative(ctx.peace,ctx.mentions[0]):null;
+    if(ctx.mentions[0]&&!t) return R('⚔️ That cultivator has no account yet — they have not played, so nothing was done. Their own first command creates their account.');
     if(!t) return R('Usage: .family knight @user — swear them as your knight (they gain rep, you gain a sword).');
     const tj=ensureJ(t);
     // Rep pays on the oath changing hands, not per repeat tap.
