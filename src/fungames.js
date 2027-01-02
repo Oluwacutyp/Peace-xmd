@@ -41,7 +41,8 @@ cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx =>
     ? Object.fromEntries(['wins','losses','draws','streak','best',
         'earned','played'].map(k => [k,
         Number.isFinite(raw[k]) && raw[k] > 0
-          ? Math.floor(raw[k]) : 0]))
+          ? Math.min(k === 'earned' ? 1e15 : 100000,
+              Math.floor(raw[k])) : 0]))
     : { wins:0, losses:0, draws:0, streak:0, best:0, earned:0, played:0 };
   const rate = s.played ? Math.round((s.wins / s.played) * 100) : 0;
   return R(`🎮 *${ctx.u.name} — GAME STATS*\n🏆 Wins ${s.wins} · 💀 Losses ${s.losses} · 🤝 Draws ${s.draws} (${rate}% win rate)\n` +
@@ -51,16 +52,20 @@ cmd('gamestats', 'Your PvP game record: wins, losses, streaks, earnings', ctx =>
 }, { aliases: ['mystats', 'winrate'] });
 
 cmd('topgames', 'Top PvP players by wins', ctx => {
-  const fin = n => (Number.isFinite(Number(n)) ? Number(n) : 0);
+  // Record envelopes (next87): junk counts/earned capped
+  // at the reader so no board tops on absurd records.
+  const fin = (n, hi = 100000) => (Number.isFinite(Number(n))
+    ? Math.max(0, Math.min(hi, Math.floor(Number(n)))) : 0);
   const rows = Object.entries(ctx.peace.db.users)
     .filter(([, u]) => u && typeof u === 'object' && fin(u.gameStats?.played))
     .map(([id, u]) => ({ id, name: String(u.name || '').trim() || 'Player',
       level: Math.max(1, Math.floor(Number(u.level)) || 1),
-      worth: fin(u.gameStats.wins) * 1e12 + fin(u.gameStats.earned), u }))
+      worth: fin(u.gameStats.wins) * 1e12
+        + fin(u.gameStats.earned, 1e15), u }))
     .sort(rankCompare).slice(0, 10);
   if (!rows.length) return R('🎮 No PvP games played yet. Start one: .ttt @user 5000');
   return R('🏆 *TOP GAMERS*\n' + rows.map((x, i) => { const s = x.u.gameStats;
-    return `${i + 1}. ${x.name} — ${fin(s.wins)}W/${fin(s.losses)}L · streak ${fin(s.streak)} · ${fmt(fin(s.earned))}`; }).join('\n'));
+    return `${i + 1}. ${x.name} — ${fin(s.wins)}W/${fin(s.losses)}L · streak ${fin(s.streak)} · ${fmt(fin(s.earned, 1e15))}`; }).join('\n'));
 }, { aliases: ['gameleaderboard', 'topgamers'] });
 
 function wordleFeedback(guess, word) {

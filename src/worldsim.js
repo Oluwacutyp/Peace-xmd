@@ -509,10 +509,13 @@ cmd('arena', 'jianghu',
     if (!u.arena || typeof u.arena !== 'object'
         || Array.isArray(u.arena)) delete u.arena;
     u.arena ??= { rating: 1000, wins: 0, losses: 0 };
+    // Record envelopes (next87): junk rating/counts never
+    // top rankings; same caps as sanitizeUserState.
     u.arena.rating = Number.isFinite(u.arena.rating)
-      && u.arena.rating >= 100 ? Math.floor(u.arena.rating) : 1000;
-    u.arena.wins = intOf(u.arena.wins);
-    u.arena.losses = intOf(u.arena.losses);
+      && u.arena.rating >= 100
+      ? Math.min(10000, Math.floor(u.arena.rating)) : 1000;
+    u.arena.wins = intOf(u.arena.wins, 0, 100000);
+    u.arena.losses = intOf(u.arena.losses, 0, 100000);
     const expire = () => expireEscrows(ctx, store, 24 * 3600e3, 'arena');
     if (sub === 'challenge') {
       expire();
@@ -579,14 +582,17 @@ cmd('arena', 'jianghu',
       recordLedger(db, { kind: 'transfer', from: 'escrow:arena',
         to: winner === u ? ctx.from : ch.from, amount: pot - fee,
         detail: 'arena escrow payout' });
-      winner.arena.wins = intOf(winner.arena.wins) + 1;
-      loser.arena.losses = intOf(loser.arena.losses) + 1;
+      winner.arena.wins = Math.min(100000,
+        intOf(winner.arena.wins, 0, 100000) + 1);
+      loser.arena.losses = Math.min(100000,
+        intOf(loser.arena.losses, 0, 100000) + 1);
       const swing = clamp(Math.round(24 * (1 -
         1 / (1 + Math.pow(10, ((loser.arena.rating || 1000) -
           (winner.arena.rating || 1000)) / 400)))), 4, 40);
-      winner.arena.rating = intOf(winner.arena.rating, 1000) + swing;
+      winner.arena.rating = Math.min(10000,
+        intOf(winner.arena.rating, 1000, 10000) + swing);
       loser.arena.rating = Math.max(100,
-        intOf(loser.arena.rating, 1000) - swing);
+        intOf(loser.arena.rating, 1000, 10000) - swing);
       ch.replay = `${challenger.name || 'Challenger'} ${Math.round(pa)} vs ${u.name || 'Defender'} ${Math.round(pb)}`;
       return R(`⚔️ *ARENA SETTLED* — replay card: ${ch.replay}\n🏆 *${winner.name || 'Winner'} wins* ${fmt(pot - fee)} from escrow (fee ${fmt(fee)}). Ratings: winner ${winner.arena.rating} (+${swing}) · loser ${loser.arena.rating} (−${swing}) · spectators ${(ch.spectators || []).length}`,
         { buttons: ['.arena rank', '.arena', '.wallet'],
@@ -613,7 +619,8 @@ cmd('arena', 'jianghu',
       const rows = Object.entries(db.users || {})
         .filter(([, x]) => x?.arena)
         .map(([jid, x]) => ({ jid, name: x.name || 'Fighter',
-          rating: intOf(x.arena.rating, 1000), wins: intOf(x.arena.wins) }))
+          rating: intOf(x.arena.rating, 1000, 10000),
+          wins: intOf(x.arena.wins, 0, 100000) }))
         .sort((a, b) => b.rating - a.rating).slice(0, 5);
       return R(`🏆 *ARENA RANKINGS*\n${rows.length ? rows.map((r, i) =>
         `│ ${i + 1}. ${r.name} — rating ${r.rating} · ${r.wins} wins`).join('\n') : '│ No rated fighters yet.'}\nYou: rating ${u.arena.rating} · ${u.arena.wins}W/${u.arena.losses}L · .arena challenge @user <wager>`,

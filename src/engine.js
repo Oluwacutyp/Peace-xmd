@@ -779,11 +779,15 @@ export function sanitizeUserState(u) {
     return i && i.cat === 'land' ? 100000 : 0; });
   holdings(u.units, id => UNITS[id]?.cap || 0);
   holdings(u.cars, id => findCar(id) ? 100000 : 0);
+  // Record counts (next87): junk wins/losses 1e18 rendered
+  // an absurd clash record and earned clash titles. Same
+  // reader: counts inside the 100k count envelope other
+  // records use; real records kept at face.
   for (const k of ['wins', 'losses']) {
     if (u[k] === undefined) { u[k] = 0; continue; }
     if (typeof u[k] !== 'number' || !Number.isFinite(u[k]) || u[k] < 0) {
       repaired.push(k); u[k] = 0;
-    } else u[k] = Math.floor(u[k]);
+    } else u[k] = Math.min(100000, Math.floor(u[k]));
   }
   // Per-user sub-records (next64): career/debts as bare strings
   // internal'd their doors forever; arena/gameStats junk
@@ -820,18 +824,27 @@ export function sanitizeUserState(u) {
   if (u.arena !== undefined) {
     if (!plainObj(u.arena)) { repaired.push('arena'); delete u.arena; }
     else {
+      // Junk rating 1e18 topped arena rankings forever
+      // (next87): rating inside 100..10000 (start 1000,
+      // swing <=40), arena counts inside 100k.
       u.arena.rating = Number.isFinite(u.arena.rating)
-        && u.arena.rating >= 100 ? Math.floor(u.arena.rating) : 1000;
-      u.arena.wins = qtyOf(u.arena.wins);
-      u.arena.losses = qtyOf(u.arena.losses);
+        && u.arena.rating >= 100
+        ? Math.min(10000, Math.floor(u.arena.rating)) : 1000;
+      u.arena.wins = Math.min(100000, qtyOf(u.arena.wins));
+      u.arena.losses = Math.min(100000, qtyOf(u.arena.losses));
     }
   }
   if (u.gameStats !== undefined) {
     if (!plainObj(u.gameStats)) {
       repaired.push('gameStats'); delete u.gameStats;
-    } else for (const k of ['wins', 'losses', 'draws', 'streak',
-        'best', 'earned', 'played'])
-      u.gameStats[k] = qtyOf(u.gameStats[k]);
+    } else {
+      // Junk gameStats 1e18 topped .topgames (next87):
+      // counts inside 100k, earned inside the 1e15 bound.
+      for (const k of ['wins', 'losses', 'draws', 'streak',
+          'best', 'played'])
+        u.gameStats[k] = Math.min(100000, qtyOf(u.gameStats[k]));
+      u.gameStats.earned = Math.min(1e15, qtyOf(u.gameStats.earned));
+    }
   }
   if (u.partner !== undefined
       && !/^\d{3,20}@(s\.whatsapp\.net|lid)$/.test(u.partner)) {
