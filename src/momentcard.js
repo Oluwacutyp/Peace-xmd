@@ -261,4 +261,6 @@ export function earnedTitles(u, worth, { firstForbes = false, richest = false } 
   else if ((u?.level || 0) >= 50) out.push(['⭐ Half-Century', 'level 50']);
   return out;
 }
-export const displayTitle = (assigned, earned) => clean(assigned, 60) || clean(earned?.[0]?.[0], 60) || '';
+export const displayTitle = (assigned, earned) =>
+  clean(typeof assigned === 'string' ? assigned : '', 60)
+  || clean(earned?.[0]?.[0], 60) || '';

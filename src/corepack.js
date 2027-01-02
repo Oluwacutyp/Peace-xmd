@@ -775,7 +775,8 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
     if (!rec || Date.now() - rec.at > 24 * 3600e3)
       return R('No revert available (24h window after import).');
     const scope = scopeFor(db, ctx.chat, ctx.isGroup);
-    if (db.userLinks?.[scope]) delete db.userLinks[scope][id];
+    if (plainObj(db.userLinks) && plainObj(db.userLinks[scope]))
+      delete db.userLinks[scope][id];
     scopeUsers(db, scope)[id] = rec.prev;
     delete db.importRevert[ctx.chat][id];
     audit(db, { chat: ctx.chat, by: id, action: 'revert', source: rec.source });
@@ -837,7 +838,9 @@ cmd('importaccount', 'group', 'Account picker: list realms, import with confirm,
   const prev = structuredClone(scopeUsers(db, targetScope)[id] || ctx.u);
   db.importRevert[ctx.chat][id] = { prev, at: Date.now(), source };
   if (pol.transfer === 'link') {
-    db.userLinks ??= {}; db.userLinks[targetScope] ??= {};
+    if (!plainObj(db.userLinks)) db.userLinks = {};
+    if (!plainObj(db.userLinks[targetScope]))
+      db.userLinks[targetScope] = {};
     db.userLinks[targetScope][id] = source;
   } else {
     const copy = structuredClone(srcUser);

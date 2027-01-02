@@ -395,6 +395,32 @@ export const qtyOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0)
 // containers and records the engine writes into.
 export const plainObj = v => !!v && typeof v === 'object'
   && !Array.isArray(v);
+// Door-store junk (next59): titles/jointInvites as a bare string
+// internal'd .title/.joint forever (the ??= door never resets a
+// string); title records as object/number rendered "[object
+// Object]"/"123"; a joint invite stamped years out never expired
+// (2-min window bypass); a userLinks entry naming a scope that
+// does not exist minted a fresh ₦100,000 account there. One
+// reader: junk stores reset, junk records drop, real kept.
+export function sanitizeDoorStores(db) {
+  if (!plainObj(db.titles)) db.titles = {};
+  for (const [id, t] of Object.entries(db.titles))
+    if (typeof t !== 'string' || !t.trim()) delete db.titles[id];
+  if (!plainObj(db.jointInvites)) db.jointInvites = {};
+  for (const [id, inv] of Object.entries(db.jointInvites))
+    if (!plainObj(inv) || typeof inv.from !== 'string'
+        || typeof inv.foe !== 'string'
+        || !Number.isFinite(inv.at) || inv.at <= 0
+        || inv.at > now() + 120000) delete db.jointInvites[id];
+  if (!plainObj(db.userLinks)) db.userLinks = {};
+  for (const [scope, links] of Object.entries(db.userLinks)) {
+    if (!plainObj(links)) { delete db.userLinks[scope]; continue; }
+    for (const [id, target] of Object.entries(links))
+      if (typeof target !== 'string'
+          || !plainObj(db.scopes?.[target])) delete links[id];
+  }
+  return db;
+}
 export function sanitizeUserState(u) {
   if (!plainObj(u)) return u;
   if (typeof u.name !== 'string' || !u.name) u.name = 'Player';
@@ -465,6 +491,7 @@ export class Peace {
     }
     if (this.db.users) { this.db._legacyUsers = this.db.users; delete this.db.users; }
     ensureScopes(this.db); migrateRealms(this.db);
+    sanitizeDoorStores(this.db);
     for (const scope of Object.values(this.db.scopes || {}))
       for (const u of Object.values(plainObj(scope?.users) ? scope.users : {})) sanitizeUserState(u);
     // Schema versioning (audit P1): ordered, idempotent migrations.
@@ -562,7 +589,9 @@ export class Peace {
   }
   user(id, name) {
     id = canonicalJid(this.db, id);
-    const linkedScope = this.db.userLinks?.[this.currentScope()]?.[id];
+    const linkedRaw = this.db.userLinks?.[this.currentScope()]?.[id];
+    const linkedScope = (typeof linkedRaw === 'string'
+      && plainObj(this.db.scopes?.[linkedRaw])) ? linkedRaw : null;
     const users = scopeUsers(this.db, linkedScope || this.currentScope());
     if (!users[id]) users[id] = freshUser(name);
     else if (!plainObj(users[id])) {
@@ -1831,7 +1860,7 @@ export class Peace {
       case 'joint': {
         { const bad = args.filter(a => !/^@/.test(a) && !/^(accept|decline)$/i.test(a));
           if (bad.length) return R(`⚠️ Extra “${bad.join(' ').slice(0, 40)}” — no invite sent, nothing fought. Usage: .joint @ally @target`); }
-        this.db.jointInvites ??= {};
+        sanitizeDoorStores(this.db);
         const sub = (args[0] || '').toLowerCase();
         if (sub === 'accept' || sub === 'decline') {
           const inv = this.db.jointInvites[from];
@@ -2261,7 +2290,8 @@ export class Peace {
         const t = target() || u, tid = mentions[0] || from;
         const worth = netWorthOf(this.db, tid, t).total;
         const earned = earnedTitles(t, worth, { firstForbes: firstForbesOf(this.db, this.currentScope()) === tid });
-        const assigned = this.db.titles?.[tid];
+        const assignedRaw = this.db.titles?.[tid];
+        const assigned = typeof assignedRaw === 'string' ? assignedRaw : null;
         const lines = [`🏷️ *${goldName(t)}* titles`,
           assigned ? `👑 Owner-assigned: *${assigned}* (displays first)` : null,
           ...earned.map(([x, how]) => `${x} — ${how}`)].filter(Boolean);
@@ -2271,7 +2301,7 @@ export class Peace {
       case 'title': {
         // Owner-assigned titles (Septorch shape: The Architect, Black
         // Mamba). Global scope, owner/sudo only, owner title reserved.
-        this.db.titles ??= {};
+        sanitizeDoorStores(this.db);
         if (mentions.length > 1)
           return R('⚠️ Extra second person — nothing assigned. Usage: .title @user <title>');
         const t = target();
@@ -2364,7 +2394,7 @@ export class Peace {
         if (mentions[0] && !target()) return noAccount(`.${cmd} [@user]`);
         const t = target() || u, p = this.power(t);
         const tId = mentions[0] || from, tWorth = netWorthOf(this.db, tId, t).total;
-        const pText = `👤 *${goldName(t)}*${this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
+        const pText = `👤 *${goldName(t)}*${typeof this.db.titles?.[Object.keys(this.db.users).find(k => this.db.users[k] === t)] === 'string' ? ' · ' + this.db.titles[Object.keys(this.db.users).find(k => this.db.users[k] === t)] : ''}${t.gold ? `\nTag: ${goldLabel(t.name)}` : ''}\nLevel ${t.level} · ${t.xp}/${t.level * 1000} XP\nNet worth ${fmt(tWorth)} · ${tierOf(tWorth)}${titleOf(tWorth) ? ' · ' + titleOf(tWorth) : ''}\nPower ATK ${p.atk} DEF ${p.def} · ${t.wins}W/${t.losses}L\n🚗 Clout ${cloutOf(t)} · garage ${Object.values(t.cars||{}).reduce((a,q)=>a+q,0)} car(s)${t.jianghu ? `\n🌌 Galaxy realm ${t.jianghu.realm} stage ${t.jianghu.stage} · rep ${t.jianghu.rep} (.galaxy)` : ''}`;
         const pr = R(pText, ['.wallet', '.galaxy', '.daily']);
         pr.exactButtons = true; pr.nativeCard = true; pr.cardTitle = '👤 Galaxy Profile';
         pr.media = svgMedia(profileCardSvg({ name: t.name, level: t.level,

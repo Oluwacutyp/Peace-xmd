@@ -59,8 +59,12 @@ export const existingOperative = (peace, id) => {
   const db = peace?.db;
   if (!db?.users && !db?.scopes)
     return peace?.user ? peace.user(id) : null;
-  const linked = typeof peace.currentScope === 'function'
+  const linkedRaw = typeof peace.currentScope === 'function'
     ? db.userLinks?.[peace.currentScope()]?.[id] : null;
+  const linked = (typeof linkedRaw === 'string'
+    && db.scopes?.[linkedRaw]
+    && typeof db.scopes[linkedRaw] === 'object'
+    && !Array.isArray(db.scopes[linkedRaw])) ? linkedRaw : null;
   const pools = [linked ? db.scopes?.[linked]?.users : null, db.users];
   for (const pool of pools) {
     if (!pool) continue;
