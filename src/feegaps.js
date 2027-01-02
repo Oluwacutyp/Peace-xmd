@@ -162,6 +162,18 @@ cmd('setgoodbye', 'group', 'Custom goodbye text (@user placeholder)', ctx => {
 // Every direct group toggle door is listed: antispam/onlyadmin/
 // bangroup/antibot/antisticker/antitagadmin used to be invisible
 // here even while ON (bangroup/onlyadmin silence the group).
+// The real door for a schema key, by scope. .settings used to
+// write group keys into db.groups[<DM jid>] (a phantom group)
+// and personal keys for the owner only, calling both bot-wide;
+// .gcsettings sent personal keys to .settings. Name the door
+// that actually owns the key.
+const settingDoor = def => def.scope === 'owner'
+  ? `.settings ${def.key} <value>`
+  : def.scope === 'group' ? `.gcsettings ${def.key} <value>`
+  : def.key === 'focus' ? '.focus me <profile>'
+  : def.key === 'language' ? '.access language <code>'
+  : `.access ${def.key === 'reducedbuttons' ? 'reduced' : def.key} on|off`;
+const settingVal = v => typeof v === 'boolean' ? (v ? 'on' : 'off') : v;
 const GC_KEYS = ['antilink', 'antibadword', 'antitag',
   'antistatusmention', 'antidelete', 'antiedit', 'antipromote', 'antidemote',
   'antiviewonce', 'antispam', 'antibot', 'antisticker', 'antitagadmin',
@@ -182,7 +194,7 @@ cmd('gcsettings', 'group', 'Group protection settings — tap to toggle', ctx =>
     const def = settingDef(ctx.args[0]);
     if (def && def.scope !== 'group')
       return R(`⚠️ ${def.key} is ${def.scope}-scope — nothing changed. ` +
-        `Use .settings ${def.key} <value> for bot-wide keys.`,
+        `Use ${settingDoor(def)}.`,
         { buttons: ['.gcsettings', '.settings'] });
     const r = setSetting(ctx.peace.db, ctx.args[0],
       ctx.args[1], { chat: ctx.chat, from: ctx.from, isGroup: true,
@@ -389,16 +401,24 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
         && d.scope === 'owner')) {
       const r = setVariable(ctx.peace.db, extra.key, ctx.args[1]);
       return R(r.ok
-        ? `⚙️ ${extra.label} (${extra.key}) → *${r.value}* (bot-wide).`
+        ? `⚙️ ${extra.label} (${extra.key}) → *${settingVal(r.value)}* (bot-wide).`
         : `⚠️ ${r.reason} — nothing changed. Bare .settings lists keys.`,
         { buttons: ['.settings', '.menu'] });
     }
-    const r = setSetting(ctx.peace.db, ctx.args[0].toLowerCase(),
+    // Owner door writes owner keys only: group keys here landed
+    // in a phantom DM group (or one group) and personal keys
+    // changed the owner only — both labelled bot-wide.
+    const def = settingDef(ctx.args[0]);
+    if (def && def.scope !== 'owner')
+      return R(`⚠️ ${def.key} is ${def.scope}-scope — nothing changed. ` +
+        `Use ${settingDoor(def)}.`,
+        { buttons: ['.settings', '.gcsettings'] });
+    const r = setSetting(ctx.peace.db, ctx.args[0],
       ctx.args[1], { chat: ctx.chat, from: ctx.from,
         isGroup: ctx.isGroup, isAdmin: ctx.isAdmin,
         isOwner: ctx.isOwner });
     return R(r.ok
-      ? `⚙️ ${r.def.label} (${r.def.key}) → *${r.value}* (bot-wide).`
+      ? `⚙️ ${r.def.label} (${r.def.key}) → *${settingVal(r.value)}* (bot-wide).`
       : `⚠️ ${r.reason} — nothing changed. Bare .settings lists keys.`,
       { buttons: ['.settings', '.menu'] });
   }
@@ -418,18 +438,21 @@ cmd('settings', 'owner', 'All bot automation/privacy settings', ctx => {
       return R(`⚠️ Unknown setting *${key}*. Owner keys: ` +
         OWNER_VARIABLES.map(d => d.key).join(' · '),
         { buttons: ['.settings', '.menu'] });
-    return R(`⚙️ *${cur.def.label}* (${key}, ${cur.def.scope}) = ` +
-      `*${cur.value}* (from ${cur.source})` +
+    return R(`⚙️ *${cur.def.label}* (${cur.def.key}, ${cur.def.scope}) = ` +
+      `*${settingVal(cur.value)}* (from ${cur.source})` +
       (cur.def.modes ? `\nModes: ${cur.def.modes.join('|')}` : '') +
-      `\nSet: .settings ${key} <value>`,
+      `\nSet: ${settingDoor(cur.def)}`,
       { buttons: ['.settings', '.menu'] });
   }
-  const rows = [...AUTO.map(([n]) => n), 'anticall', 'autoreply', 'autosticker', 'statussaver', 'selfreply']
-    .map(k => `${(k === 'autoreply' ? s[k] !== false : s[k]) ? '🟢' : '⚪'} ${k}`);
+  // Effective state, not raw store: default-true keys
+  // (gcevents/autoreply/econseason/…) read OFF here while on,
+  // and autostatus/econseason/pulsefx/sanctionfee never listed.
+  const rows = OWNER_VARIABLES.filter(d => d.type === 'bool')
+    .map(d => `${variableValue(ctx.peace.db, d) ? '🟢' : '⚪'} ${d.key}`);
   return R(`⚙️ *Peace-xmd settings*\n${rows.join('\n')}\n📝 autobio: ${s.autobio || 'off'}` +
     `\n💟 autoreact: ${variableValue(ctx.peace.db, ownerVariable('autoreact'))} · gcpresence: ${variableValue(ctx.peace.db, ownerVariable('gcpresence'))}` +
     `\n👁️ status react mode: ${s.statusReactMode || 'content'}${s.statusReactMode === 'fixed' ? ' ' + (s.statusReactEmoji || '❤️') : ''} (.autolike content|random|<emoji>)` +
-    `\nMode: ${s.mode} · Prefix: ${s.prefix} · Sudo: ${(ctx.peace.db.sudo || []).length}`);
+    `\nMode: ${variableValue(ctx.peace.db, ownerVariable('mode'))} · Prefix: ${variableValue(ctx.peace.db, ownerVariable('prefix'))} · Sudo: ${(ctx.peace.db.sudo || []).length}`);
 }, { ownerOnly: true });
 
 // ── Presence / privacy (owner) ───────────────────────────────────────────
