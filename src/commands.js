@@ -62,6 +62,7 @@ import { ECONOMY_COMMANDS } from './economy.js';
 import { WORLDSIM_COMMANDS } from './worldsim.js';
 import { BATCH5_COMMANDS } from './batch5.js';
 import { OUTFIT_COMMANDS } from './outfit.js';
+import { NATIVEFORM_COMMANDS } from './nativeform.js';
 import { validateCommands, contractReport } from './contract.js';
 import { cleanBizName } from './vcard.js';
 import { parseFakeCallArgs } from './fakecall.js';
@@ -1328,7 +1329,7 @@ cmd('products', 'tools', 'Native product list — bot catalog if set up, else Pe
       { buttons: [{ id: '.products', text: '🛍️ Product list' }, { id: '.house', text: '🏠 House' }], exactButtons: true })
     : R('', { action: { type: 'products' } }),
   { aliases: ['catalog', 'productlist'], usage: '.products' });
-C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS, ...RELIABILITY_COMMANDS, ...DISCOVERY_COMMANDS, ...ECONOMY_COMMANDS, ...WORLDSIM_COMMANDS, ...BATCH5_COMMANDS, ...OUTFIT_COMMANDS);
+C.push(...JIANGHU_COMMANDS, ...LIVING_COMMANDS, ...WORK_COMMANDS, ...NOVEL_COMMANDS, ...NOVELGAP_COMMANDS, ...NOVELGAP2_COMMANDS, ...FEE_COMMANDS, ...AHMED_COMMANDS, ...XMD_COMMANDS, ...XMDALL_COMMANDS, ...XMDALL2_COMMANDS, ...XLICON_COMMANDS, ...ANIME_COMMANDS, ...CHANAUTO_COMMANDS, ...AIINTENT_COMMANDS, ...FUN_COMMANDS, ...CORE_COMMANDS, ...REALM_COMMANDS, ...CAREER_COMMANDS, ...PULSE_COMMANDS, ...USEFUL_COMMANDS, ...INVENT_COMMANDS, ...SMD_COMMANDS, ...SYNDICATE_COMMANDS, ...NUKE_COMMANDS, ...GEO_COMMANDS, ...MEDIAVAULT_COMMANDS, ...ENCCOMMENT_COMMANDS, ...AURABANNER_COMMANDS, ...ORISHA_COMMANDS, ...VOICEWAVE_COMMANDS, ...DOCTHUMB_COMMANDS, ...GROUPFOCUS_COMMANDS, ...RELIABILITY_COMMANDS, ...DISCOVERY_COMMANDS, ...ECONOMY_COMMANDS, ...WORLDSIM_COMMANDS, ...BATCH5_COMMANDS, ...OUTFIT_COMMANDS, ...NATIVEFORM_COMMANDS);
 // ── Consolidation: duplicate mechanisms are aliases, not commands ─────
 // Each merged name keeps working (same handler, ctx.cmd = invoked name
 // where semantics differ) but leaves the registry/menu/count. Adding a

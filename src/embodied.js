@@ -3,7 +3,7 @@
 // inventory of Peace itself — identity, command census/categories,
 // organs, group/user/economy state, settings, recent tickets —
 // plus only the commands relevant to the question (retrieval via
-// the finder index, never a 3,691-command dump into the prompt).
+// the finder index, never a 3,694-command dump into the prompt).
 // Tools: the model may request ONE safe read-only command; code
 // validates against the safe list and re-dispatches through the
 // full engine. Generated code/patches are drafts behind an owner

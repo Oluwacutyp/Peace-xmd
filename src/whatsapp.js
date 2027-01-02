@@ -51,6 +51,7 @@ import { webAuthorized, pairingPage, resolvePort, routePath } from './webpair.js
 import { dueChanPosts, completeChanPost, noteChanPostFailure, CHAN_ART, isChannelJid as isNewsletterJid, draftCaption, ensureChan } from './chanauto.js';
 import { castVote, fetchTally, myVote, formatTally } from './chanpoll.js';
 import { sendEncComments, extractQuotedTarget } from './enccomment.js';
+import { sendNativeForm, parseFormAnswer, formSessions, webviewContent, iconButtons } from './nativeform.js';
 import { sendAuraBanners } from './aurabanner.js';
 import { sendVoiceWaves, toOggOpus, houseChimeOgg } from './voicewave.js';
 import { sendDocThumbs } from './docthumb.js';
@@ -1517,6 +1518,48 @@ async function runAction(action, msg, chat, replyText = '') {
           friendlyActionError('encComment', e) }, { quoted: msg });
       }
       break; }
+    case 'nativeForm': {
+      try {
+        let headerImage = null;
+        try { headerImage = houseCardArt('assets/menu/galaxy-ridge.jpg'); } catch {}
+        await sendNativeForm({ chat, spec: action.spec, creator: msg.key.participant || chat,
+          headerImage, prepare: prepareWAMessageMedia, upload: sock.waUploadToServer,
+          generate: generateWAMessageFromContent,
+          relay: (c, m, o) => sock.relayMessage(c, m, o), userJid: sock.user?.id });
+      } catch (e) {
+        await sock.sendMessage(chat, { text:
+          '📋 Form card could not relay (' + String(e?.message || e).slice(0, 80) +
+          ') — answer in text instead: ' + action.spec.fields.map(f => f.label).join(' · ') },
+          { quoted: msg });
+      }
+      break; }
+    case 'webviewCta': {
+      try {
+        const gen = generateWAMessageFromContent(chat,
+          webviewContent(action), { userJid: sock.user?.id });
+        await sock.relayMessage(chat, gen.message, { messageId: gen.key.id,
+          additionalNodes: bizNodesFor(chat) });
+      } catch (e) {
+        await sock.sendMessage(chat, { text: '🌐 ' + action.url }, { quoted: msg });
+      }
+      break; }
+    case 'iconButtons': {
+      try {
+        const gen = generateWAMessageFromContent(chat, { interactiveMessage: {
+          header: { title: '🥷🏼 Peace-xmd', subtitle: 'Native button icons', hasMediaAttachment: false },
+          body: { text: '🎛️ Icon left of each button text — tap one.' },
+          footer: { text: 'Peace-xmd · peacethefirst' },
+          nativeFlowMessage: { messageVersion: 1, buttons: iconButtons([
+            { label: 'Rate Peace', id: '.nativeform feedback', icon: 'REVIEW' },
+            { label: 'Galaxy menu', id: '.menu', icon: 'DEFAULT' },
+            { label: 'House', id: '.house', icon: 'PROMOTION' } ]) } } },
+          { userJid: sock.user?.id });
+        await sock.relayMessage(chat, gen.message, { messageId: gen.key.id,
+          additionalNodes: bizNodesFor(chat) });
+      } catch (e) {
+        await sock.sendMessage(chat, { text: '🎛️ Icon buttons could not relay — .menu still works.' }, { quoted: msg });
+      }
+      break; }
     case 'auraBanner': {
       // Wide aura banner (src/aurabanner.js): reply to a video to
       // banner that clip, reply to an image for its strip still over
@@ -2408,6 +2451,27 @@ async function start() {
               mentions: [from] }).catch(() => {});
           }
           continue;
+        }
+        // Native form answers (src/nativeform.js): open summary in
+        // chat, deduped, expired forms get an honest door.
+        if (!msg.key.fromMe) {
+          const fa = parseFormAnswer(msg);
+          if (fa && formSessions.markSeen(msg.key.id)) {
+            const meta = formSessions.get(fa.session);
+            const who = msg.key.participant || chat;
+            if (!meta || meta.chat !== chat) {
+              await sock.sendMessage(chat, { text:
+                '📋 That form expired (or the bot restarted) — ' +
+                'start a fresh one: `.nativeform feedback`' }, { quoted: msg }).catch(() => {});
+            } else {
+              const lines = Object.entries(fa.answers).map(([k, v]) =>
+                `• ${meta.labels?.[k] || k}: ${v}`);
+              await sock.sendMessage(chat, { text:
+                `📋 *${meta.title}* — answer from ${tagOf(who)}\n` +
+                lines.join('\n'), mentions: [who] }, { quoted: msg }).catch(() => {});
+            }
+            continue;
+          }
         }
         // Reaction choices 1️⃣-4️⃣ + native poll votes -> command routing.
         const reactMsg = msg.message?.reactionMessage;
