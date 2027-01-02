@@ -30,6 +30,13 @@ export const INSURANCE_PRICE = 500_000;   // mirrors engine SHOP defence insuran
 export const ICU_DISCHARGE = 5_000_000;
 const GROUP_COOLDOWN_MS = 6 * 3600e3;
 const LAUNCHER_COOLDOWN_MS = 24 * 3600e3;
+// servercap24: live-tail law — corrupt dome/guest/clan-shield/
+// fallout/icu rows grant no immunity, salvage, or discharge bill.
+const finN = (v, d = 0) => typeof v === 'number' && Number.isFinite(v) ? v : d;
+const liveUntil = (v, now = Date.now()) => { const n = finN(v, NaN);
+  return n > now && n <= now + 31 * 864e5 ? n : null; };
+const poolOf = v => { const n = finN(v, NaN);
+  return n > 0 ? Math.min(n, 1e15) : 0; };
 const fmt = n => '₦' + Math.round(n || 0).toLocaleString('en-NG');
 const tag = jid => '@' + String(jid).split('@')[0];
 const secsLeft = n => Math.max(0, Math.ceil((n.detonateAt - Date.now()) / 1000));
@@ -50,13 +57,13 @@ const PROT_LABEL = { dome: 'Galaxy Anti-Nuke Dome (100%)', guest: 'allied bunker
 export function protectionOf(db, jid, u, nuke, now = Date.now()) {
   const out = prot => ({ ...prot, label: PROT_LABEL[prot.kind] || prot.kind });
   if (!u) return out({ kind: 'exposed' });
-  if (u.nukeshieldUntil > now) return out({ kind: 'dome' });
+  if (liveUntil(u.nukeshieldUntil, now)) return out({ kind: 'dome' });
   for (const g of Object.values(db.gangs || {})) {
-    const guest = (g.bunker?.guests || []).find(x => x.jid === jid && x.until > now);
+    const guest = (g.bunker?.guests || []).find(x => x?.jid === jid && liveUntil(x.until, now));
     if (guest) return out({ kind: 'guest', gang: g });
   }
   const gang = Object.values(db.gangs || {}).find(g => g.members?.includes(jid));
-  if (gang?.shieldUntil > now) return out({ kind: 'clanshield', gang });
+  if (liveUntil(gang?.shieldUntil, now)) return out({ kind: 'clanshield', gang });
   if (nuke?.sheltered?.[jid]) {
     if ((u.items?.bunker || 0) > 0) return out({ kind: 'bunker' });
     if (gang) return out({ kind: 'fortress', gang });
@@ -205,8 +212,8 @@ function statusText(ctx, n) {
     const last = nukesOf(ctx.peace.db)[ctx.chat];
     if (last?.state === 'detonated')
       return R(`☢️ *Fallout zone* — last detonation by ${tag(last.launcher)}, ` +
-        `${last.casualties || 0} casualties. Salvage pool ${fmt(last.falloutPool)} ` +
-        `${last.falloutUntil > Date.now() ? 'open' : 'expired'}.\n` +
+        `${last.casualties || 0} casualties. Salvage pool ${fmt(poolOf(last.falloutPool))} ` +
+        `${liveUntil(last.falloutUntil) ? 'open' : 'expired'}.\n` +
         `Arm up: Sarmat/Tsar in \`.shop weapons\`, then \`.nuke\`.`,
         [{ label: '☢️ Salvage fallout', id: '.nuke salvage' },
          { label: '🔫 Weapons shop', id: '.shop weapons' },
@@ -271,17 +278,18 @@ cmd('nuke', 'economy',
     }
     if (sub === 'salvage') {
       const last = nukesOf(db)[ctx.chat];
-      if (!last || last.state !== 'detonated' || !(last.falloutPool > 0) || last.falloutUntil < Date.now())
+      if (!last || last.state !== 'detonated' || !poolOf(last.falloutPool) || !liveUntil(last.falloutUntil))
         return R('☢️ No fallout pool open here. Salvage opens for 24h after a detonation.',
           [{ label: '☢️ Strike status', id: '.nuke status' }, { label: '💼 Work', id: '.work' }]);
-      if (ctx.u.icuUntil > Date.now())
+      if (liveUntil(ctx.u.icuUntil))
         return R('🏥 You are in ICU — discharge first (`.icu`), then salvage.', 
           [{ label: '🏥 ICU', id: '.icu' }]);
       const left = (ctx.u.last?.salvage || 0) + 3600e3 - Date.now();
       if (left > 0) return R(`⏳ Salvage crew rest — next run in ${Math.ceil(left / 60000)}m. Pool: ${fmt(last.falloutPool)}.`,
         [{ label: '💰 Wallet', id: '.wallet' }]);
-      const take = Math.max(1000, Math.floor(last.falloutPool * 0.10));
-      const paid = Math.min(take, last.falloutPool);
+      const pool = poolOf(last.falloutPool);
+      const take = Math.max(1000, Math.floor(pool * 0.10));
+      const paid = Math.min(take, pool);
       last.falloutPool -= paid; ctx.u.wallet += paid;
       recordLedger(db, { kind: 'loot', from: 'fallout:pool',
         to: ctx.from, amount: paid, detail: 'fallout salvage' });
@@ -297,7 +305,7 @@ cmd('nuke', 'economy',
     // Launch.
     if (n) return R(`🚨☢️ A strike is already inbound — *${secsLeft(n)} SECONDS* to detonation! Shelter, bank, or insure NOW.`,
       survivalButtons());
-    if (ctx.u.icuUntil > Date.now())
+    if (liveUntil(ctx.u.icuUntil))
       return R('🏥 You are in ICU — no launching from a hospital bed. `.icu` to discharge.',
         [{ label: '🏥 ICU', id: '.icu' }]);
     const last = nukesOf(db)[ctx.chat];
@@ -334,7 +342,7 @@ cmd('nukeshield', 'economy',
     const sub = (ctx.args[0] || '').toLowerCase();
     if (ctx.args.length > 1 || (sub && !['buy', 'status'].includes(sub)))
       return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing bought. Usage: .nukeshield [buy|status]`);
-    const until = ctx.u.nukeshieldUntil || 0;
+    const until = liveUntil(ctx.u.nukeshieldUntil) || 0;
     if (sub === 'status' || (sub !== 'buy' && until > Date.now())) {
       const days = Math.max(0, (until - Date.now()) / 864e5);
       return R(until > Date.now()
@@ -350,7 +358,7 @@ cmd('nukeshield', 'economy',
     const pull = Math.max(0, NUKESHIELD_PRICE - ctx.u.wallet);
     if (pull > 0) { ctx.u.bank -= pull; ctx.u.wallet += pull; }
     ctx.u.wallet -= NUKESHIELD_PRICE;
-    ctx.u.nukeshieldUntil = Math.max(Date.now(), until) + NUKESHIELD_MS;
+    ctx.u.nukeshieldUntil = Math.max(Date.now(), until) + NUKESHIELD_MS; // until is live-or-0
     ctx.peace.save();
     return R(`🛡️ *Galaxy Anti-Nuke Dome raised!* 100% blast immunity for 7 days${pull ? ` (pulled ${fmt(pull)} from bank)` : ''}. Wallet: ${fmt(ctx.u.wallet)}`,
       [{ label: '☢️ Strike status', id: '.nuke status' }, { label: '💰 Wallet', id: '.wallet' }]);
@@ -360,7 +368,7 @@ cmd('icu', 'economy',
   'ICU: status, pay discharge, or visit @ally to pay their bill',
   ctx => {
     const sub = (ctx.args[0] || '').toLowerCase();
-    const inIcu = u => u?.icuUntil > Date.now();
+    const inIcu = u => !!liveUntil(u?.icuUntil);
     const leftMin = u => Math.ceil((u.icuUntil - Date.now()) / 60000);
     if (sub === 'visit' || ctx.mentions[0]) {
       const targetJid = ctx.mentions[0];

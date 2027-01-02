@@ -28,6 +28,12 @@ import { heatOf } from './connections.js';
 const R = (text, extra = {}) => ({ text, buttons: [], ...extra });
 const fmt = n => '₦' + Math.round(Number.isFinite(Number(n))
   ? Number(n) : 0).toLocaleString('en-NG');
+// servercap24: live-tail law — corrupt jail/icu/injury rows are
+// not live state on any card (see engine.js).
+const finN = (v, d = 0) => typeof v === 'number' && Number.isFinite(v) ? v : d;
+const liveUntil = (v, now = Date.now()) => { const n = finN(v, NaN);
+  return n > now && n <= now + 31 * 864e5 ? n : null; };
+const injured = u => finN(u?.injury) > 0;
 const clean = (s, cap = 60) => String(s ?? '')
   .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e]/g, '')
   .replace(/\s+/g, ' ').trim().slice(0, cap);
@@ -171,9 +177,9 @@ export const favsOf = u => (Array.isArray(u?.favs) ? u.favs : [])
 // Best next action by live state (shared by personal menu + home).
 export function bestNext(db, u, from) {
   const now = Date.now();
-  if (u.jailUntil > now) return { label: '⚖️ Court — bail out',
+  if (liveUntil(u.jailUntil, now)) return { label: '⚖️ Court — bail out',
     id: '.court', why: 'you are in jail' };
-  if (u.icuUntil > now) return { label: '🏥 ICU discharge',
+  if (liveUntil(u.icuUntil, now)) return { label: '🏥 ICU discharge',
     id: '.icu', why: 'you are in hospital' };
   if ((u.wallet || 0) + (u.bank || 0) < 10000)
     return { label: '🎁 Claim daily', id: '.daily', why: 'pocket is low' };
@@ -360,9 +366,9 @@ export function contextualHelp(db, u, from, chat) {
     .find(g => g?.members?.includes(from));
   const loc = locationOf(u);
   const states = [];
-  if (u.jailUntil > now) states.push(['🚔 *Jailed* — bail or serve; ' +
+  if (liveUntil(u.jailUntil, now)) states.push(['🚔 *Jailed* — bail or serve; ' +
     'time decays evidence.', { label: '⚖️ Court', id: '.court' }]);
-  else if (u.icuUntil > now || u.injury)
+  else if (liveUntil(u.icuUntil, now) || injured(u))
     states.push(['🏥 *Injured / ICU* — discharge, or an ally visits.',
       { label: '🏥 ICU', id: '.icu' }]);
   else if ((u.wallet || 0) + (u.bank || 0) < 10000)
@@ -547,15 +553,15 @@ export function homeCard(db, u, from, chat, { now = Date.now() } = {}) {
   const j = u.jianghu || {};
   const next = bestNext(db, u, from);
   const urgent = [];
-  if (u.jailUntil > now) urgent.push('🚔 jailed — .court');
-  if (u.icuUntil > now) urgent.push('🏥 ICU — .icu');
+  if (liveUntil(u.jailUntil, now)) urgent.push('🚔 jailed — .court');
+  if (liveUntil(u.icuUntil, now)) urgent.push('🏥 ICU — .icu');
   if (heat >= 60) urgent.push(`🚨 wanted heat ${heat}/100`);
   if ((u.wallet || 0) + (u.bank || 0) < 10000)
     urgent.push('💸 pocket low — .daily');
   if (!u.last?.daily || now - u.last.daily > 20 * 3600e3)
     urgent.push('🎁 daily ready');
-  const health = u.icuUntil > now ? '🏥 in ICU'
-    : u.injury ? `🩹 injured (${u.injury})`
+  const health = liveUntil(u.icuUntil, now) ? '🏥 in ICU'
+    : injured(u) ? `🩹 injured (${Math.round(finN(u.injury))})`
     : `💚 steady · fatigue ${Math.round(u.fatigue || 0)}/100`;
   // Focus orders the card: profile lead line first, urgent always
   // visible, quiet stays truly minimal.

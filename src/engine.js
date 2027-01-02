@@ -42,6 +42,15 @@ const META_ALL = new Map(ALL_COMMANDS.flatMap(c =>
 // answer for it instead of claiming it does not exist.
 META_ALL.set('menu', { name: 'menu', category: 'economy',
   desc: 'Command menu by category', usage: '.menu [category|all|me]' });
+// servercap24: live-tail law (servercap22-23 sibling) — a tail is
+// live only as a finite number, future, within 31d. Raw reads let a
+// corrupt jailUntil/icuUntil/depositSanctionUntil/watchlist lock
+// doors forever with Infinity displays; no coercion.
+const finN = (v, d = 0) => typeof v === 'number' && Number.isFinite(v) ? v : d;
+const liveUntil = (v, now = Date.now()) => { const n = finN(v, NaN);
+  return n > now && n <= now + 31 * 864e5 ? n : null; };
+const jailBailOf = v => { const n = finN(v, NaN);
+  return n > 0 ? Math.min(Math.round(n), 1e12) : 250_000; };
 const CORE_CMDS=['quicktrade','sellall','cars','garage','buycar','sellcar','armoury','sf','joint','wallet','balance','bal','bank','deposit','dep','withdraw','with','give','pay','daily','weekly','work','rob','shop','buy','inventory','land','rent','hire','trainall','hq','clash','slots','math','ans','heist','mine','fish','drill','leaderboard','profile','register','ping','menu','help','stop','start','season','lore','shards','pass','shoot'];
 const KNOWN={ has: n => META_ALL.has(n) || CORE_CMDS.includes(n) }; // no second 8k-entry set
 
@@ -962,10 +971,10 @@ export class Peace {
     const trailing = (max, what, usage) => args.length > max
       ? R(`⚠️ Extra “${args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
     const PHYSICAL = ['work','rob','clash','heist','shoot','joint','mine','fish','drill','clockin','duel','explore','travel','whereami','flee','nuke','raid','market','supply','territory','profession','mercenary','job','shift','cultivate','breakthrough','story','contracts'];
-    if (u.jailUntil > Date.now() && PHYSICAL.includes(cmd))
-      return R(`🚔 *JAIL* — ${u.name} is behind bars (${Math.ceil((u.jailUntil - Date.now()) / 60000)}m left). No ${cmd} from a cell: bail ${fmt(u.jailBail || 0)} via \`.court bail\`, an ally posts \`.court bail @you\`, or serve it — time decays evidence and heat.`,
+    if (liveUntil(u.jailUntil) && PHYSICAL.includes(cmd))
+      return R(`🚔 *JAIL* — ${u.name} is behind bars (${Math.ceil((u.jailUntil - Date.now()) / 60000)}m left). No ${cmd} from a cell: bail ${fmt(jailBailOf(u.jailBail))} via \`.court bail\`, an ally posts \`.court bail @you\`, or serve it — time decays evidence and heat.`,
         [{ label: '⚖️ Court', id: '.court' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
-    if (u.icuUntil > Date.now() && PHYSICAL.includes(cmd))
+    if (liveUntil(u.icuUntil) && PHYSICAL.includes(cmd))
       return R(`🏥 *ICU* — ${u.name} is in a hospital bed (${Math.ceil((u.icuUntil - Date.now()) / 60000)}m left). No ${cmd} until discharge: \`.icu discharge\` or an ally pays \`.icu visit @you\`.`,
         [{ label: '🏥 ICU', id: '.icu' }, { label: '💰 Wallet', id: '.wallet' }]);
     const target = () => mentions[0] ? this.user(mentions[0]) : null;
@@ -1032,7 +1041,7 @@ export class Peace {
         [{ label: '💰 Wallet', id: '.wallet' }, { label: '🧭 Best next move', id: '.nextmove' }, { label: '🥷 Menu', id: '.menu' }]);
     }
     if ((['clash','shoot'].includes(cmd) && args.every(a => /^@/.test(a))) || (cmd === 'joint' && args.every(a => /^@/.test(a) || /^(accept|decline)$/i.test(a))) || (cmd === 'heist' && findVault(args[0]) && (args.length === 1 || (findVault(args[0]).id === 'enugu' && args.length === 2))) || (cmd === 'rob' && args.every(a => /^@/.test(a) || /^vault$/i.test(a)))) u.attackedFirst = true;
-    if (['deposit','dep','depositall','depall'].includes(cmd) && u.depositSanctionUntil > Date.now())
+    if (['deposit','dep','depositall','depall'].includes(cmd) && liveUntil(u.depositSanctionUntil))
       return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
         [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
     const quarantinedHit = QUARANTINED.find(q => q.name === cmd);
@@ -1204,7 +1213,7 @@ export class Peace {
           `│ 📍 ${locationOf(u).node.name}, ${locationOf(u).node.state}${locationOf(u).enRoute ? ' (en route)' : ''} · 🥵 fatigue ${Math.round(u.fatigue || 0)}/100${u.case ? ' · ⚖️ open case (.court)' : ''}`,
           ...(heat > 0 ? [`│ 🚨 Bounty heat ${heat}% ${'★'.repeat(Math.min(5, Math.ceil(heat / 20)))}${j.bounty ? ` · bounty ${j.bounty}` : ''} · wanted by ${forceTier(heat).name}`] : []),
           ...((u.arrests || u.seizures) ? [`│ 🚔 Record: ${u.arrests || 0} arrest(s) · ${u.seizures || 0} seizure(s)${u.injury ? ` · ICU injury ${u.injury}` : ''}`] : []),
-          ...(u.watchlist?.until > Date.now() ? [`│ 👁️ WATCHLIST tail strike ${u.watchlist.strikes || 1} · ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d${u.depositSanctionUntil > Date.now() ? ` · ⛔ deposit sanction ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h` : ''}${u.jailUntil > Date.now() ? ` · 🚔 jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m` : ''} — \`.court watchlist\``] : []),
+          ...(liveUntil(u.watchlist?.until) ? [`│ 👁️ WATCHLIST tail strike ${Math.max(1, Math.floor(finN(u.watchlist.strikes, 1)))} · ${Math.ceil((u.watchlist.until - Date.now()) / 864e5)}d${liveUntil(u.depositSanctionUntil) ? ` · ⛔ deposit sanction ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h` : ''}${liveUntil(u.jailUntil) ? ` · 🚔 jailed ${Math.ceil((u.jailUntil - Date.now()) / 60000)}m` : ''} — \`.court watchlist\``] : []),
           ...(cloutOf(u) > 0 ? [`│ 🚗 Clout ${cloutOf(u)} · garage ${Object.values(u.cars||{}).reduce((a,q)=>a+q,0)} car(s) · upkeep ${fmt(upkeepOf(u))}/day`] : []),
           ...(nw.debts ? [`│ 🏦 Debts/arrears ${fmt(nw.debts)} — .loan · .tax`] : []),
           ...(nw.business ? [`│ 🏪 Business value ${fmt(nw.business)} — .biz collect`] : []),
@@ -1230,7 +1239,7 @@ export class Peace {
       }
       case 'deposit': case 'dep': {
         { const tr = trailing(1, 'deposited', '.deposit <amount|all>'); if (tr) return tr; }
-        if (u.depositSanctionUntil > Date.now())
+        if (liveUntil(u.depositSanctionUntil))
           return R(`⛔ *DEPOSIT SANCTION* — the bank door is shut for ${Math.ceil((u.depositSanctionUntil - Date.now()) / 3600e3)}h after your bust. Pocket ${fmt(u.wallet)} stays exposed. Doors still open: 🔐 \`.clan vault deposit all\` seals it (heats your syndicate), 🛒 spend it, or wait out the sanction. Watchlist file: \`.court watchlist\``,
             [{ label: '🔐 Clan Vault', id: '.clan vault' }, { label: '👁️ Watchlist', id: '.court watchlist' }, { label: '💰 Wallet', id: '.wallet' }]);
         if (args[0] !== 'all' && !/^[1-9]\d*$/.test(args[0] || '')) return R(`Usage: .deposit <amount|all> — '${String(args[0] ?? '').slice(0, 40)}' is not an amount. Nothing deposited.`);
@@ -1295,8 +1304,8 @@ export class Peace {
         const risk = this.db.settings?.sanctionfee === false
           ? { score: 0, reasons: [], feePct: 0, heat: 0 }
           : transferRisk(this.db, from, mentions[0], amt, {
-              sanctioned: u.depositSanctionUntil > now(),
-              receiverSanctioned: t.depositSanctionUntil > now(),
+              sanctioned: !!liveUntil(u.depositSanctionUntil, now()),
+              receiverSanctioned: !!liveUntil(t.depositSanctionUntil, now()),
               established: now() - (u.created || 0) > 30 * D &&
                 now() - (t.created || 0) > 30 * D });
         const fee = Math.round(amt * risk.feePct);
@@ -1323,7 +1332,7 @@ export class Peace {
         // Sanction alt-funnel: moving sanctioned pocket cash to
         // another account is allowed (freedom) but watched (balance)
         // — heat + announced, same law as the clan-vault door.
-        if (u.depositSanctionUntil > Date.now()) {
+        if (liveUntil(u.depositSanctionUntil)) {
           addHeat(u, 5);
           recordEvent(this.db,{type:'transfer.sent',from,amount:-amt,detail:t.name});
           recordEvent(this.db,{type:'transfer.received',from:mentions[0],amount:amt,detail:u.name});
@@ -1509,7 +1518,7 @@ export class Peace {
         u.wallet -= price * qty;
         if (item.cat === 'land') u.land[item.id] = owned + qty;
         else if (item.id === 'insurance') u.insured = true;
-        else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), u.nukeshieldUntil || 0) + 7 * 864e5 * qty;
+        else if (item.id === 'nukeshield') u.nukeshieldUntil = Math.max(Date.now(), liveUntil(u.nukeshieldUntil) || 0) + 7 * 864e5 * qty;
         else if (item.id === 'ammo') { ammoOf(u); u.ammo += 30 * qty; }
         else { const hadAmmo = u.ammo !== undefined; u.items[item.id] = owned + qty; if (AMMO_CHARGES[item.id]) { if (hadAmmo) u.ammo += AMMO_CHARGES[item.id] * qty; else ammoOf(u); } }
         this.gain(u, 20 * qty); recordEvent(this.db,{type:'shop.buy',from,amount:-price*qty,detail:`${qty}x ${item.id}`});
