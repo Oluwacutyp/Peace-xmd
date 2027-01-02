@@ -1414,12 +1414,30 @@ cmd('cores', 'jianghu', 'Monster cores: absorb for qi/system XP', ctx => {
     if (ctx.args[1] !== undefined && !/^[1-9]\d{0,9}$/.test(ctx.args[1]))
       return R(`⚠️ “${String(ctx.args[1]).slice(0, 40)}” is not a count — nothing absorbed. Usage: .cores absorb [n]`);
     const n = Math.min(j.cores, ctx.args[1] === undefined ? j.cores : parseInt(ctx.args[1]));
-    if (n <= 0) return R('No monster cores. Hunt: .explore .contracts');
+    if (n <= 0) return coreGate(j, 1, 'Absorbing a monster core (+15 qi, +8 system XP each)', '.cores absorb');
     j.cores -= n; gainQi(ctx.u, n * 15); sysGain(ctx, n * 8);
     return R(`🔮 Absorbed ${n} monster cores: +${n * 15} qi, +${n * 8} system XP. Cores left ${j.cores}.`, ['.cultivate', '.system']);
   }
   if (ctx.args.length) return R(`⚠️ Unknown “${String(ctx.args[0]).slice(0, 40)}” — nothing absorbed. Usage: .cores · .cores absorb [n]`);
-  return R(`🔮 Monster cores: ${j.cores}. Absorb: .cores absorb [n] · sell in .auction economy · drops from .explore victories.`, ['.cores absorb', '.explore']);
+  if (j.cores <= 0) return coreGate(j, 1, 'Absorbing a monster core (+15 qi, +8 system XP each)', '.cores absorb');
+  const r = REGIONS[j.region] || REGIONS.qinghe, doors = [
+    { label: `🔮 Absorb all ${j.cores} cores (+${j.cores * 15} qi)`, id: '.cores absorb',
+      why: `+${j.cores * 15} qi · +${j.cores * 8} system XP` }];
+  if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${r.danger} cores)`, id: '.explore',
+    why: `victory pays +${r.danger} cores · 12 energy` });
+  const gear = j.weapon || j.armor;
+  if (gear) { const rc = 15 + (gear.refine || 0) * 10;
+    doors.push(j.cores >= rc
+      ? { label: `🔥 Refine ${gear.name} (${rc} cores)`, id: `.refine ${j.weapon ? 'weapon' : 'armor'}`,
+          why: `+${gear.refine || 0} → +${(gear.refine || 0) + 1} gamble · power ×1.18 on success` }
+      : { label: '🧬 Evolution stone (+10 cores)', id: '.systemshop evolutionstone',
+          why: `refining ${gear.name} wants ${rc} cores, ${rc - j.cores} more · 20 stones` }); }
+  return doorReply(
+    `🔮 *Monster cores ${j.cores}* — each absorbs for +15 qi and +8 system XP, ` +
+    `so the pouch in hand is worth +${j.cores * 15} qi. Cores also feed refining ` +
+    `(15 cores first, +10 a level) and evolution; hunt victories refill them:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Monster cores — applied at once');
 }, ['core']);
 cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
   const j = ensureJ(ctx.u);
@@ -1531,7 +1549,29 @@ cmd('refine', 'jianghu', 'Refine treasures: enhance weapon/armour', ctx => {
     return R(`⚠️ Unknown “${ctx.args.join(' ').slice(0, 40)}” — nothing refined, no cores spent. Usage: .refine [weapon|armor]`);
   const j = ensureJ(ctx.u), kind = sub === 'weapon' ? 'weapon' : 'armor';
   const item = j[kind];
-  if (!item) return R(`No ${kind} to refine. .forge ${kind}`);
+  if (!item) {
+    const oreNeed = 3 + j.realm * 2, fee = 50000 + j.realm * 60000;
+    const other = kind === 'weapon' ? j.armor : j.weapon;
+    const otherKind = kind === 'weapon' ? 'armor' : 'weapon';
+    if (j.mats.ore >= oreNeed && ctx.u.wallet >= fee) {
+      const doors = [{ label: `⚒️ Forge ${kind} (${oreNeed} ore + ${fmt(fee)})`, id: `.forge ${kind}`,
+        why: `then refine it for 15 monster cores · power ×1.18 a level` }];
+      if (other) doors.push({ label: `🔥 Refine ${other.name}`, id: `.refine ${otherKind}`,
+        why: `${15 + (other.refine || 0) * 10} monster cores · have ${j.cores}` });
+      return doorReply(
+        `🔥 *No ${kind} to refine* — refining sharpens a forged ${kind} ` +
+        `(15 monster cores first, +10 a level, power ×1.18 on success, ` +
+        `cores lost on a crack). The forge price is in hand: ${oreNeed} ore ` +
+        `and ${fmt(fee)}${other ? `; your ${other.name} can refine meanwhile` : ''}:\n` +
+        doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+        `\nThen .refine ${kind}.`, doors, 'Forge first — applied at once');
+    }
+    return forgeGate(j, ctx.u, { icon: '🔥', title: `No ${kind} to refine`,
+      why: `refining sharpens a forged ${kind} for 15 monster cores first ` +
+        `(+10 a level, power ×1.18 on success) — forge one first, the smith ` +
+        `wants ore in hand and the fee paid before the hammer falls.`,
+      ore: oreNeed, fee, retry: `.forge ${kind} then .refine ${kind}` });
+  }
   const cost = 15 + (item.refine || 0) * 10;
   if (j.cores < cost) return coreGate(j, cost, `Refining ${item.name}`, `.refine ${kind}`);
   j.cores -= cost;
@@ -1547,9 +1587,32 @@ cmd('hiddenquest', 'jianghu', 'Hidden quests discovered by play', ctx => {
   if (j.chaos >= 5 && !j.hidden.demon) { j.hidden.demon = true; j.stones += 50; found.push('😈 Demon Path (chaos 5): +50 stones, Blood Sect respects you'); }
   if (j.food >= 3 && !j.hidden.chef) { j.hidden.chef = true; j.mats.herbs += 10; found.push('🍲 Spirit Chef (cook 3): +10 herbs'); }
   if (j.servants.length >= 2 && !j.hidden.house) { j.hidden.house = true; ctx.u.wallet += 200000; found.push('🏯 House Founder (2 servants): +₦200,000'); }
-  return R(found.length ? `🗝️ *HIDDEN QUEST COMPLETE*\n${found.join('\n')}`
-    : `🗝️ Hidden quests trigger from how you play — death, chaos, cooking, servants, story flags. Discovered: ${Object.keys(j.hidden).join(', ') || 'none yet'}. Keep living in the world.`,
+  if (found.length) return R(`🗝️ *HIDDEN QUEST COMPLETE*\n${found.join('\n')}`,
     ['.galaxy', '.story']);
+  const chase = [], doors = [];
+  if (!j.hidden.chef) { chase.push(`• Spirit Chef — stews cooked ${Math.min(j.food, 3)}/3, ${3 - j.food} more (+10 herbs)`);
+    if (j.mats.herbs >= 2 || ctx.u.wallet >= 8000 * (2 - j.mats.herbs))
+      doors.push({ label: '🍲 Cook spirit stew', id: '.cook',
+        why: `stew ${j.food + 1}/3 · +25 energy, +20 qi` }); }
+  if (!j.hidden.house) { const hire = 300000 + j.servants.length * 200000;
+    chase.push(`• House Founder — servants ${j.servants.length}/2, ${2 - j.servants.length} more (+₦200,000)`);
+    doors.push(ctx.u.wallet >= hire
+      ? { label: `🧎 Hire servant (${fmt(hire)})`, id: '.servant hire',
+          why: `servant ${j.servants.length + 1}/2 toward the house` }
+      : { label: '📋 Mercenary contracts', id: '.contracts',
+          why: `next servant wants ${fmt(hire - ctx.u.wallet)} more · danger work pays` }); }
+  if (!j.hidden.demon) { chase.push(`• Demon Path — chaos ${Math.min(j.chaos, 5)}/5, ${5 - j.chaos} more (+50 stones)`);
+    doors.push({ label: '📋 Dark contracts (chaos +2)', id: '.contracts',
+      why: 'rep-negative work raises chaos and bounty together' }); }
+  if (!j.hidden.phoenix) chase.push(`• Phoenix Rebirth — deaths ${Math.min(j.deaths, 1)}/1 (+150 qi when the road takes you)`);
+  if (!doors.length) doors.push({ label: '🌌 Galaxy roads', id: '.galaxy',
+    why: 'the remaining trigger is lived, not bought' });
+  return doorReply(
+    `🗝️ *HIDDEN QUESTS* — discovered: ${Object.keys(j.hidden).join(', ') || 'none yet'}. ` +
+    `The world is already counting how you play; nearest doors:\n` +
+    chase.join('\n') + `\nChase now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n'),
+    doors, 'Hidden quests — applied at once');
 }, ['hidden']);
 
 // ── System novels pack: vampire / werewolf / dragon / warlock ───────────
