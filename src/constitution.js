@@ -297,31 +297,52 @@ export function ensureCultivation(j) {
   c.stuck ??= null; c.insight ??= 0; c.blessed ??= false; c.favor ??= null;
   return c;
 }
-// Dual law (audit P0 + owner case): choosing dual attunes ONCE —
-// lagging minor stage aligns to the leading track, paid in spirit
-// stones (20/stage) so it is earned, not manufactured. After that
-// tracks are independent: each session feeds both at a split budget
-// (60% share), neither ever backfills the other again, and each
-// breakthrough checks its own gate. Major realms never attune free.
+// Dual law (both audits, acceptance: NO backfill at any price):
+// choosing dual NEVER aligns stages or manufactures XP — paid
+// attunement alignment was still backfill and is removed. Tracks
+// are independent; a dual session SPLITS one work budget between
+// them (65% primary / 35% secondary, total never exceeds the
+// single-track session) and each breakthrough checks its own gate.
 export function dualSync(j, { attune = false } = {}) {
   const c = ensureCultivation(j);
   if (c.cultType !== 'dual' || !attune || c.dualAttuned) return null;
   c.dualAttuned = true;
-  const qiLv = (j.realm||0)*9 + (j.stage||1), bodyLv = (c.bodyRealm||0)*9 + (c.bodyStage||1);
-  if (qiLv === bodyLv) return null;
-  const stages = Math.abs(bodyLv - qiLv), cost = stages * 20;
-  if ((j.stones || 0) < cost) { c.dualAttuned = false;
-    return `☯️ Dual attunement pending: aligning ${stages} stage(s) costs ${cost} spirit stones (have ${j.stones || 0}). Earn stones, then .culttype dual again — tracks stay independent until paid.`; }
-  j.stones -= cost;
-  if (bodyLv > qiLv) { const target = Math.min(9, (j.stage||1) + (bodyLv-qiLv)); const from=j.stage; j.stage=target; j.qi=0; return `☯️ Dual attunement (−${cost} stones): qi Stage ${from} → ${target} aligned with your body, once. From here both tracks earn their own way.`; }
-  const target = Math.min(9, (c.bodyStage||1) + (qiLv-bodyLv)); const from=c.bodyStage; c.bodyStage=target; c.bodyExp=0; return `☯️ Dual attunement (−${cost} stones): body Stage ${from} → ${target} aligned with your qi, once. From here both tracks earn their own way.`;
+  return '☯️ Dual road chosen — no stages align and no XP is granted: qi and body each earn their own way, every session splits its budget between them, and a lagging track stays lagging until trained.';
+}
+// Split one session budget: primary keeps 65%, secondary gets the
+// remainder. Total == single-track budget, never 160% of it.
+export const dualSplit = total => {
+  const t = Math.max(0, Math.round(total) || 0);
+  const primary = Math.round(t * 0.65);
+  return { primary, secondary: t - primary };
+};
+// Canonical progression tracks (audit ProgressTrack shape): every
+// dimension owns realm/stage/xp/need/bottleneck, inspectable in one
+// place. System/contribution included — no implicit XP injection.
+export function progressionTracks(j, qiNeedFn) {
+  const c = ensureCultivation(j);
+  const qiNeedV = typeof qiNeedFn === 'function' ? qiNeedFn(j) : 0;
+  return [
+    { trackId: 'qi', realm: j.realm || 0, stage: j.stage || 1,
+      xp: j.qi || 0, xpRequired: qiNeedV,
+      bottleneck: (j.stage || 1) >= 9 ? 'major: promotion quest' : 'minor: fill qi' },
+    { trackId: 'body', realm: c.bodyRealm || 0, stage: c.bodyStage || 1,
+      xp: c.bodyExp || 0, xpRequired: bodyNeed(c),
+      bottleneck: (c.bodyStage || 1) >= 9 ? 'major: promotion quest' : 'minor: fill body exp' },
+    { trackId: 'system', realm: 0, stage: j.sysLevel || 1,
+      xp: j.sysXp || 0, xpRequired: 0,
+      bottleneck: j.system ? 'system promotion gate' : 'no system chosen' },
+    { trackId: 'contribution', realm: 0, stage: 1,
+      xp: j.contribution || 0, xpRequired: 0,
+      bottleneck: 'sect ranks/halls spend it; never converts to qi/body' },
+  ];
 }
 export function trackLines(j, qiNeed, realmName) {
   const c = ensureCultivation(j);
   const qiMajor = (j.stage||1) >= 9, bodyMajor = (c.bodyStage||1) >= 9;
   return `🧘 Qi track: ${realmName(j)} · qi ${j.qi}/${qiNeed(j)}${j.bankedQi?` (+${j.bankedQi} banked)`:''} — next: ${qiMajor?'MAJOR realm crossing (promotion quest .trial start, then .breakthrough)':`Stage ${(j.stage||1)+1} (minor — no quest, just .breakthrough when qi is full)`}\n`+
     `🥋 Body track: ${BODY_REALMS[c.bodyRealm||0]} Stage ${c.bodyStage||1} · body exp ${c.bodyExp||0}/${bodyNeed(c)} — next: ${bodyMajor?'MAJOR body realm (promotion quest .trial start, then .bodybreakthrough)':`Stage ${(c.bodyStage||1)+1} (minor — no quest, just .bodybreakthrough when exp is full)`}\n`+
-    `☯️ Type: ${CULT_TYPES[c.cultType].name}${c.cultType==='dual'?' — .cultivate and .bodytrain each feed BOTH tracks at a split budget; stages never sync free after attunement.':''}`;
+    `☯️ Type: ${CULT_TYPES[c.cultType].name}${c.cultType==='dual'?' — .cultivate and .bodytrain each feed BOTH tracks at a split budget; one budget split 65/35, stages never align, no backfill at any price.':''}`;
 }
 export const trialDoneBody = j => !!j.trial && (j.quests?.[j.trial.kind]||0) - (j.trial.at||0) >= (j.trial.need||1);
 export const isFavored = j => { const c = ensureCultivation(j); return c.blessed || !!c.favor; };
@@ -368,15 +389,17 @@ export function registerCultivation(cmd, R, ensureJ, fmt, qiNeed, realmName) {
     if (j.energy < 12) return energyGate(ctx.u, j, 12, 'Body training');
     j.energy -= 12;
     const gain = Math.round((16 + c.bodyRealm * 12 + j.stats.vit) * (c.cultType === 'body' ? 1.4 : c.cultType === 'dual' ? 1.15 : 0.8) * (0.8 + ctx.peace.rng() * 0.6));
-    c.bodyExp += gain;
-    let qiShare = 0;
-    if (c.cultType === 'dual' && qiNeed) { qiShare = Math.round(gain*0.6); const room=Math.max(0,qiNeed(j)-j.qi); j.qi+=Math.min(room,qiShare); j.bankedQi=(j.bankedQi||0)+Math.max(0,qiShare-room); }
+    let qiShare = 0, bodyGain = gain;
+    if (c.cultType === 'dual' && qiNeed) { const sp = dualSplit(gain);
+      bodyGain = sp.primary; qiShare = sp.secondary;
+      const room=Math.max(0,qiNeed(j)-j.qi); j.qi+=Math.min(room,qiShare); j.bankedQi=(j.bankedQi||0)+Math.max(0,qiShare-room); }
+    c.bodyExp += bodyGain;
     const sync = dualSync(j);
     const lines = stress(j, 4, 'body training');
     temper(j, { foundation: 1 });
     const ready = c.bodyExp >= bodyNeed(c);
-    return R(`🥋 *Body training* +${gain} body exp (${c.bodyExp}/${bodyNeed(c)}) · ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}` +
-      (qiShare ? `\n☯️ Dual: +${qiShare} qi too (${j.qi}/${qiNeed(j)}) — both tracks advance together.` : '') + (sync?'\n'+sync:'') +
+    return R(`🥋 *Body training* +${bodyGain} body exp (${c.bodyExp}/${bodyNeed(c)}) · ${BODY_REALMS[c.bodyRealm]} Stage ${c.bodyStage}` +
+      (qiShare ? `\n☯️ Dual: +${qiShare} qi too (${j.qi}/${qiNeed(j)}) — one budget split, neither track is carried.` : '') + (sync?'\n'+sync:'') +
       (ready ? `\n⚡ *Body bottleneck!* .bodybreakthrough${c.bodyStage>=9?' — MAJOR realm: promotion quest first (.trial start)':' — minor stage, no quest needed'}.` : '') +
       (lines.length ? '\n' + lines.join('\n') : ''), ready ? ['.bodybreakthrough'] : ['.bodytrain', '.cultivate']);
   }, ['bodycultivate', 'temperbody']);

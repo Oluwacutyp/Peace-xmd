@@ -8,12 +8,11 @@ import { ensureWorld, worldMods, territoryHeld } from './worldstate.js';
 import { cardArt, attachCard, attachComposed } from './cardart.js';
 import { regenEnergy, maxEnergy, energyGate } from './energy.js';
 import { doorReply } from './corepack.js';
-import { modePreview, registerPowerParts, powerVector, scalarPower,
-  powerModifiers } from './worldcontract.js';
+import { modePreview } from './worldcontract.js';
 import { existingOperative } from './geography.js';
 export { maxEnergy, energyGate };
 import { breakthroughReply, momentReply } from './momentcard.js';
-import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, dualSync, trackLines, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
+import { ensureConstitution, stress, temper, constitutionPowerMult, breakthroughBonus, tickConsequences, registerConstitution, registerCultivation, dualSync, dualSplit, trackLines, rollBlessing, maybeStick, ensureCultivation } from './constitution.js';
 const R = (text, buttons = [], extra = {}) => ({ text, buttons, ...extra });
 const fmt = n => '₦' + Math.round(n).toLocaleString('en-NG');
 const trailing = (ctx, max, what, usage) => ctx.args.length > max ? R(`⚠️ Extra “${ctx.args.slice(max).join(' ').slice(0, 40)}” — nothing ${what}. Usage: ${usage}`) : null;
@@ -566,35 +565,15 @@ export function bodyPower(u) {
   const c = ensureCultivation(j); if (c.cultType === 'body' || c.cultType === 'dual') p += c.bodyRealm * 100 + c.bodyStage * 14;
   return Math.round(p * (1 + tempering(j)));
 }
-// Canonical power parts (audit): jianghu owns the Galaxy tables, so
-// it registers its exact dimensions into worldcontract's one vector
-// instead of every surface inventing power arithmetic. No jianghu
-// record = no Galaxy dimensions (never creates one on a read);
-// a present record heals through ensureJ exactly as jPower did.
-registerPowerParts(u => {
-  if (!_plain(u?.jianghu)) return {};
+export function jPower(u) { // combat power: body + gear + servants
   const j = ensureJ(u);
-  const modifiers = [];
-  if (liveUntil(j.transformUntil))
-    modifiers.push({ name: 'transform', mult: 1.5 });
+  let p = bodyPower(u) + j.servants.reduce((sum, x) => sum + x.power, 0) + (j.soulbound?.power || 0);
+  if (j.weapon) p += j.weapon.power;
+  if (j.armor) p += j.armor.power * 0.6;
+  if (liveUntil(j.transformUntil)) p *= 1.5;
   const sect = SECTS[j.sect];
-  if (sect && (sect.stat === 'atk' || sect.stat === 'def'))
-    modifiers.push({ name: `sect:${j.sect}`, mult: sect.mult });
-  return {
-    galaxy: bodyPower(u),
-    retinue: j.servants.reduce((sum, x) => sum + x.power, 0),
-    gear: (j.weapon?.power || 0) + (j.armor?.power || 0) * 0.6 +
-      (j.soulbound?.power || 0),
-    modifiers,
-  };
-});
-export function jPower(u) { // combat power: the galaxy scalar of the
-  // one vector, situational modifiers named and applied once.
-  // Numbers identical to the old hand sum (seed-pinned).
-  ensureJ(u);
-  const base = scalarPower(powerVector(u), 'galaxy');
-  const mult = powerModifiers(u).reduce((a, m) => a * m.mult, 1);
-  return Math.round(base * mult);
+  if (sect && (sect.stat === 'atk' || sect.stat === 'def')) p *= sect.mult;
+  return Math.round(p);
 }
 // Stat caps by evolution (novel law): the vessel limits the stat, not points.
 // Each evolution widens the vessel; realm adds a little. Gear never raises it.
@@ -818,12 +797,13 @@ cmd('cultivate', 'jianghu', 'Meditate for qi (10 energy)', ctx => {
   const sectBonus = (j.sect === 'lotus' ? 1.1 : 1) * (j.talent?.mult || 1);
   const qiMod = worldMods(ensureWorld(ctx.peace)).qi;
   const gain = Math.round((18 + j.realm * 14 + (j.skills.breath || 0) * 4) * sectBonus * qiMod * (0.8 + ctx.peace.rng() * 0.7));
-  const banked = gainQi(ctx.u, gain); quest(ctx.u, 'cultivate'); temper(j,{strain:-2,daoHeart:1}); const echo = tickConsequences(j, ctx.u);
-  const c = ensureCultivation(j); let bodyShare = 0;
-  if (c.cultType === 'dual') { bodyShare = Math.round(gain*0.6); c.bodyExp += bodyShare; }
+  const c = ensureCultivation(j); let bodyShare = 0, qiGain = gain;
+  if (c.cultType === 'dual') { const sp = dualSplit(gain);
+    qiGain = sp.primary; bodyShare = sp.secondary; c.bodyExp += bodyShare; }
+  const banked = gainQi(ctx.u, qiGain); quest(ctx.u, 'cultivate'); temper(j,{strain:-2,daoHeart:1}); const echo = tickConsequences(j, ctx.u);
   const sync = dualSync(j);
   const ready = j.qi >= qiNeed(j); const major = j.stage >= 9;
-  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''} +${gain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${bodyShare ? `\n☯️ Dual: +${bodyShare} body exp too (${c.bodyExp}) — both tracks advance together.` : ''}${sync?'\n'+sync:''}${ready ? (major ? '\n⚡ *Major bottleneck!* Crossing to the next named realm needs the promotion quest: .trial start, claim, then .breakthrough. Overflow keeps banking.' : '\n⚡ *Bottleneck reached!* Minor stage — NO quest needed. Just .breakthrough.') : `\nNext: ${major?'major realm (quest at Stage 9)':`Stage ${j.stage+1}, minor, no quest`} · ${Math.max(0,qiNeed(j)-j.qi)} qi to go.`}${echo.length ? '\n' + echo.join('\n') : ''}`,
+  return R(`🧘 Qi circulates through your meridians.${qiMod > 1 ? ` (season qi +${Math.round((qiMod-1)*100)}%)` : ''} +${qiGain} qi (${j.qi}/${qiNeed(j)})${banked ? ` · ${banked} banked (body tempering +${Math.round(tempering(j)*100)}%)` : ''}${bodyShare ? `\n☯️ Dual: +${bodyShare} body exp too (${c.bodyExp}) — one budget split, neither track is carried.` : ''}${sync?'\n'+sync:''}${ready ? (major ? '\n⚡ *Major bottleneck!* Crossing to the next named realm needs the promotion quest: .trial start, claim, then .breakthrough. Overflow keeps banking.' : '\n⚡ *Bottleneck reached!* Minor stage — NO quest needed. Just .breakthrough.') : `\nNext: ${major?'major realm (quest at Stage 9)':`Stage ${j.stage+1}, minor, no quest`} · ${Math.max(0,qiNeed(j)-j.qi)} qi to go.`}${echo.length ? '\n' + echo.join('\n') : ''}`,
     ready ? (major?['.trial start','.breakthrough']:['.breakthrough']) : ['.cultivate', '.explore', '.contracts']);
 }, ['meditate', 'qi']);
 cmd('breakthrough', 'jianghu', 'Face the bottleneck (quest only at major realm, Stage 9)', ctx => {

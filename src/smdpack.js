@@ -144,7 +144,7 @@ export function cleanEvents(db) {
   db.eventLog = rows.slice(-1000);
   return db.eventLog;
 }
-export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '', worldId = '' }) {
+export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '', actorId = '', characterId = '', groupId = '', correlationId = '', worldId = '', visibility = 'world', causeEventId = '', costs = null, effects = null }) {
   // Event scope (audit): the running command's scope wins over the
   // shared db._worldId stamp — async handlers interleaving across
   // realms must not stamp each other's world. Explicit worldId
@@ -170,7 +170,12 @@ export function recordEvent(db, { type, from, amount = 0, detail = '', msgId = '
     actorId: eventText(actorId || from, 80),
     characterId: eventText(characterId || from, 80),
     groupId: eventText(groupId, 80),
-    correlationId: eventText(correlationId || cleanMsgId, 128) };
+    correlationId: eventText(correlationId || cleanMsgId, 128),
+    schemaVersion: 1,
+    visibility: ['world', 'group', 'private', 'owner'].includes(visibility) ? visibility : 'world',
+    causeEventId: eventText(causeEventId, 128),
+    costs: Array.isArray(costs) ? costs.slice(0, 6).map(x => eventText(String(x), 80)).filter(Boolean) : [],
+    effects: Array.isArray(effects) ? effects.slice(0, 6).map(x => eventText(String(x), 80)).filter(Boolean) : [] };
   db.eventLog.push(entry);
   if (db.eventLog.length > 1000) db.eventLog = db.eventLog.slice(-1000);
   // Central consequence wiring (audit): every subsystem's

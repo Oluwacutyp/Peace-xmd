@@ -81,7 +81,7 @@ export function statusAutoMenu(db){ const s=db.settings||{}; const on=!!(s.autos
 // facts, tier2 command census/finder words, tier3 honest unknown.
 export const LOCAL_FACTS={
  'commands':'Peace census is live-counted in .menu — primaries only, aliases never inflate it.',
- 'cultivation':'Qi and body are independent tracks. Dual attunes once (paid), then each breakthrough is its own gate; major realm crossings need a quest, minor stages do not.',
+ 'cultivation':'Qi and body are independent tracks. Dual splits one session budget 65/35 with no stage alignment or backfill at any price; each breakthrough is its own gate; major realm crossings need a quest, minor stages do not.',
  'realms':'Each group is its own realm by default. Arena (DM + linked groups) is shared; community worlds share across their linked groups only.',
  'money':'Wallet/bank/safe/clan vault are ledger-backed; .mint records issuance with supply/inflation consequences.',
  'status':'Status automation is owner-only, queued off the message loop, fallback opt-in: .autostatus menu.',
