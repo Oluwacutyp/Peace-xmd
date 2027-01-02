@@ -116,7 +116,15 @@ function fedStore(db) {
 }
 const feds = ctx => fedStore(ctx.peace.db);
 const fedOf = ctx => { const store = feds(ctx); const id = gset(ctx).fedId;
-  return (typeof id === 'string' && Object.hasOwn(store, id)) ? store[id] : null; };
+  const fed = (typeof id === 'string' && Object.hasOwn(store, id)) ? store[id] : null;
+  // next75: fedId is what enforcement reads, so the record's
+  // group list must contain this group — junk membership
+  // drift made info count a different federation than the
+  // one banning here. Reconcile on read, cap honoured.
+  if (fed && ctx.isGroup && typeof ctx.chat === 'string' &&
+      ctx.chat.endsWith('@g.us') && !fed.groups.includes(ctx.chat) &&
+      fed.groups.length < 500) fed.groups.push(ctx.chat);
+  return fed; };
 const fedAdmin = (ctx, fed) => ctx.isOwner || fed.owner === ctx.from ||
   fed.admins.includes(ctx.from);
 const fedExtra = tokens => tokens.filter(t => !t.startsWith('@'));
@@ -531,9 +539,17 @@ cmd('gangwar', 'group', 'Clan-war sim: declare/accept/intel/ambush/surrender/pri
   if (!db.gangWars || typeof db.gangWars !== 'object' || Array.isArray(db.gangWars)) db.gangWars = {};
   const wars = db.gangWars;
   // Corrupt war records never fight: drop non-objects and self-wars.
+  // next75: generated challenges key by challenger (wars[from]);
+  // a key-mismatched record was never consumed on accept, so it
+  // farmed repeat wars. Challenger/defender must be real gangs
+  // and the stamp a real Date.now() envelope.
   for (const [key, w] of Object.entries(wars))
-    if (!w || typeof w !== 'object' || typeof w.from !== 'string' ||
-        typeof w.to !== 'string' || w.from === w.to) delete wars[key];
+    if (!w || typeof w !== 'object' || Array.isArray(w) ||
+        typeof w.from !== 'string' || typeof w.to !== 'string' ||
+        w.from === w.to || key !== w.from ||
+        !gangs(ctx)[w.from] || !gangs(ctx)[w.to] ||
+        typeof w.at !== 'number' || !Number.isFinite(w.at) ||
+        w.at <= 0 || w.at > Date.now() + 31 * 864e5) delete wars[key];
   if (s === 'accept') {
     if (ctx.args.length > 1) return R(`⚔️ Extra words “${ctx.args.slice(1).join(' ').slice(0, 40)}” — no war accepted. Bare .gangwar accept fights the waiting challenge.`,
       { buttons: ['.gang info'], exactButtons: true });
@@ -703,13 +719,16 @@ cmd('adminpanel', 'group', 'Group admin dashboard — protection, federation, ch
   const g = ctx.isGroup ? gset(ctx) : {}; if (ctx.isGroup) g.questPanel = true;
   const on = PROTECTION_KEYS.filter(k => g[k]);
   const fed = ctx.isGroup ? fedOf(ctx) : null;
-  const warns = Object.values(g.warns && typeof g.warns === 'object' && !Array.isArray(g.warns) ? g.warns : {}).reduce((a, n) => a + (Number.isFinite(n) && n > 0 ? n : 0), 0);
+  // next75: warn counts step by one to a small limit; junk
+  // 1e12 summed into the panel. Clamp each to its envelope.
+  const warns = Object.entries(g.warns && typeof g.warns === 'object' && !Array.isArray(g.warns) ? g.warns : {})
+    .reduce((a, [k, n]) => a + (k.includes('@') && Number.isFinite(n) && n > 0 ? Math.min(1000, Math.floor(n)) : 0), 0);
   return R([
     '🛡️ *ADMIN PANEL* — Peace-xmd',
     `│ 🔗 Antilink: ${ctx.isGroup ? antilinkMode(g).toUpperCase() : '—'} (.antilink off|warn|delete|kick)`,
     `│ 🧱 Protection: ${on.length}/${PROTECTION_KEYS.length} ON${on.length ? ' — ' + on.join(', ') : ''} (.gcsettings)`,
     `│ ⚠️ Warn limit ${warnLimitOf(g)} · active warnings ${warns} (.warnings)`,
-    `│ 👋 Welcome ${g.welcome ? 'ON' : 'OFF'} · rules ${g.rules ? 'set' : 'not set'} (.setwelcome .rules)`,
+    `│ 👋 Welcome ${g.welcome === true ? 'ON' : 'OFF'} · rules ${typeof g.rules === 'string' && g.rules.trim() ? 'set' : 'not set'} (.setwelcome .rules)`,
     `│ 🌐 Federation: ${fed ? `*${fed.name}* · ${fed.groups.length} group(s) · ${fedActiveBans(fed).length} fban(s)` : 'none — .federation create <name>'}`,
     `│ 💓 World pulse: ${g.worldPulse ? 'ON' : 'OFF'} · world ${['real','galaxy','blend','cultivation'].includes(g.worldMode) ? g.worldMode : 'blend'} (.worldpulse .worldmode)`,
     '│ 📡 Channel: .chanauto · .chanpost · .chanstats',

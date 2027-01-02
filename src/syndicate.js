@@ -63,7 +63,19 @@ export function ensureSyndicate(g){
  g.wins=intOf(g.wins,0,100000); g.losses=intOf(g.losses,0,100000);
  g.fortressTier=intOf(g.fortressTier,1,100)||1;
  g.turrets=intOf(g.turrets,0,20000); g.armory=intOf(g.armory,0,20000);
- g.heat=intOf(g.heat,0,100); if(!Number.isFinite(g.heatAt)||g.heatAt<=0)g.heatAt=Date.now();
+ g.heat=intOf(g.heat,0,100);
+ // next75: heatAt is a Date.now() stamp; an absurd-future tail
+ // (1e20) blocked decay forever — reset outside the envelope.
+ if(!Number.isFinite(g.heatAt)||g.heatAt<=0||g.heatAt>Date.now()+31*864e5)g.heatAt=Date.now();
+ // next75: clan-war internals exact generated shapes. Captured
+ // is at most 3 per ambush; junk prisoners ('banana'/1e12)
+ // NaN-poisoned both treasuries / drained a foe whole on
+ // ransom. warFoe/prisonersFrom are gang slugs or null;
+ // calmStreak is a small ladder counter, never a string.
+ g.prisoners=intOf(g.prisoners,0,1000);
+ g.prisonersFrom=(typeof g.prisonersFrom==='string'&&slug(g.prisonersFrom)===g.prisonersFrom)?g.prisonersFrom:null;
+ g.warFoe=(typeof g.warFoe==='string'&&slug(g.warFoe)===g.warFoe)?g.warFoe:null;
+ g.calmStreak=intOf(g.calmStreak,0,1000);
  if(!Array.isArray(g.members))g.members=[];
  g.members=[...new Set(g.members.filter(m=>typeof m==='string'&&m.includes('@')))].slice(0,MAX_OPERATIVES);
  if(!g.personalVaults||typeof g.personalVaults!=='object'||Array.isArray(g.personalVaults))g.personalVaults={};
@@ -89,7 +101,7 @@ export function ensureSyndicate(g){
  g.rep=intOf(g.rep,0,100000); g.territoryPts=intOf(g.territoryPts,0,100000);
  if(!g.bunker||typeof g.bunker!=='object')g.bunker={guests:[],blast:null};
  if(!Array.isArray(g.bunker.guests))g.bunker.guests=[];
- g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&liveUntil(x.until)).slice(0,9);
+ g.bunker.guests=g.bunker.guests.filter(x=>x&&typeof x.jid==='string'&&x.jid.includes('@')&&liveUntil(x.until)).slice(0,9);
  if(g.bunker.blast==null) g.bunker.blast=blastMax(g);
  g.bunker.blast=Math.max(0,Math.min(blastMax(g),intOf(g.bunker.blast)));
  if(!g.members.includes(g.leader)) g.leader=g.members[0]||null;

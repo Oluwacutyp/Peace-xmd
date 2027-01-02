@@ -91,7 +91,10 @@ test('corrupt federation never throws, substring admin grants nothing', async ()
   const f = p.db.federations.bad;
   assert.equal(f.name, 'Federation');
   assert.deepEqual(f.admins, []);
-  assert.deepEqual(f.groups, []);
+  // next75: fedId is what enforcement reads, so membership
+  // reconciles to contain this linked group (info counts
+  // what banning sees); corrupt groups still never throw.
+  assert.deepEqual(f.groups, [G]);
   assert.deepEqual(Object.keys(f.bans), [D]);
   assert.equal(f.bans[D].reason, 'no reason recorded');
   // admins stored as a string must not substring-match a sender

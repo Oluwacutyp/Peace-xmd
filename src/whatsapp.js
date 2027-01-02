@@ -2271,10 +2271,10 @@ async function start() {
         continue;
       }
       if (action === 'add' && g.welcome === true && !joinFlood && peace.db.settings?.gcevents !== false)
-        await sock.sendMessage(id, { text: (g.welcomeText || '👋 Welcome @user! Send .menu to start.')
+        await sock.sendMessage(id, { text: (typeof g.welcomeText === 'string' && g.welcomeText ? g.welcomeText : '👋 Welcome @user! Send .menu to start.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
       if (action === 'remove' && g.goodbye === true && peace.db.settings?.gcevents !== false)
-        await sock.sendMessage(id, { text: (g.goodbyeText || '👋 @user left.')
+        await sock.sendMessage(id, { text: (typeof g.goodbyeText === 'string' && g.goodbyeText ? g.goodbyeText : '👋 @user left.')
           .replaceAll('@user', tag), mentions: [p] }).catch(() => {});
     }
   });
