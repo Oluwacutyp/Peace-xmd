@@ -905,13 +905,24 @@ cmd('skills', 'jianghu', 'Martial arts, inner ways, mystic skills', ctx => {
     const s = SKILLS[id]; if (!s) return R('Usage: .skills learn <' + Object.keys(SKILLS).join('|') + '>');
     const lv = j.skills[id] || 0;
     const cost = lv === 0 ? s.cost : Math.round(s.cost * 0.6 * lv) + 20000;
-    if (ctx.u.wallet < cost) return R(`Need ${fmt(cost)} for ${s.name} ${lv ? 'Lv' + (lv + 1) : ''}. Wallet ${fmt(ctx.u.wallet)}. .contracts pays well.`);
+    if (ctx.u.wallet < cost) return cashGate(ctx.u, j, cost,
+      `${s.name}${lv ? ' Lv' + (lv + 1) : ''}`, `.skills ${sub} ${id}`,
+      `${s.desc} Power +${s.power} rides every duel.`);
     ctx.u.wallet -= cost; j.skills[id] = lv + 1; quest(ctx.u, 'skill');
     return R(`⚔️ *${s.name}* ${lv ? '→ Lv' + (lv + 1) : 'learned'} (${s.kind}). Power now ${jPower(ctx.u)}.`, ['.skills', '.duel', '.contracts']);
   }
   const rows = Object.entries(SKILLS).map(([sid, s]) =>
     `${j.skills[sid] ? '✅' : '▫️'} ${sid} — ${s.name} [${s.kind}${s.weapon ? '/' + s.weapon : ''}] pow ${s.power}${j.skills[sid] ? ' Lv' + j.skills[sid] : ''} · ${s.cost ? fmt(s.cost) : 'free'}\n   ${s.desc}`);
-  return R(`📜 *MARTIAL LIBRARY* — learn/train: .skills learn <id>\n${rows.join('\n')}`, ['.skills learn voidstep', '.galaxy']);
+  const open = Object.entries(SKILLS).filter(([sid, sk]) => !j.skills[sid] && sk.cost <= ctx.u.wallet)
+    .sort((a, b) => a[1].cost - b[1].cost)[0];
+  const doors = open ? [{ label: `📜 Learn ${open[1].name}${open[1].cost ? ' (' + fmt(open[1].cost) + ')' : ' (free)'}`,
+      id: `.skills learn ${open[0]}`, why: `power +${open[1].power} · ${open[1].desc}` }]
+    : [{ label: '📋 Contract board (earn the fee)', id: '.contracts',
+      why: 'contracts pay ₦120,000–₦1,200,000' }];
+  doors.push({ label: '🌌 Galaxy', id: '.galaxy', why: 'cultivator, sect, roads' });
+  return doorReply(`📜 *MARTIAL LIBRARY* — learn/train: .skills learn <id>\n${rows.join('\n')}` +
+    (open ? '' : `\nWallet ${fmt(ctx.u.wallet)} — no unlearned form is affordable yet; earn first, no dead learn door.`),
+    doors, 'Martial library — applied at once');
 }, ['skill', 'martial']);
 
 // ── Story game ───────────────────────────────────────────────────────────
@@ -1101,14 +1112,21 @@ cmd('alchemy', 'jianghu', 'Brew breakthrough pills from herbs', ctx => {
   if (sub && ctx.args.length > 1)
     return R(`⚠️ Extra “${ctx.args.slice(1).join(' ').slice(0, 40)}” — nothing done. Usage: .alchemy brew`);
   if (sub === 'brew') {
-    if (j.mats.herbs < 4) return R(`Need 4 herbs (have ${j.mats.herbs}). .travel bamboo → .explore.`);
+    if (j.mats.herbs < 4) return herbGate(j, 4, 'Breakthrough pill', '.alchemy brew');
     j.mats.herbs -= 4;
     const ok = ctx.peace.rng() < (j.profession === 'alchemist' ? 0.9 : 0.7);
     if (!ok) return R('💥 The furnace coughs black smoke. Herbs lost. Alchemists fail less (.profession alchemist).', ['.alchemy brew']);
     j.pills++; quest(ctx.u, 'alchemy');
     return R(`🧪 *Breakthrough Pill* brewed (have ${j.pills}). +15% on your next .breakthrough, auto-used.`, ['.breakthrough', '.alchemy brew']);
   }
-  return R(`🧪 *ALCHEMY* — herbs ${j.mats.herbs} · pills ${j.pills}\n.alchemy brew (4 herbs) → pill boosts breakthrough.`, ['.alchemy brew', '.explore']);
+  if (j.mats.herbs < 4) return herbGate(j, 4, 'Breakthrough pill', '.alchemy brew');
+  return doorReply(`🧪 *ALCHEMY* — herbs ${j.mats.herbs} · pills ${j.pills}\n` +
+    `.alchemy brew (4 herbs) → pill boosts breakthrough by 15%, auto-used. ` +
+    `The furnace ${j.profession === 'alchemist' ? 'obeys you (90% success)' : 'fails 30% of brews — alchemists fail less'}.`,
+    [{ label: '🧪 Brew breakthrough pill (4 herbs)', id: '.alchemy brew',
+       why: `lands ${j.pills + 1} pills · +15% next breakthrough` },
+     { label: '🌿 Explore for herbs', id: '.explore', why: 'roam your region · 12 energy' }],
+    'Alchemy — applied at once');
 }, ['pill', 'elixir']);
 
 // ── Professions ──────────────────────────────────────────────────────────
@@ -1415,7 +1433,24 @@ cmd('cook', 'jianghu', 'Cook spirit food for buffs', ctx => {
 }, ['cooking', 'food']);
 cmd('aura', 'jianghu', 'Sword aura training', ctx => {
   const j = ensureJ(ctx.u);
-  if (!j.skills.flowing && !j.skills.nameless) return R('Learn a sword/spear form first: .skills');
+  if (!j.skills.flowing && !j.skills.nameless) {
+    const stones = Math.max(0, Math.floor(j.stones) || 0), doors = [
+      { label: '⚔️ Learn Flowing Sword Form (free)', id: '.skills learn flowing',
+        why: 'power +18 · water over stone, combo opener' }];
+    if (stones < 20 && j.sect && j.energy >= 15) doors.push(
+      { label: '🏯 Sect errand (+5–19 stones)', id: '.sect errand',
+        why: `${SECTS[j.sect]?.name || 'your sect'} · 15 energy` });
+    doors.push({ label: '📜 Martial library', id: '.skills',
+      why: 'Nameless Spear Thrust ₦80,000 also opens aura' });
+    return doorReply(
+      `⚔️✨ *Sword aura* — no sword/spear form rides your hand yet, and aura ` +
+      `sharpens a form, never bare hands. Flowing Sword Form is free; ` +
+      `training then wants 20 stones (have ${stones}` +
+      (stones < 20 ? `, ${20 - stones} more` : ', ready') +
+      `) for +12 power a level. Learn the form now:\n` +
+      doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+      `\nThen .aura.`, doors, 'Open sword aura — applied at once');
+  }
   if (j.stones < 20) return stoneGate(j, 20, 'Sword aura training', '.aura');
   j.stones -= 20; j.aura++; quest(ctx.u, 'aura');
   return R(`⚔️✨ Sword aura Lv${j.aura} — blades hum when you pass. Power ${jPower(ctx.u)}.`, ['.aura', '.duel']);
@@ -1724,6 +1759,47 @@ export function forgeGate(j, u, o) {
     `\nGather now:\n` +
     doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
     `\nThen ${o.retry}.`, doors, 'Gather — applied at once');
+}
+// Cash/herb gates (scenedelta24): skills cash + alchemy herbs walls
+// named a flat have-list, never the exact missing or a door that
+// works now. Only earn/gather doors whose energy/region/job the
+// player meets; victory/roam yields named, never promised.
+export function cashGate(u, j, cost, action, retry, why) {
+  const wallet = Math.max(0, Math.floor(u?.wallet) || 0), missing = cost - wallet, doors = [];
+  const r = REGIONS[j.region] || REGIONS.qinghe;
+  if (j.energy >= 20) doors.push({ label: '📋 Escort contract (pay ₦120,000)', id: '.mercenary escort',
+    why: 'danger 2 · 20 energy · victory pays' });
+  if (j.energy >= 12) doors.push({ label: `⚔️ Hunt ${r.name} (+${fmt(r.danger * 25000)})`, id: '.explore',
+    why: `victory pays +${fmt(r.danger * 25000)} · 12 energy` });
+  if (!doors.length) { doors.push({ label: '🛌 Rest & recover', id: '.rest',
+      why: `energy ${Math.floor(j.energy)} — contracts/hunts need 12–20` });
+    doors.push({ label: '📋 Contract board', id: '.contracts',
+      why: 'contracts pay ₦120,000–₦1,200,000' }); }
+  return doorReply(
+    `💰 *Wallet ${fmt(wallet)}* — ${action} wants ${fmt(cost)}, ${fmt(missing)} more. ` +
+    `${why} Cash does not tick back; earn now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Earn cash — applied at once');
+}
+export function herbGate(j, need, action, retry) {
+  const herbs = Math.max(0, Math.floor(j.mats?.herbs) || 0), missing = need - herbs, doors = [];
+  const r = REGIONS[j.region] || REGIONS.qinghe;
+  if (j.job === 'herbpicker' && j.energy >= 12) doors.push({ label: '🌿 Herb Gatherer shift (+4 herbs)', id: '.shift',
+    why: `12 energy · lands ${herbs + 4} herbs` });
+  if (j.profession === 'herbalist' && j.energy >= 15) doors.push({ label: '🧭 Herbalist work (+3 herbs)', id: '.profession work',
+    why: `15 energy · lands ${herbs + 3} herbs` });
+  if (r.loot === 'herbs' && j.energy >= 12) doors.push({ label: `🌿 Roam ${r.name} for herbs`, id: '.explore',
+    why: `herb country · roaming finds +${r.danger}–${r.danger * 4} herbs · 12 energy` });
+  else if (j.energy >= 5) doors.push({ label: '🐎 Travel Bamboo Sea (herb country)', id: '.travel bamboo',
+    why: '5 energy · then .explore roams +2–8 herbs' });
+  if (!doors.length) doors.push({ label: '🛌 Rest & recover', id: '.rest',
+    why: `energy ${Math.floor(j.energy)} — gathering needs 5–15` });
+  return doorReply(
+    `🌿 *Herbs ${herbs}* — ${action} wants ${need} herbs, ${missing} more herbs. ` +
+    `A breakthrough pill lifts the next .breakthrough by 15% and is auto-used; ` +
+    `herbs do not tick back, gather now:\n` +
+    doors.map(d => `• ${d.label.replace(/^[^\w]+/, '')} — ${d.why}`).join('\n') +
+    `\nThen ${retry}.`, doors, 'Gather herbs — applied at once');
 }
 cmd('transform', 'jianghu', 'Transform: vampire/werewolf/dragon/warlock form', ctx => {
   const j = ensureJ(ctx.u);
