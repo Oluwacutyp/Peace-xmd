@@ -288,10 +288,27 @@ const cleanScramble = v => (typeof v === 'string'
     && Number.isInteger(v.minPrize) && v.minPrize >= 0
     && Number.isInteger(v.maxPrize)
     && v.maxPrize >= v.minPrize && v.maxPrize <= 45000);
-const cleanTrivia = v => isObj(v) && typeof v.q === 'string' && v.q
-  && Array.isArray(v.o) && v.o.length >= 2 && v.o.length <= 8
-  && v.o.every(o => typeof o === 'string')
-  && Number.isInteger(v.a) && v.a >= 0 && v.a < v.o.length;
+// Trivia/wcg sub-shapes are the same class (next53 residual):
+// only q/options/index and last/used/players presence were
+// checked, so a junk trivia index past D could never be picked
+// and revealed "Answer: undefined", empty options revealed a
+// blank answer, and a string/far-future start never expired so
+// plain a-d replies were hijacked forever; a junk wcg last
+// word (uppercase/digit-ending) trapped the chain behind a
+// letter no lowercased word can start with, a string player
+// count poisoned to "banana1", and a 100k used list bloated
+// every reply. Real rounds — bank question, A-D options, a
+// finite start; a lowercase linked chain — pass.
+const cleanTrivia = v => isObj(v) && typeof v.q === 'string'
+  && v.q.length > 0 && v.q.length <= 300
+  && (v.cat === undefined || (typeof v.cat === 'string'
+    && v.cat.length <= 40))
+  && Array.isArray(v.o) && v.o.length >= 2 && v.o.length <= 4
+  && v.o.every(o => typeof o === 'string' && o.length > 0
+    && o.length <= 100)
+  && new Set(v.o).size === v.o.length
+  && Number.isInteger(v.a) && v.a >= 0 && v.a < v.o.length
+  && Number.isFinite(v.at) && v.at <= Date.now() + 60000;
 const cleanHotpotato = v => isObj(v) && Array.isArray(v.players)
   && v.players.length <= 200
   && v.players.every(p => typeof p === 'string' && p.length > 0
@@ -303,8 +320,20 @@ const cleanHotpotato = v => isObj(v) && Array.isArray(v.players)
       && v.players.includes(v.holder)
       && Number.isFinite(v.expiresAt)
       && v.expiresAt <= Date.now() + 120000));
-const cleanWcg = v => isObj(v) && typeof v.last === 'string' && v.last
-  && Array.isArray(v.used) && isObj(v.players);
+const wcgWord = w => typeof w === 'string'
+  && /^[a-z]{3,64}$/.test(w);
+const cleanWcg = v => isObj(v) && wcgWord(v.last)
+  && Array.isArray(v.used) && v.used.length >= 1
+  && v.used.length <= 1000 && v.used.every(wcgWord)
+  && new Set(v.used).size === v.used.length
+  && v.used[v.used.length - 1] === v.last
+  && v.used.every((w, i) => i === 0
+    || w[0] === v.used[i - 1].slice(-1))
+  && isObj(v.players) && Object.keys(v.players).length <= 200
+  && Object.entries(v.players).every(([k, n]) => k.length > 0
+    && k.length <= 128 && Number.isInteger(n) && n >= 1
+    && n <= v.used.length)
+  && (v.alive === undefined || v.alive === true);
 // Arcade subgames are the same class (next50 residual): a junk
 // mines/bj entry crashed cashout/hit/stand and a string bet
 // minted ~₦999B; junk squid trapped the lobby forever (start
